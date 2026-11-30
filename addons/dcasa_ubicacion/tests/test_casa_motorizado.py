@@ -7,6 +7,7 @@ repositorio es público: ninguna foto ni dato real)."""
 import io
 import json
 import os
+import re
 from datetime import timedelta
 from unittest.mock import patch
 from urllib.parse import unquote
@@ -54,6 +55,14 @@ def sin_datos_ocultos(prueba, jpeg):
     for trozo in (b'Exif', b'TelefonoDePrueba', COMENTARIO_CON_GPS, b'http://ns.adobe.com/xap'):
         prueba.assertNotIn(trozo, jpeg)
     return imagen
+
+
+# Los motorizados de Baby Caleb no usan corredores, pero los enlaces de Waze y Google Maps NO evitan los peajes por sí
+# solos: ningún texto del módulo puede prometerlo (una negación, «no evitan», sí se puede escribir). Traído de D'CASA.
+PROMESA_SIN_PEAJES = re.compile(r'(waze|google(?: maps)?)([^.\n]{0,80}?)\b(evita\w*|sin)\s+(?:los\s+|el\s+)?'
+                                r'(peajes?|corredor\w*)')
+RUTA_SIN_CORREDORES = 'Ruta sin corredores'
+NOTA_PEAJES = 'Active “Evitar peajes” en su teléfono antes de salir'
 
 
 @tagged('post_install', '-at_install')
@@ -399,6 +408,45 @@ class TestRutasDeLaCasa(HttpCase):
         self.assertEqual(self.post_foto('/u/' + 'z' * 22 + '/foto', foto_de_prueba(300, 200)).status_code, 404)
         self.clienta.invalidate_recordset()
         self.assertEqual(Image.open(io.BytesIO(self.clienta._dcasa_fachada_jpeg())).size, (300, 200))
+
+    def test_la_pagina_del_motorizado_pide_ruta_sin_corredores(self):
+        """Los motorizados no usan corredores: la página lo dice arriba, bien visible, con la nota de activar «Evitar
+        peajes» en el teléfono (los enlaces de Waze y Google Maps no lo hacen solos). Con punto y sin punto."""
+        orden = self.venta_confirmada()
+        entrega = self.env['dcasa.ubicacion.entrega']._de_la_venta(orden)
+        sin_punto = self.url_open('/entrega/' + entrega.sudo().token).text
+        self.clienta._dcasa_poner_ubicacion(*CERCA, 'pin', referencia='Portón negro')
+        con_punto = self.url_open('/entrega/' + entrega.sudo().token).text
+        for html in (sin_punto, con_punto):
+            self.assertIn('id="o_dcasa_corredores"', html)
+            self.assertIn(f'<strong>{RUTA_SIN_CORREDORES}</strong>', html)
+            self.assertIn(NOTA_PEAJES, html)
+        self.assertLess(con_punto.index(RUTA_SIN_CORREDORES), con_punto.index('Abrir en Waze'),
+                        'antes de los botones de Waze y Google Maps')
+        self.assertIsNone(PROMESA_SIN_PEAJES.search(con_punto.lower()), 'la página no promete evitar peajes')
+
+    def test_ningun_texto_promete_que_waze_o_google_evitan_peajes(self):
+        """Waze y Google Maps no evitan peajes ni corredores por sí solos: ningún texto del módulo lo promete."""
+        modulo = os.path.dirname(os.path.dirname(__file__))
+        revisados = 0
+        for carpeta, _subcarpetas, nombres in os.walk(modulo):
+            if 'tests' in carpeta.split(os.sep) or '__pycache__' in carpeta:
+                continue
+            for nombre in nombres:
+                if not nombre.endswith(('.py', '.xml', '.js')):
+                    continue
+                ruta = os.path.join(carpeta, nombre)
+                with open(ruta, encoding='utf-8') as archivo:
+                    texto = archivo.read().lower()
+                revisados += 1
+                for promesa in PROMESA_SIN_PEAJES.finditer(texto):
+                    with self.subTest(archivo=os.path.relpath(ruta, modulo), texto=promesa.group(0)):
+                        self.assertRegex(promesa.group(2), r'\bno\b',
+                                         'los enlaces de Waze y Google Maps no evitan peajes ni corredores')
+        self.assertGreater(revisados, 10, 'revisó los archivos del módulo')
+        self.assertTrue(PROMESA_SIN_PEAJES.search('abrir en waze (evita los peajes)'))
+        self.assertTrue(PROMESA_SIN_PEAJES.search('google maps, sin corredores'))
+        self.assertRegex(PROMESA_SIN_PEAJES.search('waze y google maps no evitan los peajes').group(2), r'\bno\b')
 
     def test_el_motorizado_ve_la_foto_y_avisa_que_llego(self):
         self.clienta._dcasa_poner_ubicacion(*CERCA, 'pin', referencia='Portón negro')

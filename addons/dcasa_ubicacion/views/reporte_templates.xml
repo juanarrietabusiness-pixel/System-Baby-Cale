@@ -19,6 +19,7 @@
                         <td style="vertical-align: top; color: #1B3246; font-size: 12px; line-height: 1.45;">
                             <strong style="font-size: 13px;">Para el motorizado</strong><br/>
                             Escanee el código: abre la ruta en Waze o en Google Maps, la dirección y el teléfono.<br/>
+                            <strong>Ruta sin corredores:</strong> active “Evitar peajes” en su teléfono antes de salir.<br/>
                             <t t-if="dcasa_datos['zona']">Zona: <t t-esc="dcasa_datos['zona'].replace(' · ', ', ')"/><br/></t>
                             <t t-if="dcasa_datos['referencia']">Cómo reconocer el sitio: <t t-esc="dcasa_datos['referencia']"/><br/></t>
                             <t t-if="dcasa_datos.get('recibe')">Recibe: <t t-esc="dcasa_datos['recibe']"/><br/></t>
