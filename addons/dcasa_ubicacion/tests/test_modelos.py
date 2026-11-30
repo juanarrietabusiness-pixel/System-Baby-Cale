@@ -33,6 +33,12 @@ class TestZonaYFicha(UbicacionCase):
         with self.assertRaises(UbicacionInvalida) as error:
             self.env['dcasa.ubicacion']._validar(*LEJOS)
         self.assertEqual(error.exception.motivo, 'fuera_de_panama')
+        # El mensaje no dice «no está en Panamá» de un punto que sí lo está pero queda lejos de donde se entrega:
+        # dice qué hacer (auditoría de claridad de D'CASA, 2026-11-28).
+        mensaje = str(error.exception.args[0])
+        self.assertIn('queda lejos de donde entregamos', mensaje)
+        self.assertIn('escríbanos por WhatsApp', mensaje)
+        self.assertNotIn('no está en Panamá', mensaje)
         with self.assertRaises(UbicacionInvalida) as error:
             self.env['dcasa.ubicacion']._validar('8.9', -79.8)
         self.assertEqual(error.exception.motivo, 'coordenadas')

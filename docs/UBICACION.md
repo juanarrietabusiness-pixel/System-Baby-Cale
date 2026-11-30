@@ -100,6 +100,23 @@ El dueño: «el dolor número uno son los pedidos devueltos». Lo que se agregó
   «Fuera de nuestra lista» y el envío «se lo confirmamos»**: se carga en Envíos › Tarifa › «Cargar lugares y tarifa
   desde el archivo» (`docs/ENVIOS.md`).
 
+## Claridad del formulario de dirección (traída de D'CASA, 2026-11-30)
+
+D'CASA, al llevarse este módulo, recorrió el formulario a 390 px como alguien que nunca compró en línea (auditoría de
+claridad, 2026-11-28, su `docs/UBICACION.md`) y lo mejoró. El dueño pidió traerlo («ellos mejoraron la intuitividad»).
+Se trajo con el trato de usted de Baby Caleb y sus colores:
+
+| Qué confundía | Qué se hizo |
+|---|---|
+| Dos pestañas («Mapa» y «Escribir») sin decir cuál usar, y la calle y la ciudad más abajo parecían pendientes | Una instrucción de una línea arriba: «Toque «Mi ubicación» y listo: su calle y su ciudad se llenan solas. Solo falta su número de casa.» (se esconde con el «Listo») |
+| Después del «Listo» seguían a la vista «Barriada o calle», «Ciudad» y el código postal | Con el punto confirmado y la calle y la ciudad llenadas por el mapa, esas filas se esconden y un renglón dice «Su dirección: …, …. Solo falta su número de casa.» con «Corregir». Nunca esconde un campo vacío ni lo que escribió la clienta, ni en «Escribir» |
+| Un correo o celular repetido salía como un titular rojo enorme, sin salida | Un aviso legible (caja con borde rojo oscuro) y dos botones: «Entrar a mi cuenta» y «Escribirnos por WhatsApp». El texto del mensaje no cambia (no dice de quién es el dato) |
+| Un punto a más de 25 km de cualquier lugar de la tabla decía «no está en Panamá» | «Ese punto queda lejos de donde entregamos (o está en el mar). Revise el mapa y marque el lugar de entrega; si es correcto, escríbanos por WhatsApp.» |
+
+Lo fijan `test_auditoria_clienta.py` (el resumen, la calle escondida con el punto y a la vista sin él, la instrucción) y
+`test_modelos.py` (el texto del punto lejano). Código: `checkout_ubicacion.js` (`resumirDireccion`, `vigilarErrores`),
+`checkout_templates.xml` y `ubicacion.scss`.
+
 ## De dónde sale cada punto (y qué tan fiable es)
 
 | Origen | Cómo se ve | Fiable |

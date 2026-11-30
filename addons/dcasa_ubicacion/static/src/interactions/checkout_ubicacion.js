@@ -117,6 +117,9 @@ export class CheckoutUbicacion extends Interaction {
         this.botonSi = q(".o_dcasa_ubic_si");
         this.botonGps = q(".o_dcasa_ubic_gps");
         this.ok = q(".o_dcasa_ubic_ok");
+        this.resumen = q(".o_dcasa_ubic_resumen");
+        this.resumenTexto = q(".o_dcasa_ubic_resumen_texto");
+        this.direccionAbierta = false; // «Corregir»: la clienta quiere ver y cambiar la calle y la ciudad
         this.aviso = q(".o_dcasa_ubic_aviso");
         this.referencia = q(`[name=${CASA}]`);
         this.casa = q(".o_dcasa_ubic_casa");
@@ -148,6 +151,7 @@ export class CheckoutUbicacion extends Interaction {
             this.llenadoPorElMapa.add("street");
             this.llenadoPorElMapa.add("city");
         }
+        this.vigilarErrores();
         this.etiquetarCalle(true);
         this.modo();
         const Mapa = window.DcasaMapaEntrega;
@@ -155,6 +159,10 @@ export class CheckoutUbicacion extends Interaction {
         this.addListener(this.botonSi, "click", () => this.confirmar(true));
         this.addListener(this.botonGps, "click", () => {
             this.alinearAlLlegar = true;
+        });
+        this.addListener(q(".o_dcasa_ubic_corregir"), "click", () => {
+            this.direccionAbierta = true;
+            this.resumirDireccion();
         });
         this.addListener(this.cruceSi, "click", () => this.esAqui());
         this.addListener(this.cruceNo, "click", () => this.esOtraCasa());
@@ -186,11 +194,51 @@ export class CheckoutUbicacion extends Interaction {
         }
     }
 
+    /** Los errores que el servidor devuelve al enviar la dirección (``#errors``, arriba de la página): se leen como un aviso
+     *  (rol de alerta, a la vista) y, si es un dato que ya está registrado, con dos salidas claras: entrar a la cuenta o
+     *  escribirnos por WhatsApp (auditoría de claridad de D'CASA, 2026-11-28). */
+    vigilarErrores() {
+        const errores = document.getElementById("errors");
+        if (!errores) return;
+        errores.setAttribute("role", "alert");
+        errores.setAttribute("aria-live", "assertive");
+        const revisar = () => {
+            document.querySelector(".o_dcasa_errores_ayuda")?.remove();
+            const texto = errores.textContent.trim();
+            if (!texto) return;
+            errores.scrollIntoView({ block: "center", behavior: "smooth" });
+            if (!/ya está registrado/.test(texto)) return;
+            const ayuda = document.createElement("div");
+            ayuda.className = "o_dcasa_errores_ayuda";
+            const entrar = document.createElement("a");
+            entrar.className = "btn btn-primary";
+            entrar.href = "/web/login?redirect=" + encodeURIComponent("/shop/checkout");
+            entrar.textContent = "Entrar a mi cuenta";
+            ayuda.append(entrar);
+            const wa = document.querySelector('a[href*="api.whatsapp.com/send"]')?.href;
+            if (wa) {
+                const escribir = document.createElement("a");
+                escribir.className = "btn btn-outline-primary";
+                escribir.href = wa;
+                escribir.target = "_blank";
+                escribir.rel = "noopener";
+                escribir.textContent = "Escribirnos por WhatsApp";
+                ayuda.append(escribir);
+            }
+            errores.after(ayuda);
+        };
+        this.observadorErrores = new MutationObserver(revisar);
+        this.observadorErrores.observe(errores, { childList: true, subtree: true, characterData: true });
+    }
+
     destroy() {
+        this.observadorErrores?.disconnect();
+        document.querySelector(".o_dcasa_errores_ayuda")?.remove();
         clearTimeout(this.reloj);
         clearTimeout(this.relojBuscar);
         clearTimeout(this.relojTexto);
         this.mapa?.destruir();
+        this.form?.classList.remove("o_dcasa_dir_resumida");
         this.etiquetarCalle(false);
         this.ponerCasa(true);
         this.lugarCasa?.remove();
@@ -207,6 +255,7 @@ export class CheckoutUbicacion extends Interaction {
         this.referencia.required = true;
         this.quitarFalta(this.faltaPunto);
         this.ponerCasa(enMapa);
+        this.resumirDireccion();
     }
 
     /** Con el mapa, el número de casa va en el bloque (debajo de «¿Es aquí?»). Al «Escribir», después de la calle y la
@@ -292,8 +341,26 @@ export class CheckoutUbicacion extends Interaction {
         this.oculto("cruce_ok").value = "";
         this.cruceOk = false;
         this.ok.classList.add("d-none");
+        this.resumirDireccion();
         this.quitarFalta(this.faltaTarjeta);
         this.mostrarBotones();
+    }
+
+    /** Con el punto confirmado y la calle y la ciudad llenadas por el mapa, esas filas se esconden y un renglón dice cómo
+     *  quedó la dirección («Corregir» las abre). Nunca esconde un campo vacío ni uno que escribió la clienta, ni en el
+     *  modo «Escribir»: ahí la dirección es lo que escribe (auditoría de claridad de D'CASA, 2026-11-28). */
+    resumirDireccion() {
+        const campo = (n) => this.form?.querySelector(`[name=${n}]`);
+        const calle = campo("street"), ciudad = campo("city");
+        const llenas = !!(calle?.value.trim() && ciudad?.value.trim());
+        const delMapa = this.llenadoPorElMapa.has("street") && this.llenadoPorElMapa.has("city");
+        const resumir = this.enMapa() && this.confirmado() && llenas && delMapa && !this.direccionAbierta;
+        this.form?.classList.toggle("o_dcasa_dir_resumida", resumir);
+        this.resumen?.classList.toggle("d-none", !resumir);
+        if (resumir && this.resumenTexto) {
+            this.resumenTexto.textContent =
+                `Su dirección: ${calle.value.trim()}, ${ciudad.value.trim()}. Solo falta su número de casa.`;
+        }
     }
 
     /** Con el aviso de cruce, «📍 Es aquí» / «🏠 Es otra casa» en lugar de «Sí, aquí es». */
@@ -319,6 +386,7 @@ export class CheckoutUbicacion extends Interaction {
     /** Escribió en la calle o la ciudad: si cambia lo que se compara con el punto, se vuelve a ver el cruce. */
     alEscribir(nombre) {
         this.llenadoPorElMapa.delete(nombre);
+        this.resumirDireccion();
         clearTimeout(this.relojTexto);
         this.relojTexto = setTimeout(() => {
             if (this.ultimo?.bueno && this.zonaValida && this.textoEscrito() !== this.textoPrevia) {
@@ -444,6 +512,8 @@ export class CheckoutUbicacion extends Interaction {
         this.ancla = { lat: this.ultimo.lat, lon: this.ultimo.lon };
         this.movido = false;
         this.ok.classList.remove("d-none");
+        this.direccionAbierta = false;
+        this.resumirDireccion();
         this.mostrarBotones();
         this.quitarFalta(this.faltaPunto);
         this.quitarFalta(this.faltaTarjeta);

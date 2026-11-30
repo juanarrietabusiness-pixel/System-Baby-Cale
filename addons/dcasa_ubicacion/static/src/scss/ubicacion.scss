@@ -297,6 +297,49 @@ $dcasa-ubic-salvia: #4F6B58;
         margin: 10px 0 0;
     }
 
+    // La instrucción de arriba: qué tocar y qué se llena solo (auditoría de claridad de D'CASA, 2026-11-28).
+    .o_dcasa_ubic_guia {
+        margin: 0 0 12px;
+        font-size: 16px;
+        line-height: 1.4;
+        color: $dcasa-ubic-navy;
+
+        b {
+            font-weight: 700;
+        }
+    }
+
+    // Ya con el «Listo», la instrucción sobra.
+    .o_dcasa_ubic_marco:has(.o_dcasa_ubic_ok:not(.d-none)) .o_dcasa_ubic_guia {
+        display: none;
+    }
+
+    // Con el punto confirmado, la calle y la ciudad que llenó el mapa se resumen en un renglón.
+    .o_dcasa_ubic_resumen {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 4px 8px;
+        margin: 8px 0 0;
+        font-size: 15px;
+        line-height: 1.35;
+        text-align: center;
+        color: $dcasa-ubic-gris;
+
+        &.d-none {
+            display: none !important;
+        }
+
+        .o_dcasa_ubic_corregir {
+            min-height: 44px;
+            padding: 0 8px;
+            font-weight: 700;
+            color: $dcasa-ubic-naranja-fuerte;
+            text-decoration: underline;
+        }
+    }
+
     .o_dcasa_ubic_ok {
         display: flex;
         align-items: center;
@@ -491,5 +534,56 @@ $dcasa-ubic-salvia: #4F6B58;
     &.o_dcasa_por_cotizar {
         overflow: visible;
         text-overflow: clip;
+    }
+}
+
+// La calle, la ciudad y el código postal que llenó el mapa se esconden mientras el punto esté confirmado: queda el resumen.
+form.o_dcasa_dir_resumida {
+    #div_street,
+    #div_city,
+    #div_zip {
+        display: none !important;
+    }
+}
+
+// Los errores del servidor al enviar la dirección («Ese correo ya está registrado…»): Odoo los pone arriba en un titular
+// enorme y en rojo. Aquí, un aviso legible (16 px, caja con borde) y, si es un dato repetido, dos salidas claras
+// (auditoría de claridad de D'CASA, 2026-11-28).
+#errors {
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    border: 2px solid #B42318; // rojo oscuro (7:1 sobre blanco)
+    border-radius: 14px;
+    background: #fff;
+
+    &:empty {
+        display: none;
+    }
+
+    h5.text-danger {
+        margin: 0 0 10px;
+        font-size: 1rem;
+        font-weight: 600;
+        line-height: 1.4;
+        letter-spacing: 0;
+        text-transform: none;
+        color: $dcasa-ubic-navy !important;
+    }
+}
+
+.o_dcasa_errores_ayuda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0 0 16px;
+
+    .btn {
+        flex: 1 1 200px;
+        min-height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+        font-weight: 600;
     }
 }

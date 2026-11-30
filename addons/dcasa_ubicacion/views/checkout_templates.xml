@@ -51,6 +51,10 @@
                          hermano siguiente lo despeja; oculto, los modos se corrían a la derecha. -->
                     <p class="o_dcasa_ubic_falta o_dcasa_ubic_falta_punto d-none" role="alert" tabindex="-1"/>
                     <div class="o_dcasa_ubic_parte_mapa">
+                        <!-- Una sola instrucción, arriba: qué tocar y qué se llena solo (auditoría de claridad de D'CASA,
+                             2026-11-28, traída a Baby Caleb el 2026-11-30). Se esconde con el «Listo» (ubicacion.scss). -->
+                        <p class="o_dcasa_ubic_guia">Toque <b>«Mi ubicación»</b> y listo: su calle y su ciudad se llenan
+                            solas. Solo falta su número de casa.</p>
                         <button type="button" class="btn btn-primary o_dcasa_ubic_gps">
                             <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'gps'"/></t>Mi ubicación</button>
                         <!-- Como en /u (auditoría 2): un regalo no es «Mi ubicación». -->
@@ -87,6 +91,12 @@
                             <button type="button" class="btn btn-primary o_dcasa_ubic_si" disabled="disabled">
                                 <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'listo'"/></t>Sí, aquí es</button>
                             <p class="o_dcasa_ubic_ok d-none"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'listo'"/></t>Listo</p>
+                            <!-- Con el punto confirmado, la calle y la ciudad que llenó el mapa se esconden y se resumen aquí:
+                                 así se ve que ya están y que solo falta el número de casa. «Corregir» las vuelve a abrir. -->
+                            <p class="o_dcasa_ubic_resumen d-none">
+                                <span class="o_dcasa_ubic_resumen_texto"/>
+                                <button type="button" class="btn btn-link o_dcasa_ubic_corregir">Corregir</button>
+                            </p>
                         </div>
                     </div>
                     <input type="hidden" name="dcasa_ubic_lat"/>

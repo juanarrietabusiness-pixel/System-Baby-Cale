@@ -62,8 +62,11 @@ class DcasaUbicacion(models.AbstractModel):
                                     'coordenadas')
         zona = self._zona(*valido)
         if not geo.en_cobertura(zona):
-            raise UbicacionInvalida(self.env._('Ese punto no está en Panamá (o está en el mar). Revise el mapa y '
-                                               'marque el lugar de entrega.'), 'fuera_de_panama')
+            # No dice «no está en Panamá» de un punto que sí lo está pero queda lejos de donde se entrega: dice qué
+            # hacer (auditoría de claridad de D'CASA, 2026-11-28, traída a Baby Caleb).
+            raise UbicacionInvalida(self.env._('Ese punto queda lejos de donde entregamos (o está en el mar). Revise '
+                                               'el mapa y marque el lugar de entrega; si es correcto, escríbanos por '
+                                               'WhatsApp.'), 'fuera_de_panama')
         return valido[0], valido[1], zona
 
     @api.model
