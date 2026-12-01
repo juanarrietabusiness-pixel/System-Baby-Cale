@@ -31,11 +31,11 @@
   // Worker a Worker SIEMPRE por service binding: Cloudflare rechaza (error 1042) la URL pública entre Workers de la misma cuenta.
   //   DCASA: el Worker `dcasa` (el que está delante de Odoo). En producción todavía no está desplegado: hasta que exista,
   //          Cloudflare rechaza el despliegue de ESTE entorno (el destino de un binding tiene que existir).
-  //   PUENTE: el puente de WhatsApp por QR (puente-wa/). Descomentar cuando ESE Worker ya esté publicado; mientras tanto el
-  //          canal de WhatsApp aparece en /salud como «le falta PUENTE» y el resto del bot funciona (docs/JUAN.md).
+  //   PUENTE: el puente de WhatsApp por QR (puente-wa/). En producción, encendido desde el 2026-12-01 (el Worker
+  //          `sistemabk-puente-wa` ya está publicado). En staging sigue comentado: su puente no existe todavía.
   "services": [
-    { "binding": "DCASA", "service": "sistemabk", "entrypoint": "JuanEntrada" }
-    // , { "binding": "PUENTE", "service": "sistemabk-puente-wa" }
+    { "binding": "DCASA", "service": "sistemabk", "entrypoint": "JuanEntrada" },
+    { "binding": "PUENTE", "service": "sistemabk-puente-wa" }
   ],
 
   // UTC. Cada hora (minuto 23): renueva la llave de Instagram si toca, ¿sigue conectado el puente? ¿se alcanzó el tope de IA?
