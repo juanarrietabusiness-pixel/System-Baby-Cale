@@ -466,9 +466,9 @@ class PaymentTransaction(models.Model):
         delante («PFC…-» + la nuestra) y entonces preguntar por la nuestra no la encuentra (pasó en producción el
         2026-11-30: cobrado en Tilopay y el pedido sin confirmar). Se piden los movimientos de la cuenta de esos días y
         se evalúan igual que ``consult``: solo cuentan las filas de ESTA orden (``api_tilopay.es_nuestra_orden``), con
-        el monto, la moneda y el entorno exactos. Devuelve lo evaluado si Tilopay tiene algo de esta orden; ``None`` si
-        tampoco ahí aparece o si la pregunta falla (queda lo que dijo ``consult``; nunca se deduce «pagado» de un
-        error)."""
+        el monto, la moneda y el entorno exactos. Devuelve lo evaluado si Tilopay tiene alguna fila de esta orden;
+        ``None`` si tampoco ahí aparece, si la respuesta no tiene la forma esperada o si la pregunta falla (queda lo que
+        dijo ``consult``; nunca se deduce «pagado» de un error)."""
         self.ensure_one()
         try:
             cuerpo = cliente.consultar_movimientos(self.create_date - MARGEN_DE_LOS_MOVIMIENTOS,
@@ -477,7 +477,9 @@ class PaymentTransaction(models.Model):
             _logger.info('Tilopay: no se pudieron pedir los movimientos para %s: %s', self.reference, error)
             return None
         datos = api_tilopay.evaluar_consulta(cuerpo, self.dcasa_tilopay_orden, monto, self.currency_id.name, entorno)
-        if datos['veredicto'] == api_tilopay.SIN_REGISTRO:
+        if datos['veredicto'] in (api_tilopay.SIN_REGISTRO, api_tilopay.INVALIDO):
+            # Una lista con otra forma (la documentación de ``consultTransactions`` no dice si pagina) no cuenta: si no,
+            # cada carrito abandonado quedaría «inválido», con nota, y no vencería a las 24 horas.
             return None
         _logger.info('Tilopay: la transacción %s apareció en los movimientos de la cuenta (%s).', self.reference,
                      datos['veredicto'])

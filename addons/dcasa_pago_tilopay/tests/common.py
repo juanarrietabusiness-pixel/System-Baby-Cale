@@ -59,6 +59,7 @@ class SimuladorTilopay:
         self.prefijo = PREFIJO
         self.consult_pone_el_prefijo = False
         self.sin_movimientos = False
+        self.movimientos_con_otra_forma = False
         self._parche = None
 
     # -- control de la prueba
@@ -162,6 +163,8 @@ class SimuladorTilopay:
                 fila = dict(original)
                 fila['id'] = fila.pop('id_tilopay', None)
                 filas.append(fila)
+        if self.movimientos_con_otra_forma:      # p. ej. paginada: la lista dentro de un objeto
+            return RespuestaFalsa(200, {'type': '200', 'message': '', 'response': {'data': filas, 'page': 1}})
         return RespuestaFalsa(200, {'type': '200', 'message': '', 'response': filas})
 
 

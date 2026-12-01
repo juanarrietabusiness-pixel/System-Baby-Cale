@@ -186,3 +186,22 @@ class TestUnPagoConPrefijoSeConfirmaSolo(ComunTilopay, TransactionCase):
             tx.dcasa_tilopay_consulta = False
             self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'aprobado')
         self.assertEqual(tx.state, 'done')
+
+    def test_movimientos_con_otra_forma_no_dejan_notas_ni_impiden_que_venza(self):
+        """Si ``consultTransactions`` respondiera con otra forma (paginada, por ejemplo), un carrito abandonado sigue
+        como «sin_registro»: sin nota de «respuesta inválida» y vence a las 24 horas como siempre."""
+        pedido = self.pedido()
+        with SimuladorTilopay() as tilopay:
+            tilopay.movimientos_con_otra_forma = True
+            tx, orden = self.abrir(tilopay, pedido)
+            otra, orden_otra = self.abrir(tilopay, self.pedido())
+            tilopay.aprobar(f'{PREFIJO}-{orden_otra}', otra.amount)
+            notas = len(pedido.message_ids)
+            self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'sin_registro')
+            self.assertEqual(tx.dcasa_tilopay_veredicto, api.SIN_REGISTRO)
+            self.assertEqual(len(pedido.message_ids), notas, 'ninguna nota por un carrito abandonado')
+            self.envejecer(tx, hours=25)
+            tx.dcasa_tilopay_consulta = fields.Datetime.now() - timedelta(hours=4)
+            otra.dcasa_tilopay_revision = True          # que la tarea solo mire la de esta prueba
+            self.env['payment.transaction']._cron_dcasa_tilopay_reconciliar()
+        self.assertEqual(tx.state, 'cancel', 'vence como cualquier carrito abandonado')
