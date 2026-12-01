@@ -16,6 +16,7 @@ LLAVE = 'LLAVE-DE-PRUEBA-0001-NO-ES-REAL'
 USUARIO = 'USUARIO-DE-PRUEBA-0002-NO-ES-REAL'
 CLAVE = 'CLAVE-DE-PRUEBA-0003-NO-ES-REAL'
 SECRETOS = (LLAVE, USUARIO, CLAVE)
+PREFIJO = 'PFC032337'          # el prefijo que la cuenta de Tilopay de D'CASA le pone a la orden (panel, 2026-11-30)
 ENTORNO_DE_PRUEBA = {'TILOPAY_API_KEY': LLAVE, 'TILOPAY_API_USER': USUARIO, 'TILOPAY_API_PASSWORD': CLAVE,
                      'TILOPAY_ENTORNO': 'prueba'}
 
@@ -38,7 +39,13 @@ class SimuladorTilopay:
 
     ``falla`` = ``'tiempo'`` | ``'red'`` | ``'http500'`` | ``'basura'`` | ``'vacio'``; ``claves_buenas`` = ``False``
     para que el inicio de sesión dé 401; ``entorno`` = lo que dice ``environment`` en las filas; ``pagos[orden]`` = las
-    filas de ``consult`` (se llenan con ``aprobar``/``rechazar``)."""
+    filas de ``consult`` (se llenan con ``aprobar``/``rechazar``).
+
+    El prefijo de la cuenta (lo que hace la cuenta de Tilopay de D'CASA: guarda «PFC032337-» + nuestra orden): se
+    aprueba con la orden ya prefijada (``aprobar(f'{PREFIJO}-{orden}', …)``). ``consult_pone_el_prefijo = True``:
+    ``consult`` con la nuestra encuentra la prefijada y la devuelve así; ``False``: solo la encuentra con el prefijo.
+    ``consultTransactions`` devuelve las filas de TODAS las órdenes (con ``id`` en vez de ``id_tilopay``), salvo con
+    ``sin_movimientos = True`` (responde como una ruta que no existe)."""
 
     def __init__(self, entorno='Test'):
         self.llamadas = []            # [(ruta, cuerpo, cabeceras)]
@@ -49,6 +56,9 @@ class SimuladorTilopay:
         self.token = 'tok-' + uuid.uuid4().hex
         self.tokens_vigentes = {self.token}
         self.ordenes_creadas = set()
+        self.prefijo = PREFIJO
+        self.consult_pone_el_prefijo = False
+        self.sin_movimientos = False
         self._parche = None
 
     # -- control de la prueba
@@ -111,6 +121,8 @@ class SimuladorTilopay:
             return self._crear_pago(json)
         if ruta == api.RUTA_CONSULTA:
             return self._consultar(json)
+        if ruta == api.RUTA_MOVIMIENTOS and not self.sin_movimientos:
+            return self._movimientos(json)
         return RespuestaFalsa(404, {'message': 'no existe'})
 
     def _crear_pago(self, cuerpo):
@@ -133,9 +145,23 @@ class SimuladorTilopay:
         if cuerpo.get('key') != LLAVE:
             return RespuestaFalsa(200, {'type': '403', 'message': 'llave inválida'})
         filas = self.pagos.get(cuerpo.get('orderNumber'))
+        if not filas and self.consult_pone_el_prefijo:
+            filas = self.pagos.get(f"{self.prefijo}-{cuerpo.get('orderNumber')}")
         if not filas:
             orden = cuerpo.get('orderNumber')
             return RespuestaFalsa(200, {'type': '400', 'message': f'Order number: {orden} does not exist'})
+        return RespuestaFalsa(200, {'type': '200', 'message': '', 'response': filas})
+
+    def _movimientos(self, cuerpo):
+        if cuerpo.get('key') != LLAVE:
+            return RespuestaFalsa(200, {'type': '403', 'message': 'llave inválida'})
+        assert cuerpo.get('startDate') < cuerpo.get('endDate'), 'un periodo de verdad'
+        filas = []
+        for de_la_orden in self.pagos.values():
+            for original in de_la_orden:
+                fila = dict(original)
+                fila['id'] = fila.pop('id_tilopay', None)
+                filas.append(fila)
         return RespuestaFalsa(200, {'type': '200', 'message': '', 'response': filas})
 
 

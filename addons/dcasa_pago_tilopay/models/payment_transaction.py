@@ -68,6 +68,10 @@ PRESUPUESTO_DEL_CRON = 40
 # Las rutas web (retorno, aviso, estado) solo consultan lo reciente; lo viejo lo deja a la tarea, que va en orden.
 VENTANA_DE_LAS_RUTAS = timedelta(hours=3)
 ORIGENES_WEB = ('retorno', 'aviso', 'estado')
+# El plan B (los movimientos de la cuenta, cuando ``consult`` no reconoce nuestra orden por el prefijo de la cuenta):
+# desde un día antes de crearse la transacción hasta un día después de ahora (la hora de Tilopay puede ser otra zona).
+# El reloj de «Estado del pago» (cada pocos segundos) no lo usa: lo usan el retorno, el aviso y la tarea.
+MARGEN_DE_LOS_MOVIMIENTOS = timedelta(days=1)
 SEGUNDOS_ENTRE_SENALES = 60
 # Una fila de Tilopay con un estado que el código no entiende, sin resolverse pasada esta edad, se le cuenta a Gerencia.
 EDAD_PARA_AVISAR_UN_ESTADO_RARO = timedelta(hours=1)
@@ -428,18 +432,15 @@ class PaymentTransaction(models.Model):
             return 'espera'
         tx.dcasa_tilopay_consulta = ahora
         try:
-            cuerpo = proveedor._dcasa_tilopay_cliente(prioritario).consultar(tx.dcasa_tilopay_orden)
+            cliente = proveedor._dcasa_tilopay_cliente(prioritario)
+            cuerpo = cliente.consultar(tx.dcasa_tilopay_orden)
         except api_tilopay.ErrorTilopay as error:
             if error.tipo == 'ocupado':
                 tx.dcasa_tilopay_consulta = consulta_anterior       # no se preguntó: no cuenta como pregunta
                 return 'saturada'
             _logger.warning('Tilopay (%s): no se pudo consultar la transacción %s: %s', origen, tx.reference, error)
             return 'sin_respuesta'
-        monto = Decimal(float_repr(float_round(tx.amount, precision_digits=2), 2))
-        datos = api_tilopay.evaluar_consulta(
-            cuerpo, tx.dcasa_tilopay_orden, monto, tx.currency_id.name, proveedor._dcasa_tilopay_entorno())
-        datos = tx._dcasa_tilopay_coherente_con_su_modo(datos)
-        datos = tx._dcasa_tilopay_coherente_con_el_pedido(datos)
+        datos = tx._dcasa_tilopay_evaluar(cliente, cuerpo, origen, ahora)
         datos['reference'] = tx.reference
         datos['navegador_cancelo'] = bool(navegador_cancelo)
         tx._process(CODIGO, datos)
@@ -447,6 +448,40 @@ class PaymentTransaction(models.Model):
         if datos['veredicto'] == api_tilopay.APROBADO:
             tx._dcasa_tilopay_adelantar_el_cierre()
         return datos['veredicto']
+
+    def _dcasa_tilopay_evaluar(self, cliente, cuerpo, origen, ahora):
+        """Lo que contestó ``consult``, evaluado (con el plan B de los movimientos si no reconoce nuestra orden; el
+        reloj de «Estado del pago» no lo usa) y cotejado con el modo en que nació la transacción y con el pedido."""
+        self.ensure_one()
+        monto = Decimal(float_repr(float_round(self.amount, precision_digits=2), 2))
+        entorno = self.provider_id._dcasa_tilopay_entorno()
+        datos = api_tilopay.evaluar_consulta(cuerpo, self.dcasa_tilopay_orden, monto, self.currency_id.name, entorno)
+        if datos['veredicto'] == api_tilopay.SIN_REGISTRO and origen != 'estado':
+            datos = self._dcasa_tilopay_buscar_en_los_movimientos(cliente, monto, entorno, ahora) or datos
+        datos = self._dcasa_tilopay_coherente_con_su_modo(datos)
+        return self._dcasa_tilopay_coherente_con_el_pedido(datos)
+
+    def _dcasa_tilopay_buscar_en_los_movimientos(self, cliente, monto, entorno, ahora):
+        """El plan B cuando ``consult`` no reconoce nuestra orden: hay cuentas de Tilopay que la guardan con su prefijo
+        delante («PFC…-» + la nuestra) y entonces preguntar por la nuestra no la encuentra (pasó en producción el
+        2026-11-30: cobrado en Tilopay y el pedido sin confirmar). Se piden los movimientos de la cuenta de esos días y
+        se evalúan igual que ``consult``: solo cuentan las filas de ESTA orden (``api_tilopay.es_nuestra_orden``), con
+        el monto, la moneda y el entorno exactos. Devuelve lo evaluado si Tilopay tiene algo de esta orden; ``None`` si
+        tampoco ahí aparece o si la pregunta falla (queda lo que dijo ``consult``; nunca se deduce «pagado» de un
+        error)."""
+        self.ensure_one()
+        try:
+            cuerpo = cliente.consultar_movimientos(self.create_date - MARGEN_DE_LOS_MOVIMIENTOS,
+                                                   ahora + MARGEN_DE_LOS_MOVIMIENTOS)
+        except api_tilopay.ErrorTilopay as error:
+            _logger.info('Tilopay: no se pudieron pedir los movimientos para %s: %s', self.reference, error)
+            return None
+        datos = api_tilopay.evaluar_consulta(cuerpo, self.dcasa_tilopay_orden, monto, self.currency_id.name, entorno)
+        if datos['veredicto'] == api_tilopay.SIN_REGISTRO:
+            return None
+        _logger.info('Tilopay: la transacción %s apareció en los movimientos de la cuenta (%s).', self.reference,
+                     datos['veredicto'])
+        return datos
 
     def _dcasa_tilopay_marcar_senal(self, ahora):
         """Anota que llegó un retorno o un aviso de esta orden (a lo más una vez por minuto). La fila ya está bloqueada
@@ -631,11 +666,19 @@ class PaymentTransaction(models.Model):
 
     @api.model
     def _dcasa_tilopay_buscar(self, orden):
-        """La transacción de Tilopay con esa orden (la nuestra), o vacío. Igualdad exacta, sin armar SQL con texto."""
+        """La transacción de Tilopay con esa orden (la nuestra), o vacío. Igualdad exacta, sin armar SQL con texto. Si
+        la orden llega con el prefijo de la cuenta de Tilopay delante («PFC…-S02065-…»), se busca también sin él (otra
+        vez por igualdad exacta)."""
         orden = api_tilopay.orden_valida(orden)
         if not orden:
             return self.browse()
-        return self.sudo().search([('dcasa_tilopay_orden', '=', orden), ('provider_id.code', '=', CODIGO)], limit=1)
+        Tx = self.sudo()
+        for candidata in (orden, api_tilopay.orden_sin_prefijo(orden)):
+            if candidata:
+                tx = Tx.search([('dcasa_tilopay_orden', '=', candidata), ('provider_id.code', '=', CODIGO)], limit=1)
+                if tx:
+                    return tx
+        return Tx.browse()
 
     # ------------------------------------------------------------------ la tarea programada
 

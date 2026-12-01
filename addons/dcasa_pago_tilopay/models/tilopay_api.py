@@ -14,6 +14,9 @@ Reglas que no se negocian (docs/TILOPAY.md):
   pendiente. Nunca se deduce «pagado» de un error.
 * Lo único que puede decir «pagado» es ``evaluar_consulta``: una fila **aprobada** de ``consult`` con la orden que
   guardamos, el monto y la moneda exactos del pedido y el entorno que esperamos.
+* Algunas cuentas de Tilopay guardan la orden con un **prefijo de la cuenta** delante («PFC…-» + la nuestra: así sale
+  en su panel). Se reconoce con ``es_nuestra_orden`` (un solo prefijo de letras y números, la nuestra entera al final)
+  y, si ``consult`` con la nuestra no la encuentra, se busca en los movimientos de esos días (``consultTransactions``).
 """
 import base64
 import binascii
@@ -43,6 +46,7 @@ HOST = 'https://app.tilopay.com'
 RUTA_LOGIN = '/api/v1/login'
 RUTA_PAGO = '/api/v1/processPayment'
 RUTA_CONSULTA = '/api/v1/consult'
+RUTA_MOVIMIENTOS = '/api/v1/consultTransactions'   # los movimientos de la cuenta entre dos fechas (el plan B)
 
 TIEMPO_ESPERA = (5, 10)        # (conectar, leer) en segundos: corto a propósito, la tienda no se cuelga por Tilopay
 # Llamadas a Tilopay a la vez, por proceso. Con ``workers = 0`` (un solo proceso) es el tope de toda la tienda; si algún
@@ -66,6 +70,10 @@ CAPTURA_VALIDA = frozenset({'capture', 'captura', 'captured', 'capturado'})
 RE_ORDEN = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{5,63}$')
 
 _CLAVES_DE_ORDEN = ('orderNumber', 'order_number', 'ordernumber', 'orden', 'order')
+
+# El prefijo que algunas cuentas de Tilopay le ponen a la orden («PFC032337-» + la nuestra; visto en producción el
+# 2026-11-30): letras y números, sin guion, y un guion que lo separa. Nada más se acepta delante de la nuestra.
+RE_PREFIJO_DE_LA_CUENTA = re.compile(r'[A-Za-z0-9]{1,24}')
 _ENVOLTURAS = ('data', 'response', 'payload', 'transaction')
 
 # Veredictos de ``evaluar_consulta``.
@@ -192,6 +200,34 @@ def extraer_orden(parametros):
         if isinstance(interior, dict):
             mirar(interior)
     return encontradas.pop() if len(encontradas) == 1 else None
+
+
+def es_nuestra_orden(valor, orden):
+    """¿``valor`` (el ``orderNumber`` de una fila de Tilopay, o el ``order`` de un retorno) es ``orden``, la nuestra?
+
+    Sí si es igual (sin espacios al borde) o si es **un** prefijo de la cuenta de Tilopay (letras y números), un guion
+    y la nuestra completa: «PFC032337-S02065-2c14921b» es «S02065-2c14921b». Nuestras órdenes llevan 8 caracteres al
+    azar y son únicas para siempre, así que ninguna otra orden de la cuenta termina igual. Mayúsculas y minúsculas
+    cuentan: «s02065-…» no es la nuestra."""
+    if isinstance(valor, bool) or not isinstance(valor, (str, int)) or not isinstance(orden, str) or not orden:
+        return False
+    texto = str(valor).strip()
+    if texto == orden:
+        return True
+    prefijo, guion, resto = texto.partition('-')
+    return bool(guion) and resto == orden and bool(RE_PREFIJO_DE_LA_CUENTA.fullmatch(prefijo))
+
+
+def orden_sin_prefijo(texto):
+    """La orden de un retorno o un aviso sin el prefijo de la cuenta de Tilopay («PFC…-S02065-…» → «S02065-…»), o
+    ``None`` si no tiene esa forma. Solo sirve para BUSCAR la transacción (la búsqueda sigue siendo exacta)."""
+    texto = orden_valida(texto)
+    if not texto:
+        return None
+    prefijo, guion, resto = texto.partition('-')
+    if not guion or not RE_PREFIJO_DE_LA_CUENTA.fullmatch(prefijo):
+        return None
+    return orden_valida(resto)
 
 
 def orden_de_return_data(texto):
@@ -379,6 +415,17 @@ class Cliente:
             raise ErrorTilopay('claves', 'Tilopay no aceptó el token')
         return cuerpo
 
+    def consultar_movimientos(self, desde, hasta):
+        """El cuerpo de ``consultTransactions``: los movimientos de la cuenta entre dos fechas (``datetime``), aprobados
+        o no. Es el plan B cuando ``consult`` no reconoce nuestra orden porque la cuenta le puso su prefijo: la misma
+        forma (``type`` y la lista ``response``), así que se evalúa igual, con ``evaluar_consulta``."""
+        estado, cuerpo = self._post(RUTA_MOVIMIENTOS, {
+            'key': self._creds.llave, 'startDate': desde.strftime('%Y-%m-%d %H:%M:%S'),
+            'endDate': hasta.strftime('%Y-%m-%d %H:%M:%S'), 'onlyAproved': 0})
+        if estado == 401:
+            raise ErrorTilopay('claves', 'Tilopay no aceptó el token')
+        return cuerpo
+
 
 # ------------------------------------------------------------------ la decisión
 
@@ -435,8 +482,9 @@ def _juzgar_fila_aprobada(dato, fila, monto, moneda, entorno):
     captura = str(fila.get('capture') or '').strip().lower()
     if captura and captura not in CAPTURA_VALIDA:
         return dato(CAPTURA, detalle=f'el pago no está capturado ({limpiar(captura)})', entorno_visto=entorno_visto)
+    # ``consult`` trae ``id_tilopay``; ``consultTransactions`` (el plan B), ``id``.
     return dato(APROBADO, detalle='aprobado', entorno_visto=entorno_visto, monto=monto_visto, moneda=moneda_vista,
-                id_tilopay=limpiar(fila.get('id_tilopay')), autorizacion=limpiar(fila.get('auth')))
+                id_tilopay=limpiar(fila.get('id_tilopay') or fila.get('id')), autorizacion=limpiar(fila.get('auth')))
 
 
 def evaluar_consulta(cuerpo, orden, monto, moneda, entorno):
@@ -445,6 +493,8 @@ def evaluar_consulta(cuerpo, orden, monto, moneda, entorno):
     ``monto`` (``Decimal``), ``moneda`` y ``orden`` salen de la transacción de Odoo; ``entorno`` es ``'prueba'`` o
     ``'produccion'`` (lo que declara el Worker). Solo ``APROBADO`` autoriza a marcar pagado, y solo si una (y solo una)
     fila de pago de esa orden trae ``code = 1``, el monto y la moneda **exactos**, el entorno esperado y está capturada.
+    Las filas de esa orden son las de ``es_nuestra_orden`` (igual, o con el prefijo de la cuenta de Tilopay delante):
+    sirve igual para ``consult`` y para los movimientos de ``consultTransactions``, que traen las de otras órdenes.
     """
     def dato(veredicto, **extra):
         return DatosVerificados(veredicto=veredicto, orden=orden, **extra)
@@ -458,7 +508,7 @@ def evaluar_consulta(cuerpo, orden, monto, moneda, entorno):
     filas = cuerpo.get('response')
     if not isinstance(filas, list):
         return dato(INVALIDO, detalle='la consulta no trajo una lista')
-    propias = [f for f in filas if isinstance(f, dict) and str(f.get('orderNumber', '')).strip() == orden]
+    propias = [f for f in filas if isinstance(f, dict) and es_nuestra_orden(f.get('orderNumber'), orden)]
     if not propias:
         return dato(SIN_REGISTRO, detalle='Tilopay no tiene esa orden todavía')
 

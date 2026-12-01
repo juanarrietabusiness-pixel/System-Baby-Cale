@@ -362,6 +362,14 @@ personas del equipo con sesión iniciada**: un visitante no puede abrirlo (§3, 
 2. La **especificación del webhook de `processPayment`**: campos, formato, firma y **cómo se registra la URL** de la cuenta.
 3. Las **direcciones IP** desde las que salen esos avisos (para lista blanca, si se quiere).
 4. Qué trae exactamente `order` en la redirección (¿nuestro `orderNumber` o un número de Tilopay como `TPYS-…`?).
+   **Visto en producción (2026-11-30):** la cuenta de Tilopay de D'CASA guarda la orden con **un prefijo de la cuenta
+   y un guion delante** (`PFC…-` + la nuestra: así sale en su panel). La consulta exigía la orden exacta, así que un
+   pago cobrado se quedó en «Estamos confirmando tu pago» con «Última respuesta: sin_registro». Arreglo (el mismo en
+   Baby Caleb y en D'CASA): `es_nuestra_orden` acepta **un** prefijo de letras y números + guion + la nuestra entera;
+   el retorno busca también sin el prefijo; y si `consult` con la nuestra no la encuentra, el retorno, el aviso y la
+   tarea la buscan en los movimientos de la cuenta de esos días (`consultTransactions`, plan B; el reloj de «Estado
+   del pago» no). Falta saber por escrito de dónde sale el prefijo y si `consult` lo pone solo (`tests/test_prefijo.py`
+   prueba los dos casos).
 5. Los valores de `environment` en `consult` (producción vs pruebas), el `type` de una fila de reembolso o reverso, y el de `capture`.
 6. Si una orden **rechazada** puede reintentarse con el mismo `orderNumber` en la misma página (el diseño supone que sí).
 7. **Largo máximo** de `orderNumber`, vigencia de la dirección de pago, tope de monto por transacción y límite de llamadas por minuto.
