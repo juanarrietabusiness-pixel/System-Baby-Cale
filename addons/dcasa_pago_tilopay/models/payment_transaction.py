@@ -68,10 +68,6 @@ PRESUPUESTO_DEL_CRON = 40
 # Las rutas web (retorno, aviso, estado) solo consultan lo reciente; lo viejo lo deja a la tarea, que va en orden.
 VENTANA_DE_LAS_RUTAS = timedelta(hours=3)
 ORIGENES_WEB = ('retorno', 'aviso', 'estado')
-# El plan B (los movimientos de la cuenta, cuando ``consult`` no reconoce nuestra orden por el prefijo de la cuenta):
-# desde un día antes de crearse la transacción hasta un día después de ahora (la hora de Tilopay puede ser otra zona).
-# El reloj de «Estado del pago» (cada pocos segundos) no lo usa: lo usan el retorno, el aviso y la tarea.
-MARGEN_DE_LOS_MOVIMIENTOS = timedelta(days=1)
 SEGUNDOS_ENTRE_SENALES = 60
 # Una fila de Tilopay con un estado que el código no entiende, sin resolverse pasada esta edad, se le cuenta a Gerencia.
 EDAD_PARA_AVISAR_UN_ESTADO_RARO = timedelta(hours=1)
@@ -431,16 +427,11 @@ class PaymentTransaction(models.Model):
         if consulta_anterior and (ahora - consulta_anterior).total_seconds() < ESPERA_ENTRE_CONSULTAS:
             return 'espera'
         tx.dcasa_tilopay_consulta = ahora
-        try:
-            cliente = proveedor._dcasa_tilopay_cliente(prioritario)
-            cuerpo = cliente.consultar(tx.dcasa_tilopay_orden)
-        except api_tilopay.ErrorTilopay as error:
-            if error.tipo == 'ocupado':
+        datos = tx._dcasa_tilopay_preguntar(prioritario, origen, ahora)
+        if isinstance(datos, str):
+            if datos == 'saturada':
                 tx.dcasa_tilopay_consulta = consulta_anterior       # no se preguntó: no cuenta como pregunta
-                return 'saturada'
-            _logger.warning('Tilopay (%s): no se pudo consultar la transacción %s: %s', origen, tx.reference, error)
-            return 'sin_respuesta'
-        datos = tx._dcasa_tilopay_evaluar(cliente, cuerpo, origen, ahora)
+            return datos
         datos['reference'] = tx.reference
         datos['navegador_cancelo'] = bool(navegador_cancelo)
         tx._process(CODIGO, datos)
@@ -449,14 +440,29 @@ class PaymentTransaction(models.Model):
             tx._dcasa_tilopay_adelantar_el_cierre()
         return datos['veredicto']
 
-    def _dcasa_tilopay_evaluar(self, cliente, cuerpo, origen, ahora):
-        """Lo que contestó ``consult``, evaluado (con el plan B de los movimientos si no reconoce nuestra orden; el
-        reloj de «Estado del pago» no lo usa) y cotejado con el modo en que nació la transacción y con el pedido."""
+    def _dcasa_tilopay_preguntar(self, prioritario, origen, ahora):
+        """Le pregunta a Tilopay (``consult`` y, si no reconoce nuestra orden, los movimientos de la cuenta) y devuelve
+        lo evaluado; o ``'saturada'`` (ya hay demasiadas llamadas, u otra petición está bajando los movimientos) o
+        ``'sin_respuesta'`` si no se pudo preguntar."""
+        self.ensure_one()
+        try:
+            cliente = self.provider_id._dcasa_tilopay_cliente(prioritario)
+            cuerpo = cliente.consultar(self.dcasa_tilopay_orden)
+            return self._dcasa_tilopay_evaluar(cliente, cuerpo, ahora)
+        except api_tilopay.ErrorTilopay as error:
+            if error.tipo == 'ocupado':
+                return 'saturada'
+            _logger.warning('Tilopay (%s): no se pudo consultar la transacción %s: %s', origen, self.reference, error)
+            return 'sin_respuesta'
+
+    def _dcasa_tilopay_evaluar(self, cliente, cuerpo, ahora):
+        """Lo que contestó ``consult``, evaluado (con el plan B de los movimientos si no reconoce nuestra orden) y
+        cotejado con el modo en que nació la transacción y con el pedido."""
         self.ensure_one()
         monto = Decimal(float_repr(float_round(self.amount, precision_digits=2), 2))
         entorno = self.provider_id._dcasa_tilopay_entorno()
         datos = api_tilopay.evaluar_consulta(cuerpo, self.dcasa_tilopay_orden, monto, self.currency_id.name, entorno)
-        if datos['veredicto'] == api_tilopay.SIN_REGISTRO and origen != 'estado':
+        if datos['veredicto'] == api_tilopay.SIN_REGISTRO:
             datos = self._dcasa_tilopay_buscar_en_los_movimientos(cliente, monto, entorno, ahora) or datos
         datos = self._dcasa_tilopay_coherente_con_su_modo(datos)
         return self._dcasa_tilopay_coherente_con_el_pedido(datos)
@@ -471,15 +477,17 @@ class PaymentTransaction(models.Model):
         dijo ``consult``; nunca se deduce «pagado» de un error)."""
         self.ensure_one()
         try:
-            cuerpo = cliente.consultar_movimientos(self.create_date - MARGEN_DE_LOS_MOVIMIENTOS,
-                                                   ahora + MARGEN_DE_LOS_MOVIMIENTOS)
+            cuerpo = cliente.movimientos_recientes(ahora)
         except api_tilopay.ErrorTilopay as error:
-            _logger.info('Tilopay: no se pudieron pedir los movimientos para %s: %s', self.reference, error)
+            if error.tipo == 'ocupado':
+                raise                   # otra petición los está bajando: esta pregunta queda para después
+            _logger.warning('Tilopay: no se pudieron pedir los movimientos para %s: %s', self.reference, error)
             return None
         datos = api_tilopay.evaluar_consulta(cuerpo, self.dcasa_tilopay_orden, monto, self.currency_id.name, entorno)
-        if datos['veredicto'] in (api_tilopay.SIN_REGISTRO, api_tilopay.INVALIDO):
-            # Una lista con otra forma (la documentación de ``consultTransactions`` no dice si pagina) no cuenta: si no,
-            # cada carrito abandonado quedaría «inválido», con nota, y no vencería a las 24 horas.
+        if datos['veredicto'] not in api_tilopay.VEREDICTOS_DE_LOS_MOVIMIENTOS:
+            # «Sin registro», una lista con otra forma (la documentación no dice si pagina) o un rechazo o pendiente
+            # de una lista sin comprobar: no cuenta. Si contara, un carrito abandonado quedaría «inválido», con nota y
+            # sin vencer, o un pago aprobado en un segundo intento se leería como rechazado.
             return None
         _logger.info('Tilopay: la transacción %s apareció en los movimientos de la cuenta (%s).', self.reference,
                      datos['veredicto'])

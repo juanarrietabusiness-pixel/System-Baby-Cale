@@ -242,6 +242,8 @@ class ComunTilopay(PreparaPedido):
         super().setUp()
         api.olvidar_tokens()
         self.addCleanup(api.olvidar_tokens)
+        api.olvidar_movimientos()
+        self.addCleanup(api.olvidar_movimientos)
         self.addCleanup(entorno().start().stop)
 
     def abrir(self, tilopay, pedido=None, monto=None):

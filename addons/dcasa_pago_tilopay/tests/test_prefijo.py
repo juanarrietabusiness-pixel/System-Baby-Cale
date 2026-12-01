@@ -128,16 +128,58 @@ class TestUnPagoConPrefijoSeConfirmaSolo(ComunTilopay, TransactionCase):
             self.assertEqual(tx._dcasa_tilopay_confirmar('retorno', navegador_cancelo=True), 'aprobado')
         self.assertEqual(tx.state, 'done')
 
-    def test_el_reloj_de_estado_no_pide_movimientos_y_la_tarea_si(self):
+    def test_el_reloj_de_estado_tambien_lo_encuentra_sin_bajar_la_lista_cada_vez(self):
+        """El cliente esperando en «Estado del pago» (un Yappy dentro de Tilopay que se aprueba tarde): el reloj
+        también mira los movimientos, pero la lista se baja una vez por minuto, no en cada vuelta."""
+        pedido = self.pedido()
+        with SimuladorTilopay() as tilopay:
+            tx, orden = self.abrir(tilopay, pedido)
+            self.assertEqual(tx._dcasa_tilopay_confirmar('estado'), 'sin_registro')
+            tilopay.aprobar(f'{PREFIJO}-{orden}', pedido.amount_total)
+            for _vuelta in range(5):
+                tx.dcasa_tilopay_consulta = fields.Datetime.now() - timedelta(seconds=10)
+                self.assertEqual(tx._dcasa_tilopay_confirmar('estado'), 'sin_registro', 'la lista de hace un rato')
+            self.assertEqual(len(self.llamadas_a_movimientos(tilopay)), 1, 'una descarga por minuto, no por vuelta')
+            api.olvidar_movimientos()                    # pasó el minuto
+            tx.dcasa_tilopay_consulta = fields.Datetime.now() - timedelta(seconds=10)
+            self.assertEqual(tx._dcasa_tilopay_confirmar('estado'), 'aprobado')
+        self.assertEqual(tx.state, 'done')
+
+    def test_una_vuelta_de_la_tarea_baja_la_lista_una_sola_vez(self):
+        with SimuladorTilopay() as tilopay:
+            pendientes = [self.abrir(tilopay)[0] for _i in range(4)]
+            for tx in pendientes:
+                self.envejecer(tx, minutes=30)
+            self.assertEqual(self.env['payment.transaction']._cron_dcasa_tilopay_reconciliar(), 4)
+            self.assertEqual(len(self.llamadas_a_consulta(tilopay)), 4)
+            self.assertEqual(len(self.llamadas_a_movimientos(tilopay)), 1)
+
+    def test_si_otra_peticion_esta_bajando_la_lista_se_deja_para_despues(self):
         pedido = self.pedido()
         with SimuladorTilopay() as tilopay:
             tx, orden = self.abrir(tilopay, pedido)
             tilopay.aprobar(f'{PREFIJO}-{orden}', pedido.amount_total)
-            self.assertEqual(tx._dcasa_tilopay_confirmar('estado'), 'sin_registro')
-            self.assertEqual(self.llamadas_a_movimientos(tilopay), [], 'cada pocos segundos: solo consult')
-            tx.dcasa_tilopay_consulta = fields.Datetime.now() - timedelta(minutes=30)
-            self.assertEqual(tx._dcasa_tilopay_confirmar('cron'), 'aprobado')
+            api._CANDADO_DESCARGA_MOVIMIENTOS.acquire()
+            try:
+                self.assertEqual(tx._dcasa_tilopay_confirmar('retorno'), 'saturada')
+            finally:
+                api._CANDADO_DESCARGA_MOVIMIENTOS.release()
+            self.assertFalse(tx.dcasa_tilopay_consulta, 'no cuenta como pregunta: la próxima vuelta pregunta de nuevo')
+            self.assertEqual(tx.state, 'draft')
+            self.assertEqual(tx._dcasa_tilopay_confirmar('retorno'), 'aprobado')
         self.assertEqual(tx.state, 'done')
+
+    def test_un_rechazo_en_la_lista_no_cuenta_el_navegador_y_el_vencimiento_lo_cierran(self):
+        pedido = self.pedido()
+        with SimuladorTilopay() as tilopay:
+            tx, orden = self.abrir(tilopay, pedido)
+            tilopay.rechazar(f'{PREFIJO}-{orden}', pedido.amount_total)
+            self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'sin_registro')
+            self.assertEqual(tx.state, 'draft', 'una lista sin comprobar no deja «error» a un cliente que quizá pagó')
+            api.olvidar_movimientos()
+            tx.dcasa_tilopay_consulta = False
+            self.assertEqual(tx._dcasa_tilopay_confirmar('retorno', navegador_cancelo=True), 'sin_registro')
+            self.assertEqual(tx.state, 'cancel', 'volvió sin pagar: puede intentarlo de nuevo')
 
     def test_el_caso_de_produccion_cobrado_y_sin_confirmar_lo_rescata_la_tarea(self):
         """Lo de S02065: retorno a los 14 minutos, «sin_registro» en cada consulta, y la tarea preguntando cada 3 horas.
@@ -164,6 +206,7 @@ class TestUnPagoConPrefijoSeConfirmaSolo(ComunTilopay, TransactionCase):
             tilopay.aprobar(f'{PREFIJO}-{orden_otra}', otra.amount)
             self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'sin_registro')
             tilopay.aprobar(f'{PREFIJO}-{orden}', pedido.amount_total + 1)
+            api.olvidar_movimientos()
             tx.dcasa_tilopay_consulta = False
             with mute_logger('odoo.addons.dcasa_pago_tilopay.models.payment_transaction'):
                 self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'monto')
@@ -178,11 +221,13 @@ class TestUnPagoConPrefijoSeConfirmaSolo(ComunTilopay, TransactionCase):
             tilopay.sin_movimientos = True
             self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'sin_registro')
             tilopay.sin_movimientos = False
+            api.olvidar_movimientos()
             tx.dcasa_tilopay_consulta = False
             error = api.ErrorTilopay('red', 'tiempo agotado')
             with patch.object(api.Cliente, 'consultar_movimientos', side_effect=error):
                 self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'sin_registro')
             self.assertEqual(tx.state, 'draft', 'de un error nunca se deduce nada')
+            api.olvidar_movimientos()
             tx.dcasa_tilopay_consulta = False
             self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'aprobado')
         self.assertEqual(tx.state, 'done')

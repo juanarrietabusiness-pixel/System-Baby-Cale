@@ -29,6 +29,7 @@ import re
 import threading
 import time
 from collections import namedtuple
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
@@ -88,6 +89,11 @@ CAPTURA = 'captura'              # aprobado pero no capturado
 AMBIGUO = 'ambiguo'              # varias aprobadas, o reembolsos/reversos: lo mira una persona
 INVALIDO = 'invalido'            # la respuesta no tiene la forma esperada
 TOTAL_PEDIDO = 'total_pedido'    # aprobado, pero el pedido ya no vale lo que se cobró (lo decide Odoo, no la consulta)
+
+# De los movimientos (el plan B) solo se toma lo que paga o lo que pide que una persona mire. Un «rechazado» o un
+# «pendiente» de ahí no cuenta: esa lista no se ha comprobado con una respuesta real y podría venir recortada (traer el
+# intento rechazado y no el aprobado); el retorno del navegador y el vencimiento de las 24 horas ya cierran esos casos.
+VEREDICTOS_DE_LOS_MOVIMIENTOS = frozenset({APROBADO, MONTO, MONEDA, ENTORNO, CAPTURA, AMBIGUO})
 
 # Estos veredictos NO cambian el estado de la transacción (se queda como está y se anota).
 VEREDICTOS_SIN_CAMBIO = frozenset({SIN_REGISTRO, PENDIENTE, ENTORNO, CAPTURA, AMBIGUO, INVALIDO})
@@ -320,6 +326,29 @@ def olvidar_tokens():
         _TOKENS.clear()
 
 
+# Los movimientos de la cuenta (el plan B de ``consult``) se guardan un minuto por proceso y se piden UNA vez a la vez:
+# una sola descarga sirve para toda una vuelta de la tarea y para las rutas web, y nadie puede convertir cada retorno
+# o cada vuelta del reloj de «Estado del pago» en una descarga de toda la cuenta. La ventana cubre lo que la tarea
+# todavía pregunta (3 días) más un día de margen a cada lado por la zona horaria de Tilopay.
+VIDA_DE_LOS_MOVIMIENTOS = 60          # segundos
+DIAS_HACIA_ATRAS_DE_LOS_MOVIMIENTOS = 4
+_MOVIMIENTOS = {}                     # huella de las claves → (vence en time.monotonic(), cuerpo)
+_CANDADO_MEMORIA_MOVIMIENTOS = threading.Lock()
+_CANDADO_DESCARGA_MOVIMIENTOS = threading.Lock()
+
+
+def olvidar_movimientos():
+    """Vacía la memoria de movimientos (pruebas)."""
+    with _CANDADO_MEMORIA_MOVIMIENTOS:
+        _MOVIMIENTOS.clear()
+
+
+def _movimientos_guardados(huella):
+    with _CANDADO_MEMORIA_MOVIMIENTOS:
+        guardado = _MOVIMIENTOS.get(huella)
+        return guardado[1] if guardado and guardado[0] > time.monotonic() else None
+
+
 class Cliente:
     """Habla con ``app.tilopay.com``. Un fallo es ``ErrorTilopay``; nunca se registran cuerpos."""
 
@@ -425,6 +454,28 @@ class Cliente:
         if estado == 401:
             raise ErrorTilopay('claves', 'Tilopay no aceptó el token')
         return cuerpo
+
+    def movimientos_recientes(self, ahora):
+        """Los movimientos de los últimos días (``consultar_movimientos``), guardados un minuto por proceso. Si otra
+        petición ya los está bajando, NO espera: ``ErrorTilopay('ocupado')`` y quien llama lo deja para después. Un
+        error no se guarda (la próxima vez se vuelve a intentar)."""
+        huella = _huella(self._creds)
+        guardado = _movimientos_guardados(huella)
+        if guardado is not None:
+            return guardado
+        if not _CANDADO_DESCARGA_MOVIMIENTOS.acquire(blocking=False):
+            raise ErrorTilopay('ocupado', 'ya se están pidiendo los movimientos')
+        try:
+            guardado = _movimientos_guardados(huella)        # otra petición pudo terminar justo antes
+            if guardado is not None:
+                return guardado
+            cuerpo = self.consultar_movimientos(ahora - timedelta(days=DIAS_HACIA_ATRAS_DE_LOS_MOVIMIENTOS),
+                                                ahora + timedelta(days=1))
+            with _CANDADO_MEMORIA_MOVIMIENTOS:
+                _MOVIMIENTOS[huella] = (time.monotonic() + VIDA_DE_LOS_MOVIMIENTOS, cuerpo)
+            return cuerpo
+        finally:
+            _CANDADO_DESCARGA_MOVIMIENTOS.release()
 
 
 # ------------------------------------------------------------------ la decisión
