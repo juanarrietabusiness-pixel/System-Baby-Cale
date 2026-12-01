@@ -67,6 +67,12 @@ MARCA_DEL_SERVIDOR = 'dcasa_envios_marca_del_servidor'
 SERVIDOR = object()
 SINCRONIZACION = 'dcasa_envios_sincronizacion'
 DIFERIDA = object()
+# Mientras ``_dcasa_envio_poner`` pone el envío: quien hereda ``set_delivery_line`` (dcasa_ubicacion, el precio del
+# punto de entrega) no marca la línea ni suma la promoción por su cuenta, porque aquí ya se marca con el lugar que se
+# pidió y se suma la promoción. Las dos cosas a la vez dejaban dos líneas con lugar, la revisión borraba una y luego se
+# leía la borrada: «El registro no existe» (revisión de la pasarela de envíos, 2026-12-01).
+PONIENDO_ENVIO = 'dcasa_envios_poniendo_envio'
+PONIENDO = object()
 
 
 class SaleOrderLine(models.Model):
@@ -554,9 +560,10 @@ class SaleOrder(models.Model):
             return {'puesto': True, 'ya_estaba': True, 'linea_envio': envio, 'linea_promocion': promocion_actual,
                     'resultado': resultado, 'terminos': terminos}
         # El mismo camino que «Agregar envío»: quita las líneas de envío de antes (las del sistema o la de «Retiro en
-        # tienda») y pone la nueva con el método de entrega del pedido.
-        orden.set_delivery_line(transportista, precio)
-        envio = orden.order_line.filtered('is_delivery')[-1:]
+        # tienda») y pone la nueva con el método de entrega del pedido. La línea del envío es la de envío que NO es la
+        # de la promoción (las dos son ``is_delivery``).
+        orden.with_context(**{PONIENDO_ENVIO: PONIENDO}).set_delivery_line(transportista, precio)
+        envio = orden.order_line.filtered(lambda linea: linea.is_delivery and not linea.dcasa_promocion_envio_id)[-1:]
         envio.write({'name': self.env._('Envío a domicilio: %s', motor_tarjeta.lugar_con_zona(lugar._como_motor())),
                      'dcasa_envio_lugar_id': lugar.id})
         resultado, terminos = orden._dcasa_promocion_calcular(envio)

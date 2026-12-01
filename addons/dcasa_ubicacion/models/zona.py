@@ -20,7 +20,9 @@ VARIABLE_CLAVE_NAVEGADOR = 'GOOGLE_MAPS_CLAVE_NAVEGADOR'
 VARIABLE_CLAVE_SERVIDOR = 'GOOGLE_MAPS_CLAVE_SERVIDOR'
 FORMA_CLAVE = re.compile(r'^[A-Za-z0-9_-]{20,80}$')
 URL_GEOCODING = 'https://maps.googleapis.com/maps/api/geocode/json'
-ESPERA_GOOGLE_S = 4
+# (conectar, leer), en segundos: la clienta espera en «Confirmar» (revisión de la pasarela de envíos, 2026-12-01: con
+# un solo 4 eran 4 s para conectar y otros 4 para leer).
+ESPERA_GOOGLE_S = (1.5, 2.5)
 MAX_CACHE = 500
 MAX_CONSULTAS_GOOGLE_DIA = 800     # por proceso y por día; el presupuesto y la cuota se ponen además en Google Cloud
 
@@ -112,8 +114,8 @@ class DcasaUbicacion(models.AbstractModel):
     @api.model
     def _calle_de_google(self, lat, lon):
         """La dirección que da Google para el punto (Geocoding, clave del servidor), o ``''``. Es una ayuda: si no
-        hay clave, si Google tarda más de 4 s o responde otra cosa, no pasa nada. Nunca escribe el punto en el
-        registro."""
+        hay clave, si Google no conecta en 1,5 s o no contesta en 2,5 s, o si responde otra cosa, no pasa nada. Nunca
+        escribe el punto en el registro."""
         llave = clave(VARIABLE_CLAVE_SERVIDOR)
         if not llave:
             return ''

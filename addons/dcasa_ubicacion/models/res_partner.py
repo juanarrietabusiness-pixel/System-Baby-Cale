@@ -88,6 +88,25 @@ class ResPartner(models.Model):
             return None
         return geo.punto(self.partner_latitude, self.partner_longitude)
 
+    def _dcasa_ubic_lugar_al_dia(self, punto=None):
+        """El lugar de la tabla de envíos que pone el precio del punto. Es el que se guardó al marcarlo; si ese ya no
+        está (se archivó) o no había ninguno (el punto se marcó antes de cargar la tabla), se vuelve a buscar con el
+        punto y se guarda (revisión de la pasarela de envíos, 2026-12-01: el envío quedaba «por cotizar» con un lugar
+        con precio al lado). Un registro vacío si no hay ninguno a 3 km. En una transacción de solo lectura no
+        escribe."""
+        self.ensure_one()
+        partner = self.sudo()
+        guardado = partner.dcasa_ubic_lugar_id
+        if guardado and guardado.active:
+            return guardado
+        punto = punto or partner._dcasa_ubic_punto()
+        if not punto:
+            return guardado.browse()
+        lugar = self.env['dcasa.ubicacion']._zona(*punto)['lugar']
+        if lugar and lugar != guardado and not self.env.cr.readonly:
+            partner.write({'dcasa_ubic_lugar_id': lugar.id})
+        return lugar
+
     def _dcasa_poner_ubicacion(self, lat, lon, origen, precision=None, referencia=None, confirmada=True,
                                nombre_lugar=None, direccion=None):
         """Guarda el punto de entrega (con ``sudo``: lo llaman el checkout, la página del enlace, la API de Juan y

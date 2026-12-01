@@ -310,6 +310,25 @@ instruccion}`; el Worker las trata como escritura (dos llamadas iguales en un tu
 | El QR abre una página **permanente** que deja marcar «entregado» sin iniciar sesión | La página se cierra tras la entrega y no cambia nada |
 | El precio de la zona no entra en la cotización | El precio del envío del checkout sale del punto |
 
+## Revisión de la pasarela de envíos (2026-12-01)
+
+- **Sumar el envío con la casa ya marcada** (Juan con `agregar_envio`, Andrés con «sumar envío») fallaba con «El registro
+  no existe» si además aplicaba la promoción de envío: la línea se marcaba dos veces. Ahora `_dcasa_envio_poner` pone el
+  envío con una marca del servidor y la entrega a domicilio no la vuelve a marcar; queda el lugar que se pidió.
+- **«Marcar mi casa» del link de pago no quita la promoción prometida.** Si el envío del sistema ya es el del lugar y el
+  precio del punto, no se toca. Si cambia, se rehace y la promoción prometida vuelve mientras valga (mismo distrito y la
+  compra cumple sus términos); si no, la de hoy. Si cambia lo que paga por el envío, queda una nota en el pedido
+  («🚚 El envío del pedido cambió con la casa que marcó la clienta: antes …, ahora …»).
+- **El lugar guardado que ya no está** (archivado, o el punto se marcó antes de cargar la tabla) se vuelve a buscar con el
+  punto y se guarda: antes el envío quedaba «por cotizar» con un lugar con precio al lado.
+- **Google** espera a lo sumo 1,5 s para conectar y 2,5 s para leer (antes, 4 y 4).
+- **La página del motorizado** se arma sin poder hacer fallar la confirmación de la venta ni la factura (un error queda en
+  el registro y se arma después).
+- **«La entrega la hace un proveedor externo.»**: una línea discreta debajo de la entrega a domicilio en el checkout
+  (`entrega_con_precio_del_punto`), nunca en «Retiro en tienda», la factura, los PDF, los correos ni el portal.
+
+Lo fija `tests/test_revision_pasarela.py`.
+
 ## Dónde está cada cosa
 
 | Pieza | Archivo |

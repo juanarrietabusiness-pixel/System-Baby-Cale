@@ -133,7 +133,8 @@ alguna palabra (el resultado es el mismo); con el índice armado, una búsqueda 
 `addons/dcasa_envios/motor/` es Python puro, **sin imports de Odoo**: la fórmula (`tarifa.py`), el buscador
 (`buscador.py`), lo que se muestra de cada lugar (`tarjeta.py`: chips, zona, precio, desglose, texto para el cliente y
 la ruta en Google Maps), los redondeos de JavaScript (`texto.py`) y la lectura del archivo (`archivo.py`). Lo usan la
-pantalla (por RPC: no repite la fórmula en JavaScript), Brian (`cotizar_envio`) y, mañana, la web y Juan.
+pantalla (por RPC: no repite la fórmula en JavaScript), Brian (`cotizar_envio`), Juan y la web (el checkout, por el
+punto de entrega: `dcasa_ubicacion`).
 
 ### Paridad con el HTML
 
@@ -177,11 +178,21 @@ Tarifa.cotizar_km(34.1, peaje=True)
 
 Sin `sudo` los puede llamar quien ve los lugares (todo el equipo); un usuario del portal recibe «acceso denegado».
 
-### Cómo se encendería en el sitio (NO está hecho)
+### Lo que la web ya cotiza: el punto de entrega (desde el 2026-11-25)
 
-Todavía **no hay ninguna ruta pública para clientes** ni nada en el sitio (sería superficie de abuso). La única ruta
-pública de envíos es el [enlace para choferes](#enlace-para-choferes), que exige su secreto. El día que D'CASA tenga su
-flota y Gerencia lo pida:
+**Al día (revisión de la pasarela de envíos, 2026-12-01):** la web **sí da precio**, pero por el punto que se marca en
+el mapa, no con un buscador de texto. `dcasa_ubicacion` ([UBICACION.md](UBICACION.md)) muestra el precio en el checkout
+con `POST /tienda/ubicacion/zona` (pública: la zona y el precio de la tabla para cualquier punto de Panamá) y lo cobra en
+la línea del envío (`fixed_rate_shipment` de la entrega a domicilio). Solo hay precio con la tarifa aprobada y un lugar
+revisado y con precio; el único freno de esa ruta es el tope de 60 peticiones por minuto por IP (en la memoria del
+proceso): no tiene interruptor propio ni Turnstile, y «Cotizar envíos» de Juan no la apaga. Lo que sigue (buscar el
+lugar por texto con su precio en el sitio) **no está hecho**.
+
+### Cómo se encendería el buscador en el sitio (NO está hecho)
+
+Todavía **no hay ninguna ruta pública que busque lugares por texto con su precio** (sería superficie de abuso). Las
+públicas de envíos son el [enlace para choferes](#enlace-para-choferes), que exige su secreto, y las del punto de entrega
+(arriba). El día que Gerencia lo pida:
 
 1. **Interruptor apagado de fábrica:** un parámetro (p. ej. `dcasa_envios.web_activa`, en Ajustes del sitio, solo
    Gerencia) que por defecto es «no». Apagado, la ruta responde 404.
@@ -403,7 +414,8 @@ kilómetros y la provincia de un lugar solo los cambian Gerencia y los administr
 - **Bajar la lista a Excel:** decidido (2026-11-06): «es innecesario». La lista se ve en Envíos › Lugares; el «Exportar»
   de Odoo queda solo para los administradores (Gerencia lo trae desde el 2026-11-19, pero limitado a facturas y ventas:
   esta lista no) y no se agrega un botón propio.
-- **La web:** encenderla cuando haya flota propia (pasos de arriba), con su «sí».
+- **La web:** ya cotiza por el punto de entrega (`dcasa_ubicacion`, desde el 2026-11-25); el buscador por texto con
+  precio en el sitio (pasos de arriba) sigue esperando su «sí».
 - **Enlace para choferes:** hecho (2026-11-09), apagado de fábrica. Falta que Gerencia lo encienda y lo mande a los
   choferes; los precios salen cuando la tarifa esté aprobada.
 - ~~**Juan:** que cotice cuando la tarifa esté aprobada~~: hecho (2026-11-12, arriba). Falta saber de la contadora si el

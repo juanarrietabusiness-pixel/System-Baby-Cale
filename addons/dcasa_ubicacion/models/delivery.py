@@ -10,8 +10,11 @@ from datetime import timedelta
 from markupsafe import Markup, escape
 
 from odoo import api, fields, models
+from odoo.addons.dcasa_envios.models.venta import PONIENDO, PONIENDO_ENVIO
 from odoo.addons.dcasa_envios.motor import choferes
+from odoo.addons.dcasa_envios.motor import promocion as motor_promocion
 from odoo.addons.dcasa_envios.motor import tarjeta as motor_tarjeta
+from odoo.addons.dcasa_envios.motor.texto import dinero
 
 from ..motor import geo
 from .zona import UbicacionInvalida
@@ -33,6 +36,22 @@ SIN_PENDIENTE = {'dcasa_ubic_pend_lat': 0, 'dcasa_ubic_pend_lon': 0, 'dcasa_ubic
                  'dcasa_ubic_pend_referencia': False}
 MISMO_SITIO_M = 30      # el punto del chat a menos de esto de la dirección de entrega: es la misma casa
 MAX_LUGAR_TARJETA = 60  # lo que cabe en «No, en …» y en «En el chat nos dio: …»
+# La promoción de envío que la venta ya tenía prometida, mientras se rehace su envío con el punto nuevo
+# (``_dcasa_ubic_envio_al_punto``). El valor es un ``LoPrometido``: un contexto que llega por RPC es JSON y nunca trae
+# este objeto (así nadie se regala un envío mandando unos términos a mano).
+PROMETIDO = 'dcasa_ubicacion_lo_prometido'
+
+
+class LoPrometido:
+    """Los términos guardados de la promoción de envío de una venta y el lugar (provincia y distrito) para el que se
+    prometió."""
+
+    __slots__ = ('dist', 'prov', 'terminos')
+
+    def __init__(self, terminos, prov, dist):
+        self.terminos = terminos
+        self.prov = prov or ''
+        self.dist = dist or ''
 
 
 class SaleOrder(models.Model):
@@ -109,12 +128,16 @@ class SaleOrder(models.Model):
 
     def _dcasa_envio_por_ubicacion(self):
         """``{'lugar', 'total', 'total_txt'}`` si la dirección de entrega tiene un punto confirmado con precio; si no,
-        ``None`` (sin punto, escrita a mano, sin lugar a 3 km, tarifa en revisión, lugar sin revisar o aparte)."""
+        ``None`` (sin punto, escrita a mano, sin lugar a 3 km, tarifa en revisión, lugar sin revisar o aparte). El lugar
+        es el guardado con el punto; si ya no está, se vuelve a buscar con el punto (``_dcasa_ubic_lugar_al_dia``)."""
         self.ensure_one()
         destino = (self.partner_shipping_id or self.partner_id).sudo()
-        if not destino or not destino.dcasa_ubic_confirmada or not destino._dcasa_ubic_punto():
+        if not destino or not destino.dcasa_ubic_confirmada:
             return None
-        precio = self.env['dcasa.ubicacion']._precio(destino.dcasa_ubic_lugar_id)
+        punto = destino._dcasa_ubic_punto()
+        if not punto:
+            return None
+        precio = self.env['dcasa.ubicacion']._precio(destino._dcasa_ubic_lugar_al_dia(punto))
         return precio if precio['con_precio'] else None
 
     def _dcasa_ubic_no_recalcular(self):
@@ -151,8 +174,9 @@ class SaleOrder(models.Model):
     def set_delivery_line(self, carrier, amount):
         # «Agregar envío» / «Actualizar costo» del panel: con el precio del punto, la línea queda como la del sistema
         # (con su lugar y la promoción de hoy), igual que en la web (auditoría 1: quedaba sin promoción y «de persona»).
+        # Con el envío que pone ``_dcasa_envio_poner`` (Juan, Andrés) no: lo marca y le suma la promoción ese método.
         resultado = super().set_delivery_line(carrier, amount)
-        if carrier and carrier.dcasa_por_cotizar:
+        if carrier and carrier.dcasa_por_cotizar and self.env.context.get(PONIENDO_ENVIO) is not PONIENDO:
             for orden in self:
                 orden._dcasa_marcar_envio_por_ubicacion()
         return resultado
@@ -166,9 +190,10 @@ class SaleOrder(models.Model):
 
     def _dcasa_marcar_envio_por_ubicacion(self):
         """La línea del envío que acaba de poner Odoo (con el precio del punto) queda como la del sistema: con su
-        lugar y su nombre, y con la promoción de envío si aplica hoy. Solo en el carrito (borrador o enviada)."""
+        lugar y su nombre, y con la promoción de envío: la que ya tenía prometida si sigue valiendo
+        (``_dcasa_ubic_lo_prometido``) o, si no, la de hoy si aplica. Solo en el carrito (borrador o enviada)."""
         self.ensure_one()
-        if self.state not in ('draft', 'sent') or self.locked:
+        if self.state not in ('draft', 'sent') or self.locked or self.env.context.get(PONIENDO_ENVIO) is PONIENDO:
             return
         envio = self._dcasa_envio_por_ubicacion()
         if not envio:
@@ -181,5 +206,67 @@ class SaleOrder(models.Model):
         linea.write({'name': self.env._('Envío a domicilio: %s', motor_tarjeta.lugar_con_zona(lugar._como_motor())),
                      'dcasa_envio_lugar_id': lugar.id})
         resultado, terminos = orden._dcasa_promocion_calcular(linea)
+        prometido = orden._dcasa_ubic_lo_prometido(linea)
+        if prometido:
+            resultado, terminos = prometido
         if terminos:
             orden._dcasa_promocion_crear(linea, resultado, terminos)
+
+    def _dcasa_ubic_lo_prometido(self, linea):
+        """``(resultado, terminos)`` de la promoción de envío que la venta ya tenía prometida (``PROMETIDO`` en el
+        contexto: lo pone ``_dcasa_ubic_envio_al_punto``), si sigue valiendo para la línea del envío ``linea``: su
+        lugar está en la misma provincia y el mismo distrito que aquel para el que se prometió, y la compra de ahora
+        cumple los términos con que se sumó. Si no, ``None`` (entonces vale la promoción de hoy)."""
+        self.ensure_one()
+        prometido = self.env.context.get(PROMETIDO)
+        if not isinstance(prometido, LoPrometido):
+            return None
+        lugar = linea.dcasa_envio_lugar_id
+        if (lugar.prov or '', lugar.dist or '') != (prometido.prov, prometido.dist):
+            return None
+        resultado = motor_promocion.con_lo_prometido(prometido.terminos, linea.price_unit, self._dcasa_envio_compra())
+        if not (resultado['aplica'] and resultado['ahorro'] > 0):
+            return None
+        return resultado, prometido.terminos
+
+    def _dcasa_ubic_monto_envio(self):
+        """Lo que paga por el envío: las líneas de envío (y la de su promoción), con impuestos."""
+        self.ensure_one()
+        moneda = self.currency_id or self.company_id.currency_id
+        return moneda.round(sum(self._dcasa_envio_lineas().mapped('price_total')))
+
+    def _dcasa_ubic_envio_al_punto(self):
+        """El envío de este pedido sale del punto que la clienta acaba de marcar (``/u/…``: el enlace del pedido o del
+        chat). Quien llama ya comprobó que se puede (``_dcasa_ubic_no_recalcular``). Revisión de la pasarela de envíos
+        (2026-12-01): se rehacía siempre y la promoción prometida se perdía sin nota.
+
+        * Si el envío del sistema ya es el de ese lugar y ese precio, no se toca (lo prometido se queda).
+        * Si cambia, se rehace con el punto; la promoción que tenía prometida se vuelve a poner mientras valga (mismo
+          distrito y la compra cumple sus términos) y, si no, la de hoy.
+        * Si cambia lo que paga por el envío, queda una nota en el pedido.
+
+        Devuelve ``True`` si rehízo el envío."""
+        self.ensure_one()
+        orden = self.sudo()
+        moneda = orden.currency_id or orden.company_id.currency_id
+        envio = orden._dcasa_envio_por_ubicacion()
+        actual = orden.order_line.filtered(
+            lambda ln: ln.is_delivery and not ln.dcasa_promocion_envio_id and not ln.display_type)
+        lugar = actual.dcasa_envio_lugar_id if len(actual) == 1 else self.env['dcasa.envio.lugar']
+        if envio and lugar and lugar == envio['lugar'] \
+                and not moneda.compare_amounts(actual.price_unit, envio['total']):
+            return False
+        terminos = orden.order_line.filtered('dcasa_promocion_terminos')[:1].dcasa_promocion_terminos
+        prometido = LoPrometido(terminos, lugar.prov, lugar.dist) \
+            if terminos and lugar and not orden._dcasa_promocion_vencida(terminos) else None
+        antes = orden._dcasa_ubic_monto_envio()
+        orden.with_context(**({PROMETIDO: prometido} if prometido else {}))._set_delivery_method(orden.carrier_id)
+        ahora = orden._dcasa_ubic_monto_envio()
+        if moneda.compare_amounts(antes, ahora):
+            texto = self.env._('🚚 El envío del pedido cambió con la casa que marcó la clienta: antes %(antes)s, ahora '
+                               '%(ahora)s.', antes=dinero(antes), ahora=dinero(ahora))
+            if prometido and orden.order_line.filtered('dcasa_promocion_terminos')[:1].dcasa_promocion_terminos \
+                    != terminos:
+                texto += ' ' + self.env._('La promoción de envío que tenía ya no aplica a ese lugar.')
+            orden.message_post(body=Markup('<p>%s</p>') % escape(texto), subtype_xmlid='mail.mt_note')
+        return True

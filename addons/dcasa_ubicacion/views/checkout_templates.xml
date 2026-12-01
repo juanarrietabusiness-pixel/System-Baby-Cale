@@ -165,7 +165,10 @@
     </template>
 
     <!-- La entrega a domicilio con precio del punto: se ve el precio (no «Por cotizar»), el nombre dice a dónde y el
-         resumen ya no dice «por cotizar». Sin punto con precio, todo como siempre (website_dcasa). -->
+         resumen ya no dice «por cotizar». Sin punto con precio, todo como siempre (website_dcasa).
+         Debajo, una línea discreta: «La entrega la hace un proveedor externo.» (revisión de la pasarela de envíos,
+         2026-12-01). Solo en la entrega a domicilio (dcasa_por_cotizar) y solo aquí, en el método de entrega del checkout:
+         esta plantilla no la usan la factura, los PDF, los correos ni el portal. -->
     <template id="entrega_con_precio_del_punto" inherit_id="website_sale.delivery_method" priority="60"
               name="Ubicación: entrega a domicilio con el precio del punto">
         <xpath expr="//div[hasclass('d-flex')]" position="before">
@@ -179,6 +182,7 @@
                        t-esc="'Hasta ' + dcasa_envio_ubic['lugar'].name + (', ' + dcasa_envio_ubic['lugar'].dist if dcasa_envio_ubic['lugar'].dist else '')"/>
             </t>
             <span t-else="" name="o_delivery_method_name" t-field="dm.name"/>
+            <small t-if="dm.dcasa_por_cotizar" class="d-block text-muted o_dcasa_entrega_externa">La entrega la hace un proveedor externo.</small>
         </xpath>
         <xpath expr="//span[hasclass('o_wsale_delivery_price_badge')]" position="attributes">
             <attribute name="t-attf-class">o_wsale_delivery_price_badge text-muted fw-bold text-end {{'o_dcasa_por_cotizar' if dm.dcasa_por_cotizar and not dcasa_envio_ubic else ''}}</attribute>
