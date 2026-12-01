@@ -190,6 +190,22 @@ uno antes:
   datos de tamaño real, cronometrando cada pantalla lenta del registro (tiempo, CPU y `cr.sql_log_count`) y
   `cProfile` sobre la peor. La pista de la dueña («algo de lo último que implementamos») era correcta.
 
+### 7. 2026-11-30 · (en D'CASA) Tilopay cobró y el pedido se quedó «sin terminar»: el prefijo de la cuenta
+
+- **Síntoma:** pago aprobado en el panel de Tilopay y el cliente en «Estamos confirmando tu pago»; en Odoo «Borrador»
+  con «Última respuesta de Tilopay: sin_registro» en cada consulta. En Baby Caleb no pasó (su cuenta no pone prefijo).
+- **Causa:** esa cuenta de Tilopay guarda la orden con un prefijo propio delante («PFC032337-» + la nuestra) y la
+  consulta exigía la orden exacta. La documentación de Tilopay no habla de prefijos.
+- **Arreglo (las dos copias):** `es_nuestra_orden`, búsqueda sin el prefijo, y plan B con `consultTransactions`
+  (guardado un minuto por proceso, una sola descarga a la vez; de ahí no se toma un «rechazado»).
+  `tests/test_prefijo.py`.
+- **Lección:** ante «cobrado y sin confirmar», comparar el «Número de orden» del panel de Tilopay con «Orden en
+  Tilopay» de la transacción (`?debug=1`). Una transacción vieja se rescata abriendo
+  `/payment/tilopay/return?order=<la orden como la muestra Tilopay>`: solo marca la señal y la tarea la pregunta en su
+  siguiente vuelta.
+- **Otra:** el registro de imágenes de Cloudflare puede responder 503 al subir la imagen a staging (CI #48): es
+  pasajero; repetir el despliegue (o el CI siguiente) sin tocar el código.
+
 ### Incidentes anteriores (staging o antes de producción), en una línea cada uno
 
 - **2026-10-01** · El contenedor no arrancaba en Cloudflare: `pg_ctl -l /dev/stderr` falla con ENXIO porque ahí stderr

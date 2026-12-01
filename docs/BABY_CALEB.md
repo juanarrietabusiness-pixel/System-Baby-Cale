@@ -138,6 +138,18 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   un despliegue con imagen nueva para que Odoo las lea), el correo (Resend con `babycaleb.com`), `URL_SITIO` de Juan y
   Search Console.
 
+- **Pagos encendidos y Tilopay a prueba de prefijo (2026-11-30 / 12-01).** El dueño pegó las claves de Tilopay y Yappy
+  en `sistemabk` y encendió los proveedores; Desplegar #5 (imagen nueva) para que Odoo las leyera (`YAPPY_DOMINIO` =
+  `https://babycaleb.com/`, igual que en Yappy Comercial). Tilopay probado de verdad: S00015 confirmada y pagada.
+  En D'CASA un pago igual se quedó en «Estamos confirmando tu pago»: su cuenta de Tilopay le pone un prefijo a la orden
+  («PFC…-»). Arreglo para las dos copias (pedido del dueño): la orden se reconoce con ese prefijo y, si `consult` no la
+  encuentra, se busca en los movimientos de la cuenta (guardados un minuto, una sola descarga a la vez). Revisión
+  adversarial independiente: nada grave; lo que encontró se corrigió. **En producción el 2026-12-01** (Desplegar #6,
+  imagen `40c89af` de CI/CD #49, con la claridad del formulario de dirección y «Ruta sin corredores» traídas de D'CASA).
+  Salud `40c89af4b01a`, base al día, humo ok. **Falta:** en Odoo › Yappy directo, «Probar conexión» → «Activado» y una
+  compra pequeña; el correo del comprobante (Resend con `babycaleb.com`, `docs/CORREO.md`); que el dueño borre la clave
+  temporal de Google «Baby Caleb - medir rutas (temporal)» y el secreto de red de `routes.googleapis.com`.
+
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
 - **Factura electrónica de la DGI (averiguado el 2026-11-24, con fuentes):**
