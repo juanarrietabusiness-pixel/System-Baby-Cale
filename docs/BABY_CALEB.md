@@ -157,6 +157,16 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   clave de Resend: sale solo el de «al pagar» (antes llegarían dos). Juan de producción apunta a `https://babycaleb.com`.
   **Conectar correo, Telegram, la IA de Meta y WhatsApp QR, en orden:** [CONECTAR_CANALES.md](CONECTAR_CANALES.md).
 
+- **Conexiones del 2026-12-01 (tarde).** En producción (Desplegar #8, `a4918d6`): el arreglo del pago y un solo
+  correo con el comprobante; «Factura automática» encendida por el dueño (`sale.automatic_invoice` = `True`, no
+  existía). **Correo encendido:** Resend en una cuenta propia de Baby Caleb (no en la de la agencia), `babycaleb.com`
+  verificado, remitente `ventas@babycaleb.com`, respuestas a `clientes@babycaleb.com` (Email Routing al Gmail de Baby
+  Caleb, que también responde «como» `clientes@` por `smtp.resend.com`). Juan (`sistemabk-chatbot`, `URL_SITIO` =
+  `https://babycaleb.com`) y el puente de WhatsApp (`sistemabk-puente-wa`) creados en producción, todavía sin sus
+  claves. Brian por Telegram: bot en la cuenta de la jefa, con su chat en `BRIAN_TELEGRAM_CHATS` y
+  `DCASA_ALERTA_TELEGRAM_CHAT`; este despliegue es solo para que Odoo lea esas claves (una imagen nueva: con la misma,
+  Cloudflare puede no reiniciar el contenedor). Guía en orden: [CONECTAR_CANALES.md](CONECTAR_CANALES.md).
+
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
 - **Factura electrónica de la DGI (averiguado el 2026-11-24, con fuentes):**
