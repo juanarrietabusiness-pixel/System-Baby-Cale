@@ -226,24 +226,32 @@ ejemplo, «las camas: cuál tiene más stock, cuál menos, de la más barata a l
 - **Columnas:** foto, nombre, código, categoría de la tienda, precio, **Stock** (rojo si es negativo, naranja si es 0),
   publicado. El «A la mano» y el «Previsto» de Odoo siguen en las columnas opcionales (los esconde el selector de
   columnas de la derecha); el costo también.
-- **Qué suma el stock de una ficha con medidas:** la ficha de una cama muestra el total de sus medidas (Twin, Full,
-  Queen, King). Para ver cada medida, el interruptor **Existencias: Por variante** (abajo).
-- **Por variante (pedido de la dueña, 2026-12-01):** 100 pueden ser 99 de una medida y 1 de otra. Arriba de la lista,
-  junto a «Filtrar» y «Ordenar», el interruptor **Existencias: Por variante** (en el celular es lo primero de esa fila).
-  Encendido, cada producto que controla inventario y tiene dos variantes o más trae un botón con cuántas tiene (▸ 4)
-  y se abre como una categoría: una subfila por variante con su nombre (Queen, «Negro, King»), su código, su precio
-  (con el extra de la medida) y su Stock (rojo si es negativo, naranja si es 0), bajo las mismas columnas. Se abren
-  una por una con ese botón o con **Abrir todas / Cerrar todas**. En el celular (tarjetas), la tarjeta se abre en su
-  lista de variantes con «N en stock». Apagado (como nace), la lista y las tarjetas son las de siempre.
+- **Qué suma el stock de una ficha con tallas:** la ficha de un pañal muestra el total de sus tallas (RN, P, M, G…).
+  Para ver cada talla, el interruptor **Por variante** (abajo).
+- **Por variante (pedido del dueño, 2026-12-01):** 100 pueden ser 99 de una talla y 1 de otra. Arriba de la lista,
+  junto a «Filtrar» y «Ordenar», el interruptor **Existencias: Por variante**; en el celular va en su propia fila,
+  encima de la de los filtros, entero y con botones de 44 px. Encendido, cada producto que controla inventario y tiene
+  dos variantes o más trae un botón con cuántas tiene (▾ 5) y se abre como una categoría: una subfila por variante con
+  su nombre (RN, «Rosado, M»), su código, su precio (con el extra de la talla) y su Stock (rojo si es negativo, naranja
+  si es 0), bajo las mismas columnas. Se abren una por una con ese botón o con **Abrir todas / Cerrar todas**; tocar una
+  subfila abre el producto. En el celular, la tarjeta se abre en su lista de variantes con «N en stock» (y si se elige
+  la lista, la subfila lo dice junto al nombre). Apagado (como nace), la lista y las tarjetas son las de siempre.
   - Es de **cada persona** (`res.users.settings.dcasa_productos_variantes`: `no`, `abiertas` o `cerradas`) y queda
     guardado en Odoo, no en el navegador: vale en la computadora y en el celular.
   - Los números: `product.template.dcasa_existencias_variantes` (dcasa_catalogo), lo mismo que suma `dcasa_stock`
     (todas las bodegas). La pantalla lo lee con un `read` normal, solo con el interruptor encendido y para toda la
-    página de una vez, antes de dibujarla (prueba: 12 productos cuestan las mismas consultas que 2).
-  - Brian: `buscar_productos` trae `existencias_por_variante` de los productos con medidas o colores (y
-    `ver_producto`, como antes, sus variantes con existencias).
+    página de una vez, antes de dibujarla (prueba: 12 productos cuestan las mismas consultas que 2). Si esa lectura
+    falla, la lista se abre igual, sin subfilas.
+  - El orden de las variantes es el de la tienda (`orden_de_variante` en `models/product.py`, el mismo de la
+    «Presentación» de la ficha), no el del código.
+  - Brian y MCP: `ver_existencias_por_variante(producto?, categoria?, limite?)` da las mismas cifras (de un producto,
+    o de los que tienen variantes), con el total y las variantes sin existencias. `ver_producto` sigue dando sus
+    variantes con existencias.
   - Código: `dcasa_interfaz/static/src/js/variantes_en_lista.js` (lista y tarjetas de Productos de Ventas, Inventario
-    y Compras, por `js_class` en `views/panel_views.xml`; no en las ventanas de «Buscar más» ni en otras listas).
+    y Compras, por `js_class` en `views/panel_views.xml`; no en las ventanas de «Buscar más» ni en otras listas). El
+    interruptor vive en los filtros rápidos (`js/filtros_rapidos.js`, `xml/filtros_rapidos.xml`). Pruebas:
+    `dcasa_catalogo/tests/test_existencias_variantes.py`, `dcasa_interfaz/tests/test_variantes_en_lista.py` (Chrome a
+    1440 y 390 px) y `dcasa_brian/tests/test_existencias_variante_brian.py` (también por MCP).
 - **Se retiró** la pantalla de solo lectura «Stock y precios» que se había hecho primero (modelo `dcasa.producto.stock`):
   al actualizar el módulo, Odoo borra sus menús, vistas y favoritos solo.
 
