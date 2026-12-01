@@ -13,6 +13,18 @@
         <field name="sequence">1</field>
     </record>
 
+    <!--
+        Grupo SIN MIEMBROS para los menús de Odoo que la tienda no usa (Conversaciones de Odoo, Calendario, Tableros,
+        Rastreador de enlaces, Pruebas, Aplicaciones). Antes quedaban en «modo desarrollador» (base.group_no_one), y
+        ese modo se enciende con abrir una dirección con ?debug=1: entonces cualquier administrador veía esos íconos y
+        el catálogo de apps con su botón «Activar» (pedido del dueño, 2026-12-01: «eso debería estar restringido»).
+        Nadie se agrega a este grupo; los módulos se instalan solo por código y despliegue.
+    -->
+    <record id="group_menus_ocultos" model="res.groups">
+        <field name="name">Menús de Odoo que la tienda no usa (sin miembros)</field>
+        <field name="comment">No agregar a nadie: oculta los menús de Odoo que no son de la tienda, también en modo desarrollador.</field>
+    </record>
+
     <record id="res_groups_privilege_dcasa" model="res.groups.privilege">
         <field name="name">Baby Caleb</field>
         <field name="description">Rol en la tienda: Vendedora (vende y factura lo suyo), Caja (factura y cobra todo) o Gerencia (además anula, devuelve dinero y controla).</field>

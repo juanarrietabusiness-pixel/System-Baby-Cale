@@ -7,6 +7,7 @@ from odoo.addons.dcasa_base import (
     DCASA_LANG,
     DCASA_TZ,
     DIARIOS_COBRO,
+    GRUPO_MENUS_OCULTOS,
     MENUS_OCULTOS,
     _configurar_interfaz,
     _configurar_ventas_panama,
@@ -93,7 +94,14 @@ class TestConfiguracionTienda(TransactionCase):
         for xmlid in MENUS_OCULTOS:
             menu = self.env.ref(xmlid, raise_if_not_found=False)
             if menu:
-                self.assertEqual(menu.group_ids, self.env.ref('base.group_no_one'), xmlid)
+                self.assertEqual(menu.group_ids, self.env.ref(GRUPO_MENUS_OCULTOS), xmlid)
+        # Ni el administrador en modo desarrollador (?debug=1) los ve, y nadie está en ese grupo.
+        visibles = self.env['ir.ui.menu'].with_user(admin)._visible_menu_ids(debug=True)
+        for xmlid in MENUS_OCULTOS:
+            menu = self.env.ref(xmlid, raise_if_not_found=False)
+            if menu:
+                self.assertNotIn(menu.id, visibles, xmlid)
+        self.assertFalse(self.env.ref(GRUPO_MENUS_OCULTOS).with_context(active_test=False).user_ids)
         almacen = self.env['stock.warehouse'].search([('company_id', '=', self.company.id)], limit=1)
         self.assertNotIn(almacen.name, ('My Company', 'YourCompany'), 'el almacén no queda con el nombre de ejemplo')
         self.assertEqual(almacen.name, self.company.name, 'el almacén lleva el nombre de la empresa')

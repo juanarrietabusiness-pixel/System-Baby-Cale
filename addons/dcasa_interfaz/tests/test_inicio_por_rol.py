@@ -355,8 +355,8 @@ class TestInicioPorRol(VentasCommon):
 
     def test_las_apps_que_no_se_usan_se_vuelven_a_ocultar_en_cada_actualizacion(self):
         """``-u all`` recarga los menús de Odoo con sus grupos de fábrica; el panel los oculta de nuevo."""
-        from odoo.addons.dcasa_base import MENUS_OCULTOS
-        desarrollador = self.env.ref('base.group_no_one')
+        from odoo.addons.dcasa_base import GRUPO_MENUS_OCULTOS, MENUS_OCULTOS
+        desarrollador = self.env.ref(GRUPO_MENUS_OCULTOS)
         menus = [self.env.ref(x) for x in MENUS_OCULTOS if self.env.ref(x, raise_if_not_found=False)]
         self.assertTrue(menus)
         for menu in menus:
@@ -368,6 +368,10 @@ class TestInicioPorRol(VentasCommon):
         self.assertIn('to_buy', self.env.ref('base.open_module_tree').domain)
         # y la vendedora no ve Discuss, Calendario, Tableros ni Aplicaciones
         visibles = self.env['ir.ui.menu'].with_user(self.vendedora)._visible_menu_ids()
+        for menu in menus:
+            self.assertNotIn(menu.id, visibles, menu.complete_name)
+        # ni un administrador con el modo desarrollador encendido (?debug=1)
+        visibles = self.env['ir.ui.menu'].with_user(self.env.ref('base.user_admin'))._visible_menu_ids(debug=True)
         for menu in menus:
             self.assertNotIn(menu.id, visibles, menu.complete_name)
 

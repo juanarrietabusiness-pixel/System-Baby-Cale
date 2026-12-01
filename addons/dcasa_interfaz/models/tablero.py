@@ -722,19 +722,20 @@ class DcasaTablero(models.AbstractModel):
 
     @api.model
     def _dcasa_ocultar_lo_que_no_se_usa(self):
-        """Las apps estándar de Odoo que una mueblería no usa (Discuss, Calendario, Tableros, Aplicaciones…) quedan
-        solo en modo desarrollador, y el catálogo de apps sin módulos de pago.
+        """Las apps estándar de Odoo que una mueblería no usa (Discuss, Calendario, Tableros, Aplicaciones…) no las ve
+        nadie, tampoco en modo desarrollador (grupo sin miembros ``dcasa_base.group_menus_ocultos``), y el catálogo de
+        apps sin módulos de pago.
 
         ``dcasa_base`` ya lo hace al instalarse. Aquí se repite en cada actualización de este módulo porque
         ``-u all`` (o actualizar ``mail``, ``calendar``…) vuelve a cargar los menús de Odoo con sus grupos de fábrica y
         la vendedora vería de nuevo esos íconos. El despliegue normal solo actualiza los módulos dcasa_*: no los toca.
         """
-        from odoo.addons.dcasa_base import MENUS_OCULTOS
-        desarrollador = self.env.ref('base.group_no_one')
+        from odoo.addons.dcasa_base import GRUPO_MENUS_OCULTOS, MENUS_OCULTOS
+        ocultos = self.env.ref(GRUPO_MENUS_OCULTOS)
         for xmlid in MENUS_OCULTOS:
             menu = self.env.ref(xmlid, raise_if_not_found=False)
-            if menu and menu.group_ids != desarrollador:
-                menu.group_ids = [(6, 0, desarrollador.ids)]
+            if menu and menu.group_ids != ocultos:
+                menu.group_ids = [(6, 0, ocultos.ids)]
         apps = self.env.ref('base.open_module_tree', raise_if_not_found=False)
         if apps and apps.domain != APPS_SIN_PAGO:
             apps.domain = APPS_SIN_PAGO
