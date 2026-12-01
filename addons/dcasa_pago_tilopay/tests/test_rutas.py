@@ -262,7 +262,7 @@ class TestPagarDesdeElPortalYEstadoDelPago(BaseHttp):
                     if ya_confirmada:                     # el retorno ya la confirmó; falla solo el cierre
                         self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'aprobado')
                     with patch.object(Tx, '_post_process', side_effect=UserError('falla de prueba')), \
-                            mute_logger('odoo.addons.payment.controllers.post_processing'):
+                            mute_logger('odoo.addons.payment.controllers.post_processing', 'odoo.http'):
                         respuesta = self.poll_crudo()
                     self.assertEqual(respuesta['error']['data']['message'], 'retry', 'nada de «¡Vaya!»')
                     tx.dcasa_tilopay_consulta = False     # pasaron más de 5 segundos
