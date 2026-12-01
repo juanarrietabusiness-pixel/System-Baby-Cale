@@ -6,6 +6,15 @@ from odoo.fields import Domain
 TEXTOS_DISPONIBILIDAD = {DISPONIBLE: 'Disponible', POCAS: 'Quedan pocas', AGOTADO: 'Agotado'}
 
 
+def _orden_de_variante(variante):
+    """Las variantes como se ordenan sus atributos y valores en Odoo (Twin, Full, Queen, King; luego el color), no por
+    código ni por nombre: es el orden en que la dueña los cargó."""
+    valores = variante.product_template_attribute_value_ids.sorted(
+        lambda v: (v.attribute_id.sequence, v.attribute_id.id))
+    return tuple(clave for v in valores for clave in (v.product_attribute_value_id.sequence,
+                                                       v.product_attribute_value_id.id)) + (variante.id,)
+
+
 class ProductTemplate(models.Model):
     _inherit = 'product.template'
 
@@ -75,6 +84,65 @@ class ProductTemplate(models.Model):
 
         variantes = self.sudo().product_variant_ids.sorted(orden)
         return [(v, v.dcasa_presentacion) for v in variantes if v.dcasa_presentacion]
+
+    # Lista de Productos «por variante» (pedido de la dueña, 2026-12-01): el Stock de la fila suma todas las medidas y
+    # colores, y 100 pueden ser 99 de una y 1 de otra. Con el interruptor «Por variante» encendido (dcasa_interfaz,
+    # js/variantes_en_lista.js), la fila se abre en una subfila por variante con lo suyo. La pantalla lee este campo
+    # solo con el interruptor encendido y para toda la página a la vez: unas pocas consultas, no una por producto.
+    dcasa_existencias_variantes = fields.Json(
+        string='Existencias por variante', compute='_compute_dcasa_existencias_variantes',
+        help='Una fila por variante (medida o color) de los productos que controlan inventario y tienen más de una: '
+             'nombre de la variante, código, precio y unidades en existencia (las mismas que suma «Stock»).')
+
+    @api.depends_context('uid', 'allowed_company_ids')
+    def _compute_dcasa_existencias_variantes(self):
+        filas = self._dcasa_existencias_por_variante()
+        for plantilla in self:
+            plantilla.dcasa_existencias_variantes = filas.get(plantilla.id, False)
+
+    def _dcasa_existencias_por_variante(self):
+        """``{id de la plantilla: [fila por variante]}`` de las que controlan inventario y tienen dos variantes o más.
+
+        Cada fila: ``id``, ``nombre`` (solo lo que la distingue: «Queen», «Negro, King»), ``codigo``, ``barras``,
+        ``precio`` (el de la variante, con su extra), ``stock`` (lo mismo que suma ``dcasa_stock``: todas las bodegas,
+        sin filtro de pantalla) y, para quien ve inventario, ``a_la_mano`` y ``previsto`` como las columnas de Odoo.
+        Las variantes en el orden de sus atributos (Twin, Full, Queen, King), no por código. Todo de una vez para el
+        conjunto: una lectura de existencias y una de cantidades de Odoo, sin importar cuántos productos sean.
+        """
+        con_variantes = self.filtered(lambda p: p.is_storable and p.product_variant_count > 1)
+        if not con_variantes:
+            return {}
+        variantes = con_variantes.product_variant_ids
+        stock = {
+            producto.id: cantidad
+            for producto, cantidad in self.env['stock.quant'].sudo()._read_group(
+                [('product_id', 'in', variantes.ids), ('location_id.usage', '=', 'internal')],
+                ['product_id'], ['quantity:sum'])}
+        # «A la mano» y «Previsto» como los calcula Odoo (con el almacén de la pantalla, si lo hay), de una vez para
+        # todas las variantes; solo para quien ve esas columnas (grupo de inventario).
+        ve_inventario = self.env.user.has_group('stock.group_stock_user')
+        cantidades = {
+            fila['id']: fila for fila in variantes.read(['qty_available', 'virtual_available'])
+        } if ve_inventario else {}
+        resultado = {}
+        for plantilla in con_variantes:
+            filas = []
+            for variante in plantilla.product_variant_ids.sorted(_orden_de_variante):
+                fila = {
+                    'id': variante.id,
+                    'nombre': variante.product_template_attribute_value_ids._get_combination_name()
+                    or variante.display_name,
+                    'codigo': variante.default_code or '',
+                    'barras': variante.barcode or '',
+                    'precio': variante.lst_price,
+                    'stock': stock.get(variante.id, 0.0),
+                }
+                if variante.id in cantidades:
+                    fila['a_la_mano'] = cantidades[variante.id]['qty_available']
+                    fila['previsto'] = cantidades[variante.id]['virtual_available']
+                filas.append(fila)
+            resultado[plantilla.id] = filas
+        return resultado
 
     def _dcasa_disponibilidad(self, variante=None):
         """``disponible`` / ``pocas`` / ``agotado`` de este producto (o de una de sus medidas) para el cliente.

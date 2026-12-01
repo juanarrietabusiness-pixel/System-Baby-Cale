@@ -8,7 +8,7 @@
 
     <t t-name="dcasa_interfaz.FiltrosRapidos">
         <div t-if="visible" class="o_dcasa_filtros_rapidos d-print-none" role="group" aria-label="Filtros rápidos">
-            <span class="o_dcasa_filtros_titulo"><i class="fa fa-filter me-1" aria-hidden="true"/>Filtrar:</span>
+            <span t-if="filtros.length" class="o_dcasa_filtros_titulo"><i class="fa fa-filter me-1" aria-hidden="true"/>Filtrar:</span>
             <t t-foreach="filtros" t-as="filtro" t-key="filtro.id">
                 <span t-if="nuevoGrupo(filtro, filtro_index)" class="o_dcasa_filtros_sep" aria-hidden="true"/>
                 <button type="button" class="o_dcasa_chip"
@@ -35,6 +35,24 @@
                     <t t-out="orden.etiqueta"/>
                 </button>
             </t>
+            <!-- Productos por variante (js/variantes_en_lista.js): un interruptor, no un filtro. -->
+            <span t-if="variantes" class="o_dcasa_variantes_grupo" role="group" aria-label="Existencias por variante">
+                <span t-if="filtros.length" class="o_dcasa_filtros_sep" aria-hidden="true"/>
+                <span class="o_dcasa_filtros_titulo"><i class="fa fa-sitemap me-1" aria-hidden="true"/>Existencias:</span>
+                <button type="button" role="switch" class="o_dcasa_chip o_dcasa_interruptor_variantes"
+                        t-att-class="{'o_activo': porVariante}"
+                        t-att-aria-checked="porVariante ? 'true' : 'false'"
+                        title="Ver lo que hay de cada medida y color"
+                        t-on-click="alternarPorVariante">
+                    <span class="o_dcasa_interruptor_riel" aria-hidden="true"><span class="o_dcasa_interruptor_bola"/></span>
+                    Por variante
+                </button>
+                <button t-if="porVariante" type="button" class="o_dcasa_chip o_dcasa_variantes_todas"
+                        t-on-click="abrirOCerrarTodas">
+                    <i class="fa me-1" t-att-class="todasAbiertas ? 'fa-compress' : 'fa-expand'" aria-hidden="true"/>
+                    <t t-if="todasAbiertas">Cerrar todas</t><t t-else="">Abrir todas</t>
+                </button>
+            </span>
         </div>
     </t>
 </templates>

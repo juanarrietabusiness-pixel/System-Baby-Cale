@@ -9,6 +9,10 @@
  * (marketing elige qué empujar en una campaña). Solo cambian el orden: los filtros y la categoría elegidos se
  * quedan, así «camas» + «Disponibles» + «Mayor stock» se arma en tres clics. Otro clic en el mismo botón vuelve
  * al orden de siempre.
+ *
+ * Y en Productos (lista y tarjetas), «Existencias: Por variante»: el interruptor que abre cada producto en sus medidas y
+ * colores con lo que hay de cada una, y «Abrir todas» / «Cerrar todas» (js/variantes_en_lista.js). En el celular va
+ * primero, para que se vea sin deslizar la fila.
  */
 import { Component, useState } from "@odoo/owl";
 import { useBus } from "@web/core/utils/hooks";
@@ -39,10 +43,32 @@ export class DcasaFiltrosRapidos extends Component {
         // El orden vive en el modelo de la lista: este componente se suscribe a él para redibujar los botones cuando
         // cambia (con ellos o con el título de una columna).
         this.lista = this.env.model ? useState(this.env.model) : null;
+        // Productos por variante: solo donde la pantalla lo trae (lista y tarjetas de Productos).
+        this.variantes = this.env.dcasaVariantes ? useState(this.env.dcasaVariantes) : null;
     }
 
     get visible() {
-        return Boolean(this.env.searchModel) && VISTAS.includes(this.env.config?.viewType) && this.filtros.length > 0;
+        return (
+            Boolean(this.env.searchModel) &&
+            VISTAS.includes(this.env.config?.viewType) &&
+            (this.filtros.length > 0 || Boolean(this.variantes))
+        );
+    }
+
+    get porVariante() {
+        return Boolean(this.variantes?.activo);
+    }
+
+    get todasAbiertas() {
+        return Boolean(this.variantes?.abiertasPorDefecto);
+    }
+
+    alternarPorVariante() {
+        return this.variantes.encender(!this.variantes.activo);
+    }
+
+    abrirOCerrarTodas() {
+        return this.variantes.todas(!this.variantes.abiertasPorDefecto);
     }
 
     get filtros() {

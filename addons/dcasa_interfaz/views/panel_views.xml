@@ -65,6 +65,35 @@
         </field>
     </record>
 
+    <!-- Productos por variante (pedido de la dueña, 2026-12-01; js/variantes_en_lista.js): el interruptor «Por
+         variante» abre cada producto con medidas o colores en una subfila por variante con lo que hay de ella. En la
+         lista y en las tarjetas (las del celular) de Productos, de Ventas, Inventario y Compras; apagado, se ven como
+         siempre. -->
+    <record id="product_template_list_dcasa_variantes" model="ir.ui.view">
+        <field name="name">product.template.list.dcasa.variantes</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_tree_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="/list" position="attributes">
+                <attribute name="js_class">dcasa_productos_lista</attribute>
+            </xpath>
+        </field>
+    </record>
+    <record id="product_template_kanban_dcasa_variantes" model="ir.ui.view">
+        <field name="name">product.template.kanban.dcasa.variantes</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_kanban_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="/kanban" position="attributes">
+                <attribute name="js_class">dcasa_productos_kanban</attribute>
+            </xpath>
+            <!-- «3 Variantes» lo escribe ahora el widget: igual que siempre si está apagado; botón si está encendido. -->
+            <xpath expr="//strong[field[@name='product_variant_count']]" position="replace">
+                <widget name="dcasa_variantes_tarjeta"/>
+            </xpath>
+        </field>
+    </record>
+
     <!-- ITBMS claro en las listas de pedidos (criterio contable, 2026-10-16): la tarjeta «Vendido hoy» dice «sin ITBMS» y
          la lista que abre traía solo el total con ITBMS, así que las sumas no coincidían. Ahora salen las dos columnas con
          su nombre. -->

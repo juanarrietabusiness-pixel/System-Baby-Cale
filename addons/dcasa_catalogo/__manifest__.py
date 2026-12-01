@@ -23,6 +23,9 @@ Carga el catálogo del negocio en Odoo: el mismo producto para el inventario, la
   código; los códigos nuevos entran como productos sin publicar.
 * Stock ordenable en Productos (campo dcasa_stock, guardado en cada producto): la lista de Productos ordena, filtra
   y suma por stock, precio y categoría para elegir qué empujar en una campaña; Productos abre en lista.
+* Existencias por variante (dcasa_existencias_variantes, 2026-12-01): lo que hay de cada medida o color, lo mismo que
+  suma el Stock, para el interruptor «Por variante» de la lista de Productos (dcasa_interfaz). Se lee para toda la
+  página de una vez.
 * Código público (DC-K7M4PX) a la vista en la ficha del producto, columna opcional en la lista y buscable en
   Productos y en las cotizaciones (el campo y el sorteo viven en dcasa_base).
 * Combos que se arman en la venta (cama + colchón): botón «Armar combo» en la cotización; cada pieza puede tener su

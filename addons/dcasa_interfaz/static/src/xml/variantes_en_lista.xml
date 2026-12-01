@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Productos por variante (js/variantes_en_lista.js). -->
+<templates xml:space="preserve">
+
+    <!-- La fila del producto, la misma de Odoo, con el botón de variantes al principio del nombre. -->
+    <t t-name="dcasa_interfaz.FilaProducto" t-inherit="web.ListRenderer.RecordRow" t-inherit-mode="primary">
+        <xpath expr="//td[@t-att-name='column.name']/t[@t-if='!isInvisible']" position="before">
+            <button t-if="column.name === 'name' and conVariantes(record)" type="button"
+                    class="btn o_dcasa_var_boton"
+                    t-att-class="{'o_abierta': variantesAbiertas(record)}"
+                    t-att-aria-expanded="variantesAbiertas(record) ? 'true' : 'false'"
+                    t-att-aria-label="etiquetaBotonVariantes(record)"
+                    t-att-title="etiquetaBotonVariantes(record)"
+                    t-on-click.stop="() => this.alternarVariantes(record)"
+                    t-on-keydown="(ev) => this.teclaBotonVariantes(ev)">
+                <i class="fa fa-fw" t-att-class="variantesAbiertas(record) ? 'fa-caret-down' : 'fa-caret-right'"
+                   aria-hidden="true"/>
+                <span t-esc="record.data.product_variant_count"/>
+            </button>
+        </xpath>
+    </t>
+
+    <!-- La fila y, si está abierta, una subfila por variante debajo de las mismas columnas. -->
+    <t t-name="dcasa_interfaz.ProductoConVariantes">
+        <t t-call="dcasa_interfaz.FilaProducto"/>
+        <t t-foreach="filasDeVariantes(record)" t-as="variante" t-key="variante.id">
+            <tr class="o_dcasa_variante" t-att-data-variante="variante.id" t-att-data-producto="record.resId"
+                t-on-click="() => this.abrirDesdeVariante(record)">
+                <td t-if="hasSelectors" class="o_list_record_selector"/>
+                <t t-foreach="getColumns(record)" t-as="column" t-key="column.id">
+                    <t t-set="celda" t-value="celdaDeVariante(column, variante, record)"/>
+                    <td t-att-class="celda.clase" t-att-name="column.name">
+                        <t t-if="column.name === 'name'">
+                            <span class="o_dcasa_variante_nombre" t-esc="variante.nombre"/>
+                            <span t-if="env.isSmall" class="o_dcasa_variante_cuantas"
+                                  t-att-class="claseDeCantidad(variante.stock)">
+                                <t t-esc="formatoUnidades(variante.stock)"/> en stock
+                            </span>
+                        </t>
+                        <t t-else="" t-esc="celda.texto"/>
+                    </td>
+                </t>
+                <td t-if="hasOpenFormViewColumn"/>
+                <td t-if="displayOptionalFields or props.list.isGrouped"/>
+            </tr>
+        </t>
+    </t>
+
+    <!-- La tarjeta (celular): apagado, «3 Variantes» como siempre; encendido, el botón y lo que hay de cada una. -->
+    <t t-name="dcasa_interfaz.VariantesTarjeta">
+        <t t-if="conBoton">
+            <button type="button" class="btn o_dcasa_var_boton o_dcasa_var_boton_tarjeta oe_kanban_action"
+                    t-att-class="{'o_abierta': abierta}"
+                    t-att-aria-expanded="abierta ? 'true' : 'false'"
+                    t-att-aria-label="etiqueta" t-att-title="etiqueta"
+                    t-on-click.stop="alternar">
+                <i class="fa fa-fw" t-att-class="abierta ? 'fa-caret-down' : 'fa-caret-right'" aria-hidden="true"/>
+                <t t-esc="cuantas"/> Variantes
+            </button>
+            <ul t-if="abierta and filas.length" class="o_dcasa_variantes_tarjeta list-unstyled">
+                <li t-foreach="filas" t-as="variante" t-key="variante.id" t-att-data-variante="variante.id">
+                    <span class="o_dcasa_variante_nombre text-truncate" t-esc="variante.nombre"/>
+                    <span class="o_dcasa_variante_cuantas" t-att-class="claseDeCantidad(variante.stock)">
+                        <t t-esc="formatoUnidades(variante.stock)"/> en stock
+                    </span>
+                </li>
+            </ul>
+        </t>
+        <strong t-elif="cuantas > 1"><span t-esc="cuantas"/> Variantes</strong>
+    </t>
+</templates>

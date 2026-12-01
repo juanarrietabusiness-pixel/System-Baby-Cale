@@ -1,0 +1,186 @@
+// Productos por variante (js/variantes_en_lista.js): el interruptor de arriba, el botón de cada producto, las subfilas
+// de la lista y la lista de variantes de la tarjeta (celular). Solo con los colores del sistema (tokens.scss): el modo
+// oscuro los cambia solo.
+
+// --- El interruptor «Existencias: Por variante» (junto a Filtrar y Ordenar) -------------------------------------------
+.o_dcasa_variantes_grupo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.o_dcasa_interruptor_variantes {
+    gap: 8px;
+}
+
+.o_dcasa_interruptor_riel {
+    position: relative;
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--dc-linea-fuerte);
+    transition: background var(--dc-transicion);
+}
+
+.o_dcasa_interruptor_bola {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--dc-blanco);
+    transition: transform var(--dc-transicion);
+}
+
+.o_dcasa_interruptor_variantes.o_activo {
+    .o_dcasa_interruptor_riel { background: rgba(255, 255, 255, .4); }
+    .o_dcasa_interruptor_bola { transform: translateX(12px); }
+}
+
+// En el celular la fila de botones se desliza de lado: el interruptor va primero, a la vista.
+@media (max-width: 767.98px) {
+    .o_dcasa_variantes_grupo {
+        order: -1;
+        padding-right: 6px;
+        margin-right: 4px;
+        border-right: 1px solid var(--dc-linea);
+
+        > .o_dcasa_filtros_sep { display: none; }
+    }
+}
+
+// --- El botón del producto («▸ 4»): abre y cierra sus variantes -------------------------------------------------------
+.o_dcasa_var_boton {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 26px;
+    margin-right: 8px;
+    padding: 0 8px 0 4px;
+    border: 1px solid var(--dc-linea-fuerte);
+    border-radius: 999px;
+    background: var(--dc-blanco);
+    color: var(--dc-azul-600);
+    font-size: .8rem;
+    font-weight: 600;
+    line-height: 1;
+    vertical-align: middle;
+
+    &:hover { border-color: var(--dc-azul-300); color: var(--dc-azul-700); }
+    &:focus-visible { outline: none; box-shadow: var(--dc-foco); }
+
+    &.o_abierta {
+        background: var(--dc-azul-50);
+        border-color: var(--dc-azul-200);
+    }
+}
+
+// En la lista, el botón va a la izquierda del nombre y el nombre se corta con «…» en lo que queda (sin el `float`, la
+// celda escondía el nombre entero detrás de unos puntos). Los márgenes negativos lo centran con el renglón del nombre
+// sin hacer más alta la fila.
+.o_list_renderer .o_data_row td > .o_dcasa_var_boton {
+    float: left;
+    margin-top: -4px;
+    margin-bottom: -4px;
+
+    + .o_field_widget {
+        display: block !important;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+}
+
+// Con el dedo, un blanco que se pueda tocar sin errar.
+@media (pointer: coarse) {
+    .o_dcasa_var_boton {
+        min-height: 44px;
+        min-width: 44px;
+        justify-content: center;
+    }
+
+    .o_list_renderer .o_data_row td > .o_dcasa_var_boton {
+        margin-top: -12px;
+        margin-bottom: -12px;
+    }
+}
+
+// --- Las subfilas de la lista -----------------------------------------------------------------------------------------
+.o_list_renderer .o_list_table tbody > tr.o_dcasa_variante {
+    cursor: pointer;
+
+    > td {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        border-color: var(--dc-perla);
+        background-color: var(--dc-niebla);
+        box-shadow: none;
+        color: var(--dc-tinta-2);
+        font-size: .875rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    &:hover > td { background-color: var(--dc-azul-50); }
+}
+
+// El nombre de la variante, colgado de su producto con una línea como la de un árbol.
+.o_dcasa_variante_nombre {
+    position: relative;
+    padding-left: 30px;
+    color: var(--dc-tinta);
+    font-weight: 500;
+
+    &::before {
+        content: "";
+        position: absolute;
+        left: 12px;
+        top: -6px;
+        width: 12px;
+        height: 14px;
+        border-left: 2px solid var(--dc-azul-200);
+        border-bottom: 2px solid var(--dc-azul-200);
+        border-bottom-left-radius: 4px;
+    }
+}
+
+.o_dcasa_variante_cuantas {
+    margin-left: 8px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+// --- La tarjeta (celular) ---------------------------------------------------------------------------------------------
+.o_dcasa_var_boton_tarjeta {
+    margin: 2px 0;
+    font-size: .9rem;
+}
+
+.o_dcasa_variantes_tarjeta {
+    margin: 4px 0 8px;
+    padding: 2px 12px;
+    border-radius: var(--dc-r-sm);
+    background: var(--dc-niebla);
+
+    > li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 36px;
+        border-bottom: 1px solid var(--dc-linea);
+
+        &:last-child { border-bottom: 0; }
+    }
+
+    .o_dcasa_variante_nombre {
+        padding-left: 0;
+
+        &::before { display: none; }
+    }
+}

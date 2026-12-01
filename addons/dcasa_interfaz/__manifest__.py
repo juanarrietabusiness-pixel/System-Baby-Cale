@@ -19,6 +19,10 @@ La interfaz de trabajo de D'CASA, hecha a medida:
   columnas que no se usan, menús de contabilidad, sitio web y variantes solo para
   quien los usa, y la lista de entregas sin el cálculo de transportistas que la
   hacía lenta.
+* Productos «Por variante» (2026-12-01): un interruptor de cada persona, junto a
+  Filtrar y Ordenar, abre cada producto con medidas o colores en una subfila por
+  variante con lo que hay de ella (en el celular, en la tarjeta). Apagado, como
+  siempre.
 * Inventario › Valor del inventario (Gerencia y administradores): la mercancía
   de hoy al costo y a precio de venta sin ITBMS, por tipo y lo que falta cargar.
 * Compras › Reponer (Gerencia y administradores): ritmo de venta de los últimos

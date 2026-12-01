@@ -99,7 +99,8 @@ class BrianHerramientasCatalogo(models.AbstractModel):
 
     @herramienta(
         nombre='buscar_productos',
-        descripcion='Busca productos por nombre o código, categoría, rango de precio y disponibilidad.',
+        descripcion='Busca productos por nombre o código, categoría, rango de precio y disponibilidad. De los que '
+                    'tienen medidas o colores dice también cuánto hay de cada una.',
         parametros={
             'texto': {'type': 'string',
                       'description': 'Palabras del nombre o el código, p. ej. «sofá gris». Opcional.'},
@@ -131,8 +132,17 @@ class BrianHerramientasCatalogo(models.AbstractModel):
         Template = self.env['product.template']
         total = Template.search_count(dominio)
         productos = Template.search(dominio, limit=c.MAX_FILAS, order='name')
-        return {'encontrados': total, 'mostrados': len(productos),
-                'productos': [self._b_fila_producto(p) for p in productos]}
+        # Lo mismo que la lista de Productos «Por variante» (dcasa_catalogo): 100 pueden ser 99 + 1.
+        por_variante = productos._dcasa_existencias_por_variante()
+        filas = []
+        for producto in productos:
+            fila = self._b_fila_producto(producto)
+            if producto.id in por_variante:
+                fila['existencias_por_variante'] = [
+                    {'variante': v['nombre'], 'codigo': v['codigo'], 'existencias': c.cantidad(v['stock'])}
+                    for v in por_variante[producto.id]]
+            filas.append(fila)
+        return {'encontrados': total, 'mostrados': len(productos), 'productos': filas}
 
     @herramienta(
         nombre='ver_producto',
