@@ -150,6 +150,13 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   compra pequeña; el correo del comprobante (Resend con `babycaleb.com`, `docs/CORREO.md`); que el dueño borre la clave
   temporal de Google «Baby Caleb - medir rutas (temporal)» y el secreto de red de `routes.googleapis.com`.
 
+- **El «¡Vaya!» después de cobrar y un solo correo (2026-12-01, tarde).** En D'CASA, dos pruebas cobradas mostraron
+  «¡Vaya! RPC_ERROR»: la tarea que cierra el pago (se despierta al confirmarlo) y la página «Estado del pago» lo cerraban
+  a la vez. Ahora lo cierra uno solo (`FOR UPDATE NOWAIT` en `_post_process`) y el otro espera su turno (incidente 8 de
+  `CONTEXTO_AGENTICO.md`). Con «Factura automática» encendida, Odoo ya no manda el comprobante por su cuenta cuando hay
+  clave de Resend: sale solo el de «al pagar» (antes llegarían dos). Juan de producción apunta a `https://babycaleb.com`.
+  **Conectar correo, Telegram, la IA de Meta y WhatsApp QR, en orden:** [CONECTAR_CANALES.md](CONECTAR_CANALES.md).
+
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
 - **Factura electrónica de la DGI (averiguado el 2026-11-24, con fuentes):**

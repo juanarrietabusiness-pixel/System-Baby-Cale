@@ -4,6 +4,8 @@ import json
 import logging
 from unittest.mock import patch
 
+import psycopg2
+
 from odoo.addons.dcasa_pago_tilopay.models import tilopay_api as api
 from odoo.exceptions import UserError
 from odoo.tests import HttpCase, tagged
@@ -269,6 +271,30 @@ class TestPagarDesdeElPortalYEstadoDelPago(BaseHttp):
                     self.assertEqual(self.make_jsonrpc_request('/payment/status/poll', {})['state'], 'done')
                 self.releer(tx, pedido)
                 self.assertEqual(pedido.state, 'sale', 'el pedido se confirma igual en la vuelta siguiente')
+
+    def test_si_la_tarea_ya_esta_cerrando_el_pago_la_pagina_espera_su_turno(self):
+        """La causa del «¡Vaya!» de producción (2026-12-01): al confirmar el pago se despierta la tarea que lo cierra y,
+        a la vez, la página «Estado del pago» intenta cerrarlo. Ahora quien llega segundo encuentra la fila ocupada:
+        la página sigue esperando («retry») sin tocar nada y la vuelta siguiente lo termina."""
+        Tx = type(self.env['payment.transaction'])
+        pedido = self.pedido()
+        with SimuladorTilopay() as tilopay:
+            self.abrir_desde_el_portal(pedido)
+            orden = tilopay.orden_del_ultimo_pago()
+            tx = self.env['payment.transaction'].search([('dcasa_tilopay_orden', '=', orden)])
+            tilopay.aprobar(orden, pedido.amount_total)
+            self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'aprobado')
+            ocupada = psycopg2.errors.LockNotAvailable('la tarea de Odoo la está cerrando')
+            with patch.object(Tx, '_dcasa_bloquear_para_cerrar', side_effect=ocupada), mute_logger('odoo.http'):
+                respuesta = self.poll_crudo()
+            self.assertEqual(respuesta['error']['data']['message'], 'retry', 'nada de «¡Vaya!»')
+            self.releer(tx, pedido)
+            self.assertFalse(tx.is_post_processed, 'quien llegó segundo no cerró nada')
+            self.assertIn(pedido.state, ('draft', 'sent'))
+            self.assertEqual(self.make_jsonrpc_request('/payment/status/poll', {})['state'], 'done')
+        self.releer(tx, pedido)
+        self.assertTrue(tx.is_post_processed)
+        self.assertEqual(pedido.state, 'sale', 'la vuelta siguiente lo termina')
 
     def test_el_reloj_de_la_pagina_no_gasta_llamadas_de_mas(self):
         pedido = self.pedido()

@@ -206,6 +206,18 @@ uno antes:
 - **Otra:** el registro de imágenes de Cloudflare puede responder 503 al subir la imagen a staging (CI #48): es
   pasajero; repetir el despliegue (o el CI siguiente) sin tocar el código.
 
+### 8. 2026-12-01 · (en D'CASA) «¡Vaya! RPC_ERROR» justo después de cobrar: dos procesos cerrando el mismo pago
+
+- **Síntoma:** cobrado en Tilopay, la página mostró «¡Vaya!» y luego «Gracias»; unos minutos el pedido siguió como
+  cotización hasta que la tarea lo cerró.
+- **Causa (la más probable; no se llegó a ver el registro del contenedor):** al confirmar el pago se despierta la tarea
+  que lo cierra y, a la vez, la página «Estado del pago» llama a `_post_process`. En local, con todos los módulos y sin
+  nada en paralelo, se cierra a la primera.
+- **Arreglo (las dos copias):** `_post_process` toma la fila con `FOR UPDATE NOWAIT`; quien llega segundo recibe un
+  error operativo que la página toma como «retry» y la tarea deja para su próxima vuelta. Sigue la red de antes
+  (cualquier otro error del cierre con el pago hecho también es «retry»).
+- **Lección:** el «¡Vaya!» de `/payment/status/poll` deja su traza en el registro del contenedor, no en el del Worker.
+
 ### Incidentes anteriores (staging o antes de producción), en una línea cada uno
 
 - **2026-10-01** · El contenedor no arrancaba en Cloudflare: `pg_ctl -l /dev/stderr` falla con ENXIO porque ahí stderr

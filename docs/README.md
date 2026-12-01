@@ -4,7 +4,8 @@
 
 > **Copia de Baby Caleb:** [BABY_CALEB.md](BABY_CALEB.md) (qué cambió respecto de D'CASA, decisiones del dueño y
 > pendientes), [DOMINIO.md](DOMINIO.md) (cómo está babycaleb.com hoy y cómo se pasa al sistema nuevo) y
-> [PASO_A_PASO_CLAVES.md](PASO_A_PASO_CLAVES.md) (las cuentas y claves para desplegar, paso a paso).
+> [PASO_A_PASO_CLAVES.md](PASO_A_PASO_CLAVES.md) (las cuentas y claves para desplegar, paso a paso) y
+> [CONECTAR_CANALES.md](CONECTAR_CANALES.md) (correo, Telegram, la IA de Meta y WhatsApp QR, en orden).
 
 > **¿Vas a instalar este sistema para otro negocio?** [REPLICAR.md](REPLICAR.md): cómo instalar este sistema para otra
 > empresa, con sus dos anexos: [replicar/VALORES_DE_LA_EMPRESA.md](replicar/VALORES_DE_LA_EMPRESA.md) y

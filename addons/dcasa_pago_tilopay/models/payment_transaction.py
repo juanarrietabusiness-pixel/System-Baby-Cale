@@ -549,6 +549,25 @@ class PaymentTransaction(models.Model):
             veredicto=api_tilopay.TOTAL_PEDIDO, orden=datos['orden'], entorno_visto=datos.get('entorno_visto'),
             detalle=detalle)
 
+    def _post_process(self):
+        """Override de ``payment``: el cierre de Odoo (confirmar el pedido, el cobro, la factura, los correos) lo hace
+        UNO solo a la vez. Al confirmar un pago se despierta la tarea que lo cierra (``_dcasa_tilopay_adelantar_el_
+        cierre``) y, a la vez, la página «Estado del pago» del cliente intenta cerrarlo: si los dos chocaban, uno de
+        ellos fallaba con un error que no era de base de datos y el cliente veía «¡Vaya! RPC_ERROR» (producción,
+        2026-12-01). Ahora quien llega segundo encuentra la fila ocupada (o ya cambiada) y Odoo lo toma como «inténtalo
+        después»: la página sigue esperando y la tarea lo deja para su próxima vuelta."""
+        self._dcasa_bloquear_para_cerrar()
+        return super()._post_process()
+
+    def _dcasa_bloquear_para_cerrar(self):
+        """Toma la fila de cada transacción sin esperar. Si otro proceso la tiene (o la cambió después de que esta
+        petición empezó), PostgreSQL lanza un error operativo (``LockNotAvailable`` o ``SerializationFailure``), que
+        ``poll_status`` convierte en «retry» y la tarea de Odoo deshace para intentarlo en su próxima vuelta."""
+        ids = tuple(tx_id for tx_id in self.ids if tx_id)
+        if ids:
+            self.flush_recordset()
+            self.env.cr.execute('SELECT id FROM payment_transaction WHERE id IN %s FOR UPDATE NOWAIT', [ids])
+
     def _check_amount_and_confirm_order(self):
         """Override de ``sale``: la última puerta antes de confirmar un pedido pagado con Tilopay. Aunque la consulta
         ya comparó el total, entre ese momento y esta tarea el pedido pudo cambiar otra vez: si ya no vale lo cobrado,

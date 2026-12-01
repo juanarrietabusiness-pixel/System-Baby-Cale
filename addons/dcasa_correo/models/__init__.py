@@ -9,6 +9,7 @@ from . import account_move
 from . import account_move_line
 from . import account_move_send
 from . import sale_order
+from . import payment_transaction
 from . import conversacion
 from . import herramientas_correo
 from . import res_config_settings

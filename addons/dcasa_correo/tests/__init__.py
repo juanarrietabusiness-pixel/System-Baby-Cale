@@ -12,3 +12,4 @@ from . import test_revision
 from . import test_recordatorio
 from . import test_nombres_cliente
 from . import test_opinar
+from . import test_pago_en_linea
