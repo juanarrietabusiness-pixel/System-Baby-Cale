@@ -54,7 +54,10 @@ class TestBuscarPorCodigoPublico(BarrasCommon):
     def test_buscar_por_nombre_tambien_acepta_el_codigo(self):
         codigo = self.cama.dcasa_codigo_publico
         self.assertEqual([p['id'] for p in self.Barras.buscar_por_nombre(codigo)], self.cama.ids)
-        self.assertEqual([p['id'] for p in self.Barras.buscar_por_nombre(codigo[3:7])], self.cama.ids)
+        # Un pedazo del código también la encuentra. El código es al azar: esas cuatro letras pueden estar también en el
+        # código o el nombre de otro producto del catálogo (CI #408 de D'CASA, 2026-12-01), así que no se exige que sea
+        # la única.
+        self.assertIn(self.cama.id, [p['id'] for p in self.Barras.buscar_por_nombre(codigo[3:7])])
 
     def test_el_permiso_sigue_igual(self):
         r = self.como(self.vendedora).buscar(self.cama.dcasa_codigo_publico)
