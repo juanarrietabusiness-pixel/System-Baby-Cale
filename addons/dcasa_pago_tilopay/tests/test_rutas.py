@@ -2,10 +2,13 @@
 Tilopay simulado."""
 import json
 import logging
+from unittest.mock import patch
 
 from odoo.addons.dcasa_pago_tilopay.models import tilopay_api as api
+from odoo.exceptions import UserError
 from odoo.tests import HttpCase, tagged
 from odoo.tests.common import JsonRpcException
+from odoo.tools import mute_logger
 
 from .common import SECRETOS, ComunTilopay, SimuladorTilopay
 
@@ -237,6 +240,35 @@ class TestPagarDesdeElPortalYEstadoDelPago(BaseHttp):
             self.assertEqual(self.make_jsonrpc_request('/payment/status/poll', {})['state'], 'done')
         self.releer(tx, pedido)
         self.assertEqual(tx.state, 'done')
+
+    def poll_crudo(self):
+        """``/payment/status/poll`` sin que la prueba lance la excepción: el cuerpo JSON-RPC tal cual."""
+        cuerpo = {'jsonrpc': '2.0', 'method': 'call', 'id': 0, 'params': {}}
+        return self.post_json('/payment/status/poll', cuerpo).json()
+
+    def test_si_el_cierre_de_odoo_falla_la_pagina_sigue_esperando_y_despues_termina(self):
+        """Visto en producción (2026-12-01): justo después del cobro, el cliente vio «¡Vaya! RPC_ERROR» porque el
+        cierre de Odoo (confirmar el pedido, el cobro, los correos) falló una vez. Ahora la página sigue esperando
+        («retry», lo que el navegador ya sabe reintentar) y la vuelta siguiente lo termina."""
+        Tx = type(self.env['payment.transaction'])
+        for ya_confirmada in (True, False):
+            with self.subTest(ya_confirmada=ya_confirmada):
+                pedido = self.pedido()
+                with SimuladorTilopay() as tilopay:
+                    self.abrir_desde_el_portal(pedido)
+                    orden = tilopay.orden_del_ultimo_pago()
+                    tx = self.env['payment.transaction'].search([('dcasa_tilopay_orden', '=', orden)])
+                    tilopay.aprobar(orden, pedido.amount_total)
+                    if ya_confirmada:                     # el retorno ya la confirmó; falla solo el cierre
+                        self.assertEqual(tx._dcasa_tilopay_confirmar('aviso'), 'aprobado')
+                    with patch.object(Tx, '_post_process', side_effect=UserError('falla de prueba')), \
+                            mute_logger('odoo.addons.payment.controllers.post_processing'):
+                        respuesta = self.poll_crudo()
+                    self.assertEqual(respuesta['error']['data']['message'], 'retry', 'nada de «¡Vaya!»')
+                    tx.dcasa_tilopay_consulta = False     # pasaron más de 5 segundos
+                    self.assertEqual(self.make_jsonrpc_request('/payment/status/poll', {})['state'], 'done')
+                self.releer(tx, pedido)
+                self.assertEqual(pedido.state, 'sale', 'el pedido se confirma igual en la vuelta siguiente')
 
     def test_el_reloj_de_la_pagina_no_gasta_llamadas_de_mas(self):
         pedido = self.pedido()

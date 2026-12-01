@@ -121,7 +121,8 @@ class TilopayPostProcessing(PaymentPostProcessing):
     """Mientras el cliente espera en «Estado del pago», cada vuelta del reloj de esa página le pregunta a Tilopay
     (con el freno de una consulta cada 5 segundos por transacción): así un pago de Yappy que se aprueba tarde no se
     queda dando vueltas aunque el aviso no llegue. También pregunta si la transacción quedó en «error»: un rechazo
-    seguido de un pago aprobado en la misma página de Tilopay se recupera."""
+    seguido de un pago aprobado en la misma página de Tilopay se recupera. Y si el cierre de Odoo falla con el pago
+    ya hecho (de cualquier proveedor), la página sigue esperando en vez de mostrar un error técnico."""
 
     @http.route()
     def poll_status(self, **kwargs):
@@ -132,4 +133,17 @@ class TilopayPostProcessing(PaymentPostProcessing):
                     tx._dcasa_tilopay_confirmar('estado')
             except Exception:  # noqa: BLE001
                 _logger.exception('Tilopay: error al preguntar desde «Estado del pago».')
-        return super().poll_status(**kwargs)
+        try:
+            return super().poll_status(**kwargs)
+        except Exception as error:
+            # Odoo ya deshizo y registró el error de su cierre (confirmar el pedido, el cobro, los correos). Si el
+            # dinero ya entró, o es un pago de Tilopay (este mismo reloj lo pudo confirmar y el error deshizo también
+            # eso), al cliente no se le muestra un error técnico («¡Vaya! RPC_ERROR», visto en producción el
+            # 2026-12-01 justo después de un cobro): la página sigue esperando («retry»), la próxima vuelta lo
+            # intenta de nuevo y la tarea de Odoo termina el cierre. Lo demás sigue como en Odoo.
+            if str(error) == 'retry' or not tx or (tx.provider_code != 'tilopay'
+                                                   and tx.state not in ('done', 'authorized')):
+                raise
+            _logger.warning('Estado del pago: el cierre de %s falló (%s); la página sigue esperando y la tarea lo '
+                            'termina.', tx.reference, type(error).__name__)
+            raise Exception('retry') from None  # noqa: TRY002 - Odoo reconoce el texto «retry» en el navegador
