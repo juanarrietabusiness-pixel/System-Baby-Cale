@@ -166,6 +166,14 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   claves. Brian por Telegram: bot en la cuenta de la jefa, con su chat en `BRIAN_TELEGRAM_CHATS` y
   `DCASA_ALERTA_TELEGRAM_CHAT`; este despliegue es solo para que Odoo lea esas claves (una imagen nueva: con la misma,
   Cloudflare puede no reiniciar el contenedor). Guía en orden: [CONECTAR_CANALES.md](CONECTAR_CANALES.md).
+- **Juan sin sus ajustes de Odoo (2026-12-01, noche).** Brian ya contesta por Telegram (el chat de la jefa, vinculado) y
+  el correo del comprobante salió bien en D'CASA (el que «no llegaba» era de un usuario administrador: a los del equipo
+  Odoo les avisa dentro de Odoo, no al correo). Juan seguía con los ajustes **de fábrica** (Claude, Telegram encendido)
+  aunque en Odoo ya estaban Meta `muse-spark-1.3-contributor`, sin respaldo y Telegram apagado: su `/config` a Odoo era
+  rechazado porque `JUAN_ODOO_TOKEN` no era igual en `sistemabk` y en `sistemabk-chatbot` (Odoo la mostraba «cargada»).
+  Pegar en el Worker el valor «de siempre» no bastó (Odoo tiene el que leyó en su último arranque y en Cloudflare no se
+  puede leer): el dueño puso una llave nueva en los dos y este despliegue es solo para que Odoo la lea. Señal rápida:
+  `GET https://sistemabk-chatbot.juanarrietabusiness.workers.dev/salud` → `ia.proveedor` = `meta` cuando ya la leyó.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
