@@ -1,13 +1,13 @@
 /**
- * Productos por variante (pedido de la dueña, 2026-12-01).
+ * Productos por variante (pedido del dueño, 2026-12-01).
  *
- * La lista de Productos muestra el Stock de cada producto sumando todas sus medidas y colores: 100 unidades pueden ser
- * 99 de una medida y 1 de otra, y la lista no lo dejaba ver. Con el interruptor «Por variante» encendido (arriba, junto a
- * «Filtrar» y «Ordenar»), cada producto con dos variantes o más trae un botón con cuántas tiene y se abre como una
- * categoría: una subfila por variante con su nombre (Queen, Negro…), su código, su precio y lo que hay de ella, debajo
- * de las mismas columnas. Se abren una por una con ese botón, o todas a la vez con «Abrir todas» / «Cerrar todas».
- * En el celular, donde Productos se ve en tarjetas, la tarjeta se abre igual: «3 variantes» y debajo cada una con lo
- * que hay.
+ * La lista de Productos muestra el Stock de cada producto sumando todas sus tallas y colores: 100 unidades pueden ser
+ * 99 de una talla y 1 de otra, y la lista no lo dejaba ver. Con el interruptor «Por variante» encendido (arriba, junto a
+ * «Filtrar» y «Ordenar»; en el celular, en su propia fila), cada producto con dos variantes o más trae un botón con
+ * cuántas tiene y se abre como una categoría: una subfila por variante con su nombre (RN, M, «Rosado, M»…), su código,
+ * su precio y lo que hay de ella, debajo de las mismas columnas. Se abren una por una con ese botón, o todas a la vez
+ * con «Abrir todas» / «Cerrar todas». En el celular, donde Productos se ve en tarjetas, la tarjeta se abre igual:
+ * «5 Variantes» y debajo cada una con lo que hay.
  *
  * - Apagado (como nace) la pantalla es la de siempre: ni botones ni subfilas, ni una consulta de más.
  * - Es de cada persona y se guarda en sus ajustes de usuario de Odoo (`res.users.settings`), no en el navegador: lo que
@@ -128,12 +128,10 @@ export class VariantesDeProductos {
         }
     }
 
-    /** El interruptor. Al encender, los productos nacen abiertos y se leen los de la página. */
+    /** El interruptor. Al encender, los productos nacen abiertos y se leen los de la página (a la vez que se guarda). */
     async encender(encendido) {
-        await this.poner(encendido ? "abiertas" : "no");
-        if (encendido) {
-            await this.cargar(this.raiz(), { todo: true });
-        }
+        const guardar = this.poner(encendido ? "abiertas" : "no");
+        await Promise.all([guardar, encendido ? this.cargar(this.raiz(), { todo: true }) : null]);
     }
 
     /** «Abrir todas» o «Cerrar todas»: también las de las páginas que se vean después. */
@@ -190,7 +188,18 @@ export class VariantesDeProductos {
         for (const id of ids) {
             this.pedidas.add(id);
         }
-        const leidos = await this.leerDelServidor(ids, context);
+        let leidos;
+        try {
+            leidos = await this.leerDelServidor(ids, context);
+        } catch (error) {
+            // Sin conexión o un error del servidor: la lista sigue como siempre (sin subfilas) y se vuelve a pedir en
+            // la próxima carga. Nunca deja la pantalla de Productos sin abrir.
+            for (const id of ids) {
+                this.pedidas.delete(id);
+            }
+            console.warn("No se pudieron leer las existencias por variante", error);
+            return;
+        }
         for (const leido of leidos) {
             this.estado.filas[leido.id] = leido.dcasa_existencias_variantes || [];
         }

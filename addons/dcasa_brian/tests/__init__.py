@@ -31,3 +31,4 @@ from . import test_voz
 from . import test_conocimiento_en_cero
 from . import test_marca_brian
 from . import test_promo_par
+from . import test_existencias_variante_brian

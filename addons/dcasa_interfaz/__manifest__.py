@@ -20,7 +20,7 @@ La interfaz de trabajo de D'CASA, hecha a medida:
   quien los usa, y la lista de entregas sin el cálculo de transportistas que la
   hacía lenta.
 * Productos «Por variante» (2026-12-01): un interruptor de cada persona, junto a
-  Filtrar y Ordenar, abre cada producto con medidas o colores en una subfila por
+  Filtrar y Ordenar, abre cada producto con tallas o colores en una subfila por
   variante con lo que hay de ella (en el celular, en la tarjeta). Apagado, como
   siempre.
 * Inventario › Valor del inventario (Gerencia y administradores): la mercancía

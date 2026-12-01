@@ -65,8 +65,8 @@
         </field>
     </record>
 
-    <!-- Productos por variante (pedido de la dueña, 2026-12-01; js/variantes_en_lista.js): el interruptor «Por
-         variante» abre cada producto con medidas o colores en una subfila por variante con lo que hay de ella. En la
+    <!-- Productos por variante (pedido del dueño, 2026-12-01; js/variantes_en_lista.js): el interruptor «Por
+         variante» abre cada producto con tallas o colores en una subfila por variante con lo que hay de ella. En la
          lista y en las tarjetas (las del celular) de Productos, de Ventas, Inventario y Compras; apagado, se ven como
          siempre. -->
     <record id="product_template_list_dcasa_variantes" model="ir.ui.view">

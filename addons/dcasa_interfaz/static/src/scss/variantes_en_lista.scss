@@ -41,16 +41,23 @@
     .o_dcasa_interruptor_bola { transform: translateX(12px); }
 }
 
-// En el celular la fila de botones se desliza de lado: el interruptor va primero, a la vista.
-@media (max-width: 767.98px) {
-    .o_dcasa_variantes_grupo {
-        order: -1;
-        padding-right: 6px;
-        margin-right: 4px;
-        border-right: 1px solid var(--dc-linea);
+// En el celular, su propia fila encima de la de los filtros (esa se desliza de lado y cortaría los botones): entera,
+// sin el rótulo (no cabe junto a los dos botones) y con botones de 44 px para el dedo. Si no cupieran, bajan a otra
+// línea en vez de salirse de la pantalla.
+.o_dcasa_variantes_fila {
+    display: flex;
+    margin-top: -4px;
 
-        > .o_dcasa_filtros_sep { display: none; }
+    .o_dcasa_variantes_grupo {
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+        white-space: normal;
     }
+
+    .o_dcasa_variantes_titulo { display: none; }
+
+    .o_dcasa_chip { min-height: 44px; }
 }
 
 // --- El botón del producto («▸ 4»): abre y cierra sus variantes -------------------------------------------------------
@@ -80,32 +87,40 @@
 }
 
 // En la lista, el botón va a la izquierda del nombre y el nombre se corta con «…» en lo que queda (sin el `float`, la
-// celda escondía el nombre entero detrás de unos puntos). Los márgenes negativos lo centran con el renglón del nombre
-// sin hacer más alta la fila.
+// celda escondía el nombre entero detrás de unos puntos). El nombre es un bloque flexible: se acomoda al lado del botón
+// sin meterse debajo, y su ícono de copiar (dcasa_base, copiar.scss) se queda a su lado, no en otro renglón. Los
+// márgenes negativos lo centran con el renglón del nombre sin hacer más alta la fila.
 .o_list_renderer .o_data_row td > .o_dcasa_var_boton {
     float: left;
     margin-top: -4px;
     margin-bottom: -4px;
 
     + .o_field_widget {
-        display: block !important;
+        display: flex !important;
+        align-items: center;
+        max-width: none;
         overflow: hidden;
         white-space: nowrap;
-        text-overflow: ellipsis;
     }
 }
 
-// Con el dedo, un blanco que se pueda tocar sin errar.
-@media (pointer: coarse) {
-    .o_dcasa_var_boton {
+// Con el dedo (o en una pantalla de celular), un blanco que se pueda tocar sin errar: 44 px, también el interruptor en
+// una pantalla táctil grande.
+@media (pointer: coarse), (max-width: 767.98px) {
+    .o_dcasa_var_boton,
+    .o_dcasa_interruptor_variantes,
+    .o_dcasa_variantes_todas {
         min-height: 44px;
         min-width: 44px;
         justify-content: center;
     }
 
+    // La fila crece un poco (no se monta sobre la de arriba) y el nombre queda a media altura del botón.
     .o_list_renderer .o_data_row td > .o_dcasa_var_boton {
-        margin-top: -12px;
-        margin-bottom: -12px;
+        margin-top: -6px;
+        margin-bottom: -6px;
+
+        + .o_field_widget { min-height: 32px; }
     }
 }
 
@@ -156,6 +171,9 @@
 }
 
 // --- La tarjeta (celular) ---------------------------------------------------------------------------------------------
+// El widget va donde Odoo escribía «3 Variantes» (en línea, tras el código): su caja no cambia ese renglón.
+.o_widget_dcasa_variantes_tarjeta { display: contents; }
+
 .o_dcasa_var_boton_tarjeta {
     margin: 2px 0;
     font-size: .9rem;

@@ -6,9 +6,9 @@ from odoo.fields import Domain
 TEXTOS_DISPONIBILIDAD = {DISPONIBLE: 'Disponible', POCAS: 'Quedan pocas', AGOTADO: 'Agotado'}
 
 
-def _orden_de_variante(variante):
-    """Las variantes como se ordenan sus atributos y valores en Odoo (Twin, Full, Queen, King; luego el color), no por
-    código ni por nombre: es el orden en que la dueña los cargó."""
+def orden_de_variante(variante):
+    """Clave para ordenar las variantes como la tienda ordena sus tallas y colores (RN, P, S, M, L, G, XL, XXL: el orden
+    de los atributos y de sus valores), no como Odoo, que las ordena por código (NAT-L, NAT-M, NAT-RN…)."""
     valores = variante.product_template_attribute_value_ids.sorted(
         lambda v: (v.attribute_id.sequence, v.attribute_id.id))
     return tuple(clave for v in valores for clave in (v.product_attribute_value_id.sequence,
@@ -40,6 +40,16 @@ class ProductTemplate(models.Model):
         string='Stock', compute='_compute_dcasa_stock', store=True, digits=(16, 0), aggregator='sum',
         help='Unidades en existencia (bodega y tienda) de todas sus medidas y colores. Se guarda en el producto para '
              'poder ordenar y filtrar la lista. Es el mismo número que «A la mano»; 0 si no controla inventario.')
+
+    # Lista de Productos «por variante» (pedido del dueño, 2026-12-01): el Stock de la fila suma todas las tallas y
+    # colores, y 100 pueden ser 99 de una y 1 de otra. Con el interruptor «Por variante» encendido (dcasa_interfaz,
+    # js/variantes_en_lista.js), la fila se abre en una subfila por variante con lo suyo. La pantalla lee este campo
+    # solo con el interruptor encendido y para toda la página a la vez: unas pocas consultas, no una por producto.
+    # Brian lo dice con ``ver_existencias_por_variante`` (dcasa_brian).
+    dcasa_existencias_variantes = fields.Json(
+        string='Existencias por variante', compute='_compute_dcasa_existencias_variantes',
+        help='Una fila por variante (talla, medida o color) de los productos que controlan inventario y tienen más de '
+             'una: nombre de la variante, código, precio y unidades en existencia (las mismas que suma «Stock»).')
 
     @api.depends('is_storable', 'product_variant_ids.active', 'product_variant_ids.stock_quant_ids.quantity',
                  'product_variant_ids.stock_quant_ids.location_id.usage')
@@ -76,25 +86,11 @@ class ProductTemplate(models.Model):
         en el del código (NAT-L, NAT-M, NAT-RN…), que es como Odoo ordena las variantes.
         """
         self.ensure_one()
-
-        def orden(variante):
-            valores = variante.product_template_attribute_value_ids
-            return tuple((v.attribute_id.sequence, v.product_attribute_value_id.sequence,
-                          v.product_attribute_value_id.id) for v in valores) or ((0, 0, variante.id),)
-
-        variantes = self.sudo().product_variant_ids.sorted(orden)
+        variantes = self.sudo().product_variant_ids.sorted(orden_de_variante)
         return [(v, v.dcasa_presentacion) for v in variantes if v.dcasa_presentacion]
 
-    # Lista de Productos «por variante» (pedido de la dueña, 2026-12-01): el Stock de la fila suma todas las medidas y
-    # colores, y 100 pueden ser 99 de una y 1 de otra. Con el interruptor «Por variante» encendido (dcasa_interfaz,
-    # js/variantes_en_lista.js), la fila se abre en una subfila por variante con lo suyo. La pantalla lee este campo
-    # solo con el interruptor encendido y para toda la página a la vez: unas pocas consultas, no una por producto.
-    dcasa_existencias_variantes = fields.Json(
-        string='Existencias por variante', compute='_compute_dcasa_existencias_variantes',
-        help='Una fila por variante (medida o color) de los productos que controlan inventario y tienen más de una: '
-             'nombre de la variante, código, precio y unidades en existencia (las mismas que suma «Stock»).')
-
-    @api.depends_context('uid', 'allowed_company_ids')
+    # «A la mano» y «Previsto» cambian con el almacén o la ubicación de la pantalla, como en Odoo.
+    @api.depends_context('uid', 'allowed_company_ids', 'warehouse_id', 'location')
     def _compute_dcasa_existencias_variantes(self):
         filas = self._dcasa_existencias_por_variante()
         for plantilla in self:
@@ -103,10 +99,10 @@ class ProductTemplate(models.Model):
     def _dcasa_existencias_por_variante(self):
         """``{id de la plantilla: [fila por variante]}`` de las que controlan inventario y tienen dos variantes o más.
 
-        Cada fila: ``id``, ``nombre`` (solo lo que la distingue: «Queen», «Negro, King»), ``codigo``, ``barras``,
-        ``precio`` (el de la variante, con su extra), ``stock`` (lo mismo que suma ``dcasa_stock``: todas las bodegas,
-        sin filtro de pantalla) y, para quien ve inventario, ``a_la_mano`` y ``previsto`` como las columnas de Odoo.
-        Las variantes en el orden de sus atributos (Twin, Full, Queen, King), no por código. Todo de una vez para el
+        Cada fila: ``id``, ``nombre`` (solo lo que la distingue: «M», «Rosado, M»), ``codigo``, ``barras``, ``precio``
+        (el de la variante, con su extra), ``stock`` (lo mismo que suma ``dcasa_stock``: todas las bodegas, sin filtro
+        de pantalla) y, para quien ve inventario, ``a_la_mano`` y ``previsto`` como las columnas de Odoo. Las variantes
+        en el orden de la tienda (``orden_de_variante``: RN, P, M, G…), no por código. Todo de una vez para el
         conjunto: una lectura de existencias y una de cantidades de Odoo, sin importar cuántos productos sean.
         """
         con_variantes = self.filtered(lambda p: p.is_storable and p.product_variant_count > 1)
@@ -127,7 +123,7 @@ class ProductTemplate(models.Model):
         resultado = {}
         for plantilla in con_variantes:
             filas = []
-            for variante in plantilla.product_variant_ids.sorted(_orden_de_variante):
+            for variante in plantilla.product_variant_ids.sorted(orden_de_variante):
                 fila = {
                     'id': variante.id,
                     'nombre': variante.product_template_attribute_value_ids._get_combination_name()
