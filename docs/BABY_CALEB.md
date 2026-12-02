@@ -174,6 +174,17 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   Pegar en el Worker el valor «de siempre» no bastó (Odoo tiene el que leyó en su último arranque y en Cloudflare no se
   puede leer): el dueño puso una llave nueva en los dos y este despliegue es solo para que Odoo la lea. Señal rápida:
   `GET https://sistemabk-chatbot.juanarrietabusiness.workers.dev/salud` → `ia.proveedor` = `meta` cuando ya la leyó.
+- **Costos de Cloudflare (2026-12-02).** El dueño vio un pico de $12,50 en «Durable Objects Compute Duration»: no es un
+  gasto diario. El plan trae 400.000 GB-s al mes y lo que pasa de ahí se cobra **redondeado al millón** ($12,50 por bloque),
+  así que el día que la cuenta cruzó el umbral apareció el bloque entero. Cada contenedor encendido 24/7 mantiene
+  despierto su Durable Object (~11.000 GB-s al día): con Odoo de producción y el puente de WhatsApp (los dos necesarios)
+  se cruza cada mes, así que **$12,50 al mes es fijo** (cubre hasta 1,4 millones). Medido en el panel (7 días): el puente
+  de la agencia (`juancitoads-bot-wa`) y staging ~75.000 GB-s cada uno, producción ~65.000. Decisiones del dueño:
+  **staging se duerme tras 1 h sin visitas** (`ODOO_DORMIR_TRAS` = `1h`; ahorra ≈ 1 GiB 24/7); el puente de la agencia
+  se apaga **cuando el WhatsApp de Baby Caleb esté andando**; `dcasa-staging` (sobrante del 2026-11-24, contenedor
+  apagado) se deja. La caja de producción **no puede bajar** de 3 GiB sin perder la vCPU entera: con la política
+  `default` la caja personalizada exige ≥ 1 vCPU y ≥ 3 GiB por vCPU; lo único más barato es `basic` (¼ vCPU, 1 GiB),
+  que al dueño le pareció lenta.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 

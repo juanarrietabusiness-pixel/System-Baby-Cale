@@ -551,8 +551,9 @@ describe("wrangler.jsonc (producción y staging)", () => {
     expect(vars.TIENDA_AVISO_URL).toBe("https://x/__edge/tienda/regenerar");
   });
 
-  it("staging también 24/7 (decisión de la dueña, 2026-10-02): no se duerme", () => {
-    expect(politicaDeSueno(config.env.staging.vars.ODOO_DORMIR_TRAS).siempreEncendido).toBe(true);
+  it("staging se duerme tras 1 h sin visitas (decisión del dueño de Baby Caleb, 2026-12-02); producción no", () => {
+    expect(politicaDeSueno(config.env.staging.vars.ODOO_DORMIR_TRAS)).toEqual({ siempreEncendido: false, sleepAfter: "1h" });
+    expect(politicaDeSueno(config.vars.ODOO_DORMIR_TRAS).siempreEncendido).toBe(true);
   });
 });
 
