@@ -185,6 +185,14 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   apagado) se deja. La caja de producción **no puede bajar** de 3 GiB sin perder la vCPU entera: con la política
   `default` la caja personalizada exige ≥ 1 vCPU y ≥ 3 GiB por vCPU; lo único más barato es `basic` (¼ vCPU, 1 GiB),
   que al dueño le pareció lenta.
+- **A producción juntos (2026-12-02).** (1) **Productos «Por variante»**: interruptor en la lista de Productos que
+  despliega cada talla o color con su código, precio y existencias (cero en naranja, negativo en rojo), guardado por
+  persona, bien en el celular; Brian/MCP `ver_existencias_por_variante` (solo lectura). El dueño dio su visto bueno a
+  las capturas. (2) Arreglos de la pasarela de envíos (sumar el envío con la casa marcada, la promoción prometida se
+  respeta) y la línea «La entrega la hace un proveedor externo.» solo en el pago. (3) Menús de Odoo que la tienda no
+  usa (Conversaciones de Discuss, Calendario, Rastreador de enlaces, Aplicaciones…) escondidos para todos, también en
+  modo desarrollador (grupo vacío `dcasa_base.group_menus_ocultos`). (4) La prueba del código público ya no falla por
+  azar.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
