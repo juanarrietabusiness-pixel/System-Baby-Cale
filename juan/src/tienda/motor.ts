@@ -445,6 +445,7 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   se_hace_pasar_por_persona: "decir que eres una persona o que no eres un bot (eres el asistente virtual de la tienda)",
   palabra_prohibida: "una palabra que la marca no usa",
   niega_producto: "decir que no manejamos algo que sí se trabaja aunque no esté en la tienda en línea (di que sí y ofrece WhatsApp)",
+  enlace_de_pago: "un enlace de pago (en la web se paga en el carrito)",
 };
 
 function notaDeCorreccion(graves: readonly TipoProblema[]): string {

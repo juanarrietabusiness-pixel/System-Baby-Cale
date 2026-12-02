@@ -23,6 +23,7 @@
                             <field name="cotizacion_automatica"/>
                             <field name="cotizar_envios"/>
                             <field name="cotizacion_dias_abierta"/>
+                            <field name="enlace_pago_yappy" widget="url" placeholder="https://link.yappy.com.pa/…"/>
                         </group>
                         <group string="Dónde contesta">
                             <field name="canal_whatsapp_qr"/>

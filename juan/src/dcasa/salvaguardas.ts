@@ -32,7 +32,8 @@ export type TipoProblema =
   | "manda_a_leer"
   | "se_hace_pasar_por_persona"
   | "palabra_prohibida"
-  | "niega_producto";
+  | "niega_producto"
+  | "enlace_de_pago";
 
 export interface Problema {
   tipo: TipoProblema;
@@ -72,6 +73,16 @@ export interface ContextoRevision {
    * modelo. Cuentan para el tope, así que los emojis propios del modelo en ese mensaje se quitan.
    */
   frasesDeLaTienda?: readonly string[];
+  /**
+   * El enlace de cobro de Yappy de la configuración (Ajustes de Juan): el ÚNICO enlace de pago que puede salir (decisión del dueño,
+   * 2026-12-02). Sin él, ningún enlace de pago sale.
+   */
+  enlacePago?: string;
+  /**
+   * `buscar_conocimiento` trajo EN ESTE TURNO la regla del mismo día (lo pagado antes de la hora límite sale ese día). Solo entonces sale
+   * «si el pago entra antes de …, sale hoy», con la condición y la hora de la herramienta (decisión del dueño, 2026-12-02).
+   */
+  mismoDia?: boolean;
 }
 
 /**
@@ -253,7 +264,9 @@ const DIA_EN = "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)";
 // El costo del envío y su «gratis» no están aquí: los revisa `revisarEnvio` (abajo), cláusula por cláusula. El plazo nunca se respalda.
 const PROMESAS: { r: RegExp; que: string }[] = [
   { r: /\b(?:instalacion|armado)\s+(?:es\s+|va a ser\s+|seria\s+|sera\s+)?(?:gratis|gratuit[oa]|sin costo|sin cargo|incluid[oa])\b/, que: "entrega o flete gratis" },
-  { r: new RegExp(`\\b(?:te|se|le)\\s+(?:lo|la|los|las)?\\s*(?:entregamos|enviamos|mandamos|despachamos|llevamos|instalamos)\\s+(?:hoy|ma[nñ]ana|pasado ma[nñ]ana|en\\s+\\d+|el\\s+${DIA}|esta\\s+semana|ya)\\b`), que: "plazo de entrega" },
+  { r: new RegExp(`\\b(?:te|se|le)\\s+(?:lo|la|los|las)?\\s*(?:entregamos|llevamos|instalamos)\\s+(?:hoy|ma[nñ]ana|pasado ma[nñ]ana|en\\s+\\d+|el\\s+${DIA}|esta\\s+semana|ya)\\b`), que: "plazo de entrega" },
+  // Despacharlo HOY lo revisa `mismoDiaSinRespaldo` (con la condición del pago y la hora de la herramienta, sí; si no, no).
+  { r: new RegExp(`\\b(?:te|se|le)\\s+(?:lo|la|los|las)?\\s*(?:enviamos|mandamos|despachamos)\\s+(?:ma[nñ]ana|pasado ma[nñ]ana|en\\s+\\d+|el\\s+${DIA}|esta\\s+semana|ya)\\b`), que: "plazo de entrega" },
   { r: new RegExp(`\\b(?:llega|llegaria|llegara|lo recibes|la recibes|los recibes|las recibes|lo recibe|la recibe|los recibe|las recibe)\\s+(?:hoy|ma[nñ]ana|en\\s+\\d+|el\\s+${DIA}|esta\\s+semana)\\b`), que: "plazo de entrega" },
   { r: /\b(?:entregamos|enviamos|hacemos entregas?|llevamos)\s+(?:a|en)\s+(?:todo|toda|todas|todos|cualquier)\b/, que: "cobertura de entrega" },
   // El plazo del envío lo confirma una vendedora (regla 3), aunque alguna nota de la tienda lo traiga.
@@ -295,6 +308,52 @@ function promesasSinEnvio(texto: string, conocidas: ReadonlySet<number>): string
     if (!cercano(conocidas, n)) que.push("descuento");
   }
   return que;
+}
+
+// ── El mismo día (decisión del dueño, 2026-12-02) ──
+// La única fecha que el bot puede decir: lo que dice la base de conocimiento del horario de los envíos («el pedido pagado hasta la 1:00
+// p. m. sale ese mismo día»), SIEMPRE con la condición del pago y la hora tal cual («si el pago entra antes de …, sale hoy»). Que le LLEGA
+// hoy o a qué hora llega no sale nunca (eso sigue en PROMESAS). Las horas nunca se escriben aquí: las respalda la herramienta del turno.
+const SALE_EL_MISMO_DIA =
+  /\b(?:sale|salen|saldria|saldra|saldrian|despacha|despachan|despachamos|despachariamos|despacharemos|envia|enviamos|enviariamos|enviaremos|manda|mandamos|mandariamos|mandaremos)\b[^.!?\n]{0,30}\b(?:hoy|mismo dia|ese dia|el dia)\b|\b(?:hoy mismo|el mismo dia|ese mismo dia)\b/;
+const CON_LA_CONDICION_DEL_PAGO = /\b(?:si|siempre que|mientras)\b[^.!?\n]*\bpag\w*|\bpagad[oa]s?\b|\bpago\s+(?:entra|entro|llega|llego|se hace|queda|esta)\b/;
+const ANTES_DE_LA_HORA = /\b(?:antes de|antes del|hasta)\s+(?:la|las|el)?\s*(?:\d{1,2}(?::\d{2})?|mediodia|medio dia)/;
+
+/** Una oración que dice que sale hoy (o el mismo día) sin la condición del pago y la hora que respalda la base de conocimiento. */
+export function mismoDiaSinRespaldo(oracion: string, ctx: ContextoRevision): boolean {
+  const t = sinAcentos(oracion);
+  if (!SALE_EL_MISMO_DIA.test(t)) return false;
+  if (!ctx.mismoDia || !CON_LA_CONDICION_DEL_PAGO.test(t) || !ANTES_DE_LA_HORA.test(t)) return true;
+  // Las horas de la oración («la 1:00 p. m.», «las 12») tienen que estar en lo que dijo la herramienta.
+  return cifrasDeTexto(t).some((n) => !respaldada(ctx, n));
+}
+
+/** Los números de un texto (como `cifrasDeTexto` de motor/herramientas.ts, sin importarlo: aquí no hay dependencias del motor). */
+function cifrasDeTexto(texto: string): number[] {
+  return [...texto.matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace(",", "."))).filter((n) => Number.isFinite(n));
+}
+
+// ── Enlaces de pago (decisión del dueño, 2026-12-02) ──
+// Un enlace para pagar que no es el de la tienda es una estafa clásica: solo sale el de Ajustes de Juan (`ctx.enlacePago`), tal cual.
+const URL_EN_TEXTO = /\bhttps?:\/\/[^\s<>"'«»]+/gi;
+const SITIO_DE_PAGO = /(?:yappy|paypal|stripe|tilopay|paguelofacil|pagadito|mercadopago|payoneer|wise\.com|zelle|venmo|cash\.app)/i;
+
+/** Los enlaces de pago del texto que no son el de la tienda. */
+export function enlacesDePagoAjenos(texto: string, permitido?: string): string[] {
+  const salida: string[] = [];
+  for (const m of texto.matchAll(URL_EN_TEXTO)) {
+    const url = m[0].replace(/[.,;:!?)\]]+$/, "");
+    let host = "";
+    try {
+      host = new URL(url).hostname;
+    } catch {
+      host = url;
+    }
+    if (!SITIO_DE_PAGO.test(host)) continue;
+    if (permitido && url === permitido) continue;
+    salida.push(url);
+  }
+  return salida;
 }
 
 export function detectarPromesas(
@@ -988,6 +1047,8 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   const prohibida = palabraProhibida(limpio, [...PALABRAS_PROHIBIDAS_DE_MARCA, ...(ctx.palabrasProhibidas ?? [])]);
   if (prohibida) graves.push({ tipo: "palabra_prohibida", detalle: prohibida });
   for (const p of ctx.haySinPublicar ? detectarNiegaProducto(limpio).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
+  for (const o of oraciones(limpio)) if (mismoDiaSinRespaldo(o, ctx)) graves.push({ tipo: "promesa", detalle: "plazo de entrega" });
+  for (const u of enlacesDePagoAjenos(limpio, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
 
   return { limpio, graves };
 }
@@ -1020,6 +1081,8 @@ function analizarOracion(o: string, ctx: ContextoRevision): { graves: Problema[]
   const prohibida = palabraProhibida(o, [...PALABRAS_PROHIBIDAS_DE_MARCA, ...(ctx.palabrasProhibidas ?? [])]);
   if (prohibida) graves.push({ tipo: "palabra_prohibida", detalle: prohibida });
   for (const p of ctx.haySinPublicar ? detectarNiegaProducto(o).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
+  if (mismoDiaSinRespaldo(o, ctx)) graves.push({ tipo: "promesa", detalle: "plazo de entrega" });
+  for (const u of enlacesDePagoAjenos(o, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   return { graves };
 }
 
@@ -1038,6 +1101,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     niega_producto:
       "decir que no manejamos algo que SÍ trabajamos (la herramienta dijo que hay productos así, solo que no están publicados en la tienda en línea: " +
       "di que sí lo trabajamos y que una vendedora le confirma modelos y precios, sin dar ninguno, y pásale la conversación)",
+    enlace_de_pago: "un enlace de pago que no es el de la tienda (el único es el que devuelve enlace_de_pago, tal cual)",
   };
   const lista = [...new Set(graves.map((g) => `${por[g.tipo]} («${g.detalle}»)`))].join("; ");
   return (

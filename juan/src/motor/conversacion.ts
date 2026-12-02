@@ -46,6 +46,17 @@ const MENSAJE_VENCIDO_MS = 2 * 3600_000;
  * él y no la vuelve a pasar a una vendedora sin un motivo del cliente (incidente del 2026-12-02: tres «ya avisé a una vendedora» seguidos).
  */
 export const RECIEN_DEVUELTA_MS = 30 * 60_000;
+/**
+ * La captura de un pago que el lector de imágenes reconoció (`esComprobante`; decisión del dueño, 2026-12-02): UN mensaje y el traspaso en
+ * el mismo turno. El pago lo valida siempre una persona: el bot nunca lo da por hecho.
+ */
+const NOTA_DEL_COMPROBANTE =
+  "[El cliente mandó la captura de un pago (el lector la reconoció como comprobante). NO lo ves y no puedes describirlo. NUNCA des por confirmado un pago. " +
+  "Sigue lo de los comprobantes: en UN solo mensaje, " +
+  "agradécele y dile que el equipo valida el pago y coordina el despacho (NUNCA lo des por recibido ni por confirmado); si buscar_conocimiento trae el " +
+  "horario de los envíos, la condición del mismo día tal cual («si su pago entró antes de …, sale hoy»), nunca una hora de llegada; y solo si su ficha " +
+  "no tiene correo, pídele su correo para mandarle el comprobante de compra. En este mismo turno llama a pasar_a_vendedora con el motivo " +
+  "«Comprobante recibido: validar pago y despachar», sin esperar el correo.]";
 /** Cuántos mensajes atrás se mira si ya se le dijo «ya avisé a una vendedora» (para no repetírselo igual). */
 const MENSAJES_PARA_NO_REPETIR_EL_AVISO = 12;
 /** Lo más que un punto de entrega espera en la memoria del objeto a que Odoo lo pueda guardar (Odoo caído, conversación sin registrar). */
@@ -1996,6 +2007,8 @@ export class MotorConversacion {
       if (a.sticker) continue;
       if (a.tipo === "imagen" && esProductoSeguro(a.lectura)) {
         notas.push(notaDeProductoLeido(a.lectura));
+      } else if (a.tipo === "imagen" && esComprobante(a.lectura)) {
+        notas.push(NOTA_DEL_COMPROBANTE);
       } else if (a.tipo === "audio") {
         if (!/\(nota de voz\)/.test(f.texto)) notas.push("[El cliente mandó una nota de voz que no puedes escuchar. Pídele con amabilidad que lo escriba, o dile que una vendedora la escucha.]");
       } else {
@@ -2128,6 +2141,7 @@ export class MotorConversacion {
       fotosYaEnviadas: () => this.fotosEnviadas(),
       textoDelCliente: () => this.mensajes.textosDelCliente(8).join("\n"),
       textoDeEsteTurno: () => textoReciente,
+      enlacePago: cfg.enlace_pago_yappy,
       recienDevuelta: () => (this.recienDevuelta(this.deps.ahora()) ? this.turnoTrasDevolucion(pend, ids, textoReciente) : null),
       sinArchivos: op.sinArchivos,
     });
@@ -2210,6 +2224,8 @@ export class MotorConversacion {
       haySinPublicar: registro.haySinPublicar,
       marca: marcaDe(cfg.nombre_publico),
       frasesDeLaTienda: registro.frases,
+      enlacePago: cfg.enlace_pago_yappy,
+      mismoDia: registro.mismoDia,
     });
     let analisis = analizar(salida.texto, contextoDeRevision());
     const reparables = analisis.graves.filter((g) => g.tipo !== "fuga");

@@ -56,7 +56,11 @@ MAX_COTIZACIONES = 5
 MAX_COTIZADOS = 50          # cuántas llamadas a cotizar_envio de la conversación se miran en la auditoría
 A_VENDEDORA = 'Llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.'
 A_VENDEDORA_SEGUIDO = 'llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.'
-FECHA_DE_ENTREGA = 'Si pregunta qué día le llega, la fecha de entrega se la confirma una vendedora.'
+# El día y la hora de llegada los confirma una vendedora; lo único: la condición del mismo día de la base de
+# conocimiento (decisión del dueño, 2026-12-02), sin escribir aquí ninguna hora.
+FECHA_DE_ENTREGA = ('Si pregunta qué día le llega: lo único que puedes decir es la condición del mismo día tal cual '
+                    'la trae buscar_conocimiento (el horario de los envíos: «si el pago entra antes de …, sale hoy»); '
+                    'el día y la hora de llegada se los confirma una vendedora.')
 
 
 def _no_sumado(motivo, mensaje, **extra):

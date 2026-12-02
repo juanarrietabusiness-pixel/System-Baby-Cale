@@ -17,7 +17,11 @@
 //     ubicación de ahora (`diceQueNoEstaAhi`): la de antes nunca se usa.
 //   · `pasar_a_vendedora` justo después de que una persona devolvió la conversación (`OpcionesHerramientas.recienDevuelta`): sin un motivo
 //     del cliente (pide una persona, se queja, un pago o un archivo, cambiar la entrega) ni de una herramienta, no se pasa otra vez y el
-//     modelo recibe que la atienda él (`TRASPASO_FRENADO`).
+//     modelo recibe que la atienda él (`TRASPASO_FRENADO`). Un comprobante de pago siempre pasa (el pago lo valida una persona).
+//   · `enlace_de_pago` (2026-12-02, cerrar la venta con Yappy): el enlace que devuelve Odoo tiene que ser el de la configuración
+//     (`OpcionesHerramientas.enlacePago`); si no, no llega al modelo y el cobro lo hace una vendedora. El total lo calcula Odoo.
+//   · `buscar_conocimiento` que trae el horario del mismo día (`RegistroDelTurno.mismoDia`): solo entonces la guardia deja decir «si el
+//     pago entra antes de …, sale hoy», con la condición y la hora de la herramienta.
 
 import { jsonSchema, tool, type ToolSet } from "ai";
 import type { DefHerramienta, OdooApi, ResultadoHerramienta } from "../odoo/cliente";
@@ -68,6 +72,11 @@ export class RegistroDelTurno {
   herramientaPideVendedora = false;
   /** `pasar_a_vendedora` no se hizo: una persona acababa de devolver la conversación y no había motivo (`TRASPASO_FRENADO`). */
   traspasoFrenado = false;
+  /**
+   * `buscar_conocimiento` trajo en este turno la regla del mismo día (el horario de los envíos: lo pagado antes de la hora límite sale ese
+   * mismo día). Solo con eso la guardia deja decir «si el pago entra antes de …, sale hoy» (decisión del dueño, 2026-12-02).
+   */
+  mismoDia = false;
 }
 
 /**
@@ -133,6 +142,22 @@ export function sinLaUbicacionDeAntes(resultado: unknown): unknown {
   return { estado: "sin_ubicacion", motivo: "no_esta_ahi", instruccion: INSTRUCCION_NO_ESTA_AHI };
 }
 
+const SIN_ENLACE_DE_PAGO = {
+  estado: "sin_enlace",
+  instruccion:
+    "No hay un enlace de pago que se pueda dar ahora: no des ningún enlace ni datos de cuenta. El cobro lo hace una vendedora: llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.",
+};
+
+/**
+ * `enlace_de_pago`: el enlace que devuelve Odoo tiene que ser exactamente el de la configuración (Ajustes de Juan, ya validado:
+ * `config.enlaceDeYappy`). Si no coincide (o el Worker no tiene ninguno), al modelo no le llega ni el enlace ni la frase: cobra una
+ * vendedora. Así un enlace cambiado en un solo lado nunca sale.
+ */
+export function conElEnlaceDePago(resultado: unknown, configurado: string | undefined): unknown {
+  if (!esObjeto(resultado) || !("enlace" in resultado)) return resultado;
+  return configurado && resultado.enlace === configurado ? resultado : { ...SIN_ENLACE_DE_PAGO };
+}
+
 /** Lo que el Worker sabe del turno cuando una persona acaba de devolverle la conversación al asistente (ver `recienDevuelta`). */
 export interface TurnoTrasDevolucion {
   /** Lo que escribió el cliente en este turno. */
@@ -151,10 +176,16 @@ export interface TurnoTrasDevolucion {
  */
 export function motivoParaVolverAPasar(t: TurnoTrasDevolucion, argumentos: Record<string, unknown>, reg: RegistroDelTurno): boolean {
   if (argumentos.urgencia === "alta" || t.trajoArchivo || reg.haySinPublicar || reg.herramientaPideVendedora) return true;
+  // El traspaso de un comprobante (decisión del dueño, 2026-12-02): el pago lo valida una persona y despacha el equipo. Nunca se frena.
+  if (typeof argumentos.motivo === "string" && MOTIVO_COMPROBANTE.test(argumentos.motivo)) return true;
   const dicho = t.textoDelCliente;
   if ([pideUnaPersona, mencionaUnaPersona, hayFrustracion, hablaDeUnPago, pideCambiarLaEntrega].some((f) => f(dicho))) return true;
   return /vendedora|persona del equipo/i.test(t.ultimoDelBot) && t.ultimoDelBot.includes("?");
 }
+
+/** El motivo con que se pasa un comprobante de pago («Comprobante recibido: validar pago y despachar»). */
+export const MOTIVO_DEL_COMPROBANTE = "Comprobante recibido: validar pago y despachar";
+const MOTIVO_COMPROBANTE = /^\s*comprobante recibido\b/i;
 
 /** Lo que recibe el modelo si quiere pasar la conversación justo después de que se la devolvieron, sin un motivo. */
 export const TRASPASO_FRENADO = {
@@ -383,6 +414,8 @@ export interface OpcionesHerramientas {
    * decidir si `pasar_a_vendedora` va o no (`motivoParaVolverAPasar`). `null` = no hay devolución reciente: va como siempre.
    */
   recienDevuelta?: () => TurnoTrasDevolucion | null;
+  /** El enlace de cobro de Yappy de la configuración (`Config.enlace_pago_yappy`): el único que `enlace_de_pago` puede dar. */
+  enlacePago?: string;
   /**
    * La respuesta no puede llevar archivos (la respuesta privada a un comentario: Meta deja UN mensaje de texto): no se ofrecen las
    * herramientas que mandan una foto o un PDF (`enviar_foto_producto`, `cotizar`, `agregar_envio`).
@@ -482,6 +515,7 @@ function anotarConsulta(nombre: string, resultado: unknown, reg: RegistroDelTurn
   // Odoo dijo que se pase a una vendedora (se cotiza aparte, las cotizaciones las hace una vendedora, envíos apagados…): eso vale aunque
   // una persona acabe de devolver la conversación.
   if (nombre !== "pasar_a_vendedora" && (JSON.stringify(resultado) ?? "").includes("pasar_a_vendedora")) reg.herramientaPideVendedora = true;
+  if (nombre === "buscar_conocimiento" && /mismo d[ií]a/i.test(JSON.stringify(resultado) ?? "")) reg.mismoDia = true;
   if (nombre === "buscar_conocimiento" && busquedaFlojaDe(resultado)) {
     reg.busquedasFlojas++;
     // Sin respuesta en la base de conocimiento: el modelo recibe la orden de NO improvisar, junto con lo poco que haya salido.
@@ -677,6 +711,7 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         if (def.nombre === "agregar_envio") resultado = tomarDocumentoDeLaCotizacion(resultado, registro, true);
         if (def.nombre === "enlace_de_ubicacion") resultado = tomarBotonDeUbicacion(resultado, registro, otraCasa);
         if (noEstaAhi) resultado = sinLaUbicacionDeAntes(resultado);
+        if (def.nombre === "enlace_de_pago") resultado = conElEnlaceDePago(resultado, op.enlacePago);
         return { ok: true, resultado: acotar(anotarConsulta(def.nombre, resultado, registro, op.sitio)) };
       }),
     });

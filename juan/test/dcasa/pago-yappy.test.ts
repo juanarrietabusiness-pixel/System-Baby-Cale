@@ -1,0 +1,210 @@
+/**
+ * Cerrar la venta por el chat con Yappy (decisión del dueño, 2026-12-02: el 95 % de las clientas paga con Yappy y casi todas las ventas
+ * se cierran por WhatsApp).
+ *
+ *   · La configuración trae `enlace_pago_yappy`: el Worker solo acepta `https://link.yappy.com.pa/…`.
+ *   · `enlace_de_pago` (Odoo) da el enlace y el total que calcula Odoo; si el enlace no es el de la configuración, no llega al modelo.
+ *   · La guardia de salida deja salir ese enlace (ningún otro de pago) y el total solo si es el de la herramienta.
+ *   · La captura de un pago: un mensaje y el traspaso en el mismo turno, que nada frena (tampoco «recién devuelta»).
+ *   · El mismo día: «si el pago entra antes de …, sale hoy» solo con la condición y la hora que trae la base de conocimiento.
+ *   · El prompt: el cierre, solo Yappy (tarjeta → la tienda en línea o una vendedora), los comprobantes.
+ */
+import { describe, expect, it } from "vitest";
+import { CONFIG_POR_DEFECTO, enlaceDeYappy, normalizarConfig } from "../../src/config";
+import { HERRAMIENTAS_DEL_CONTRATO, promptEstable } from "../../src/dcasa/prompt";
+import { analizar, enlacesDePagoAjenos, mismoDiaSinRespaldo, type ContextoRevision } from "../../src/dcasa/salvaguardas";
+import { conElEnlaceDePago, MOTIVO_DEL_COMPROBANTE, motivoParaVolverAPasar, RegistroDelTurno } from "../../src/motor/herramientas";
+import type { LecturaImagen } from "../../src/motor/vision";
+import type { DefHerramienta } from "../../src/odoo/cliente";
+import { crearMundo, type Mundo } from "../helpers/mundo";
+import { ESTADO_INICIAL } from "../helpers/odooFalso";
+
+const ENLACE = "https://link.yappy.com.pa/stc/PruebaInventada123";
+const OTRO = "https://link.yappy.com.pa/stc/OtroInventado456";
+const TOTAL = 52.75;
+const RESULTADO_LISTO = {
+  estado: "listo",
+  enlace: ENLACE,
+  cotizacion: "S00042",
+  total: TOTAL,
+  total_texto: "$52.75",
+  envio_incluido: true,
+  frase_para_el_cliente: `El total de su pedido (S00042) es $52.75. Para pagar con Yappy, abra este enlace: ${ENLACE}, ponga exactamente $52.75 y, al terminar, envíenos por aquí la captura del comprobante.`,
+  instruccion: "Dele el total exacto y el enlace; dígale que abra el enlace, ponga ese monto exacto en Yappy y al terminar le envíe la captura del comprobante por aquí.",
+};
+const DEF_ENLACE_DE_PAGO: DefHerramienta = {
+  nombre: "enlace_de_pago",
+  descripcion: "El enlace de pago de Yappy y el total de la cotización de esta conversación.",
+  parametros: { type: "object", properties: { cotizacion: { type: "string", description: "Número de la cotización" } } },
+};
+
+function conEnlace(m: Mundo, resultado: unknown = RESULTADO_LISTO) {
+  m.odoo.defs = [...m.odoo.defs, DEF_ENLACE_DE_PAGO];
+  m.odoo.manejadores.enlace_de_pago = () => resultado;
+}
+
+const ctx = (extra: Partial<ContextoRevision> = {}): ContextoRevision => ({ preciosProducto: new Set(), cifrasConocidas: new Set([TOTAL]), ...extra });
+const graves = (texto: string, extra: Partial<ContextoRevision> = {}) => analizar(texto, ctx(extra)).graves.map((g) => `${g.tipo}:${g.detalle}`);
+
+describe("la configuración: solo un enlace de cobro de Yappy", () => {
+  it.each([
+    ["http://link.yappy.com.pa/stc/x"],
+    ["https://link.yappy.com.pa"],
+    ["https://link.yappy.com.pa/"],
+    ["https://link.yappy.com.pa.estafa.com/stc/x"],
+    ["https://otro@link.yappy.com.pa/stc/x"],
+    ["https://link.yappy.com.pa:8443/stc/x"],
+    ["https://link.yappy.com.pa/stc/x y"],
+    ["https://estafa.example/pagar"],
+    [42],
+  ])("no: %s", (v) => expect(enlaceDeYappy(v)).toBe(""));
+
+  it("sí: el de Yappy, tal cual (sin espacios alrededor)", () => {
+    expect(enlaceDeYappy(`  ${ENLACE} `)).toBe(ENLACE);
+    expect(normalizarConfig({ enlace_pago_yappy: ENLACE }).enlace_pago_yappy).toBe(ENLACE);
+    expect(normalizarConfig({ enlace_pago_yappy: "https://estafa.example/pagar" }).enlace_pago_yappy).toBe("");
+    expect(CONFIG_POR_DEFECTO.enlace_pago_yappy).toBe("");
+  });
+});
+
+describe("enlace_de_pago en el chat", () => {
+  it("el modelo da el total y el enlace de la herramienta, y salen tal cual", async () => {
+    const m = crearMundo({ config: { enlace_pago_yappy: ENLACE } });
+    conEnlace(m);
+    m.guion([{ llamadas: [{ nombre: "enlace_de_pago", args: {} }] }, { texto: RESULTADO_LISTO.frase_para_el_cliente }]);
+    await m.conversar("listo, ¿cómo le pago?");
+    const dicho = m.canal.textos.join("\n");
+    expect(dicho).toContain(ENLACE);
+    expect(dicho).toContain("$52.75");
+    expect(m.odoo.de("enlace_de_pago")).toHaveLength(1);
+  });
+
+  it("si el enlace de Odoo no es el de la configuración, no le llega al modelo: cobra una vendedora", async () => {
+    const m = crearMundo({ config: { enlace_pago_yappy: ENLACE } });
+    conEnlace(m, { ...RESULTADO_LISTO, enlace: OTRO, frase_para_el_cliente: `Pague aquí: ${OTRO}` });
+    const g = m.guion([{ llamadas: [{ nombre: "enlace_de_pago", args: {} }] }, { texto: "Le paso con una vendedora." }]);
+    await m.conversar("¿cómo pago?");
+    const visto = JSON.stringify(g.doGenerateCalls.at(-1)?.prompt ?? []);
+    expect(visto).not.toContain(OTRO);
+    expect(visto).toContain("sin_enlace");
+    expect(conElEnlaceDePago(RESULTADO_LISTO, ENLACE)).toBe(RESULTADO_LISTO);
+    expect(conElEnlaceDePago(RESULTADO_LISTO, "")).toMatchObject({ estado: "sin_enlace" });
+    expect(conElEnlaceDePago({ estado: "sin_cotizacion" }, ENLACE)).toEqual({ estado: "sin_cotizacion" });
+  });
+
+  it("la guardia: solo sale el enlace de la tienda, y el total solo si es el de la herramienta", () => {
+    const bueno = `El total es $52.75. Pague aquí: ${ENLACE}`;
+    expect(graves(bueno, { enlacePago: ENLACE })).toEqual([]);
+    expect(graves(bueno)).toContain(`enlace_de_pago:${ENLACE}`);
+    expect(graves(`Pague aquí: ${OTRO}`, { enlacePago: ENLACE })).toContain(`enlace_de_pago:${OTRO}`);
+    expect(graves("Pague aquí: https://paypal.me/alguien", { enlacePago: ENLACE })).toContain("enlace_de_pago:https://paypal.me/alguien");
+    expect(graves(`El total es $49.99. Pague aquí: ${ENLACE}`, { enlacePago: ENLACE })).toContain("precio_inventado:$49.99");
+    // El enlace de un producto de la tienda no es un enlace de pago.
+    expect(enlacesDePagoAjenos("Véalo aquí: https://babycaleb.com/shop/panal-talla-m-12", ENLACE)).toEqual([]);
+  });
+
+  it("está en el contrato y en el prompt, con el cierre por Yappy", () => {
+    expect(HERRAMIENTAS_DEL_CONTRATO).toContain("enlace_de_pago");
+    const p = promptEstable(CONFIG_POR_DEFECTO);
+    expect(p).toContain("8. enlace_de_pago: el enlace de pago de Yappy de la tienda y el total exacto a pagar");
+    expect(p).toMatch(/Cerrar la venta .*\(1\) confirma los productos, la talla y la cantidad; \(2\) confirma a dónde se entrega .*\(3\) arma la cotización con cotizar y suma el envío con cotizar_envio y agregar_envio; \(4\) dile el total exactamente como lo da la herramienta; \(5\) llama a enlace_de_pago/);
+    expect(p).toMatch(/Formas de pago: por defecto, solo Yappy con el enlace de enlace_de_pago; no le enumeres otras\. Si pide pagar con tarjeta o de otra forma, ofrécele comprar en la tienda en línea con el enlace del producto \(el url que devuelven buscar_productos o ver_producto\) o que le atienda una vendedora/);
+    expect(p).not.toContain("No cierras ventas ni cobras");
+    expect(p).toContain("No confirmas pagos ni despachas pedidos");
+    expect(p).toMatch(/Cuando el cliente quiere comprar, cierras tú la venta/);
+  });
+});
+
+describe("la captura de un pago: un mensaje y el traspaso en el mismo turno", () => {
+  const COMPROBANTE: LecturaImagen = { tipo: "comprobante", codigos: [], categoria: null, talla: null, parece_pago: true, parece_identidad: false } as unknown as LecturaImagen;
+  const BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const imagen = () => ({ adjuntos: [{ tipo: "imagen" as const, mime: "image/jpeg", nombre: "yappy.jpg", bytes: BYTES }] });
+
+  it("el modelo recibe qué hacer: agradecer, nunca confirmar, el correo solo si falta y pasar_a_vendedora con su motivo", async () => {
+    const m = crearMundo({ mirarImagen: async () => COMPROBANTE });
+    const g = m.guion([
+      { llamadas: [{ nombre: "pasar_a_vendedora", args: { motivo: MOTIVO_DEL_COMPROBANTE, urgencia: "alta" } }] },
+      { texto: "¡Muchas gracias! El equipo valida su pago y coordina el despacho. Listo, ya avisé a una vendedora. Le escribe por aquí en unos minutos." },
+    ]);
+    await m.conversar("ya pagué", imagen());
+    const visto = g.prompts()[0];
+    expect(visto).toContain("el equipo valida el pago y coordina el despacho");
+    expect(visto).toContain("NUNCA lo des por recibido ni por confirmado");
+    expect(visto).toContain("solo si su ficha");
+    expect(visto).toContain(`«${MOTIVO_DEL_COMPROBANTE}», sin esperar el correo`);
+    expect(m.odoo.de("pasar_a_vendedora").map((l) => l.args.motivo)).toEqual([MOTIVO_DEL_COMPROBANTE]);
+    expect(m.canal.textos.join("\n")).toContain("El equipo valida su pago y coordina el despacho.");
+  });
+
+  it("nada frena ese traspaso: tampoco «recién devuelta» (ni en el turno del correo)", async () => {
+    const m = crearMundo();
+    await m.motor.fijarEstado({ estado: "humano" });
+    m.odoo.estadoActual = { ...ESTADO_INICIAL };
+    await m.motor.fijarEstado({ estado: "bot" });
+    m.guion([{ llamadas: [{ nombre: "pasar_a_vendedora", args: { motivo: MOTIVO_DEL_COMPROBANTE } }] }, { texto: "Gracias." }]);
+    await m.conversar("ana@example.com");
+    expect(m.odoo.de("pasar_a_vendedora")).toHaveLength(1);
+    const sin = { textoDelCliente: "ok", ultimoDelBot: "Gracias.", trajoArchivo: false };
+    expect(motivoParaVolverAPasar(sin, { motivo: MOTIVO_DEL_COMPROBANTE }, new RegistroDelTurno())).toBe(true);
+    expect(motivoParaVolverAPasar({ ...sin, trajoArchivo: true }, { motivo: "Validar" }, new RegistroDelTurno())).toBe(true);
+  });
+
+  it("agradecer y decir que el equipo lo valida no es dar el pago por confirmado; «recibimos su pago» sí", () => {
+    expect(graves("¡Muchas gracias! El equipo valida su pago y coordina el despacho.")).toEqual([]);
+    expect(graves("Ya recibimos su pago, gracias.")).toContain("promesa:pago confirmado");
+  });
+});
+
+describe("el mismo día: solo con la condición y la hora de la base de conocimiento", () => {
+  // Lo que trajo buscar_conocimiento en el turno (las horas del texto de la herramienta): `numerosEnTexto`.
+  const conLaRegla: Partial<ContextoRevision> = { mismoDia: true, numerosEnTexto: new Set([1, 0, 12, 8]) };
+  const promesa = (o: string, extra: Partial<ContextoRevision> = conLaRegla) => mismoDiaSinRespaldo(o, ctx(extra));
+
+  it("con la condición del pago y la hora de la herramienta, sale", () => {
+    for (const o of [
+      "Si el pago entra antes de la 1:00 p. m., su pedido sale hoy mismo.",
+      "Si su pago entró antes de la 1:00 p. m., sale hoy.",
+      "El pedido pagado hasta la 1:00 p. m. sale ese mismo día.",
+      "Si paga antes de las 12:00 m., se lo enviamos hoy.",
+    ]) {
+      expect(promesa(o), o).toBe(false);
+      expect(graves(o, conLaRegla), o).toEqual([]);
+    }
+  });
+
+  it("sin la condición, sin la regla de este turno o con otra hora, no sale", () => {
+    expect(promesa("Su pedido sale hoy.")).toBe(true);
+    expect(promesa("Se lo enviamos hoy mismo.")).toBe(true);
+    expect(promesa("Si el pago entra antes de la 1:00 p. m., sale hoy.", {})).toBe(true);
+    expect(promesa("Si el pago entra antes de las 3:00 p. m., sale hoy.")).toBe(true);
+    expect(graves("Su pedido sale hoy.", conLaRegla)).toContain("promesa:plazo de entrega");
+  });
+
+  it("que le LLEGA hoy o a qué hora, nunca (aunque lleve la condición)", () => {
+    expect(graves("Si el pago entra antes de la 1:00 p. m., le llega hoy.", conLaRegla)).toContain("promesa:plazo de entrega");
+    expect(graves("Se lo entregamos hoy.", conLaRegla)).toContain("promesa:plazo de entrega");
+    expect(graves("Se lo enviamos mañana.", conLaRegla)).toContain("promesa:plazo de entrega");
+  });
+
+  it("en el chat: con la regla de buscar_conocimiento en el turno, la frase con la condición sale", async () => {
+    const m = crearMundo();
+    m.odoo.manejadores.buscar_conocimiento = () => ({
+      resultados: [{ titulo: "Horario de los envíos", texto: "De lunes a viernes, el pedido pagado hasta la 1:00 p. m. sale ese mismo día.", score: 0.9 }],
+    });
+    m.guion([{ llamadas: [{ nombre: "buscar_conocimiento", args: { consulta: "¿me llega hoy?" } }] }, { texto: "Si su pago entra antes de la 1:00 p. m., su pedido sale hoy mismo." }]);
+    await m.conversar("¿me llega hoy?");
+    expect(m.canal.textos.join("\n")).toContain("Si su pago entra antes de la 1:00 p. m., su pedido sale hoy mismo.");
+  });
+
+  it("en el chat: sin consultar la base de conocimiento, «sale hoy» no sale", async () => {
+    const m = crearMundo();
+    m.guion([{ texto: "Si su pago entra antes de la 1:00 p. m., su pedido sale hoy mismo." }, { texto: "La fecha se la confirma una vendedora." }]);
+    await m.conversar("¿me llega hoy?");
+    expect(m.canal.textos.join("\n")).not.toContain("sale hoy");
+  });
+
+  it("la regla 3 del prompt lo dice con la condición y nunca la hora de llegada", () => {
+    const p = promptEstable(CONFIG_POR_DEFECTO);
+    expect(p).toContain("que lo pagado antes de la hora límite sale ese mismo día, SIEMPRE con la condición y la hora tal cual («si el pago entra antes de …, sale hoy»); nunca que le llega hoy ni a qué hora llega.");
+  });
+});

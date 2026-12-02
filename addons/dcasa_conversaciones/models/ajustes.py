@@ -12,6 +12,7 @@ dice si están puestos, nunca los muestra.
 import logging
 import os
 import re
+from urllib.parse import urlsplit
 
 from odoo import api, fields, models
 from odoo.addons.dcasa_base import sin_itbms
@@ -20,6 +21,26 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from . import horario as H
 
 _logger = logging.getLogger(__name__)
+
+# El enlace de cobro del Yappy comercial (decisión del dueño, 2026-12-02: el 95 % de las clientas paga con Yappy). Solo
+# ese dominio: un enlace de pago cambiado es una estafa clásica, así que nada más pasa (aquí y en el Worker).
+HOST_YAPPY = 'link.yappy.com.pa'
+MAX_ENLACE_PAGO = 300
+
+
+def enlace_yappy_valido(texto):
+    """¿Es un enlace de cobro de Yappy (``https://link.yappy.com.pa/…``)? Sin espacios, sin usuario, sin puerto y con
+    algo después del dominio."""
+    enlace = (texto or '').strip()
+    if not enlace or len(enlace) > MAX_ENLACE_PAGO or any(c.isspace() for c in enlace):
+        return False
+    try:
+        partes = urlsplit(enlace)
+        puerto = partes.port
+    except ValueError:
+        return False
+    return (partes.scheme == 'https' and partes.netloc.lower() == HOST_YAPPY and puerto is None
+            and partes.path not in ('', '/'))
 
 CANALES = [
     ('whatsapp_qr', 'WhatsApp (QR)'),
@@ -384,6 +405,14 @@ class JuanAjustes(models.Model):
         'Avisar solo en horario laboral', default=True, tracking=True,
         help='Fuera del horario laboral nadie está para contestar: el aviso espera a que abran. Con «De noche nadie '
              'recibe clientes» encendido, de noche no se avisa aunque esto esté apagado.')
+    # --- Cobro (decisión del dueño, 2026-12-02) -------------------------------------------------
+    enlace_pago_yappy = fields.Char(
+        'Enlace de pago (Yappy comercial)', default='', tracking=True, copy=False,
+        help='El enlace de cobro del Yappy comercial de la tienda (https://link.yappy.com.pa/…). Cuando la clienta ya '
+             'confirmó lo que lleva y quiere pagar, el asistente le da el total exacto de su cotización y este enlace, '
+             'y le pide la captura del comprobante (un pago lo valida siempre una persona). Vacío: el asistente pasa '
+             'la conversación a una vendedora para cobrar. Solo Gerencia lo cambia y cada cambio queda en el '
+             'historial.')
     guardar_foto_perfil = fields.Boolean(
         'Guardar la foto de perfil del cliente', default=True, tracking=True,
         help='El asistente trae la foto de perfil de quien escribe (Telegram, WhatsApp, Messenger, Instagram) y la '
@@ -485,6 +514,20 @@ class JuanAjustes(models.Model):
                     'El nombre del asistente tiene que ser un nombre: solo letras (puede llevar espacio, apóstrofo o '
                     'guion), de 2 a 30 caracteres. Por ejemplo, «Caleb». Déjalo vacío para que hable solo como la '
                     'tienda.'))
+
+    @api.constrains('enlace_pago_yappy')
+    def _check_enlace_pago_yappy(self):
+        for registro in self:
+            if registro.enlace_pago_yappy and not enlace_yappy_valido(registro.enlace_pago_yappy):
+                raise ValidationError(self.env._(
+                    'El enlace de pago tiene que ser el de cobro de Yappy, que empieza con https://link.yappy.com.pa/ '
+                    '(cópielo de la app de Yappy comercial). Déjelo vacío para que el cobro lo haga una vendedora.'))
+
+    def _enlace_pago_yappy(self):
+        """El enlace de cobro de Yappy, limpio, o ``''`` si no hay uno válido."""
+        self.ensure_one()
+        enlace = (self.sudo().enlace_pago_yappy or '').strip()
+        return enlace if enlace_yappy_valido(enlace) else ''
 
     @api.constrains('cotizacion_dias_abierta')
     def _check_cotizacion_dias_abierta(self):
@@ -729,6 +772,8 @@ class JuanAjustes(models.Model):
             'precios_ia': self.precios_por_modelo(),
             'lecciones': self.lista_lecciones(),
             'mensaje_bienvenida': self.mensaje_bienvenida or '',
+            # El cobro por el chat (2026-12-02): solo un enlace de link.yappy.com.pa; si no, vacío (cobra una persona).
+            'enlace_pago_yappy': self._enlace_pago_yappy(),
             'texto_privacidad_corto': self.texto_privacidad_corto or '',
             'palabras_prohibidas': self.lista_palabras_prohibidas(),
             'pausa_por_defecto_minutos': self.pausa_por_defecto_minutos,

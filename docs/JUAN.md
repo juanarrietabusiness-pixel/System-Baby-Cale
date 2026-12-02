@@ -612,11 +612,26 @@ Entrada: `env.DCASA.fetch("https://dcasa/dcasa/juan/v1/…")` por **service bind
  "precios": {"rapido": {"entrada": null, "salida": null, "cache": null}, "inteligente": {…}},
  "precios_ia": {"claude-haiku-4-5": {"entrada": 1.0, "salida": 5.0, "entrada_cache": 0.1}},
  "lecciones": ["una frase por elemento"], "mensaje_bienvenida": "…", "texto_privacidad_corto": "…",
- "palabras_prohibidas": ["remate", "corre", "¡¡", "!!"]}
+ "palabras_prohibidas": ["remate", "corre", "¡¡", "!!"], "enlace_pago_yappy": ""}
 ```
 
 `horario.fin_domingo` («HH:MM») solo viene si en Ajustes de Juan el domingo cierra a otra hora («El domingo cierran a
 las», 0:00 = igual que los demás días). Sin él, el domingo cierra a la hora de `fin`.
+
+`enlace_pago_yappy` (Baby Caleb, decisión del dueño del 2026-12-02: cerrar la venta por el chat con Yappy): el enlace de cobro
+del Yappy comercial de *Ajustes de Juan › Enlace de pago (Yappy comercial)*. Odoo y el Worker solo aceptan
+`https://link.yappy.com.pa/<algo>` (sin usuario, sin puerto, sin espacios); cualquier otra cosa llega o se lee como `""`, y con
+`""` el cobro lo hace una vendedora. La guardia de salida deja salir ese enlace, tal cual, y ningún otro enlace de pago. Lo
+cambia solo Gerencia (en la pantalla, o por Brian/MCP con `cambiar_enlace_de_pago`, que es **sensible**: pide confirmación y
+queda en la auditoría y en el historial de los ajustes; `ver_enlace_de_pago` lo muestra).
+
+**`enlace_de_pago`** (herramienta de Juan, `POST /herramienta`, parámetro opcional `cotizacion`): el enlace y el **total de la
+cotización abierta de la conversación**, calculado por Odoo (con la línea del envío si se sumó; el modelo nunca suma nada).
+Respuestas por `estado`: `listo` `{enlace, cotizacion, total, total_texto, envio_incluido, frase_para_el_cliente, instruccion}`
+(y un aviso en el hilo para el equipo); `sin_cotizacion` (que confirme productos, talla, cantidad y ubicación y arme la cotización
+con `cotizar` + `agregar_envio`); `cual_cotizacion` / `cotizacion_no_encontrada` (más de una abierta: que pregunte cuál);
+`sin_enlace` y `ya_confirmada` (cobra una vendedora: `pasar_a_vendedora`). Si el enlace que devuelve Odoo no es el de la
+configuración, el Worker no se lo pasa al modelo y lo trata como `sin_enlace`.
 
 `precios_ia` es **por nombre de modelo** (lo que lee el Worker) y solo trae los modelos con precio de entrada **y** de salida; `precios` es
 lo mismo por nivel (con `null` donde no hay precio). Odoo **no** publica los modelos del proveedor de respaldo

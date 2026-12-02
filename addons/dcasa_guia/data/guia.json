@@ -2872,6 +2872,25 @@
    ]
   },
   {
+   "id": "juan-enlace-pago",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Poner el enlace de pago de Yappy que da el asistente",
+   "logras": "Pegas en Ajustes de Juan, en «Enlace de pago (Yappy comercial)», el enlace de cobro de su Yappy comercial. Cuando una clienta quiere comprar, el asistente le da el total de su cotización y ese enlace, y le pide la captura del comprobante.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
+   },
+   "nota": "Solo acepta enlaces de Yappy (https://link.yappy.com.pa/…) y solo Gerencia lo cambia; cada cambio queda en el historial. Vacío, el cobro lo hace una vendedora. Un pago lo valida siempre una persona: el asistente nunca lo da por hecho.",
+   "brian": "¿Qué enlace de pago está dando el bot?",
+   "palabras": [
+    "enlace de pago",
+    "yappy",
+    "cobrar",
+    "link de pago",
+    "pagar por el chat"
+   ]
+  },
+  {
    "id": "juan-conocimiento",
    "categoria": "tienda",
    "grupo": "Conversaciones",
