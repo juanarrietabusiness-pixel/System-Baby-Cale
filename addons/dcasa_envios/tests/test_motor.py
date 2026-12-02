@@ -144,6 +144,35 @@ class TestMotorDetalles(BaseCase):
                                    'dist': 'La Chorrera', 'prov': 'Panamá Oeste', 'km': 3, 'estado': 'ok'}])
         self.assertEqual(indice.buscar('constructor'), [0])
 
+    def test_con_la_ubicacion_del_cliente_el_destino_es_su_zona_y_el_precio_no_cambia(self):
+        """2026-12-02: «Envío a Basílica Menor Don Bosco (Calidonia, Panamá): $4». El lugar que pone el precio puede ser
+        un sitio conocido; con la ubicación del cliente, el destino se nombra con su zona."""
+        datos = fixture()
+        lugares = {lugar['nombre']: lugar for lugar in datos['lugares']}
+        hospital = tarjeta.tarjeta(lugares['Hospital del Ejemplo'], tarifa.Tarifa(datos['ajustes']))
+        con_zona = tarjeta.con_destino(hospital, '  Villa Prueba II,  La Chorrera ')
+        self.assertEqual(con_zona['destino'], 'Villa Prueba II, La Chorrera')
+        self.assertEqual(con_zona['texto_cliente'], f"Envío a Villa Prueba II, La Chorrera: {hospital['total_txt']}.")
+        self.assertEqual({k: v for k, v in con_zona.items() if k not in ('destino', 'texto_cliente')},
+                         {k: v for k, v in hospital.items() if k != 'texto_cliente'},
+                         'el precio, el desglose y todo lo demás quedan igual')
+        self.assertIn('Hospital del Ejemplo', hospital['texto_cliente'], 'la tarjeta original no se toca')
+        self.assertIs(tarjeta.con_destino(hospital, ''), hospital, 'sin zona, la tarjeta tal cual')
+        villa = tarjeta.tarjeta(lugares['Villa Prueba II'], tarifa.Tarifa(datos['ajustes']))
+        self.assertIs(tarjeta.con_destino(villa, 'villa prueba II, La Chorrera'), villa,
+                      'si el lugar que pone el precio ya es su barriada, se nombra como siempre')
+        # Con cargos aparte, el mismo desglose que «Copiar el precio».
+        con_cargo = tarifa.Tarifa({**datos['ajustes'], 'extras': [{'nombre': 'Peaje', 'como': 'viaje', 'monto': 3,
+                                                                   'activo': True}]})
+        peaje = tarjeta.tarjeta(lugares['Hospital del Ejemplo'], con_cargo)
+        self.assertTrue(peaje['extras'])
+        self.assertEqual(tarjeta.con_destino(peaje, 'Villa Prueba II, La Chorrera')['texto_cliente'],
+                         f"Envío a Villa Prueba II, La Chorrera: {peaje['total_txt']}. Tarifa "
+                         f"{texto.dinero(peaje['base'])} + peaje {texto.dinero(peaje['extras'][0]['monto'])}.")
+        # Un lugar que se cotiza aparte no gana un texto con precio.
+        aparte = tarjeta.tarjeta(lugares['Hospital del Ejemplo'], tarifa.Tarifa({}))
+        self.assertNotIn('texto_cliente', tarjeta.con_destino(aparte, 'Villa Prueba II, La Chorrera'))
+
     def test_sin_tarifa_el_lugar_dice_sin_tarifa(self):
         lugar = fixture()['lugares'][14]
         datos = tarjeta.tarjeta(lugar, tarifa.Tarifa({}))

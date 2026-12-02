@@ -201,6 +201,23 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   (`nombre_asistente`, con el mismo filtro de «solo un nombre» en los dos lados) → prompts de Juan, de Andrés y del
   seguimiento; saludo de la web de usted con el nombre y la marca de Odoo; Brian, Camila y el MCP con el nombre de la
   compañía. Migración `dcasa_conversaciones` 19.0.1.7.0: cambia la bienvenida solo si todavía es una de fábrica.
+- **Caleb y la ubicación, tres arreglos (2026-12-02).** Vistos hoy en producción. (1) **La ubicación de antes y la de
+  ahora**: clientas con la casa guardada de una compra en la web dijeron «me mudé…» o «envíenlo a mi ubicación actual» y
+  Caleb cotizó (y pasó a una vendedora) con la dirección de antes. Ahora, si el punto guardado es de antes (no se puso
+  ni se confirmó en el chat en las últimas 24 horas), `cotizar_envio` sin lugar devuelve `confirmar_ubicacion`: sin
+  precio ni vendedora, Caleb pregunta «¿Se lo llevamos a [su barriada], como la vez pasada?» y solo con su sí
+  (`confirmada=true`, en el esquema de Odoo y del Worker) da el precio. Si dice que se mudó o pide su ubicación actual,
+  nunca la de antes: se la pide como dice el canal (regla del prompt y, por si acaso, el Worker cambia la respuesta). A
+  «¿sabe cuál es mi ubicación?» contesta con la zona guardada (barriada, nunca la dirección exacta) y pregunta si es
+  ahí. (2) **No volver a pasarla recién devuelta**: tras «Devolver al asistente», la clienta preguntó por su ubicación y
+  Caleb la volvió a pasar («Listo, ya avisé a una vendedora…» salió tres veces). Durante 30 minutos después de
+  devolverla, el contexto le dice que la atienda él y la herramienta no la pasa sin un motivo de la clienta (pide una
+  persona, se queja, un pago o un archivo, cambiar la entrega) o de una herramienta; «persona» sigue pasando siempre. Y
+  el «ya avisé a una vendedora» no se repite igual en el mismo chat. (3) **El destino con su zona**: con su ubicación,
+  el precio lo pone el lugar de la tabla más cercano, que a veces es un sitio conocido («Envío a Basílica Menor Don
+  Bosco (Calidonia, Panamá): $4»). Ahora la frase dice su barriada (o corregimiento y distrito): «Envío a [su barriada],
+  [su distrito]: …». El precio y la promoción no cambian. Falta subir la versión de `dcasa_ubicacion` (dos campos nuevos
+  en la conversación; lo demás es solo código) y desplegar Odoo y el Worker de Juan.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 

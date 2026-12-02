@@ -140,6 +140,18 @@ def zona_texto(zona):
     return ' · '.join(partes)
 
 
+def donde(zona):
+    """«Brisas del Golf, San Miguelito»: la barriada (o, si no hay, el corregimiento) y el distrito, como se le nombra a
+    la clienta su zona (nunca la dirección exacta ni las coordenadas). Sin repetir: «Calidonia, Panamá», no «Panamá,
+    Panamá»."""
+    partes = []
+    for valor in ((zona.get('barriada') or '').strip() or (zona.get('corregimiento') or '').strip(),
+                  (zona.get('distrito') or '').strip()):
+        if valor and valor.lower() not in (p.lower() for p in partes):
+            partes.append(valor)
+    return ', '.join(partes)
+
+
 def _normalizado(texto):
     return ' ' + ' '.join(buscador.tokens(texto or '')) + ' '
 

@@ -21,14 +21,14 @@ import { noQuiereSeguimiento, pideUnaPersona } from "../dcasa/intencion";
 import { contextoDelChat, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { analizar, detectarSerHumano, notaDeCorreccion, quitarGraves, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
-import { TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
+import { sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
 import { aMilisegundosOdoo, OdooError, type AdjuntoOdoo, type CuerpoComentario, type CuerpoMensaje, type DefHerramienta, type EstadoOdoo, type MotivoSinLeer, type OdooApi, type ParteOdoo, type RespuestaMensaje, type ResultadoUbicacion } from "../odoo/cliente";
 import type { Env } from "../env";
 import { Bandeja, Cola, Comentarios, crearEsquema, Fotos, Kv, Medios, Mensajes, Recibidos, type CitaLocal, type ContextoLocal, type FilaBandeja, type FilaComentario, type FilaMensaje, type UbicacionLocal } from "./almacen";
 import { DESCANSO_POR_REPETIDO_MS, DESCANSO_POR_TOPE_MS, esRepetido, MIRAR_ATRAS, superaTopeDiario, TOPE_DIARIO_POR_DEFECTO } from "./antispam";
 import { partirEnBurbujas } from "./burbujas";
 import { clasePorReglas, clasificarConIa, notaDelTurnoDeComentario, pareceQueja, textoPublico, unSoloMensaje, type ClaseDeComentario } from "./comentarios";
-import { cifrasDeTexto, consultaPrevia, construirHerramientas, RegistroDelTurno, textoDeLaHerramienta } from "./herramientas";
+import { cifrasDeTexto, consultaPrevia, construirHerramientas, RegistroDelTurno, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
 import { consultasComoTexto, correrTurno, elegirNivel, rondasDeHerramientas, type ConsultaDelTurno, type EntradaDelTurno, type SalidaDelTurno } from "./modelo";
 import { planDeIntentos, type FabricaDeModelos, type ProveedorIa, type SeleccionDeModelo } from "./proveedores";
 import { aplicarTope, costoDe, sumarUso, USO_VACIO, type Nivel, type Uso } from "./precios";
@@ -41,6 +41,13 @@ import { MARCA_BOTON_UBICACION, TEXTO_BOTON_UBICACION, type UbicacionEntrante } 
 // ── Constantes ──────────────────────────────────────────────────────────────
 
 const MENSAJE_VENCIDO_MS = 2 * 3600_000;
+/**
+ * Lo que dura «una persona acaba de devolver la conversación» (el botón «Devolver al asistente»): mientras tanto el asistente la atiende
+ * él y no la vuelve a pasar a una vendedora sin un motivo del cliente (incidente del 2026-12-02: tres «ya avisé a una vendedora» seguidos).
+ */
+export const RECIEN_DEVUELTA_MS = 30 * 60_000;
+/** Cuántos mensajes atrás se mira si ya se le dijo «ya avisé a una vendedora» (para no repetírselo igual). */
+const MENSAJES_PARA_NO_REPETIR_EL_AVISO = 12;
 /** Lo más que un punto de entrega espera en la memoria del objeto a que Odoo lo pueda guardar (Odoo caído, conversación sin registrar). */
 const ESPERA_UBICACION_MS = 10 * 60_000;
 const REINTENTOS_DE_IA = [60_000, 300_000];
@@ -1897,9 +1904,45 @@ export class MotorConversacion {
     }
     const dentro = this.kv.texto("odoo_dentro_horario") !== null ? this.kv.bandera("odoo_dentro_horario") : dentroDeHorario(cfg.horario, ahora);
     texto ??= textoPasoAVendedora(dentro, cfg.horario);
-    await this.responder(cfg, texto, [], undefined);
+    await this.responder(cfg, this.sinRepetirElAviso(texto), [], undefined);
     this.kv.poner("pausa_hasta", ahora + cfg.pausa_por_defecto_minutos * 60_000);
     await this.programar();
+  }
+
+  /** ¿Una persona devolvió la conversación al asistente hace menos de `RECIEN_DEVUELTA_MS`? */
+  private recienDevuelta(ahora: number): boolean {
+    const devuelta = this.kv.numero("devuelta_el");
+    return devuelta !== null && ahora >= devuelta && ahora - devuelta < RECIEN_DEVUELTA_MS;
+  }
+
+  /** Lo que hace falta para decidir si `pasar_a_vendedora` va justo después de una devolución (ver `motivoParaVolverAPasar`). */
+  private turnoTrasDevolucion(pend: FilaMensaje[], ids: number[], textoDelCliente: string): TurnoTrasDevolucion {
+    const primera = ids.length ? Math.min(...ids) : Number.POSITIVE_INFINITY;
+    const ultimoDelBot = this.mensajes
+      .ultimos(HISTORIAL_PARA_EL_MODELO)
+      .filter((f) => f.id < primera && f.rol === "bot")
+      .at(-1)?.texto ?? "";
+    return { textoDelCliente, ultimoDelBot, trajoArchivo: pend.some((f) => this.trajoArchivo(f)) };
+  }
+
+  /** ¿El cliente mandó un archivo (que no sea un sticker, una nota de voz ni una foto de un producto)? Puede ser un comprobante. */
+  private trajoArchivo(f: FilaMensaje): boolean {
+    if (!f.adjuntos) return false;
+    try {
+      const lista = JSON.parse(f.adjuntos) as AdjuntoLocal[];
+      return lista.some((a) => !a.sticker && a.tipo !== "audio" && !(a.tipo === "imagen" && esProductoSeguro(a.lectura)));
+    } catch {
+      return false;
+    }
+  }
+
+  /** «Ya avisé a una vendedora» no se le repite igual si ya se le dijo en los últimos mensajes (2026-12-02: tres veces en un chat). */
+  private sinRepetirElAviso(texto: string): string {
+    const recientes = this.mensajes
+      .ultimos(MENSAJES_PARA_NO_REPETIR_EL_AVISO)
+      .filter((f) => f.rol === "bot")
+      .map((f) => f.texto);
+    return sinRepetirElAvisoDeVendedora(texto, recientes);
   }
 
   /**
@@ -2084,6 +2127,8 @@ export class MotorConversacion {
       },
       fotosYaEnviadas: () => this.fotosEnviadas(),
       textoDelCliente: () => this.mensajes.textosDelCliente(8).join("\n"),
+      textoDeEsteTurno: () => textoReciente,
+      recienDevuelta: () => (this.recienDevuelta(this.deps.ahora()) ? this.turnoTrasDevolucion(pend, ids, textoReciente) : null),
       sinArchivos: op.sinArchivos,
     });
 
@@ -2112,6 +2157,7 @@ export class MotorConversacion {
         notaDeLaVendedora: this.kv.texto("nota_vendedora") ?? undefined,
         campanaDeCorreo: this.kv.texto("campana_correo") ?? undefined,
         permisoDeCorreo: this.kv.texto("permiso_correo") ?? undefined,
+        recienDevuelta: this.recienDevuelta(ahora),
       }) + bloqueDeUbicacion + (op.extraDinamico ?? "") + extra;
     const mensajes = this.mensajesParaElModelo(ids);
 
@@ -2212,7 +2258,14 @@ export class MotorConversacion {
       await this.alFallarLaIA(cfg, ids, red.error);
       return;
     }
-    const { texto, registro, modelo } = red.r;
+    const { registro, modelo } = red.r;
+    let texto = red.r.texto;
+    if (registro.traspasoFrenado && !registro.pasoAVendedora) {
+      // No se avisó a nadie: si el modelo igual dice «ya avisé a una vendedora», eso no sale.
+      this.log("info", "recién devuelta por una persona: el asistente la sigue atendiendo (no se pasó otra vez)");
+      texto = sinElAvisoDeVendedora(texto) || TEXTO_SIN_DATO;
+    }
+    texto = this.sinRepetirElAviso(texto);
     const ahora = this.deps.ahora();
 
     // ── Última puerta: ¿alguien tomó la conversación mientras el bot pensaba? ──
@@ -2568,7 +2621,10 @@ export class MotorConversacion {
       this.humanoIntervino(cfg, ahora, aMilisegundosOdoo(s.pausada_hasta));
       // Quien toma la conversación borra la nota anterior (Odoo hace lo mismo).
       this.kv.poner("nota_vendedora", null);
+      this.kv.poner("devuelta_el", null);
     } else {
+      // Cuándo se la devolvieron: por un rato el asistente la atiende él (`RECIEN_DEVUELTA_MS`).
+      this.kv.poner("devuelta_el", ahora);
       // Al devolverla puede venir una nota («ya quedó la visita del sábado»): el bot la lee hasta que otra persona tome la conversación.
       this.kv.poner("nota_vendedora", limpiarNota(s.nota_para_el_bot));
       this.kv.poner("pausa_hasta", null);

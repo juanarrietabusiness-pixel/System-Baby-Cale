@@ -20,6 +20,9 @@ _logger = logging.getLogger(__name__)
 
 HORAS_VIGENCIA = 24
 RUTA = '/u/'
+# Un punto de entrega puesto (o confirmado por la clienta en el chat) hace menos de esto vale sin preguntar; uno más
+# viejo se le confirma antes de cotizar con él (``dcasa.conversacion._dcasa_ubic_punto_de_este_chat``).
+HORAS_PUNTO_DE_ESTE_CHAT = 24
 
 
 class UbicacionEnlace(models.Model):
@@ -177,7 +180,7 @@ class UbicacionEnlace(models.Model):
         Con la venta ya confirmada (el enlace del aviso al comprar o de «🚚 Sale hoy», models/avisos.py), nada de precio
         ni de «¿se lo sumamos?»: lo cobrado no se cambia. «✅ ¡Listo! Ya tenemos su casa: Villa Lucre, San Miguelito.
         🏠 Casa 24. 🛵 Su pedido S00042 va para allá.» Si el envío de la tabla es otro, el equipo lo ve en la venta."""
-        donde = ', '.join(p for p in (zona.get('barriada') or zona.get('corregimiento'), zona.get('distrito')) if p)
+        donde = geo.donde(zona)
         # La casa que escribió en la página (el paso 3): así Juan no se la vuelve a preguntar.
         casa = geo.texto_corto(self.partner_id.sudo().dcasa_referencia, 80)
         orden = self.orden_id.sudo()
@@ -234,6 +237,35 @@ class UbicacionEnlace(models.Model):
 
 class Conversacion(models.Model):
     _inherit = 'dcasa.conversacion'
+
+    # Si la clienta le confirma a Juan que el envío va a su punto guardado («como la vez pasada»), cuándo y de qué
+    # dirección (la suya u otra casa): con eso cotiza sin volver a preguntar (ver ``_dcasa_ubic_punto_de_este_chat``).
+    dcasa_ubic_confirmada_el = fields.Datetime(
+        'Punto confirmado en el chat el', readonly=True, copy=False,
+        help='Cuándo la clienta le confirmó al asistente que el envío va a su punto de entrega guardado.')
+    dcasa_ubic_confirmada_para_id = fields.Many2one(
+        'res.partner', 'Punto confirmado de', readonly=True, copy=False, ondelete='set null',
+        help='La dirección cuyo punto guardado confirmó la clienta en este chat.')
+
+    def _dcasa_ubic_punto_de_este_chat(self, destino):
+        """¿Juan puede cotizar con el punto guardado de ``destino`` sin preguntarle antes a la clienta? Sí si el punto
+        se puso hace menos de ``HORAS_PUNTO_DE_ESTE_CHAT`` horas (lo compartió por el chat, marcó el enlace o compró hoy
+        en la web) o si ella confirmó en este chat, en ese tiempo, que el envío va a esa dirección. Un punto más viejo
+        (de una compra de hace semanas) se confirma primero: puede haberse mudado (2026-12-02, «me mudé y quiero saber
+        cuánto cuesta el envío»: Juan cotizó con la dirección de antes)."""
+        self.ensure_one()
+        conv, destino = self.sudo(), destino.sudo()
+        limite = fields.Datetime.now() - timedelta(hours=HORAS_PUNTO_DE_ESTE_CHAT)
+        if destino.dcasa_ubic_fecha and destino.dcasa_ubic_fecha >= limite:
+            return True
+        confirmada = conv.dcasa_ubic_confirmada_el
+        return bool(confirmada and confirmada >= limite and conv.dcasa_ubic_confirmada_para_id == destino)
+
+    def _dcasa_ubic_confirmar_punto(self, destino):
+        """La clienta dijo en el chat que el envío va a ese punto guardado."""
+        self.ensure_one()
+        self.sudo().write({'dcasa_ubic_confirmada_el': fields.Datetime.now(),
+                           'dcasa_ubic_confirmada_para_id': destino.id})
 
     def _dcasa_ubic_destino(self, para_punto=False):
         """La ficha de destino de esta conversación: la del enlace más reciente de las últimas 24 horas si es OTRA

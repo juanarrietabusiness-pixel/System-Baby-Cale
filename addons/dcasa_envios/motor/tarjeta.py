@@ -3,6 +3,8 @@
 Así la pantalla interna, Brian y, mañana, la web dicen lo mismo: el precio, el desglose, la ruta en Google Maps y el
 texto que se le copia al cliente salen de aquí.
 """
+import unicodedata
+
 from .tarifa import Tarifa
 from .texto import dinero, encode_uri_component, km_txt, numero_js
 
@@ -43,14 +45,42 @@ def lugar_con_zona(lugar):
     return f"{lugar.get('nombre') or ''}{' (' + zona + ')' if zona else ''}"
 
 
+def _texto_del_precio(donde, total, base, extras):
+    """«Envío a <donde>: $X.» y el desglose si hay cargos aparte («Tarifa $Y + peaje $Z.»). ``extras``: ``[(nombre,
+    monto)]``."""
+    partes = [f"Envío a {donde}: {dinero(total)}"]
+    if extras:
+        partes.append(f"Tarifa {dinero(base)} + " + ' + '.join(f"{nombre.lower()} {dinero(monto)}"
+                                                                for nombre, monto in extras))
+    return '. '.join(partes) + '.'
+
+
 def texto_cliente(lugar, cotizacion):
     """El texto de «Copiar el precio»: «Envío a <lugar> (<corregimiento>, <distrito>): $X.», y el desglose si hay
     cargos aparte («Tarifa $Y + peaje $Z.»)."""
-    partes = [f"Envío a {lugar_con_zona(lugar)}: {dinero(cotizacion['total'])}"]
-    if cotizacion['extras']:
-        partes.append(f"Tarifa {dinero(cotizacion['base'])} + "
-                      + ' + '.join(f"{cargo['nombre'].lower()} {dinero(cargo['v'])}" for cargo in cotizacion['extras']))
-    return '. '.join(partes) + '.'
+    return _texto_del_precio(lugar_con_zona(lugar), cotizacion['total'], cotizacion['base'],
+                             [(cargo['nombre'], cargo['v']) for cargo in cotizacion['extras']])
+
+
+def _comparable(texto):
+    texto = unicodedata.normalize('NFKD', ' '.join(str(texto or '').split()).casefold())
+    return ''.join(c for c in texto if not unicodedata.combining(c))
+
+
+def con_destino(datos, destino):
+    """La tarjeta de un lugar cuando el envío sale del punto del cliente (su ubicación, no un lugar que escribió): el
+    destino se le nombra con SU zona (``destino``: «Brisas del Golf, San Miguelito»), no con el lugar de la tabla que
+    pone el precio, que puede ser un sitio conocido cercano («Envío a Basílica Menor Don Bosco…» confundía a la
+    clienta, 2026-12-02). El precio y todo lo demás no cambian. Sin ``destino``, o si el lugar que pone el precio ya
+    es su barriada (o su corregimiento), la tarjeta tal cual."""
+    destino = ' '.join(str(destino or '').split())
+    if not destino or _comparable(destino.split(',')[0]) == _comparable(datos.get('nombre')):
+        return datos
+    salida = dict(datos, destino=destino)
+    if datos.get('con_precio'):
+        salida['texto_cliente'] = _texto_del_precio(destino, datos['total'], datos['base'],
+                                                    [(c['nombre'], c['monto']) for c in datos.get('extras') or []])
+    return salida
 
 
 def cotizar_lugar(tarifa, lugar):

@@ -215,7 +215,9 @@ class TestHerramientas(UbicacionCase):
         self.assertEqual(datos['estado'], 'precio')
         self.assertTrue(datos['por_ubicacion'])
         self.assertEqual(datos['lugar']['lugar_id'], self.villa.id)
-        self.assertIn('Villa Prueba II', datos['ubicacion_guardada'])
+        # Un punto de hoy (lo acaba de compartir) no se vuelve a preguntar; la frase nombra su zona.
+        self.assertEqual(datos['zona_de_entrega'], 'Villa Prueba II, La Chorrera')
+        self.assertNotIn('ubicacion_guardada', datos)
 
     def test_enlace_de_ubicacion_para_juan(self):
         conv = self.conversacion(id_externo='50761230003')

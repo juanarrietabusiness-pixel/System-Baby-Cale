@@ -88,6 +88,18 @@ class ResPartner(models.Model):
             return None
         return geo.punto(self.partner_latitude, self.partner_longitude)
 
+    def _dcasa_ubic_donde(self):
+        """La zona del punto como se le nombra a la clienta: «Brisas del Golf, San Miguelito» (la barriada, o el
+        corregimiento, y el distrito; ``geo.donde``). Nunca la dirección exacta. ``''`` si no se sabe."""
+        self.ensure_one()
+        partner = self.sudo()
+        texto = geo.donde({'barriada': partner.dcasa_barriada, 'corregimiento': partner.dcasa_corregimiento,
+                           'distrito': partner.dcasa_distrito})
+        if texto:
+            return texto
+        # Un punto de antes de que se guardaran por separado: las dos primeras partes de la zona.
+        return ', '.join((partner.dcasa_ubic_zona or '').split(' · ')[:2])
+
     def _dcasa_ubic_lugar_al_dia(self, punto=None):
         """El lugar de la tabla de envíos que pone el precio del punto. Es el que se guardó al marcarlo; si ese ya no
         está (se archivó) o no había ninguno (el punto se marcó antes de cargar la tabla), se vuelve a buscar con el

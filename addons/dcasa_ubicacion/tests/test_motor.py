@@ -57,6 +57,18 @@ class TestGeo(BaseCase):
         self.assertEqual(geo.zona_texto(zona), 'Villa Prueba · Barrio Prueba · La Chorrera · Panamá Oeste')
         self.assertTrue(geo.en_cobertura(zona))
 
+    def test_donde_nombra_la_barriada_o_el_corregimiento_y_el_distrito(self):
+        """Cómo se le nombra a la clienta su zona (el «Listo» del enlace y el destino del envío): nunca un lugar
+        conocido de la tabla ni la dirección exacta."""
+        zona = geo.deducir_zona(LUGARES, 8.90211, -79.80211)      # junto al hospital: él pone el precio
+        self.assertEqual(LUGARES[zona['precio']]['nombre'], 'Hospital del Ejemplo')
+        self.assertEqual(geo.donde(zona), 'Villa Prueba, La Chorrera')
+        self.assertEqual(geo.donde({'barriada': '', 'corregimiento': 'Calidonia', 'distrito': 'Panamá'}),
+                         'Calidonia, Panamá')
+        self.assertEqual(geo.donde({'corregimiento': 'Panamá', 'distrito': 'panamá'}), 'Panamá', 'sin repetir')
+        self.assertEqual(geo.donde({'distrito': 'Arraiján'}), 'Arraiján')
+        self.assertEqual(geo.donde({}), '')
+
     def test_lejos_de_todo_no_hay_precio_ni_cobertura(self):
         # A unos 9 km de Vista Inventada: sin lugar que ponga precio (3 km), pero todavía en la cobertura (25 km).
         zona = geo.deducir_zona(LUGARES, 8.98, -79.89)

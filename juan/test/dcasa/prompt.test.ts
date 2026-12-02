@@ -496,12 +496,23 @@ describe("la ubicación de entrega y las indicaciones para el motorizado (el due
     expect(como).toContain("guardar_indicaciones");
   });
 
-  it("antes de pedir una ubicación nueva, ofrece el punto de la vez pasada (cotizar_envio sin lugar con ubicacion_guardada)", () => {
-    expect(como).toMatch(/todavía no te dio su ubicación, primero llama a cotizar_envio sin lugar\. Si trae ubicacion_guardada/);
-    expect(como).toMatch(/ofrécele ese con la pregunta de la vez pasada del contexto del chat; si dice que sí, sigue con ese punto \(cotizar_envio sin lugar/);
+  it("antes de pedir una ubicación nueva, ofrece el punto de la vez pasada (cotizar_envio sin lugar → confirmar_ubicacion, sin precio)", () => {
+    expect(como).toMatch(/todavía no te dio su ubicación, primero llama a cotizar_envio sin lugar\. Si devuelve confirmar_ubicacion/);
+    expect(como).toMatch(/todavía no le des precio: ofrécele ese con la pregunta de la vez pasada del contexto del chat; si dice que sí, llama a cotizar_envio sin lugar con confirmada=true/);
     expect(como).toMatch(/si dice que no, pídele la nueva/);
     // Sin punto guardado, Odoo pide a dónde va: no es un error ni motivo para pasar a una vendedora.
-    expect(como).toMatch(/Si no trae ubicacion_guardada \(o te pide a dónde va el envío\), no es un error: pídele su ubicación como dice el contexto del chat/);
+    expect(como).toMatch(/Si devuelve sin_ubicacion \(o te pide a dónde va el envío\), no es un error: pídele su ubicación como dice el contexto del chat/);
+  });
+
+  it("si se mudó o pide «mi ubicación actual», nunca la guardada (2026-12-02): se le pide la de ahora como dice el canal", () => {
+    expect(como).toMatch(/Si dice que se mudó, que ya no está allá, que el envío es a donde está ahora, a «mi ubicación actual» o «hasta donde estoy», NUNCA uses la ubicación guardada ni llames a cotizar_envio con confirmada=true: pídele su ubicación como dice el contexto del chat para este canal/);
+    expect(bloque("ejemplos_de_tono")).toContain("Cliente: me mudé, ¿cuánto sería el envío hasta donde estoy ahora?\nTú (sin usar la ubicación guardada, en WhatsApp por QR o Telegram): [la pregunta del clip]");
+  });
+
+  it("«¿sabe cuál es mi ubicación?» lo resuelve con cotizar_envio y su zona, sin pasar la conversación (2026-12-02)", () => {
+    expect(como).toMatch(/Si pregunta si sabes cuál es su ubicación o a dónde se le entrega, llama a cotizar_envio sin lugar y dile solo la zona que traiga \(ubicacion_guardada o zona_de_entrega: la barriada o el corregimiento, nunca la dirección exacta\)/);
+    expect(como).toMatch(/Eso lo resuelves tú: no pases la conversación a una vendedora por eso\./);
+    expect(como).toMatch(/o te pregunta algo que no puedes resolver con las herramientas \(su ubicación o a dónde se le entrega sí la resuelves: con cotizar_envio\)/);
   });
 
   it("si el pedido va a otra casa, no pide la ubicación actual: el enlace con para_otra_casa (sin botón) y que busque la barriada o mueva el mapa", () => {
