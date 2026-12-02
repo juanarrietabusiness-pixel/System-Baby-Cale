@@ -308,6 +308,11 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      no tiene límite.
   Pruebas que faltan: promesa vencida, promesa contra promoción mejor, punto sin precio sobre una línea con precio, el
   camino de la tienda web y la escritura dentro de una lectura.
+- **WhatsApp por QR, mensaje engañoso al desvincular (visto el 2026-12-02):** tras «Desvincular», Conexiones dice
+  «Muestra el QR para conectarlo de nuevo», pero el contenedor queda `desvinculada` sin reconectar
+  (`puente-wa/contenedor/nucleo.mjs`, `/logout` y `programarReconexion`), así que el QR nuevo solo sale tras
+  «Reiniciar». Arreglo pendiente: que `/logout` abra una sesión nueva (y salga el QR) o que el mensaje diga «toca
+  Reiniciar y luego Mostrar el QR» (`addons/dcasa_conversaciones/static/src/js/conexiones.js`), con su prueba.
 - **Duración de cada foto del carrusel de la portada:** 3 s de fábrica (vino de un pedido de la dueña de D'CASA); se
   cambia desde el panel.
 - Qué herramientas se quitan para bajar costos (el dueño no quiere el sistema dormido, 2026-11-19). La lista para
