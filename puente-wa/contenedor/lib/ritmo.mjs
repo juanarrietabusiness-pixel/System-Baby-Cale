@@ -30,10 +30,14 @@ export const RITMO_POR_DEFECTO = /** @type {Ritmo} */ (Object.freeze({
   /** Pausa «de leer» antes de la primera burbuja de una respuesta: entre estos dos valores. */
   pensarMinMs: 800,
   pensarMaxMs: 2200,
-  /** «Escribiendo…» proporcional al largo, con tope. */
-  escribirMsPorCaracter: 35,
+  /**
+   * «Escribiendo…» proporcional al largo, con tope. Decisión del dueño (2026-12-02, «acortar un poco»): el tope bajó
+   * de 5 s a 3 s y el ritmo por letra de 35 a 30 ms, así una burbuja corta tarda casi lo mismo que antes (50 letras:
+   * 1,5 s en vez de 1,75 s) y solo las largas se acortan. La pausa de «leer» y la de entre burbujas no cambiaron.
+   */
+  escribirMsPorCaracter: 30,
   escribirMinMs: 700,
-  escribirMaxMs: 5000,
+  escribirMaxMs: 3000,
   /** Variación al azar del tiempo de escribir (±). */
   escribirVariacion: 0.25,
   /** Pausa corta antes de mandar una imagen o un documento. */

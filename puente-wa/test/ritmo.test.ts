@@ -44,6 +44,17 @@ describe("tiempos de escritura", () => {
     expect(tiempoEscribiendo("x".repeat(100), cero)).toBeGreaterThan(tiempoEscribiendo("x".repeat(60), cero));
   });
 
+  it("decisión del dueño (2026-12-02, «acortar un poco»): «escribiendo» hasta 3 s; leer y entre burbujas, igual que antes", () => {
+    const cero = () => 0.5;
+    expect(D.escribirMaxMs).toBe(3000);
+    expect(tiempoEscribiendo("x".repeat(320), cero)).toBe(3000); // una burbuja larga: 3 s (antes 5 s)
+    // Una corta tarda casi lo mismo que antes (35 ms por letra): 50 letras, 1,5 s en vez de 1,75 s.
+    expect(tiempoEscribiendo("x".repeat(50), cero)).toBe(1500);
+    expect(D.escribirMinMs).toBe(700);
+    expect([D.pensarMinMs, D.pensarMaxMs]).toEqual([800, 2200]);
+    expect([D.entreBurbujasMs, D.entreBurbujasAzarMs]).toEqual([1000, 600]);
+  });
+
   it("la variación del «escribiendo…» nunca se sale del rango", () => {
     for (let i = 0; i < 200; i++) {
       const t = tiempoEscribiendo("x".repeat(80), Math.random);

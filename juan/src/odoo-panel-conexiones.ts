@@ -1,7 +1,9 @@
 // Las rutas de «Conexiones» del panel de Odoo (docs/JUAN_ODOO.md): el QR para vincular WhatsApp y reiniciar o desvincular el
 // puente. Todas con `Authorization: Bearer <JUAN_WORKER_TOKEN>` (la comprueba rutas.ts antes de llegar aquí).
 //
-//   GET  /odoo/qr          → { ok, estado, qr, edad_s }   el QR como imagen PNG (data URL); nada más
+//   GET  /odoo/qr          → { ok, estado, qr, edad_s, vence_en_s }   el QR como imagen PNG (data URL); nada más
+//   GET  /odoo/whatsapp-estado → la salud del puente (estado, memoria, procesador, colas, reconexiones, QR): solo números y
+//                            palabras cortas; nunca el QR, una clave, la sesión ni un número de teléfono (2026-12-02)
 //   POST /odoo/reiniciar   → { ok, mensaje }              el puente se apaga y vuelve; la sesión se conserva
 //   POST /odoo/desvincular → { ok }                       cierra la sesión: hay que escanear un QR nuevo
 //
@@ -25,6 +27,11 @@ const ESTADOS: Record<string, string> = {
   desvinculada: "desvinculada",
   arrancando: "arrancando",
   apagado: "apagado",
+  // 2026-12-02: ya se escaneó y se está terminando de instalar · preparando un código nuevo · el puente no contestó a tiempo
+  // pero tiene sesión (lo normal justo después de escanear).
+  vinculando: "vinculando",
+  generando: "generando",
+  ocupado: "ocupado",
 };
 
 
@@ -72,8 +79,63 @@ function textoCorto(v: unknown): string | undefined {
   return t;
 }
 
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const obj = (v: unknown): Record<string, unknown> => (esObjeto(v) ? v : {});
+const palabra = (v: unknown): string | null => (typeof v === "string" && /^[a-z_-]{1,30}$/.test(v) ? v : null);
+
+/**
+ * La salud del puente para el panel y para Brian (`estado_del_whatsapp`), de `GET /api/estado`: SOLO lo que sirve para decidir
+ * (¿conectado?, ¿le falta memoria o procesador?, ¿reconecta en bucle?, ¿cómo va el QR?). Se elige campo por campo: nada de la
+ * sesión, ninguna clave, ningún número de teléfono, ni el QR.
+ */
+export function saludDelPuente(e: Record<string, unknown>) {
+  const c = obj(e.contenedor);
+  const m = obj(c.metricas);
+  const memoria = obj(m.memoria);
+  const cpu = obj(m.cpu);
+  const bucle = obj(m.bucle);
+  const colas = obj(m.colas);
+  const mensajes = obj(m.mensajes);
+  const qr = obj(c.qr);
+  const latido = obj(e.latido);
+  const ultimas = obj(e.ultimas_metricas);
+  const sesion = obj(e.sesion);
+  return {
+    estado: palabra(e.estado) ?? "desconocido",
+    conectado: e.conectado === true,
+    desconectado_min: num(e.desconectado_min),
+    ocupado: e.ocupado === true,
+    contenedor_responde: Object.keys(c).length > 0 && c.error === undefined,
+    conexion: palabra(c.conexion),
+    vinculando: c.vinculando === true,
+    sincronizando: c.sincronizando === true,
+    ultimo_error: textoCorto(c.ultimoError) ?? null,
+    memoria: { rss_mb: num(memoria.rssMB), rss_maximo_mb: num(memoria.rssMaximoMB), contenedor_mb: num(memoria.contenedorMB), limite_mb: num(memoria.limiteMB) },
+    cpu: { porcentaje: num(cpu.porcentaje), limitado_porcentaje: num(cpu.limitadoPorcentaje), limite_vcpu: num(cpu.limiteVcpu) },
+    bucle: { retraso_p99_ms: num(bucle.retrasoP99Ms), retraso_max_ms: num(bucle.retrasoMaxMs) },
+    colas: { entrantes: num(colas.entrantes), envios: num(colas.envios) },
+    reconexiones_ultima_hora: num(m.reconexionesUltimaHora),
+    mensajes: { recibidos: num(mensajes.recibidos), procesados: num(mensajes.procesados), minutos_desde_el_ultimo: num(mensajes.minutosDesdeElUltimo) },
+    qr: { generados: num(qr.generados), edad_s: num(qr.edadS), vence_en_s: num(qr.venceEnS), en_pausa: qr.enPausa === true },
+    latido: {
+      arranques_ultima_hora: num(latido.arranquesUltimaHora),
+      reinicios_forzados: num(latido.reiniciosForzados),
+      ultima_salida: textoCorto(latido.ultimaSalida) ?? null,
+    },
+    ultimas_metricas: {
+      en: textoCorto(ultimas.en) ?? null,
+      rss_mb: num(ultimas.rssMB),
+      rss_maximo_mb: num(ultimas.rssMaximoMB),
+      cpu_porcentaje: num(ultimas.cpuPorcentaje),
+      retraso_bucle_ms: num(ultimas.retrasoBucleMs),
+    },
+    sesion: { vinculada: sesion.vinculado === true, instalacion_completa: typeof sesion.instalacionCompleta === "boolean" ? sesion.instalacionCompleta : null },
+    pendientes: num(e.pendientes),
+  };
+}
+
 export async function manejarConexiones(ruta: string, req: Request, env: Env): Promise<Response> {
-  const esperado = ruta === "/odoo/qr" ? "GET" : "POST";
+  const esperado = ruta === "/odoo/qr" || ruta === "/odoo/whatsapp-estado" ? "GET" : "POST";
   if (req.method !== esperado) return fallo("método no permitido", 405);
   const faltan = faltantesDelPuente(env);
   if (faltan.length) {
@@ -89,8 +151,24 @@ export async function manejarConexiones(ruta: string, req: Request, env: Env): P
     const qr = typeof crudo === "string" && crudo.startsWith(PREFIJO_QR) && crudo.length <= MAX_QR ? crudo : null;
     const estadoCrudo = typeof r.cuerpo.estado === "string" ? r.cuerpo.estado : "";
     const edad = typeof r.cuerpo.edadMs === "number" && Number.isFinite(r.cuerpo.edadMs) ? Math.round(r.cuerpo.edadMs / 1000) : null;
+    // Cuánto le queda a ESTE código: el panel lo muestra como cuenta atrás (y pide otro a tiempo).
+    const vence = qr && typeof r.cuerpo.venceEnMs === "number" && Number.isFinite(r.cuerpo.venceEnMs) ? Math.max(0, Math.floor(r.cuerpo.venceEnMs / 1000)) : null;
     const mensaje = textoCorto(r.cuerpo.ultimoError);
-    return respuesta({ ok: true, estado: ESTADOS[estadoCrudo] ?? (estadoCrudo.slice(0, 30) || "desconocido"), qr, edad_s: edad, ...(mensaje && !qr ? { mensaje } : {}) });
+    return respuesta({
+      ok: true,
+      estado: ESTADOS[estadoCrudo] ?? (estadoCrudo.slice(0, 30) || "desconocido"),
+      qr,
+      edad_s: edad,
+      ...(vence !== null ? { vence_en_s: vence } : {}),
+      ...(mensaje && !qr ? { mensaje } : {}),
+    });
+  }
+
+  if (ruta === "/odoo/whatsapp-estado") {
+    const r = await alPuente(env, "/api/estado", "GET");
+    if (r === "sin_respuesta") return fallo("El puente de WhatsApp no contestó.", 504);
+    if (r.status >= 400) return fallo(`El puente respondió ${r.status}.`, 502);
+    return respuesta({ ok: true, ...saludDelPuente(r.cuerpo) });
   }
 
   const ruta_puente = ruta === "/odoo/reiniciar" ? "/api/reiniciar" : "/api/desvincular";

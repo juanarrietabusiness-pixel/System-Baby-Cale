@@ -66,9 +66,11 @@
                                             <li>Abre WhatsApp en el teléfono de la tienda.</li>
                                             <li>Entra a <strong>Ajustes › Dispositivos vinculados</strong>.</li>
                                             <li>Toca <strong>Vincular un dispositivo</strong> y apunta la cámara a este código.</li>
-                                            <li class="o_dcj_p_detalle" role="status"><t t-out="nombreDelEstadoDelQr"/>. El código cambia solo cada rato.</li>
+                                            <li class="o_dcj_p_detalle" role="status"><t t-out="nombreDelEstadoDelQr"/>.
+                                                <t t-if="state.qr.restante !== null"> Este código vale <strong class="o_dcj_p_qr_cuenta"><t t-out="state.qr.restante"/> s</strong> más; luego sale otro solo.</t>
+                                                <t t-else=""> El código cambia solo cada rato.</t></li>
                                         </ol>
-                                        <p t-if="qrVencio" class="o_dcj_p_detalle">Pasaron unos minutos. <button type="button" class="o_dcj_enlace" t-on-click="mostrarQr">Pedir un código nuevo</button></p>
+                                        <p t-if="qrVencio" class="o_dcj_p_detalle">Pasaron 5 minutos sin escanear. <button type="button" class="o_dcj_enlace" t-on-click="mostrarQr">Pedir un código nuevo</button></p>
                                     </div>
                                 </t>
                             </article>

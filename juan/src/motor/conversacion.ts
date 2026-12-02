@@ -3,7 +3,7 @@
 // SQLite de Node, un reloj de mentira, un Odoo falso y un modelo guionado.
 //
 // Camino de un mensaje:
-//   ingest → (duplicado · silencio · persona · anti-spam) → se guarda y arma la ráfaga de 15 s
+//   ingest → (duplicado · silencio · persona · anti-spam) → se guarda y arma la ráfaga (7 s; BUFFER_SEGUNDOS)
 //   alarma → registra en Odoo → ¿alguien tiene la conversación? → bucle de IA con herramientas (≤ 6 pasos)
 //          → guardia de salida (ITBMS, cifras, existencias, promesas, fugas) → re-chequeo con Odoo
 //          → burbujas cortas por el canal → registro en Odoo
@@ -178,8 +178,17 @@ const VIDA_ID_ENVIO_MS = 3 * 24 * 3600_000;
 const ENVIO_EN_CURSO_MS = 3 * 60_000;
 /** El seguimiento que se está redactando y enviando ahora (ver `seguimiento`): otro pedido igual se pospone. */
 const PREFIJO_SEGUIMIENTO_EN_CURSO = "seg_curso:";
-/** La ráfaga espera a que el cliente termine de escribir, pero no más de esto desde su primer mensaje (tantas veces `bufferMs`). */
-const TOPE_DE_RAFAGA_VECES = 3;
+/**
+ * Cuánto espera la ráfaga a que el cliente termine de escribir si `BUFFER_SEGUNDOS` no dice otra cosa. Decisión del
+ * dueño (2026-12-02): 7 s (antes 15): la primera respuesta llega unos 8 s antes y lo que la clienta manda seguido
+ * todavía va junto.
+ */
+export const BUFFER_SEGUNDOS_POR_DEFECTO = 7;
+/**
+ * La ráfaga espera a que el cliente termine de escribir, pero no más de esto desde su primer mensaje (tantas veces
+ * `bufferMs`): con 7 s, 21 s (antes 45 s). Sin el tope, quien escribe una frase cada pocos segundos no recibiría respuesta.
+ */
+export const TOPE_DE_RAFAGA_VECES = 3;
 const VENTANA_24H_MS = 23 * 3600_000;
 const MARCA_PIN = "••••";
 const CACHE_DE_HERRAMIENTAS_MS = 60_000;
@@ -456,6 +465,8 @@ export class MotorConversacion {
   /** Sube con cada «Borrar mis datos»: lo que se estaba atendiendo desde antes no se guarda después. */
   private generacion = 0;
   private ultimoEscribiendo: number | null = null;
+  /** Este turno le puso «escribiendo…» al canal (hay que quitarlo al terminar). */
+  private escribiendoEnCanal = false;
   /** Lo último que se le dijo a Odoo sobre si el asistente está preparando una respuesta (no se repite). */
   private escribiendoEnOdoo = false;
   /** Odoo no contestó en esta pasada: no se le insiste dentro de la misma alarma (el cliente no espera minutos). */
@@ -1854,9 +1865,17 @@ export class MotorConversacion {
     this.mensajes.marcarPendientes(ids, false);
     const epoca0 = this.epoca();
     const cfg = await this.deps.config();
-    const ahora = this.deps.ahora();
-    await this.actualizarFotoDePerfil(cfg);
+    try {
+      await this.atenderRafaga(cfg, pend, ids, epoca0);
+    } finally {
+      // La foto de perfil (solo el avatar de la pantalla de Odoo) DESPUÉS de contestar. Antes iba primero y, en el primer
+      // mensaje de cada conversación, le sumaba hasta 8 s a la primera respuesta (2026-12-02).
+      await this.actualizarFotoDePerfil(cfg);
+    }
+  }
 
+  private async atenderRafaga(cfg: Config, pend: FilaMensaje[], ids: number[], epoca0: number): Promise<void> {
+    const ahora = this.deps.ahora();
     if (!cfg.bot_activo_global || !canalActivo(cfg, this.canalId())) {
       this.log("info", "bot apagado en Odoo para este canal: se guarda el mensaje y no se contesta");
       return;
@@ -1882,6 +1901,7 @@ export class MotorConversacion {
       await this.turnoDeIA(cfg, pend, ids, epoca0);
     } finally {
       await this.avisarEscribiendoAOdoo(false);
+      await this.dejarDeEscribirEnElCanal();
     }
   }
 
@@ -1982,7 +2002,26 @@ export class MotorConversacion {
     void this.avisarEscribiendoAOdoo(true);
     const canalId = this.canalId();
     const adaptador = this.deps.canal(canalId);
+    if (adaptador?.escribiendo) this.escribiendoEnCanal = true;
     void Promise.resolve(adaptador?.escribiendo?.(canalId, this.idExterno(), this.deps.env)).catch(() => {});
+  }
+
+  /**
+   * Al terminar un turno, se quita el «escribiendo…» del canal si este turno lo puso (el puente QR lo repite solo mientras Juan
+   * piensa: sin esto seguiría hasta su tope si el turno terminó sin respuesta). Mejor esfuerzo: nunca lanza.
+   */
+  private async dejarDeEscribirEnElCanal(): Promise<void> {
+    if (!this.escribiendoEnCanal) return;
+    this.escribiendoEnCanal = false;
+    this.ultimoEscribiendo = null;
+    const canalId = this.canalId();
+    const adaptador = this.deps.canal(canalId);
+    if (!adaptador?.dejarDeEscribir) return;
+    try {
+      await adaptador.dejarDeEscribir(canalId, this.idExterno(), this.deps.env);
+    } catch {
+      /* un adorno */
+    }
   }
 
   /** Caché de 60 s de las herramientas de LECTURA, solo de ESTA conversación (vive en la memoria de su Durable Object). */

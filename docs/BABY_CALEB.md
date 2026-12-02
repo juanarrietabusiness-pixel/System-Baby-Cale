@@ -62,6 +62,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-11-24 | Promoción de Dany Baby | **2 cajas por $35.00 (4 por $70.00), sin fecha de fin; una caja suelta va a precio completo** («la promoción solamente son 2 cajas… si no, la tercera caja se cobra completa»): 3 = $55.00, 5 = $90.00. Programada como **Precio por par** del producto (solo Gerencia; DANY-AW600 a $35.00 por `catalogo.json` y, en staging, por la migración de `dcasa_catalogo` 19.0.2.4.0). Igual en la web y su pago, el chat de la tienda, la cotización y el PDF de Juan y las ventas del panel. No se suma a la campaña del sitio (gana la más barata) y el tope de la vendedora se mide sobre el precio de la promoción. Detalle: `docs/CATALOGO.md` › «La promoción por pares» |
 | 2026-11-24 | Caja de producción | **Personalizada: 1 vCPU, 3 GiB y 8 GB de disco** (≈ $21 al mes, 24/7), en `edge/wrangler.jsonc`. `basic` (la de staging) le pareció demasiado lenta al dueño; D'CASA usa `standard-1` (½ vCPU, 4 GiB, ≈ $28-31). Si su jefe la ve lenta, se vuelve a `standard-1` con una línea y un despliegue. Recomendado además: la tienda rápida (`TIENDA_FEED_TOKEN` en los secretos de producción) |
 | 2026-12-02 | El asistente se llama **Caleb** | Pedido del dueño: Juan (mensajería) y Andrés (chat de la web) le dicen a la clienta que se llaman **Caleb**, de Baby Caleb Panamá; antes hablaban sin nombre propio (2026-11-24). El nombre vive en *Ajustes de Juan › Nombre del asistente* (vacío = sin nombre propio) y llega al Worker por `nombre_asistente`; «Juan» y «Andrés» siguen siendo los nombres internos. Saludo de WhatsApp y de la web: «Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻» (la web antes decía «Hola, soy Andrés. ¿Qué buscas hoy?», tuteando). **Brian** ya no dice «el asistente de D'CASA» ni habla con la voz de D'CASA: usa el nombre de la empresa y trata de usted (prompt, Telegram y MCP). **Camila** ya no dice «D'CASA Panamá» ni «el pana que sabe de casas» (sigue de tú: lo vigilan sus reglas) |
+| 2026-12-02 | Espera antes de contestar (la ráfaga) | **7 s** (antes 15 s): lo que la clienta mande seguido en ese rato va en una sola respuesta, y a lo más se espera 3 veces eso (21 s) desde su primer mensaje. `BUFFER_SEGUNDOS` en `juan/wrangler.jsonc` (producción y staging) |
+| 2026-12-02 | «Escribiendo…» del WhatsApp por QR | «Acortar un poco»: lo que tarda cada burbuja en «escribirse» pasa de **máximo 5 s a máximo 3 s** (30 ms por letra en vez de 35, así una burbuja corta tarda casi lo mismo). La pausa de «leer» antes de contestar y la de entre burbujas **no cambian** (`puente-wa/contenedor/lib/ritmo.mjs`) |
 
 ## Estado
 
@@ -224,6 +226,25 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   abierto) y `unir_clientes` (la misma fusión de «Posibles duplicados»: la ficha que se une se borra y todo, puntos
   incluidos, pasa a la que queda). Ninguna toca la ficha de un usuario, un empleado o la empresa.
 
+- **WhatsApp por QR: vincular sin tropiezos, «escribiendo…» y respuestas más rápidas (2026-12-02).** El dueño vinculó
+  el número de prueba y solo funcionó al décimo intento; las respuestas se sentían lentas (primera respuesta ≈ 31 s,
+  mediana de todos los canales). Hallado en el código: (1) justo después de escanear, WhatsApp pide reconectar (515) y
+  el puente releía las credenciales antes de que terminara de guardarlas: el vínculo fallaba o salía otro QR; (2) se
+  mostraba un QR de una conexión ya cerrada (hasta 25 s) y el primero se escondía a los 45 s aunque valía 60; (3) entre
+  una tanda de códigos y otra la espera crecía hasta 60 s y la vigilancia, pasados 10 min, pedía reconectar o destruía
+  el contenedor con el QR en pantalla; (4) la versión de WhatsApp Web se consultaba a GitHub, sin tope, en cada
+  conexión; (5) «Desvincular» borraba solo las credenciales y el QR nuevo salía solo tras «Reiniciar». Arreglos: espera
+  las escrituras (o usa las credenciales de memoria) antes del 515; cada QR vale lo que Baileys lo deja vivo (60 s / 20
+  s) y se olvida al cerrarse la conexión; QR a pedido (mientras la pantalla lo pida, tandas seguidas; si nadie lo mira
+  5 min, quieto hasta el próximo «Mostrar»); la vigilancia trata «vinculando» como «esperando a una persona»; la versión
+  una vez por proceso con tope de 3 s; «Desvincular» borra la sesión entera (con copia) y abre una nueva: el QR aparece
+  solo. Conexiones pregunta cada 2 s, muestra la cuenta atrás del código y «Vinculando…». Más rápido: la foto de perfil
+  se pide después de contestar (le sumaba hasta 8 s a la primera respuesta), ráfaga de 7 s y «escribiendo» de 3 s como
+  máximo (decisiones del dueño), y «escribiendo…» mientras Caleb piensa (el puente lo repite cada 10 s, solo a quien
+  escribió y respetando los topes). Brian/MCP `estado_del_whatsapp` (Gerencia y administradores, solo lectura): la
+  salud del puente (memoria, procesador frenado, atraso, colas, reconexiones, última salida, QR) para decidir con datos
+  si la caja `lite` se queda chica.
+
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
 - **Factura electrónica de la DGI (averiguado el 2026-11-24, con fuentes):**
@@ -338,11 +359,6 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      no tiene límite.
   Pruebas que faltan: promesa vencida, promesa contra promoción mejor, punto sin precio sobre una línea con precio, el
   camino de la tienda web y la escritura dentro de una lectura.
-- **WhatsApp por QR, mensaje engañoso al desvincular (visto el 2026-12-02):** tras «Desvincular», Conexiones dice
-  «Muestra el QR para conectarlo de nuevo», pero el contenedor queda `desvinculada` sin reconectar
-  (`puente-wa/contenedor/nucleo.mjs`, `/logout` y `programarReconexion`), así que el QR nuevo solo sale tras
-  «Reiniciar». Arreglo pendiente: que `/logout` abra una sesión nueva (y salga el QR) o que el mensaje diga «toca
-  Reiniciar y luego Mostrar el QR» (`addons/dcasa_conversaciones/static/src/js/conexiones.js`), con su prueba.
 - **La política de privacidad todavía nombra a «Juan» y a «Andrés»** (`website_dcasa/views/legal_templates.xml`,
   `dcasa_brian_tienda/views/templates.xml`), que para la clienta ahora son «Caleb». Es texto legal que aprueban el dueño
   (y el abogado): se cambia cuando lo diga. Lo mismo el trato de Camila (de tú) y los textos fijos del chat de la web

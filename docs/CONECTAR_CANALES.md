@@ -196,7 +196,7 @@ Paso 5. https://babycaleb.com/odoo › Conversaciones › Conexiones › «Actua
 ```
 
 Tú, con el teléfono del negocio: WhatsApp › Ajustes › **Dispositivos vinculados** › **Vincular un dispositivo** y
-escanea el código de Conexiones **antes de 45 segundos** (si dice «Revisa tu conexión», pide otro). La prueba que
+escanea el código de Conexiones mientras la cuenta atrás no llegue a cero (cada código dura 60 s el primero y 20 s los siguientes; sale otro solo). La prueba que
 cuenta: desde **otro** teléfono escríbele al número y pídele una foto de un producto.
 
 ## Paso 12 — Bloque H: encender el correo del comprobante

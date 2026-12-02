@@ -1,5 +1,7 @@
 """Brian lee las pantallas de Juan (2026-11-06, «Brian al día»): Resumen, Reparto y las cotizaciones que vencen solas.
 Y, desde el 2026-11-12, «Costos de IA» (``costos_de_juan``: cuánto se le debe a Meta), solo Gerencia y administradores.
+Desde el 2026-12-02, también cómo está el WhatsApp por QR (``estado_del_whatsapp``: la salud del puente, solo lectura),
+solo Gerencia y administradores.
 
 Desde el 2026-12-02 (producción: el dueño le dijo «véndele tú» a Brian tras un aviso y Brian le pidió el celular para
 armar la venta él), Brian también ve UNA conversación con un cliente (``ver_conversacion_cliente``, el número de los
@@ -44,6 +46,22 @@ ESTADOS_DEL_REPARTO = {
     'interviene': 'Gerencia o administradora: no recibe',
 }
 MAX_COTIZACIONES = 20
+# ``estado_del_whatsapp``: las palabras del puente en palabras de la dueña.
+ESTADOS_DEL_WHATSAPP = {
+    'conectado': 'conectado',
+    'necesita_qr': 'esperando que alguien escanee el QR (Conversaciones › Conexiones)',
+    'desconectado': 'desconectado: se está reconectando solo',
+    'iniciando': 'arrancando',
+    'apagado': 'apagado (PUENTE_ACTIVO)',
+    'sin_configurar': 'sin configurar: faltan claves en el Worker del puente',
+}
+# Cómo leer las cifras del puente, con las fuentes del repositorio (no se inventan umbrales).
+COMO_LEER_EL_PUENTE = (
+    'El puente corre en la caja «lite» (1/16 de procesador, 256 MB). «procesador.porcentaje» cerca de 6 es que trabaja '
+    'al máximo, y «limitado_porcentaje» es el tiempo que estuvo frenado por ese tope. Una salida con código 137 y la '
+    'memoria cerca de 256 MB es que la caja se quedó chica (docs/JUAN_PUENTE.md, apartado G). Pasar a «basic» cuesta '
+    'más y lo decide el dueño solo si estas cifras lo piden.'
+)
 # ``ver_conversacion_cliente``: lo último del hilo, recortado (lo completo está en la pantalla de Conversaciones).
 MENSAJES_DE_LA_CONVERSACION = 10
 MAX_LETRAS_POR_MENSAJE = 500
@@ -415,6 +433,56 @@ class BrianHerramientasConversaciones(models.AbstractModel):
         }
         if conv.nota_para_el_bot:
             datos['nota_para_el_asistente'] = {'texto': conv.nota_para_el_bot}
+        return datos
+
+    @herramienta(
+        nombre='estado_del_whatsapp',
+        descripcion='Cómo está el WhatsApp por QR (el puente): si está conectado o esperando el QR, y su salud por '
+                    'dentro (memoria, procesador frenado por el tope, atraso, colas, reconexiones de la última hora, '
+                    'cómo terminó la última vez y cuántos QR generó). Solo lectura: no reinicia ni desvincula nada.',
+        nivel='lectura', categoria='ventas', grupos=GERENCIA_O_ADMIN,
+        ejemplos=['¿está conectado el WhatsApp?', '¿por qué Juan contesta lento por WhatsApp?',
+                  '¿el puente de WhatsApp necesita más memoria?', '¿cuántas veces se reconectó el WhatsApp hoy?'],
+    )
+    def _h_estado_del_whatsapp(self):
+        panel = self.env['dcasa.juan.panel']
+        try:
+            d = panel.estado_whatsapp()   # Gerencia o administrador, como quien pregunta (sin sudo)
+        except AccessError as error:
+            raise BrianError(str(error)) from None
+        if not d.get('ok'):
+            # Sin el Worker o sin el puente no hay cifras: se dice, no se inventan.
+            return self._con_boton_de_conexiones({
+                'sin_cifras': f"{d.get('mensaje') or 'No pude hablar con el Worker de Juan.'} Sin eso no hay cifras "
+                              'del puente; no se inventan.'})
+        datos = {
+            'whatsapp': ESTADOS_DEL_WHATSAPP.get(d.get('estado'), d.get('estado') or 'desconocido'),
+            'conectado': bool(d.get('conectado')),
+            'minutos_sin_conexion': d.get('desconectado_min'),
+            'el_puente_contesta': bool(d.get('contenedor_responde')),
+            'vinculando': bool(d.get('vinculando')),
+            'ultimo_error': d.get('ultimo_error'),
+            'memoria_mb': d['memoria'],
+            'procesador': d['cpu'],
+            'atraso_ms': d['bucle'],
+            'en_cola': d['colas'],
+            'reconexiones_ultima_hora': d.get('reconexiones_ultima_hora'),
+            'mensajes': d['mensajes'],
+            'qr': d['qr'],
+            'arranques_y_salidas': d['latido'],
+            'ultimas_cifras_guardadas': d['ultimas_metricas'],
+            'sesion': d['sesion'],
+            'esperando_entregarse_a_juan': d.get('pendientes'),
+            'como_leerlo': COMO_LEER_EL_PUENTE,
+        }
+        return self._con_boton_de_conexiones(datos)
+
+    def _con_boton_de_conexiones(self, datos):
+        """Agrega el botón a «Conexiones» (QR, Reiniciar, Desvincular), solo si quien pregunta ve ese menú."""
+        menu = self.env.ref('dcasa_conversaciones.menu_dcasa_panel_conexiones', raise_if_not_found=False)
+        destino = self._b_destino_de_menu(menu, 'Conexiones') if menu and self._b_menu_visible(menu) else None
+        if destino:
+            datos['abrir'] = destino
         return datos
 
     def _con_boton_de_costos(self, datos):

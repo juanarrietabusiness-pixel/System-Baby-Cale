@@ -58,7 +58,9 @@
   "vars": {
     "ENTORNO": "produccion",
     "URL_SITIO": "https://babycaleb.com",
-    "BUFFER_SEGUNDOS": "15",
+    // Cuánto se espera a que la clienta termine de escribir antes de contestar (lo que escriba en ese rato va junto).
+    // Decisión del dueño (2026-12-02): 7 s (antes 15). Tope: 3 veces eso desde el primer mensaje (21 s).
+    "BUFFER_SEGUNDOS": "7",
     "TOPE_DIARIO": "50",
     // "1" = las notas de voz se pasan a texto con Whisper de Workers AI (necesita el binding "ai" de arriba). "0" lo apaga.
     "TRANSCRIBIR_AUDIO": "1",
@@ -93,7 +95,7 @@
       "vars": {
         "ENTORNO": "staging",
         "URL_SITIO": "https://sistemabk-staging.juanarrietabusiness.workers.dev",
-        "BUFFER_SEGUNDOS": "15",
+        "BUFFER_SEGUNDOS": "7",
         "TOPE_DIARIO": "50",
         "TRANSCRIBIR_AUDIO": "1",
         "RECONOCER_IMAGENES": "1"

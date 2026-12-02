@@ -6,6 +6,9 @@ export class CanalFalso implements AdaptadorCanal {
   ruta = "/webhooks/falso";
   salidas: Saliente[] = [];
   escribiendoVeces = 0;
+  dejarDeEscribirVeces = 0;
+  /** En qué orden pasó cada cosa en el canal: «escribiendo», «enviar», «foto», «dejar». */
+  orden: string[] = [];
   /** Cuántos envíos fallan antes de funcionar. */
   fallar = 0;
   /** Lo que dice el error de un envío que falla (para probar que /salud no repite direcciones ni claves). */
@@ -73,6 +76,7 @@ export class CanalFalso implements AdaptadorCanal {
     throw new Error("no se usa en las pruebas del motor");
   }
   async enviar(_canal: CanalId, salida: Saliente): Promise<ResultadoEnvio> {
+    this.orden.push("enviar");
     if (this.puerta) await this.puerta;
     if (this.cortarEn) {
       const corte = this.cortarEn;
@@ -97,10 +101,17 @@ export class CanalFalso implements AdaptadorCanal {
   }
   async escribiendo(): Promise<void> {
     this.escribiendoVeces++;
+    this.orden.push("escribiendo");
+  }
+
+  async dejarDeEscribir(): Promise<void> {
+    this.dejarDeEscribirVeces++;
+    this.orden.push("dejar");
   }
 
   async fotoDePerfil(): Promise<{ bytes: Uint8Array; mime: string } | null> {
     this.fotosPedidas++;
+    this.orden.push("foto");
     if (this.foto instanceof Error) throw this.foto;
     return this.foto;
   }
@@ -117,9 +128,10 @@ export class CanalFalso implements AdaptadorCanal {
     return this;
   }
 
-  /** Un canal sin «escribiendo…» (WhatsApp por QR): se le quita el método. */
+  /** Un canal sin «escribiendo…»: se le quitan los métodos. (WhatsApp por QR lo tiene desde el 2026-12-02.) */
   sinEscribiendo(): this {
     (this as { escribiendo?: unknown }).escribiendo = undefined;
+    (this as { dejarDeEscribir?: unknown }).dejarDeEscribir = undefined;
     return this;
   }
 

@@ -45,6 +45,11 @@ Armado el 2026-10-16 a partir de `docs/`, los commits y los registros de GitHub 
    pasó 14 h en bucle porque su vigilante lo daba por muerto a los 4 s y lo destruía a los 2,5 min mientras procesaba lo
    atrasado; cada vuelta encontraba más pendiente. Y **medir por dentro** (memoria, CPU) lo que la plataforma no muestra:
    sin eso no se supo si el código 137 fue por memoria o por el vigilante. Ver «WhatsApp por QR» abajo.
+13. **Lo que se acaba de escribir se espera antes de releerlo.** 2026-12-02: vincular el WhatsApp por QR solo funcionó al
+   décimo intento. Tras escanear, WhatsApp pide reconectar (515) y el puente releía en 1 s unas credenciales cuya
+   escritura (por red, en el `lite`) todavía no llegaba. Y un vigilante tampoco toca lo que espera a una persona: entre
+   una tanda de QR y otra el puente decía «cerrada» y la vigilancia lo destruía con el código en pantalla. Detalle en
+   `docs/JUAN_PUENTE.md` («Vincular por QR sin tropiezos»).
 
 ---
 

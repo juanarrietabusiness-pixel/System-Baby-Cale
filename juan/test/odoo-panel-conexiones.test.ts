@@ -172,6 +172,101 @@ describe("GET /odoo/qr", () => {
   });
 });
 
+describe("GET /odoo/qr: cuenta atrás y los estados del vínculo (2026-12-02)", () => {
+  it("dice cuánto le queda al código (vence_en_s) solo si hay código", async () => {
+    const p = puenteFalso(() => jsonRes({ qr: QR, edadMs: 4_000, venceEnMs: 15_600, generados: 2, estado: "esperando-qr" }));
+    expect(await (await pedir("/odoo/qr", "GET", envCon(p.fetcher))).json()).toEqual({ ok: true, estado: "necesita_qr", qr: QR, edad_s: 4, vence_en_s: 15 });
+    const sin = puenteFalso(() => jsonRes({ qr: null, venceEnMs: 15_600, estado: "cerrada" }));
+    expect(await (await pedir("/odoo/qr", "GET", envCon(sin.fetcher))).json()).not.toHaveProperty("vence_en_s");
+  });
+
+  it("vinculando, generando y ocupado llegan al panel tal cual", async () => {
+    for (const estado of ["vinculando", "generando", "ocupado"]) {
+      const p = puenteFalso(() => jsonRes({ qr: null, estado }));
+      expect((await (await pedir("/odoo/qr", "GET", envCon(p.fetcher))).json<any>()).estado).toBe(estado);
+    }
+  });
+});
+
+describe("GET /odoo/whatsapp-estado (la salud del puente, para el panel y para Brian)", () => {
+  const estadoDelPuente = {
+    ok: true,
+    estado: "conectado",
+    conectado: true,
+    desconectado_min: null,
+    ocupado: false,
+    vinculado_como: "***1919:3@s.whatsapp.net",
+    contenedor: {
+      conexion: "conectada",
+      vinculando: false,
+      sincronizando: false,
+      ultimoError: "cierre 428",
+      qr: { generados: 4, edadS: 900, venceEnS: null, enPausa: false },
+      metricas: {
+        memoria: { rssMB: 120.5, rssMaximoMB: 180, contenedorMB: 150, limiteMB: 256, heapUsadoMB: 60 },
+        cpu: { porcentaje: 4.2, limitadoPorcentaje: 35.1, limiteVcpu: 0.0625 },
+        bucle: { retrasoP99Ms: 850, retrasoMaxMs: 2100 },
+        colas: { entrantes: 1, envios: 0 },
+        mensajes: { recibidos: 40, procesados: 39, minutosDesdeElUltimo: 3, ultimoEn: "2026-12-02T15:00:00.000Z" },
+        llaves: { escritas: 10 },
+        reconexionesUltimaHora: 2,
+      },
+    },
+    ultimas_metricas: { en: "2026-12-02T15:00:00.000Z", rssMB: 120.5, rssMaximoMB: 180, heapUsadoMB: 60, cpuPorcentaje: 4.2, retrasoBucleMs: 850 },
+    sesion: { total: 1200, preKeys: 900, vinculado: true, instalacionCompleta: true, siguiente: 913, sinSubir: 913 },
+    latido: { arranquesUltimaHora: 0, reiniciosForzados: 1, ultimaSalida: "código 137 · runtime_signal", epoca: 7 },
+    pendientes: 0,
+    cuotas: { ultimo_minuto: 0 },
+  };
+
+  it("solo los números y palabras que sirven para decidir (memoria, procesador, bucle, colas, reconexiones, QR, salida)", async () => {
+    const p = puenteFalso(() => jsonRes(estadoDelPuente));
+    const res = await pedir("/odoo/whatsapp-estado", "GET", envCon(p.fetcher));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const j = await res.json<any>();
+    expect(j).toMatchObject({
+      ok: true,
+      estado: "conectado",
+      conectado: true,
+      contenedor_responde: true,
+      conexion: "conectada",
+      ultimo_error: "cierre 428",
+      memoria: { rss_mb: 120.5, rss_maximo_mb: 180, contenedor_mb: 150, limite_mb: 256 },
+      cpu: { porcentaje: 4.2, limitado_porcentaje: 35.1, limite_vcpu: 0.0625 },
+      bucle: { retraso_p99_ms: 850, retraso_max_ms: 2100 },
+      colas: { entrantes: 1, envios: 0 },
+      reconexiones_ultima_hora: 2,
+      qr: { generados: 4, edad_s: 900, vence_en_s: null, en_pausa: false },
+      latido: { arranques_ultima_hora: 0, reinicios_forzados: 1, ultima_salida: "código 137 · runtime_signal" },
+      sesion: { vinculada: true, instalacion_completa: true },
+    });
+    expect(p.llamadas[0].url).toBe("https://puente/api/estado");
+    // Nada de la sesión ni del número del negocio.
+    expect(JSON.stringify(j)).not.toMatch(/1919|siguiente|sinSubir|preKeys|epoca/);
+  });
+
+  it("si el contenedor no contestó, lo dice (sin inventar cifras)", async () => {
+    const p = puenteFalso(() => jsonRes({ ok: true, estado: "desconectado", conectado: false, contenedor: { error: "el contenedor no respondió en 4 s" } }));
+    const j = await (await pedir("/odoo/whatsapp-estado", "GET", envCon(p.fetcher))).json<any>();
+    expect(j).toMatchObject({ ok: true, conectado: false, contenedor_responde: false, memoria: { rss_mb: null }, reconexiones_ultima_hora: null });
+  });
+
+  it("puente caído o con error: 504/502 sin repetir su cuerpo; solo GET", async () => {
+    const colgado = puenteFalso(() => "colgado");
+    vi.useFakeTimers();
+    const p = pedir("/odoo/whatsapp-estado", "GET", envCon(colgado.fetcher));
+    await vi.advanceTimersByTimeAsync(8100);
+    expect((await p).status).toBe(504);
+    vi.useRealTimers();
+    const malo = puenteFalso(() => jsonRes({ error: "algo con data:image/png" }, 500));
+    const r = await pedir("/odoo/whatsapp-estado", "GET", envCon(malo.fetcher));
+    expect(r.status).toBe(502);
+    expect(await r.text()).not.toContain("data:");
+    expect((await pedir("/odoo/whatsapp-estado", "POST", envCon(malo.fetcher))).status).toBe(405);
+  });
+});
+
 describe("POST /odoo/reiniciar y /odoo/desvincular", () => {
   it("reiniciar le pide al puente /api/reiniciar", async () => {
     const p = puenteFalso(() => jsonRes({ ok: true, mensaje: "Contenedor reiniciado. Vuelve en menos de un minuto y no debe pedir QR.", reinicios_forzados: 1 }));

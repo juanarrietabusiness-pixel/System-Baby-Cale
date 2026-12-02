@@ -57,7 +57,7 @@ import type { Env, Fallo } from "./tipos";
 import { aplicarVigilancia, esperaAntesDeReiniciar, normalizarDiario, resumirEstado, type Diario, type UltimasMetricas } from "./vigilancia";
 import { validarEnviar } from "../contenedor/lib/contrato.mjs";
 import { clasificarLlaves } from "../contenedor/lib/llaves.mjs";
-import { enmascarar } from "../contenedor/lib/numeros.mjs";
+import { enmascarar, resolverDestino } from "../contenedor/lib/numeros.mjs";
 import { ATRASADO_VIGENTE_MS } from "../contenedor/lib/propios.mjs";
 import { evaluarCuotas, leerRitmo } from "../contenedor/lib/ritmo.mjs";
 import { parsearListaHosts } from "../contenedor/lib/urls.mjs";
@@ -322,7 +322,10 @@ export class PuenteWa extends Container<Env> {
       const delContenedor = falloDelArranque ? null : await this.#estadoDelContenedor(TOPE_ESTADO_VIGILANCIA_MS);
       const progresoEn = alm.ultimoProgresoEn(ahora - 2 * HORA_MS);
       const progresoReciente = progresoEn !== null && ahora - progresoEn < PROGRESO_VIGENTE_MS;
-      const veredicto = veredictoDeSalud(delContenedor?.conexion, { progresoReciente });
+      // Vinculando: lo dice el contenedor (sin sesión vinculada, o con un QR mostrado hace menos de 5 min). Uno que NO
+      // contesta sigue el camino de siempre (puede estar colgado).
+      const vinculando = delContenedor?.vinculando === true;
+      const veredicto = veredictoDeSalud(delContenedor?.conexion, { progresoReciente, vinculando });
 
       // Se lee el diario DESPUÉS de las esperas y se escribe enseguida: otras operaciones
       // (un reinicio pedido, el arranque) también lo tocan.
@@ -742,6 +745,58 @@ export class PuenteWa extends Container<Env> {
     return { status: respuesta.status, cuerpo };
   }
 
+  /**
+   * «Escribiendo…» mientras Juan piensa (la pide el Worker de Juan; 2026-12-02). No escribe ningún mensaje ni gasta
+   * cupo, pero respeta los topes: solo a quien nos escribió (nunca a alguien «frío») y nunca si a esa persona ya no se
+   * le podría contestar (tope del día o de la hora). Juan la pide sin esperar respuesta: un fallo aquí no frena nada.
+   */
+  async presencia(cuerpoTexto: string): Promise<{ status: number; cuerpo: unknown }> {
+    if (!this.#activo()) return { status: 503, cuerpo: { error: "El puente está apagado (PUENTE_ACTIVO).", estado: "apagado" } };
+    if (cuerpoTexto.length > 2048) return { status: 400, cuerpo: { error: "Cuerpo demasiado grande." } };
+    let crudo: any;
+    try {
+      crudo = JSON.parse(cuerpoTexto);
+    } catch {
+      return { status: 400, cuerpo: { error: "El cuerpo no es JSON." } };
+    }
+    if (crudo?.estado !== "composing" && crudo?.estado !== "paused") return { status: 400, cuerpo: { error: "estado: composing o paused." } };
+    const destino = resolverDestino(crudo?.para);
+    if (!destino.ok) return { status: 400, cuerpo: { error: destino.motivo } };
+    if (crudo.estado === "composing") {
+      const alm = await this.#alm();
+      const para = destino.e164 ?? destino.jid;
+      if (alm.esFrio(para)) return { status: 200, cuerpo: { ok: true, ignorada: "esa persona no nos ha escrito" } };
+      // El tope por minuto no cuenta (la respuesta espera su turno igual); el del día o el de la persona, sí: si ya no
+      // se le podría contestar, no se le muestra «escribiendo».
+      const cuota = evaluarCuotas({
+        ahora: Date.now(),
+        para,
+        esFrio: false,
+        cantidad: 1,
+        envios: alm.enviosRecientes(),
+        cfg: { ...leerRitmo(this.env as unknown as Record<string, unknown>), porMinuto: Number.MAX_SAFE_INTEGER },
+      });
+      if (!cuota.ok) return { status: 200, cuerpo: { ok: true, ignorada: `tope: ${cuota.detalle}` } };
+    }
+    try {
+      // Sin arrancar el contenedor: si no está prendido, no hay a quién mostrarle «escribiendo».
+      if (this.ctx.container?.running !== true) return { status: 409, cuerpo: { error: "El contenedor no está prendido." } };
+      const respuesta = await this.containerFetch("http://contenedor/presencia", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ para: crudo.para, estado: crudo.estado }),
+      });
+      const texto = await respuesta.text();
+      try {
+        return { status: respuesta.status, cuerpo: JSON.parse(texto) };
+      } catch {
+        return { status: 502, cuerpo: { error: texto.replace(/\s+/g, " ").slice(0, 300) } };
+      }
+    } catch (e) {
+      return { status: 502, cuerpo: { error: `El contenedor no contestó: ${enmascarar(e instanceof Error ? e.message : String(e))}` } };
+    }
+  }
+
   /** La foto de perfil de quien escribe (la pide el Worker de Juan). No cuenta para los topes: no escribe nada. */
   async fotoPerfil(cuerpoTexto: string): Promise<{ status: number; cuerpo: unknown }> {
     if (!this.#activo()) {
@@ -810,6 +865,10 @@ export class PuenteWa extends Container<Env> {
             conexion: delContenedor.conexion,
             sincronizando: delContenedor.sincronizando,
             intentoEnCurso: delContenedor.intentoEnCurso,
+            vinculando: delContenedor.vinculando,
+            // Solo números (cuántos QR, edad, cuánto le queda): el QR mismo nunca sale por el estado.
+            qr: delContenedor.qr,
+            avisoVersion: delContenedor.avisoVersion,
             reconexiones: delContenedor.reconexiones,
             rescatesDelVigilante: delContenedor.rescatesDelVigilante,
             ultimaVigilancia: delContenedor.ultimaVigilancia,
@@ -905,21 +964,59 @@ export class PuenteWa extends Container<Env> {
         this.containerFetch("http://contenedor/qr"),
         new Promise<null>((res) => setTimeout(() => res(null), 4000)),
       ]);
-      if (!r) return { status: 202, cuerpo: { qr: null, estado: "arrancando" } };
+      if (!r) return { status: 202, cuerpo: { qr: null, estado: await this.#estadoSinRespuesta() } };
       return { status: r.status, cuerpo: await r.json() };
     } catch {
-      return { status: 202, cuerpo: { qr: null, estado: "arrancando" } };
+      return { status: 202, cuerpo: { qr: null, estado: await this.#estadoSinRespuesta() } };
     }
   }
 
+  /**
+   * El contenedor no contestó el QR a tiempo. Sin sesión guardada, está arrancando; con sesión, está ocupado (lo
+   * normal justo después de escanear: sube sus llaves y recibe lo inicial). Antes decía «arrancando» en los dos casos y
+   * quien acababa de escanear creía que había fallado y volvía a empezar, cortando la instalación.
+   */
+  async #estadoSinRespuesta(): Promise<string> {
+    try {
+      return (await this.#alm()).hayCreds() ? "ocupado" : "arrancando";
+    } catch {
+      return "arrancando";
+    }
+  }
+
+  /**
+   * «Desvincular»: el contenedor cierra la sesión en WhatsApp, pide borrar la sesión guardada entera
+   * (`/puente/sesion-nueva`, con copia) y abre una sesión nueva: en segundos hay un QR, sin «Reiniciar».
+   */
   async desvincular(): Promise<{ status: number; cuerpo: unknown }> {
     if (!this.#activo()) return { status: 409, cuerpo: { error: "El puente está apagado." } };
+    let reloj: ReturnType<typeof setTimeout> | undefined;
     try {
-      const r = await this.containerFetch("http://contenedor/logout", { method: "POST" });
+      const r = await Promise.race([
+        this.containerFetch("http://contenedor/logout", { method: "POST" }),
+        new Promise<null>((res) => {
+          reloj = setTimeout(() => res(null), TOPE_ESTADO_VIGILANCIA_MS);
+        }),
+      ]);
+      if (!r) return { status: 504, cuerpo: { error: "El contenedor no terminó de desvincular a tiempo; mira el estado en un momento." } };
       return { status: r.status, cuerpo: await r.json() };
     } catch (e) {
       return { status: 502, cuerpo: { error: enmascarar(e instanceof Error ? e.message : String(e)) } };
+    } finally {
+      clearTimeout(reloj);
     }
+  }
+
+  /**
+   * `POST /puente/sesion-nueva` (lo llama el contenedor al desvincular): borra la sesión guardada ENTERA, con copia
+   * antes. Solo el escritor vigente (la época): un contenedor zombi no puede borrarle la sesión al nuevo.
+   */
+  async sesionNueva(epoca: string | null): Promise<{ ok: true; borradas: number; copia: string | null } | Fallo> {
+    if (!this.#epocaVigente(epoca)) return obsoleto();
+    const alm = await this.#alm();
+    const r = alm.borrarSesion();
+    console.log(`sesión borrada al desvincular: ${r.borradas} filas (copia ${r.copia ?? "no hacía falta"})`);
+    return { ok: true, ...r };
   }
 
   // ── Copias de la sesión ──────────────────────────────────────────────────

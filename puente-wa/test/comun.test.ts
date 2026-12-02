@@ -128,6 +128,15 @@ describe("salud", () => {
     expect(veredictoDeSalud("esperando-qr", { progresoReciente: true })).toBe("esperando-a-una-persona");
   });
 
+  it("vinculando (sin sesión vinculada o con un QR reciente): esperando a una persona, aunque diga «cerrada»", () => {
+    for (const c of ["cerrada", "arrancando", "otra-cosa"]) {
+      expect(veredictoDeSalud(c, { vinculando: true })).toBe("esperando-a-una-persona");
+      expect(veredictoDeSalud(c, { vinculando: true, progresoReciente: true })).toBe("esperando-a-una-persona");
+    }
+    expect(veredictoDeSalud("conectada", { vinculando: true })).toBe("sano");
+    expect(veredictoDeSalud("cerrada", { vinculando: false })).toBe("caido");
+  });
+
   it("latidoVencido", () => {
     const ahora = 1_800_000_000_000;
     expect(latidoVencido(null, ahora)).toBe(false);

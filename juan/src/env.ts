@@ -29,7 +29,7 @@ export interface Env {
   URL_PUBLICA?: string;
   /** Sitio público (para volver absolutas las URL relativas de las fotos). */
   URL_SITIO?: string;
-  /** Segundos de espera para juntar ráfagas (15 por defecto). */
+  /** Segundos de espera para juntar ráfagas (7 por defecto: decisión del dueño, 2026-12-02). */
   BUFFER_SEGUNDOS?: string;
   /** Turnos máximos por persona en 24 h (50 por defecto). */
   TOPE_DIARIO?: string;

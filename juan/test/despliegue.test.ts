@@ -70,3 +70,14 @@ describe("los dos entornos (producción y staging) tienen las mismas piezas", ()
     expect(Object.keys(staging.vars).sort()).toEqual(Object.keys(produccion.vars).sort());
   });
 });
+
+describe("la ráfaga: 7 s (decisión del dueño, 2026-12-02)", () => {
+  it("producción y staging esperan 7 s, y el valor por defecto del código es el mismo", async () => {
+    const { BUFFER_SEGUNDOS_POR_DEFECTO, TOPE_DE_RAFAGA_VECES } = await import("../src/motor/conversacion");
+    expect(juan.vars.BUFFER_SEGUNDOS).toBe("7");
+    expect(juan.env.staging.vars.BUFFER_SEGUNDOS).toBe("7");
+    expect(BUFFER_SEGUNDOS_POR_DEFECTO).toBe(7);
+    // El tope de la ráfaga sigue siendo 3 veces la espera: 21 s desde el primer mensaje (antes 45 s).
+    expect(TOPE_DE_RAFAGA_VECES * Number(juan.vars.BUFFER_SEGUNDOS)).toBe(21);
+  });
+});

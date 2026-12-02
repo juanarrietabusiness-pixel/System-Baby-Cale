@@ -541,6 +541,23 @@ export function crearAlmacen({ sql, transaccion, cifrador, ahora }: DepsAlmacen)
     return { filas: entrada.length };
   }
 
+  /**
+   * Borra la sesión ENTERA (al desvincular): credenciales, llaves de Signal, pre-keys, estado de la app y el respaldo
+   * de la poda. Antes se borraban solo las credenciales y lo demás de la identidad vieja se quedaba; al volver a
+   * vincular, la poda (que conserva las pre-keys de número más alto) podía quedarse justo con las viejas, y «deshacer
+   * la poda» devolvía llaves de otra identidad. Primero se hace una copia (las mismas filas cifradas): se puede volver
+   * atrás con `/api/restaurar`. Todo en una transacción.
+   */
+  function borrarSesion(): { borradas: number; copia: string | null } {
+    const n = filas<{ n: number }>("SELECT COUNT(*) AS n FROM wa_auth")[0].n;
+    const copia = n > 0 ? copiar().copia : null;
+    transaccion(() => {
+      sql.exec("DELETE FROM wa_auth");
+      sql.exec("DELETE FROM wa_prekeys_podadas");
+    });
+    return { borradas: n, copia };
+  }
+
   // ── Envíos y topes ───────────────────────────────────────────────────────
 
   function enviosRecientes(): Envio[] {
@@ -669,6 +686,7 @@ export function crearAlmacen({ sql, transaccion, cifrador, ahora }: DepsAlmacen)
     ultimaCopiaEn,
     filasDeCopia,
     restaurar,
+    borrarSesion,
     enviosRecientes,
     reservarEnvios,
     liberarEnvios,

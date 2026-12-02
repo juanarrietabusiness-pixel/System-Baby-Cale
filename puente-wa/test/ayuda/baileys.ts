@@ -177,14 +177,24 @@ export interface PuenteFalso {
   /** Hace que la siguiente(s) N llamadas fallen con este estado (0 = error de red). */
   fallar(n: number, estado?: number): void;
   enviados: { id: string; ts: number }[];
+  /** Cuántas veces se pidió borrar la sesión entera (`/puente/sesion-nueva`). */
+  sesionesNuevas: number;
+  /**
+   * Detiene las llamadas cuya ruta empieza por `prefijo` (y cuyo método coincide, si se da) hasta que se llame a la
+   * función devuelta: así se prueba la carrera de una escritura que todavía viaja.
+   */
+  demorar(prefijo: string, metodo?: string): () => void;
 }
 
 /** Un «Worker» en memoria con las rutas /puente/*: la sesión, los ids enviados y la entrega a Juan. */
 export function crearPuenteFalso(): PuenteFalso {
   let fallos = 0;
   let estadoFallo = 0;
+  const compuertas: { prefijo: string; metodo?: string; abierta: Promise<void> }[] = [];
   const puente = (async (ruta: string, init: any = {}) => {
     const metodo = init.method ?? "GET";
+    const compuerta = compuertas.find((c) => ruta.startsWith(c.prefijo) && (!c.metodo || c.metodo === metodo));
+    if (compuerta) await compuerta.abierta;
     let cuerpo: any = undefined;
     if (typeof init.body === "string") {
       try {
@@ -224,6 +234,12 @@ export function crearPuenteFalso(): PuenteFalso {
       return resp(200, { ok: true, valores });
     }
     if (u.pathname === "/puente/enviados") return resp(200, { ids: puente.enviados });
+    if (u.pathname === "/puente/sesion-nueva" && metodo === "POST") {
+      const borradas = puente.kv.size;
+      puente.kv.clear();
+      puente.sesionesNuevas += 1;
+      return resp(200, { ok: true, borradas, copia: borradas ? "copia-de-prueba" : null });
+    }
     if (u.pathname === "/puente/entrante") {
       puente.entrantes.push(cuerpo);
       return resp(200, { ok: true, entregado: true });
@@ -234,6 +250,16 @@ export function crearPuenteFalso(): PuenteFalso {
   puente.entrantes = [];
   puente.kv = new Map();
   puente.enviados = [];
+  puente.sesionesNuevas = 0;
+  puente.demorar = (prefijo, metodo) => {
+    let soltar!: () => void;
+    const c = { prefijo, metodo, abierta: new Promise<void>((r) => (soltar = r)) };
+    compuertas.push(c);
+    return () => {
+      compuertas.splice(compuertas.indexOf(c), 1);
+      soltar();
+    };
+  };
   puente.fallar = (n, estado = 0) => {
     fallos = n;
     estadoFallo = estado;

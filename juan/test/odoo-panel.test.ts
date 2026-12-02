@@ -60,6 +60,7 @@ const RUTAS: [string, string][] = [
   ["POST", "/odoo/embeber"],
   ["GET", "/odoo/costos"],
   ["GET", "/odoo/qr"],
+  ["GET", "/odoo/whatsapp-estado"],
   ["POST", "/odoo/reiniciar"],
   ["POST", "/odoo/desvincular"],
 ];

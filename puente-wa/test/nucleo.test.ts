@@ -1,5 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { crearNucleo, GRACIA_INTENTO_MS, LOTE_ENTRANTES, QR_VENCE_MS, VIGILANTE_MS } from "../contenedor/nucleo.mjs";
+import {
+  crearNucleo,
+  ESPERA_ESCRITURAS_MS,
+  GRACIA_INTENTO_MS,
+  LOTE_ENTRANTES,
+  PEDIDO_QR_VIGENTE_MS,
+  PRESENCIA_MAX_MS,
+  PRESENCIA_REFRESCO_MS,
+  QR_PRIMERO_MS,
+  QR_SIGUIENTE_MS,
+  TANDA_QR_MINIMA_MS,
+  VERSION_TOPE_MS,
+  VIGILANTE_MS,
+} from "../contenedor/nucleo.mjs";
 import { validarWebhook } from "../contenedor/lib/contrato.mjs";
 import { RITMO_POR_DEFECTO } from "../contenedor/lib/ritmo.mjs";
 import {
@@ -150,16 +163,50 @@ describe("el QR", () => {
     expect(registros).toContain("QR nuevo disponible (#1)");
   });
 
-  it("un QR de más de 45 s ya no se sirve (el teléfono diría «revisa tu conexión»)", async () => {
+  it("cada QR vale lo que Baileys lo deja vivo: 60 s el primero, 20 s los siguientes (y dice cuánto le queda)", async () => {
     vi.useFakeTimers();
     const m = nuevo();
     await m.nucleo.arrancar();
     m.sock.conexion({ qr: QR_CRUDO });
     await vi.advanceTimersByTimeAsync(10);
-    expect((await get(m, "/qr")).cuerpo.qr).not.toBe(null);
-    await vi.advanceTimersByTimeAsync(QR_VENCE_MS - 100);
-    expect((await get(m, "/qr")).cuerpo.qr).not.toBe(null);
-    await vi.advanceTimersByTimeAsync(200);
+    const primero = (await get(m, "/qr")).cuerpo;
+    expect(primero.qr).not.toBe(null);
+    expect(primero.venceEnMs).toBeGreaterThan(QR_PRIMERO_MS - 1000);
+    expect(primero.venceEnMs).toBeLessThanOrEqual(QR_PRIMERO_MS);
+    await vi.advanceTimersByTimeAsync(QR_PRIMERO_MS - 200);
+    expect((await get(m, "/qr")).cuerpo.qr).not.toBe(null); // a los 45 s ya NO se esconde (antes quedaba 15 s en blanco)
+    await vi.advanceTimersByTimeAsync(300);
+    expect((await get(m, "/qr")).cuerpo.qr).toBe(null);
+
+    m.sock.conexion({ qr: `${QR_CRUDO}-2` }); // el segundo de la tanda
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await get(m, "/qr")).cuerpo.venceEnMs).toBeLessThanOrEqual(QR_SIGUIENTE_MS);
+    await vi.advanceTimersByTimeAsync(QR_SIGUIENTE_MS);
+    expect((await get(m, "/qr")).cuerpo.qr).toBe(null);
+  });
+
+  it("al cerrarse el socket el QR deja de servirse al instante (antes seguía hasta 25 s: código muerto en pantalla)", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    m.sock.conexion({ qr: QR_CRUDO });
+    await vi.advanceTimersByTimeAsync(10);
+    await get(m, "/qr"); // alguien lo está mirando
+    m.sock.cierre(408);
+    const r = (await get(m, "/qr")).cuerpo;
+    expect(r.qr).toBe(null);
+    expect(r.venceEnMs).toBe(null);
+  });
+
+  it("un QR que llega de un socket que ya no es el vigente no se sirve", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    const viejo = m.sock;
+    viejo.cierre(428);
+    await vi.advanceTimersByTimeAsync(3100);
+    viejo.ev.emit("connection.update", { qr: QR_CRUDO }); // ya le quitaron los oyentes: no tiene voz
+    await vi.advanceTimersByTimeAsync(10);
     expect((await get(m, "/qr")).cuerpo.qr).toBe(null);
   });
 
@@ -198,9 +245,29 @@ describe("desvinculación y reconexión", () => {
     await vi.advanceTimersByTimeAsync(5);
     expect(m.nucleo.estado.conexion).toBe("desvinculada");
     expect(m.puente.kv.has("creds")).toBe(false);
+    expect(m.puente.sesionesNuevas).toBe(1); // la sesión entera, no solo las credenciales
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(m.baileys.makeWASocket).toHaveBeenCalledOnce(); // no insiste: generaría un QR tras otro
     expect(m.nucleo.estado.vinculadoComo).toBe(null);
+  });
+
+  it("desvinculado desde el teléfono: cuando el panel pide el QR, abre una sesión nueva y sale un código", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    m.puente.kv.set("creds", JSON.stringify({ registrationId: 1, me: { id: "50760269999:3@s.whatsapp.net" } }));
+    await m.nucleo.arrancar();
+    m.sock.conexion({ connection: "open" });
+    m.sock.cierre(401);
+    await vi.advanceTimersByTimeAsync(5);
+    const r = (await get(m, "/qr")).cuerpo;
+    expect(r.estado).toBe("generando");
+    await vi.advanceTimersByTimeAsync(5);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+    expect(m.sock.config.auth.creds.me).toBeUndefined(); // credenciales nuevas: nada de la identidad vieja
+    // otro /qr mientras tanto no abre una tercera conexión
+    await get(m, "/qr");
+    await vi.advanceTimersByTimeAsync(5);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
   });
 
   it("cualquier otro cierre reconecta con espera creciente: 3 s, 6 s, 12 s…", async () => {
@@ -771,15 +838,52 @@ describe("rutas de operación", () => {
     expect(no.status).toBe(409);
   });
 
-  it("/logout: cierra la sesión, borra las credenciales y queda desvinculado", async () => {
+  it("/logout: cierra la sesión en WhatsApp, borra TODA la sesión guardada y abre una nueva (el QR sale sin «Reiniciar»)", async () => {
+    vi.useFakeTimers();
     const m = nuevo();
-    m.puente.kv.set("creds", "{}");
+    m.puente.kv.set("creds", JSON.stringify({ registrationId: 9, me: { id: "50760269999:3@s.whatsapp.net" } }));
+    m.puente.kv.set("pre-key-900", JSON.stringify({ viejo: true }));
+    m.puente.kv.set("session-50760261919.0", JSON.stringify({ viejo: true }));
     const sock = await conectado(m);
     const r = await post(m, "/logout", "");
     expect(r.status).toBe(200);
+    expect(r.cuerpo).toMatchObject({ ok: true, estado: "generando" });
     expect(sock.loggedOut).toBe(true);
-    expect(m.puente.kv.has("creds")).toBe(false);
+    expect(sock.ended).toBe(true);
+    expect(m.puente.sesionesNuevas).toBe(1);
+    expect([...m.puente.kv.keys()]).toEqual([]); // ni las pre-keys ni las sesiones de la identidad vieja
+    await asentar();
+    // Una conexión NUEVA, con credenciales nuevas (no las de memoria del socket anterior)
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+    expect(m.sock.config.auth.creds.me).toBeUndefined();
+    expect(m.sock.config.auth.creds.registrationId).toBe(1234);
+    m.sock.conexion({ qr: QR_CRUDO });
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await get(m, "/qr")).cuerpo).toMatchObject({ estado: "esperando-qr" });
+    expect((await get(m, "/qr")).cuerpo.qr).not.toBe(null);
+  });
+
+  it("/logout: el cierre 401 que provoca el propio logout no deja el puente «desvinculado»", async () => {
+    const m = nuevo();
+    const sock = await conectado(m);
+    sock.logout = async () => {
+      sock.loggedOut = true;
+      sock.cierre(401); // Baileys termina el logout cerrando con 401
+    };
+    await post(m, "/logout", "");
+    await asentar();
+    expect(m.nucleo.estado.conexion).not.toBe("desvinculada");
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+  });
+
+  it("/logout: si no se pudo borrar la sesión guardada, lo dice (502) y NO reconecta con la vieja", async () => {
+    const m = nuevo();
+    await conectado(m);
+    m.puente.fallar(5); // la red al Worker se cayó: ni sesion-nueva ni el borrado de creds
+    const r = await post(m, "/logout", "");
+    expect(r.status).toBe(502);
     expect(m.nucleo.estado.conexion).toBe("desvinculada");
+    expect(m.baileys.makeWASocket).toHaveBeenCalledOnce();
   });
 
   it("rutas que no existen: 404", async () => {
@@ -1000,5 +1104,342 @@ describe("/estado con métricas", () => {
     m.baileys.ultimo.conexion({ connection: "open" }); // conecta y se queda sano
     await vi.advanceTimersByTimeAsync(61 * 60_000);
     expect((await get(m, "/estado")).cuerpo.metricas.reconexionesUltimaHora).toBe(0);
+  });
+});
+
+// ── Vincular por QR sin tropiezos (2026-12-02: «solo funcionó al décimo intento») ─────────────────────────────────
+
+const YO = { id: "50760269999:3@s.whatsapp.net", name: "Baby Caleb" };
+
+describe("la carrera del 515 (justo después de escanear)", () => {
+  it("reconecta DESPUÉS de que se guardaron las credenciales recién vinculadas", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    m.sock.conexion({ qr: QR_CRUDO });
+    await vi.advanceTimersByTimeAsync(10);
+    const soltar = m.puente.demorar("/puente/kv?clave=creds", "PUT"); // la escritura viaja lento (lite, TLS nuevo)
+    m.sock.ev.emit("creds.update", { me: YO }); // pair-success
+    m.sock.cierre(515);
+    await vi.advanceTimersByTimeAsync(1001); // el reinicio de 1 s llega con la escritura todavía en camino
+    expect(m.baileys.makeWASocket).toHaveBeenCalledOnce(); // espera; no relee unas credenciales viejas
+    soltar();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+    expect(m.sock.config.auth.creds.me).toMatchObject({ id: YO.id });
+    expect(JSON.parse(m.puente.kv.get("creds")!).me.id).toBe(YO.id);
+  });
+
+  it("si la escritura falló, usa las credenciales de memoria (vinculadas) y las vuelve a guardar", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    m.sock.conexion({ qr: QR_CRUDO });
+    await vi.advanceTimersByTimeAsync(10);
+    m.puente.fallar(1, 503); // el PUT de las credenciales vinculadas no llega
+    m.sock.ev.emit("creds.update", { me: YO });
+    await vi.advanceTimersByTimeAsync(5);
+    expect(m.puente.kv.has("creds")).toBe(false);
+    m.sock.cierre(515);
+    await vi.advanceTimersByTimeAsync(1010);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+    expect(m.sock.config.auth.creds.me).toMatchObject({ id: YO.id }); // no arranca sin vincular (no sale otro QR)
+    expect(JSON.parse(m.puente.kv.get("creds")!).me.id).toBe(YO.id); // y quedó guardado esta vez
+  });
+
+  it("si la escritura no termina nunca, reconecta igual pasado el tope (no se queda colgado)", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    m.puente.demorar("/puente/kv?clave=creds", "PUT"); // jamás se suelta
+    m.sock.ev.emit("creds.update", { me: YO });
+    m.sock.cierre(515);
+    await vi.advanceTimersByTimeAsync(1000 + ESPERA_ESCRITURAS_MS + 50);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+    expect(m.sock.config.auth.creds.me).toMatchObject({ id: YO.id });
+  });
+
+  it("las credenciales se guardan en orden: la escritura vieja nunca pisa a la nueva", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    const soltar = m.puente.demorar("/puente/kv?clave=creds", "PUT");
+    m.sock.ev.emit("creds.update", { nextPreKeyId: 5 });
+    m.sock.ev.emit("creds.update", { me: YO, nextPreKeyId: 6 });
+    await vi.advanceTimersByTimeAsync(5);
+    const puts = () => m.puente.llamadas.filter((l) => l.ruta === "/puente/kv?clave=creds" && l.metodo === "PUT");
+    expect(puts()).toHaveLength(0); // la segunda espera a la primera (ni siquiera sale)
+    soltar();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(puts()).toHaveLength(2);
+    expect(JSON.parse(m.puente.kv.get("creds")!)).toMatchObject({ nextPreKeyId: 6, me: { id: YO.id } });
+  });
+});
+
+describe("tandas de QR a pedido", () => {
+  /** Abre una tanda: el socket emite su QR y pasa el tiempo indicado. */
+  async function tanda(m: M, duracionMs: number) {
+    m.sock.conexion({ qr: QR_CRUDO });
+    await vi.advanceTimersByTimeAsync(duracionMs);
+  }
+
+  it("sin nadie mirando, al acabarse los códigos se queda quieto (sin abrir conexión tras conexión)", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    await tanda(m, 160_000);
+    m.sock.cierre(408); // «QR refs attempts ended»
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledOnce();
+    expect(m.nucleo.estado.conexion).toBe("esperando-qr");
+    expect(m.nucleo.estado.rescatesDelVigilante).toBe(0);
+    expect(m.nucleo.estado.reconexiones).toBe(0);
+    expect((await get(m, "/estado")).cuerpo.qr.enPausa).toBe(true);
+  });
+
+  it("cuando el panel pide el QR, despierta y en segundos hay un código nuevo", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    await tanda(m, 160_000);
+    m.sock.cierre(408);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const r = (await get(m, "/qr")).cuerpo;
+    expect(r).toMatchObject({ qr: null, estado: "generando" });
+    await vi.advanceTimersByTimeAsync(5);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+    m.sock.conexion({ qr: QR_CRUDO });
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await get(m, "/qr")).cuerpo).toMatchObject({ estado: "esperando-qr" });
+  });
+
+  it("con alguien mirando, otra tanda en 1 s: sin espera creciente y sin contarla como caída", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    for (let i = 0; i < 4; i++) {
+      await get(m, "/qr"); // el panel lo pide (cada 2 s, en la vida real)
+      await tanda(m, 160_000);
+      await get(m, "/qr");
+      m.sock.cierre(408);
+      expect(Date.parse(m.nucleo.estado.proximoIntentoEn!) - Date.now()).toBe(1000);
+      await vi.advanceTimersByTimeAsync(1001);
+      expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(i + 2);
+    }
+    expect(m.nucleo.estado.reconexiones).toBe(0);
+    expect((await get(m, "/estado")).cuerpo.metricas.reconexionesUltimaHora).toBe(0);
+  });
+
+  it("si la tanda se corta enseguida (algo falla), espera creciente: nunca un bucle apretado", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    const esperas: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      await get(m, "/qr");
+      await tanda(m, TANDA_QR_MINIMA_MS - 10_000);
+      m.sock.cierre(408);
+      const espera = Date.parse(m.nucleo.estado.proximoIntentoEn!) - Date.now();
+      esperas.push(espera);
+      await vi.advanceTimersByTimeAsync(espera + 1);
+    }
+    expect(esperas).toEqual([3000, 6000, 12_000]);
+  });
+
+  it("el pedido del panel vale 5 min: pasado eso, la tanda que termina ya no abre otra", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    await get(m, "/qr"); // el último pedido: luego el panel se cierra
+    await tanda(m, 160_000);
+    m.sock.cierre(408); // a los 160 s: todavía vale el pedido → otra tanda
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+    await tanda(m, PEDIDO_QR_VIGENTE_MS - 160_000);
+    m.sock.cierre(408); // pasados los 5 min sin pedidos → quieto
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+    expect(m.nucleo.estado.conexion).toBe("esperando-qr");
+  });
+
+  it("un cierre de una sesión YA vinculada nunca se toma por fin de tanda (reconecta como siempre)", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    m.puente.kv.set("creds", JSON.stringify({ registrationId: 3, me: YO }));
+    await m.nucleo.arrancar();
+    m.sock.conexion({ connection: "open" });
+    m.sock.cierre(408); // una conexión perdida también es 408
+    expect(Date.parse(m.nucleo.estado.proximoIntentoEn!) - Date.now()).toBe(3000);
+    await vi.advanceTimersByTimeAsync(3001);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+  });
+
+  it("tras escanear dice «vinculando» (no «arrancando» ni un QR viejo) hasta que conecta", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    await get(m, "/qr");
+    m.sock.conexion({ qr: QR_CRUDO });
+    await vi.advanceTimersByTimeAsync(10);
+    m.sock.ev.emit("creds.update", { me: YO });
+    m.sock.cierre(515);
+    expect((await get(m, "/qr")).cuerpo).toMatchObject({ qr: null, estado: "vinculando" });
+    await vi.advanceTimersByTimeAsync(1010);
+    m.sock.conexion({ connection: "open" });
+    expect((await get(m, "/qr")).cuerpo).toMatchObject({ qr: null, estado: "conectada" });
+  });
+});
+
+describe("la versión de WhatsApp Web", () => {
+  it("se consulta UNA vez por proceso (no en cada reconexión, ni en el 515 de después de escanear)", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    for (let i = 0; i < 3; i++) {
+      m.sock.cierre(515);
+      await vi.advanceTimersByTimeAsync(1001);
+    }
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(4);
+    expect(m.baileys.fetchLatestBaileysVersion).toHaveBeenCalledOnce();
+    expect(m.sock.config.version).toEqual([2, 3000, 1]);
+  });
+
+  it("si GitHub no contesta en 3 s, arranca con la que trae Baileys", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    m.baileys.fetchLatestBaileysVersion.mockImplementationOnce(() => new Promise(() => {}));
+    const arranque = m.nucleo.arrancar();
+    await vi.advanceTimersByTimeAsync(VERSION_TOPE_MS + 10);
+    await arranque;
+    expect(m.baileys.makeWASocket).toHaveBeenCalledOnce();
+    expect(m.sock.config.version).toBeUndefined();
+    expect(m.nucleo.estado.avisoVersion).toContain("sin respuesta");
+  });
+});
+
+describe("nadie le tumba el QR a quien lo está escaneando", () => {
+  it("/reconectar con un conectar() todavía leyendo la sesión NO abre otro encima", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    m.sock.cierre(428);
+    const soltar = m.puente.demorar("/puente/kv?clave=creds", "GET"); // el siguiente conectar() se queda leyendo
+    await vi.advanceTimersByTimeAsync(3001);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledOnce();
+    const r = await post(m, "/reconectar", "");
+    expect(r.cuerpo).toMatchObject({ ok: true, programada: false });
+    expect(r.cuerpo.ignorada).toContain("intento");
+    m.nucleo.vigilar(); // el vigilante interno tampoco
+    expect(m.nucleo.estado.rescatesDelVigilante).toBe(0);
+    soltar();
+    await vi.advanceTimersByTimeAsync(10);
+    m.sock.conexion({ qr: QR_CRUDO });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(m.baileys.makeWASocket).toHaveBeenCalledTimes(2);
+    expect(m.sock.ended).toBe(false);
+  });
+
+  it("/estado dice «vinculando» sin sesión vinculada y tras mostrar un QR; conectada, no", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    let e = (await get(m, "/estado")).cuerpo;
+    expect(e.vinculando).toBe(true);
+    m.sock.conexion({ qr: QR_CRUDO });
+    await vi.advanceTimersByTimeAsync(10);
+    e = (await get(m, "/estado")).cuerpo;
+    expect(e.qr).toMatchObject({ generados: 1, enPausa: false });
+    expect(e.qr.venceEnS).toBeGreaterThan(50);
+    expect(JSON.stringify(e)).not.toContain("data:image"); // el QR mismo nunca sale por /estado
+    m.sock.ev.emit("creds.update", { me: YO });
+    m.sock.conexion({ connection: "open" });
+    expect((await get(m, "/estado")).cuerpo.vinculando).toBe(false);
+  });
+
+  it("con sesión vinculada y sin QR reciente, una caída NO es «vinculando» (la vigilancia sigue atenta)", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    m.puente.kv.set("creds", JSON.stringify({ registrationId: 3, me: YO }));
+    await m.nucleo.arrancar();
+    m.sock.conexion({ connection: "open" });
+    m.sock.cierre(428);
+    expect((await get(m, "/estado")).cuerpo.vinculando).toBe(false);
+  });
+});
+
+describe("«escribiendo…» mientras Juan piensa (POST /presencia)", () => {
+  const presencias = (s: SockFalso) => s.llamadas.filter((l) => l.tipo === "sendPresenceUpdate").map((l) => l.args[0]);
+
+  it("pone «escribiendo», lo repite cada 10 s y lo quita con «paused»", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    const sock = await conectado(m);
+    const r = await post(m, "/presencia", { para: "60261919", estado: "composing" });
+    expect(r).toMatchObject({ status: 200, cuerpo: { ok: true } });
+    expect(sock.llamadas.at(-1)?.args).toEqual(["composing", CLIENTE]);
+    await vi.advanceTimersByTimeAsync(PRESENCIA_REFRESCO_MS * 3 + 10);
+    expect(presencias(sock)).toEqual(["composing", "composing", "composing", "composing"]);
+    await post(m, "/presencia", { para: "60261919", estado: "paused" });
+    expect(presencias(sock).at(-1)).toBe("paused");
+    await vi.advanceTimersByTimeAsync(PRESENCIA_REFRESCO_MS * 3);
+    expect(presencias(sock).at(-1)).toBe("paused"); // ya no se repite
+  });
+
+  it("pedidos seguidos no se vuelven una ráfaga hacia WhatsApp", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    const sock = await conectado(m);
+    for (let i = 0; i < 5; i++) await post(m, "/presencia", { para: "60261919", estado: "composing" });
+    expect(presencias(sock)).toEqual(["composing"]);
+  });
+
+  it("si Juan se cae a mitad, se apaga solo al tope (no queda «escribiendo» para siempre)", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    const sock = await conectado(m);
+    await post(m, "/presencia", { para: "60261919", estado: "composing" });
+    await vi.advanceTimersByTimeAsync(PRESENCIA_MAX_MS + PRESENCIA_REFRESCO_MS);
+    const antes = presencias(sock).length;
+    expect(presencias(sock).at(-1)).toBe("paused");
+    await vi.advanceTimersByTimeAsync(PRESENCIA_REFRESCO_MS * 5);
+    expect(presencias(sock).length).toBe(antes);
+    expect(m.nucleo._interno.presencias.size).toBe(0);
+  });
+
+  it("al empezar el envío se apaga (el envío pone el suyo) y uno que llega tarde se ignora", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    const sock = await conectado(m);
+    await post(m, "/presencia", { para: "60261919", estado: "composing" });
+    const envio = post(m, "/enviar", { para: "60261919", chunks: ["Hola"] });
+    await vi.advanceTimersByTimeAsync(10); // el `dormir` de prueba no espera de verdad: el envío termina ya
+    expect((await envio).status).toBe(200);
+    expect(m.nucleo._interno.presencias.size).toBe(0);
+    const tarde = await post(m, "/presencia", { para: "60261919", estado: "composing" });
+    expect(tarde.cuerpo.ignorada).toBeTruthy();
+    const despues = presencias(sock).length;
+    await vi.advanceTimersByTimeAsync(PRESENCIA_REFRESCO_MS * 2);
+    expect(presencias(sock).length).toBe(despues);
+    expect(sock.enviados).toHaveLength(1); // nunca escribe un mensaje
+  });
+
+  it("sin conexión 409; destino o estado inválido 400; un grupo jamás", async () => {
+    const m = nuevo();
+    await m.nucleo.arrancar();
+    expect((await post(m, "/presencia", { para: "60261919", estado: "composing" })).status).toBe(409);
+    m.sock.conexion({ connection: "open" });
+    expect((await post(m, "/presencia", { para: "60261919", estado: "bailando" })).status).toBe(400);
+    expect((await post(m, "/presencia", { para: "120363025246125486@g.us", estado: "composing" })).status).toBe(400);
+    expect((await post(m, "/presencia", "no es json")).status).toBe(400);
+  });
+
+  it("si sendPresenceUpdate falla, contesta 200 igual (es un adorno: nunca rompe una respuesta)", async () => {
+    const m = nuevo();
+    const sock = await conectado(m);
+    sock.sendPresenceUpdate = async () => {
+      throw new Error("socket cerrado");
+    };
+    expect((await post(m, "/presencia", { para: "60261919", estado: "composing" })).status).toBe(200);
+    m.nucleo.detener();
   });
 });
