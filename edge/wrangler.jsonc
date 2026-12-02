@@ -180,10 +180,11 @@
         "DCASA_BLACK_WEEKEND_INICIO": "2026-10-02",
         "DCASA_BLACK_WEEKEND_FIN": "2026-10-11",
         "R2_BUCKET": "sistemabk-staging",
-        // 24/7 como producción (decisión de la dueña, 2026-10-02): dormido, la página cacheada
-        // en el borde salía sin estilos (los assets los sirve Odoo) y /socios tardaba ~1 min en
-        // despertar y restaurar desde R2. Para abaratar una pausa larga, poner "1h".
-        "ODOO_DORMIR_TRAS": "",
+        // Baby Caleb (decisión del dueño, 2026-12-02): staging se duerme tras 1 h sin visitas para
+        // no pagar 24/7 una copia que solo se usa para probar (≈ 1 GiB de memoria todo el mes).
+        // Al despertar tarda ~1 min y mientras tanto la página puede salir sin estilos (los
+        // assets los sirve Odoo; por eso D'CASA lo dejó 24/7 el 2026-10-02). Producción sigue 24/7.
+        "ODOO_DORMIR_TRAS": "1h",
         // Caché de páginas encendida: el borde sirve a los anónimos el MISMO HTML que dibuja Odoo
         // (navbar píldora, héroe, footer; probado idéntico byte a byte salvo el token CSRF, que el
         // JS refresca). La plantilla propia de antes (apagada el 2026-10-02) ya no existe.

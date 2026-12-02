@@ -157,6 +157,35 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   clave de Resend: sale solo el de «al pagar» (antes llegarían dos). Juan de producción apunta a `https://babycaleb.com`.
   **Conectar correo, Telegram, la IA de Meta y WhatsApp QR, en orden:** [CONECTAR_CANALES.md](CONECTAR_CANALES.md).
 
+- **Conexiones del 2026-12-01 (tarde).** En producción (Desplegar #8, `a4918d6`): el arreglo del pago y un solo
+  correo con el comprobante; «Factura automática» encendida por el dueño (`sale.automatic_invoice` = `True`, no
+  existía). **Correo encendido:** Resend en una cuenta propia de Baby Caleb (no en la de la agencia), `babycaleb.com`
+  verificado, remitente `ventas@babycaleb.com`, respuestas a `clientes@babycaleb.com` (Email Routing al Gmail de Baby
+  Caleb, que también responde «como» `clientes@` por `smtp.resend.com`). Juan (`sistemabk-chatbot`, `URL_SITIO` =
+  `https://babycaleb.com`) y el puente de WhatsApp (`sistemabk-puente-wa`) creados en producción, todavía sin sus
+  claves. Brian por Telegram: bot en la cuenta de la jefa, con su chat en `BRIAN_TELEGRAM_CHATS` y
+  `DCASA_ALERTA_TELEGRAM_CHAT`; este despliegue es solo para que Odoo lea esas claves (una imagen nueva: con la misma,
+  Cloudflare puede no reiniciar el contenedor). Guía en orden: [CONECTAR_CANALES.md](CONECTAR_CANALES.md).
+- **Juan sin sus ajustes de Odoo (2026-12-01, noche).** Brian ya contesta por Telegram (el chat de la jefa, vinculado) y
+  el correo del comprobante salió bien en D'CASA (el que «no llegaba» era de un usuario administrador: a los del equipo
+  Odoo les avisa dentro de Odoo, no al correo). Juan seguía con los ajustes **de fábrica** (Claude, Telegram encendido)
+  aunque en Odoo ya estaban Meta `muse-spark-1.3-contributor`, sin respaldo y Telegram apagado: su `/config` a Odoo era
+  rechazado porque `JUAN_ODOO_TOKEN` no era igual en `sistemabk` y en `sistemabk-chatbot` (Odoo la mostraba «cargada»).
+  Pegar en el Worker el valor «de siempre» no bastó (Odoo tiene el que leyó en su último arranque y en Cloudflare no se
+  puede leer): el dueño puso una llave nueva en los dos y este despliegue es solo para que Odoo la lea. Señal rápida:
+  `GET https://sistemabk-chatbot.juanarrietabusiness.workers.dev/salud` → `ia.proveedor` = `meta` cuando ya la leyó.
+- **Costos de Cloudflare (2026-12-02).** El dueño vio un pico de $12,50 en «Durable Objects Compute Duration»: no es un
+  gasto diario. El plan trae 400.000 GB-s al mes y lo que pasa de ahí se cobra **redondeado al millón** ($12,50 por bloque),
+  así que el día que la cuenta cruzó el umbral apareció el bloque entero. Cada contenedor encendido 24/7 mantiene
+  despierto su Durable Object (~11.000 GB-s al día): con Odoo de producción y el puente de WhatsApp (los dos necesarios)
+  se cruza cada mes, así que **$12,50 al mes es fijo** (cubre hasta 1,4 millones). Medido en el panel (7 días): el puente
+  de la agencia (`juancitoads-bot-wa`) y staging ~75.000 GB-s cada uno, producción ~65.000. Decisiones del dueño:
+  **staging se duerme tras 1 h sin visitas** (`ODOO_DORMIR_TRAS` = `1h`; ahorra ≈ 1 GiB 24/7); el puente de la agencia
+  se apaga **cuando el WhatsApp de Baby Caleb esté andando**; `dcasa-staging` (sobrante del 2026-11-24, contenedor
+  apagado) se deja. La caja de producción **no puede bajar** de 3 GiB sin perder la vCPU entera: con la política
+  `default` la caja personalizada exige ≥ 1 vCPU y ≥ 3 GiB por vCPU; lo único más barato es `basic` (¼ vCPU, 1 GiB),
+  que al dueño le pareció lenta.
+
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
 - **Factura electrónica de la DGI (averiguado el 2026-11-24, con fuentes):**
