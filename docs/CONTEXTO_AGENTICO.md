@@ -2504,3 +2504,17 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   pruebas de Odoo; el despliegue a staging sigue solo.
 - **Antes de mover el dominio, revisar con el MCP del sistema de hoy** (`pagos_por_confirmar`) que no haya pagos a
   medias: los avisos de las pasarelas llegan a `babycaleb.com`.
+
+## Lo que enseñó subir «Caleb vende» a producción (2026-12-02)
+
+- **Un guion que encadena despliegues se detiene ante el primer fallo.** El de esta sesión esperaba a «Desplegar» y
+  lanzaba «Desplegar Juan» sin mirar si Odoo había subido: Odoo se frenó en el respaldo previo (429 de R2, ya conocido)
+  y Caleb salió hacia producción con un Odoo viejo detrás. Se canceló a tiempo (seguía en sus pruebas). Regla: Odoo →
+  Juan → puente, y cada paso solo si el anterior terminó en `success`; ante un 429 del respaldo, relanzar «Desplegar»
+  (hasta 3 veces, con 90 s de espera).
+- **Las herramientas nuevas del MCP no aparecen en la sesión que las despliega.** El conector lee la lista de
+  herramientas al empezar la sesión: `importar_contactos`, `archivar_cliente`, `estado_del_whatsapp` y las del enlace de
+  pago estaban en producción pero no se podían llamar desde aquí. Las cargas por MCP que dependen de herramientas nuevas
+  se planean para una sesión nueva (o tras reconectar el conector en claude.ai), no para el final de la que despliega.
+- **El puente necesita «Reiniciar» para tomar la imagen nueva** (`desplegar-puente.yml` lo recuerda en su resumen): se
+  hace desde *Conexiones › Reiniciar* en Odoo (Gerencia) y no pide QR.

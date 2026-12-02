@@ -304,8 +304,16 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   Nuevo en *Ajustes de Juan*: «Recordarle el pago una vez» y «Recordatorio de pago a los (minutos)»; por Brian/MCP,
   `ver_enlace_de_pago` y `cambiar_recordatorio_de_pago`. Las funciones para escribirle a nombre del asistente
   (`_dcasa_puede_escribir_ya`, `_dcasa_escribir_como_asistente`) pasaron de `dcasa_ubicacion` a `dcasa_conversaciones`.
-  Falta subir la versión de `dcasa_conversaciones` (campos nuevos en Ajustes, en la conversación y en la cotización) y
-  desplegar Odoo y el Worker de Juan.
+- **En producción (2026-12-02, 23:30 UTC aprox.).** Todo lo de arriba del 2-dic subió junto con `18a159e`: CI #69 (run
+  46976037024, staging sano), imagen `sha256:4f8a94bf…`, Desplegar production run 46989372325 (sano, `/dcasa/salud`
+  versión `18a159e24303`, humo ok), Desplegar Juan run 46992310007 (`/salud` `18a159e…`) y el puente (`desplegar-puente.yml`
+  production, run 46992601040). El primer intento de Odoo (run 46988970642) se frenó solo en el respaldo previo por un 429
+  de R2 (ya conocido: se relanza). **Queda por hacer:** (1) **Reiniciar el puente** desde *Conexiones › Reiniciar* para que
+  el contenedor tome la imagen nueva (no pide QR); (2) poner el enlace de Yappy comercial en *Ajustes de Juan › Enlace de
+  pago*; (3) cargar los ~1.745 contactos del CRM viejo con `importar_contactos` (origen «CRM viejo», 18 tandas preparadas
+  fuera del repositorio) y archivar las 3 fichas de prueba «Juan Arrieta» con `archivar_cliente`: la sesión que desplegó
+  no veía las herramientas nuevas del MCP (las lee al empezar), así que va en una sesión nueva o tras reconectar el
+  conector.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
