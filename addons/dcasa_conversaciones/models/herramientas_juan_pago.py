@@ -6,7 +6,8 @@ cobro del Yappy comercial; ella manda la captura del comprobante y una persona v
   y el TOTAL de la cotización abierta de ESTA conversación, calculado por Odoo (con la línea del envío si se sumó). El
   modelo de IA nunca calcula nada. Sin cotización: que confirme productos, talla, cantidad y ubicación y la arme. Sin
   enlace configurado: cobra una vendedora, como antes.
-* ``ver_enlace_de_pago`` y ``cambiar_enlace_de_pago`` (Brian y MCP, solo Gerencia). Cambiar un enlace de pago es lo
+* ``ver_enlace_de_pago`` (con el recordatorio de pago), ``cambiar_enlace_de_pago`` y ``cambiar_recordatorio_de_pago``
+  (Brian y MCP, solo Gerencia). Cambiar un enlace de pago es lo
   primero que intenta un estafador: es una herramienta **sensible** (se confirma con un clic en el panel o en Telegram),
   queda en la auditoría de Brian y en el historial de Ajustes de Juan.
 """
@@ -16,7 +17,7 @@ from odoo import api, models
 from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
 from odoo.addons.dcasa_envios.motor.texto import dinero
 
-from .ajustes import enlace_yappy_valido
+from .ajustes import RECORDATORIO_PAGO_MAXIMO, RECORDATORIO_PAGO_MINIMO, enlace_yappy_valido
 from .herramientas_juan import GRUPOS, PREFIJO
 from .herramientas_juan_envios import A_VENDEDORA, MAX_COTIZACIONES
 
@@ -94,6 +95,8 @@ class BrianHerramientasJuanPago(models.AbstractModel):
                                      'vuelve a llamar a enlace_de_pago.')
         conv._aviso(self.env._('💳 El asistente le dio el enlace de pago de Yappy por %(total)s (cotización %(n)s). '
                                'Falta la captura del comprobante.', total=total_texto, n=orden.name))
+        # UN recordatorio con este mismo total y este mismo enlace, si no manda el comprobante (recordatorio_pago.py).
+        conv._recordatorio_pago_programar(orden, total_texto, enlace)
         return datos
 
     @api.model
@@ -124,12 +127,14 @@ class BrianHerramientasJuanPago(models.AbstractModel):
 
     @herramienta(
         nombre='ver_enlace_de_pago',
-        descripcion='El enlace de pago de Yappy que el asistente les da a las clientas para pagar (Ajustes de Juan).',
+        descripcion='El enlace de pago de Yappy que el asistente les da a las clientas para pagar y su recordatorio de '
+                    'pago (encendido y a cuántos minutos), de Ajustes de Juan.',
         nivel='lectura', categoria='ventas', grupos=GERENCIA,
-        ejemplos=['¿qué enlace de pago está dando el bot?'],
+        ejemplos=['¿qué enlace de pago está dando el bot?', '¿el bot les recuerda el pago a las clientas?'],
     )
     def _h_ver_enlace_de_pago(self):
-        enlace = self.env['dcasa.juan.ajustes'].obtener()._enlace_pago_yappy()
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        enlace = ajustes._enlace_pago_yappy()
         return {
             'enlace': enlace or None,
             'configurado': bool(enlace),
@@ -137,7 +142,57 @@ class BrianHerramientasJuanPago(models.AbstractModel):
                      'valida siempre una persona.' if enlace else
                      'No hay enlace: el asistente pasa la conversación a una vendedora para cobrar.'),
             'como_cambiarlo': 'Con cambiar_enlace_de_pago (pide confirmación) o en Ajustes de Juan.',
+            'recordatorio': self._pago_recordatorio(ajustes),
         }
+
+    @api.model
+    def _pago_recordatorio(self, ajustes):
+        activo = bool(ajustes.recordatorio_pago_activo)
+        return {
+            'activo': activo,
+            'minutos': ajustes.recordatorio_pago_minutos,
+            'nota': (f'Si no manda el comprobante, el asistente le recuerda el pago UNA vez a los '
+                     f'{ajustes.recordatorio_pago_minutos} minutos, con el mismo total y el mismo enlace (solo en '
+                     'horario laboral, nunca si la atiende una persona).' if activo else
+                     'Apagado: el asistente no les recuerda el pago.'),
+            'como_cambiarlo': 'Con cambiar_recordatorio_de_pago o en Ajustes de Juan.',
+        }
+
+    @herramienta(
+        nombre='cambiar_recordatorio_de_pago',
+        descripcion='Enciende o apaga el recordatorio de pago del asistente (UNA vez, con el mismo total y enlace, si '
+                    'la clienta no manda el comprobante) o cambia a los cuántos minutos va '
+                    f'({RECORDATORIO_PAGO_MINIMO} a {RECORDATORIO_PAGO_MAXIMO}).',
+        parametros={
+            'activo': {'type': 'boolean', 'description': 'true para encenderlo, false para apagarlo.'},
+            'minutos': {'type': 'integer',
+                        'description': f'Minutos después de darle el enlace de pago ({RECORDATORIO_PAGO_MINIMO} a '
+                                       f'{RECORDATORIO_PAGO_MAXIMO}).'},
+        },
+        nivel='construccion', categoria='ventas', grupos=GERENCIA,
+        ejemplos=['apaga el recordatorio de pago del bot → cambiar_recordatorio_de_pago(activo=false)',
+                  'que el bot recuerde el pago a la hora y media → cambiar_recordatorio_de_pago(minutos=90)'],
+    )
+    def _h_cambiar_recordatorio_de_pago(self, activo=None, minutos=None):
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        cambios = {}
+        if isinstance(activo, bool):
+            cambios['recordatorio_pago_activo'] = activo
+        if minutos is not None:
+            try:
+                minutos = int(minutos)
+            except (TypeError, ValueError):
+                raise BrianError('Los minutos van en número (p. ej. 75).') from None
+            if not RECORDATORIO_PAGO_MINIMO <= minutos <= RECORDATORIO_PAGO_MAXIMO:
+                raise BrianError(f'El recordatorio va de {RECORDATORIO_PAGO_MINIMO} a {RECORDATORIO_PAGO_MAXIMO} '
+                                 'minutos después de darle el enlace (para apagarlo, activo=false).')
+            cambios['recordatorio_pago_minutos'] = minutos
+        if not cambios:
+            raise BrianError('Dime si lo enciendo o lo apago (activo) o a cuántos minutos va (minutos).')
+        # Como quien pide (sin sudo): solo quien puede editar Ajustes de Juan.
+        ajustes.with_env(self.env).check_access('write')
+        ajustes.write(cambios)
+        return {'cambiado': True, 'recordatorio': self._pago_recordatorio(ajustes)}
 
     @herramienta(
         nombre='cambiar_enlace_de_pago',

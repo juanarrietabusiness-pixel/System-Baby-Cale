@@ -26,7 +26,7 @@
 import { jsonSchema, tool, type ToolSet } from "ai";
 import type { DefHerramienta, OdooApi, ResultadoHerramienta } from "../odoo/cliente";
 import type { MedioSaliente } from "../canales/tipos";
-import { diceQueNoEstaAhi, hablaDeUnPago, hayFrustracion, mencionaUnaPersona, pideCambiarLaEntrega, pideUnaPersona } from "../dcasa/intencion";
+import { cambiaElPedido, diceQueNoEstaAhi, hablaDeUnPago, hayFrustracion, mencionaUnaPersona, pideCambiarLaEntrega, pideUnaPersona } from "../dcasa/intencion";
 import { extraerMontos, parseMonto, type LugarDeEnvio } from "../dcasa/salvaguardas";
 import { sinAcentos } from "../dcasa/texto";
 
@@ -77,6 +77,11 @@ export class RegistroDelTurno {
    * mismo día). Solo con eso la guardia deja decir «si el pago entra antes de …, sale hoy» (decisión del dueño, 2026-12-02).
    */
   mismoDia = false;
+  /**
+   * `buscar_productos` encontró productos con una palabra de la gente («Pampers» = pañal, «pañitos» = toallitas: `sinonimos`) o los más
+   * parecidos (`estado: parecidos`): decir «no lo manejamos» sería falso (análisis de 1.309 conversaciones, 2026-12-02).
+   */
+  hayParecidos = false;
 }
 
 /**
@@ -131,7 +136,7 @@ function esquemaDe(def: DefHerramienta): unknown {
 }
 
 const INSTRUCCION_NO_ESTA_AHI =
-  "El cliente dijo que ya no está en la ubicación que teníamos guardada (se mudó, está en otro sitio o pide el envío a su ubicación actual): no se la ofrezcas ni des un precio con ella. Pídele su ubicación de ahora como dice el contexto del chat para este canal y cotiza cuando llegue.";
+  "El cliente dijo que ya no está en la ubicación que teníamos guardada (se mudó, está en otro sitio o pide el envío a su ubicación actual): no se la ofrezcas ni des un precio con ella. Pregúntale por texto su barriada o sector de ahora y cotiza con cotizar_envio con lo que escriba; la ubicación exacta (como dice el contexto del chat para este canal), cuando ya diga que sí compra.";
 
 /**
  * El cliente dijo en este turno que no está en la ubicación guardada: si Odoo pidió confirmarla (`confirmar_ubicacion`), no se le pregunta
@@ -141,6 +146,18 @@ export function sinLaUbicacionDeAntes(resultado: unknown): unknown {
   if (!esObjeto(resultado) || resultado.estado !== "confirmar_ubicacion") return resultado;
   return { estado: "sin_ubicacion", motivo: "no_esta_ahi", instruccion: INSTRUCCION_NO_ESTA_AHI };
 }
+
+/**
+ * El cliente cambió el pedido después de la última cotización y en este turno no se volvió a cotizar: el total que daría `enlace_de_pago`
+ * sería el de antes. No se llama a Odoo; el modelo recibe que vuelva a cotizar (y a sumar el envío) y después llame otra vez. `ok:false`
+ * dentro del resultado: no se recuerda como hecho, así la llamada de después de cotizar sí llega.
+ */
+export const VOLVER_A_COTIZAR = {
+  ok: false,
+  estado: "volver_a_cotizar",
+  instruccion:
+    "El cliente cambió el pedido después de la última cotización: ese total ya no sirve. No des ningún total ni enlace todavía. Confírmale lo que lleva ahora, vuelve a armar la cotización con cotizar (y suma el envío con agregar_envio si ya lo había elegido) y después llama otra vez a enlace_de_pago.",
+} as const;
 
 const SIN_ENLACE_DE_PAGO = {
   estado: "sin_enlace",
@@ -417,6 +434,11 @@ export interface OpcionesHerramientas {
   /** El enlace de cobro de Yappy de la configuración (`Config.enlace_pago_yappy`): el único que `enlace_de_pago` puede dar. */
   enlacePago?: string;
   /**
+   * Lo que escribió el cliente después de la última cotización de esta conversación (vacío si no hubo una en la memoria del Worker): si
+   * ahí cambió el pedido, `enlace_de_pago` no va hasta volver a cotizar en este turno (`VOLVER_A_COTIZAR`).
+   */
+  textoDespuesDeCotizar?: () => string;
+  /**
    * La respuesta no puede llevar archivos (la respuesta privada a un comentario: Meta deja UN mensaje de texto): no se ofrecen las
    * herramientas que mandan una foto o un PDF (`enviar_foto_producto`, `cotizar`, `agregar_envio`).
    */
@@ -516,6 +538,7 @@ function anotarConsulta(nombre: string, resultado: unknown, reg: RegistroDelTurn
   // una persona acabe de devolver la conversación.
   if (nombre !== "pasar_a_vendedora" && (JSON.stringify(resultado) ?? "").includes("pasar_a_vendedora")) reg.herramientaPideVendedora = true;
   if (nombre === "buscar_conocimiento" && /mismo d[ií]a/i.test(JSON.stringify(resultado) ?? "")) reg.mismoDia = true;
+  if (nombre === "buscar_productos" && esObjeto(resultado) && (resultado.estado === "parecidos" || (Array.isArray(resultado.sinonimos) && resultado.sinonimos.length > 0))) reg.hayParecidos = true;
   if (nombre === "buscar_conocimiento" && busquedaFlojaDe(resultado)) {
     reg.busquedasFlojas++;
     // Sin respuesta en la base de conocimiento: el modelo recibe la orden de NO improvisar, junto con lo poco que haya salido.
@@ -643,6 +666,14 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         const sinLugar = def.nombre === "cotizar_envio" && !(typeof argumentos.lugar === "string" && argumentos.lugar.trim()) && (argumentos.lugar_id === undefined || argumentos.lugar_id === null);
         const noEstaAhi = sinLugar && !!op.textoDeEsteTurno && diceQueNoEstaAhi(op.textoDeEsteTurno());
         if (def.nombre === "cotizar_envio" && (noEstaAhi || !declara(def, PARAMETRO_CONFIRMADA))) delete argumentos[PARAMETRO_CONFIRMADA];
+        // Un total viejo nunca sale: si cambió el pedido después de la última cotización, primero se vuelve a cotizar en este turno.
+        if (def.nombre === "enlace_de_pago" && !registro.llamadas.some((l) => l.ok && (l.nombre === "cotizar" || l.nombre === "agregar_envio"))) {
+          const despues = op.textoDespuesDeCotizar?.() ?? "";
+          if (despues && cambiaElPedido(despues)) {
+            registro.llamadas.push({ nombre: def.nombre, ok: true });
+            return { ok: true, resultado: { ...VOLVER_A_COTIZAR } };
+          }
+        }
         // Recién devuelta por una persona: sin un motivo, no se vuelve a pasar (el camino de «persona» no pasa por aquí: va directo).
         if (def.nombre === "pasar_a_vendedora") {
           const trasDevolucion = op.recienDevuelta?.();

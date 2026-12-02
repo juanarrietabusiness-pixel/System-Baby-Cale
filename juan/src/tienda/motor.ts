@@ -1043,6 +1043,7 @@ export class MotorTienda {
       textoDelPrompt: fugas,
       envio: registro.envio,
       haySinPublicar: registro.haySinPublicar,
+      hayParecidos: registro.hayParecidos,
       marca: marcaDe(cfg.nombre_publico),
       frasesDeLaTienda: registro.frases,
     });

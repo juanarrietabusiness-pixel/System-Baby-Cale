@@ -311,14 +311,29 @@ class TestLoQueSeVendeSinPublicar(HerramientasCase):
                 self.assertNotIn('sin_publicar', datos)
 
     def test_varias_palabras_que_no_van_juntas_piden_buscar_de_nuevo_y_no_niegan(self):
-        """«Colchón matrimonial»: ningún producto tiene las dos palabras, pero colchones sí hay."""
-        for consulta in ('zztrono zzhelicoptero', 'zzcama zzhelicoptero'):
-            with self.subTest(consulta=consulta):
-                datos = self.salida('buscar_productos', {'consulta': consulta})
-                self.assertEqual((datos['encontrados'], datos['estado']), (0, 'busca_de_nuevo'))
-                self.assertIn(f'«{consulta.split()[0]}»', datos['nota'])
-                self.assertIn('no le digas al cliente que no lo manejamos', datos['nota'])
-                self.assertNotIn('puedes decirle que eso no lo manejamos', datos['nota'])
+        """«Colchón matrimonial»: ningún producto tiene las dos palabras, pero colchones sí hay (aquí, sin publicar)."""
+        datos = self.salida('buscar_productos', {'consulta': 'zztrono zzhelicoptero'})
+        self.assertEqual((datos['encontrados'], datos['estado']), (0, 'busca_de_nuevo'))
+        self.assertIn('«zztrono»', datos['nota'])
+        self.assertIn('no le digas al cliente que no lo manejamos', datos['nota'])
+        self.assertNotIn('puedes decirle que eso no lo manejamos', datos['nota'])
+
+    def test_con_publicados_que_tienen_parte_de_las_palabras_trae_los_mas_parecidos(self):
+        """2026-12-02: en vez de pedir otra búsqueda, los publicados con más palabras de la búsqueda."""
+        datos = self.salida('buscar_productos', {'consulta': 'zzcama zzhelicoptero'})
+        self.assertEqual(datos['estado'], 'parecidos')
+        self.assertEqual([p['nombre'] for p in datos['productos']], ['Zzcama Roble Queen'])
+        self.assertEqual((datos['encontrados'], datos['coinciden']), (1, ['zzcama']))
+        self.assertIn('los más parecidos', datos['nota'])
+        self.assertIn('no le digas al cliente que no lo manejamos', datos['nota'])
+        self.assertNotIn('puedes decirle que eso no lo manejamos', datos['nota'])
+        self.assertNotIn('sinonimos', datos)
+        # Con dos palabras que coinciden, solo los que tienen las dos (no todo lo que tiene una).
+        datos = self.salida('buscar_productos', {'consulta': 'zzcama roble zzhelicoptero'})
+        self.assertEqual([p['nombre'] for p in datos['productos']], ['Zzcama Roble Queen'])
+        datos = self.salida('buscar_productos', {'consulta': 'zzsofa zzmesa'})
+        self.assertEqual({p['nombre'] for p in datos['productos']}, {'Zzsofa Gris', 'Zzmesa Pino'})
+        self.assertNotIn('Zzsecreto Borrador', json.dumps(datos), 'lo no publicado nunca sale')
 
     def test_un_codigo_que_no_aparece_no_es_no_lo_manejamos(self):
         """Puede venir mal copiado de una foto: se pide el nombre o una foto, no se niega."""
@@ -355,6 +370,64 @@ class TestLoQueSeVendeSinPublicar(HerramientasCase):
         texto = json.dumps(datos, ensure_ascii=False)
         for dato in ('Secreto', 'Nube', '4321', '8765'):
             self.assertNotIn(dato, texto)
+
+
+@tagged('post_install', '-at_install')
+class TestPalabrasDeLaGente(HerramientasCase):
+    """Análisis de 1.309 conversaciones (2026-12-02): «¿tienen Pampers?» y el asistente decía «no manejamos Pampers»
+    con los pañales en el catálogo. Con la palabra de la gente no hay nada: se busca con la del catálogo y se dice."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        base = {'type': 'consu', 'sale_ok': True, 'is_published': True, 'list_price': 18.5,
+                'public_categ_ids': [Command.set(cls.otra_categoria.ids)]}
+        Template = cls.env['product.template']
+        cls.panal = Template.create({**base, 'name': 'ZZPAÑALES DE CIERRE PRUEBA', 'default_code': 'ZZ-PAN'})
+        cls.toallitas = Template.create({**base, 'name': 'ZZTOALLITAS PRUEBA', 'default_code': 'ZZ-TOA'})
+        cls.pants = Template.create({**base, 'name': 'ZZPAÑAL TIPO PANTS PRUEBA', 'default_code': 'ZZ-PNT'})
+
+    def test_las_palabras_de_la_gente(self):
+        from ..models import publico as P
+        self.assertEqual(P.con_sinonimos('¿Tienen Pampers talla 3?'),
+                         ('¿Tienen pañal talla 3?', [{'dijo': 'pampers', 'es': 'pañal'}]))
+        self.assertEqual(P.con_sinonimos('pañitos húmedos')[0], 'toallitas')
+        self.assertEqual(P.con_sinonimos('Pull-Ups G')[0], 'pants G')
+        self.assertEqual(P.con_sinonimos('pull ups')[1], [{'dijo': 'pull ups', 'es': 'pants'}])
+        self.assertEqual(P.con_sinonimos('pañales de cierre'), ('pañales de cierre', []), 'la del catálogo, igual')
+        self.assertEqual(P.con_sinonimos('panitos')[1], [{'dijo': 'panitos', 'es': 'toallitas'}], 'sin la ñ')
+
+    def test_pampers_encuentra_los_panales_y_lo_dice(self):
+        for consulta, producto, es in (('pampers', self.panal, 'pañal'), ('pañitos', self.toallitas, 'toallitas'),
+                                       ('pull ups', self.pants, 'pants')):
+            with self.subTest(consulta=consulta):
+                # El catálogo real (dcasa_catalogo) también tiene pañales: se piden todos los que caben.
+                datos = self.salida('buscar_productos', {'consulta': consulta, 'limite': 8})
+                self.assertNotIn(datos.get('estado'), ('no_lo_manejamos', 'busca_de_nuevo'))
+                self.assertIn(producto.id, [p['plantilla_id'] for p in datos['productos']])
+                self.assertEqual(datos['sinonimos'], [{'dijo': consulta, 'es': es}])
+                self.assertIn('No digas que no lo manejamos', datos['nota_sinonimos'])
+
+    def test_con_parte_de_las_palabras_tambien_vale_el_sinonimo(self):
+        datos = self.salida('buscar_productos', {'consulta': 'pampers zzhelicoptero', 'limite': 8})
+        self.assertEqual(datos['estado'], 'parecidos')
+        self.assertIn(self.panal.id, [p['plantilla_id'] for p in datos['productos']])
+        self.assertEqual(datos['sinonimos'], [{'dijo': 'pampers', 'es': 'pañal'}])
+
+    def test_si_el_producto_se_llama_asi_no_hace_falta_el_sinonimo(self):
+        self.env['product.template'].create({'name': 'ZZPAMPERS CRUISERS PRUEBA', 'type': 'consu', 'sale_ok': True,
+                                             'is_published': True, 'list_price': 20.0})
+        datos = self.salida('buscar_productos', {'consulta': 'zzpampers'})
+        self.assertEqual([p['nombre'] for p in datos['productos']], ['Zzpampers Cruisers Prueba'])
+        self.assertNotIn('sinonimos', datos)
+
+    def test_lo_no_publicado_tambien_se_busca_con_la_palabra_del_catalogo(self):
+        # Nada publicado (tampoco los pañales del catálogo real): solo queda lo que no está en la tienda en línea.
+        self.env['product.template'].search([('is_published', '=', True)]).write({'is_published': False})
+        datos = self.salida('buscar_productos', {'consulta': 'pampers'})
+        self.assertEqual(datos['estado'], 'hay_sin_publicar')
+        self.assertEqual(datos['sinonimos'], [{'dijo': 'pampers', 'es': 'pañal'}])
+        self.assertNotIn('ZZPAÑALES', json.dumps(datos, ensure_ascii=False).upper())
 
 
 @tagged('post_install', '-at_install')

@@ -56,6 +56,7 @@ class TestUbicacionDeAntes(CotizarComoJuan):
         self.assertNotIn('8.90', texto)
         self.assertIn('confirmada=true', datos['instruccion'])
         self.assertIn('se mudó', datos['instruccion'])
+        self.assertIn('barriada o sector', datos['instruccion'], 'si se mudó: primero la barriada, por texto')
         self.assertFalse(self.conv.dcasa_ubic_confirmada_el)
 
     def test_con_su_si_cotiza_con_ese_punto_y_no_vuelve_a_preguntar(self):

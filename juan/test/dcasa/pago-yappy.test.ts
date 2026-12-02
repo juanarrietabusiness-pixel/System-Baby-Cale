@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { CONFIG_POR_DEFECTO, enlaceDeYappy, normalizarConfig } from "../../src/config";
-import { HERRAMIENTAS_DEL_CONTRATO, promptEstable } from "../../src/dcasa/prompt";
+import { HERRAMIENTAS_DEL_CONTRATO, promptEstable, promptSeguimiento } from "../../src/dcasa/prompt";
 import { analizar, enlacesDePagoAjenos, mismoDiaSinRespaldo, type ContextoRevision } from "../../src/dcasa/salvaguardas";
 import { conElEnlaceDePago, MOTIVO_DEL_COMPROBANTE, motivoParaVolverAPasar, RegistroDelTurno } from "../../src/motor/herramientas";
 import type { LecturaImagen } from "../../src/motor/vision";
@@ -206,5 +206,29 @@ describe("el mismo día: solo con la condición y la hora de la base de conocimi
   it("la regla 3 del prompt lo dice con la condición y nunca la hora de llegada", () => {
     const p = promptEstable(CONFIG_POR_DEFECTO);
     expect(p).toContain("que lo pagado antes de la hora límite sale ese mismo día, SIEMPRE con la condición y la hora tal cual («si el pago entra antes de …, sale hoy»); nunca que le llega hoy ni a qué hora llega.");
+  });
+});
+
+describe("el recordatorio de pago (Odoo, una vez) y el seguimiento de las 5 h no se repiten", () => {
+  it("el seguimiento no repite el total ni el enlace aunque estén en la conversación (la guardia los quita)", async () => {
+    const m = crearMundo({ config: { enlace_pago_yappy: ENLACE } });
+    conEnlace(m);
+    m.guion([{ llamadas: [{ nombre: "enlace_de_pago", args: {} }] }, { texto: `El total es $52.75. Pague aquí: ${ENLACE}` }]);
+    await m.conversar("listo, ¿cómo le pago?");
+    const ultimo = m.ahora();
+    const antes = m.canal.textos.length;
+    expect(m.canal.textos.join("\n")).toContain(ENLACE);
+    await m.pasar(5 * 3600_000);
+    m.guion([{ texto: `Hola, le recuerdo que su total es $52.75 y puede pagar aquí: ${ENLACE}. ¿Le ayudo con algo más?` }]);
+    await m.motor.seguimiento({ conversacion_id: 12, numero: 1, contexto: { interes: "pañales", ultimo_mensaje_ts: new Date(ultimo).toISOString() } });
+    const despues = m.canal.textos.slice(antes).join("\n");
+    expect(despues).toContain("¿Le ayudo con algo más?");
+    expect(despues).not.toContain(ENLACE);
+    expect(despues).not.toContain("52.75");
+  });
+
+  it("el prompt del seguimiento lo dice", () => {
+    const p = promptSeguimiento(CONFIG_POR_DEFECTO, { numero: 1, interes: "pañales", ahora: 0 });
+    expect(p).toContain("No repitas un total, un enlace de pago ni un recordatorio de pago que ya esté en la conversación");
   });
 });

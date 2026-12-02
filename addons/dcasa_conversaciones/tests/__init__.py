@@ -67,3 +67,4 @@ from . import test_brian_voz
 from . import test_conocimiento_inicial
 from . import test_cobra_itbms
 from . import test_promo_par_juan
+from . import test_pago_yappy

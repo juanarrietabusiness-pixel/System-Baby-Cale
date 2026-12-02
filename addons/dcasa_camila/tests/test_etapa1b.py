@@ -359,8 +359,7 @@ class TestPreguntaEnLaVenta(Etapa1bComun):
 # 2. Juan: guarda el correo que escribió el cliente y honra siempre un «no»
 # ----------------------------------------------------------------------
 
-@tagged('post_install', '-at_install')
-class TestJuanYLasNovedades(Etapa1bComun):
+class JuanCorreoComun(Etapa1bComun):
 
     def setUp(self):
         super().setUp()
@@ -385,6 +384,10 @@ class TestJuanYLasNovedades(Etapa1bComun):
     def herramientas(self, conv=None):
         return self.env['brian.herramientas'].with_user(self.juan).with_context(
             juan_conversacion_id=(conv or self.conv).id)
+
+
+@tagged('post_install', '-at_install')
+class TestJuanYLasNovedades(JuanCorreoComun):
 
     def test_guarda_el_correo_que_escribio_el_cliente_y_se_activa(self):
         self.assertEqual(self.conv._estado_para_worker().get('permiso_correo'), 'sin_correo')
@@ -452,6 +455,53 @@ class TestJuanYLasNovedades(Etapa1bComun):
         with self.assertRaises(Exception):  # noqa: B017 — cualquier rechazo sirve (acceso o casilla)
             self.dora.with_user(self.juan).write({'dcasa_promos': True})
         self.assertFalse(self.dora.dcasa_promos_fecha)
+
+
+@tagged('post_install', '-at_install')
+class TestCorreoConUnaPersona(JuanCorreoComun):
+    """2026-12-02: con el comprobante, el asistente pide el correo (si la ficha no tiene) y pasa la conversación a una
+    vendedora en el mismo turno. Lo que el cliente escribe después, con una persona atendiendo, se guarda solo."""
+
+    def con_una_persona(self):
+        self.conv._poner_en_humano()
+        self.assertFalse(self.conv._controla_bot())
+
+    def avisos(self):
+        return self.conv.mensaje_ids.filtered(lambda m: m.tipo == 'aviso' and 'se guardó solo' in (m.texto or ''))
+
+    def test_con_una_persona_atendiendo_el_correo_se_guarda_solo(self):
+        self.con_una_persona()
+        self.mensaje('cliente', 'Listo, mi correo es Dora.Zzcm@example.com gracias', minutos=2)
+        self.assertEqual(self.dora.email, 'dora.zzcm@example.com')
+        self.assertEqual(self.estado(self.dora)[0], 'sin', 'nadie se lo dijo al cliente: las novedades no se activan')
+        self.assertEqual(len(self.avisos()), 1, 'el equipo lo ve en el hilo')
+        self.assertTrue(self.dora.message_ids.filtered(lambda m: 'se guardó solo' in (m.body or '')))
+        self.assertEqual(self.conv.estado, 'humano', 'no cambia quién atiende')
+        self.assertFalse(self.conv.mensaje_ids.filtered(lambda m: m.autor == 'bot'), 'no contesta nada')
+
+    def test_lo_que_no_se_guarda_solo(self):
+        # Con el asistente atendiendo, lo guarda él (guardar_correo), que además se lo dice.
+        self.mensaje('cliente', 'mi correo es dora.zzcm@example.com', minutos=1)
+        self.assertFalse(self.dora.email)
+        self.con_una_persona()
+        # Dos correos (el suyo y el de alguien más): que lo vea una persona. Uno mal escrito, tampoco.
+        self.mensaje('cliente', 'el mío dora.zzcm@example.com o el de mi esposo beto.zzcm@example.com', minutos=2)
+        self.mensaje('cliente', 'dora.zzcm@', minutos=3)
+        self.assertFalse(self.dora.email)
+        # Una ficha que ya tiene correo no se cambia.
+        conv = self.mensaje('cliente', 'hola', ficha=self.carla, numero='50760001003')
+        conv._poner_en_humano()
+        self.mensaje('cliente', 'mejor a carla.nuevo.zzcm@example.com', ficha=self.carla, numero='50760001003')
+        self.assertEqual(self.carla.email, 'carla.zzcm@example.com')
+        self.assertFalse(self.avisos())
+
+    def test_un_error_nunca_frena_el_mensaje(self):
+        self.con_una_persona()
+        with patch.object(type(self.conv), '_dcasa_camila_guardar_correo_solo', side_effect=RuntimeError('x')), \
+                self.assertLogs('odoo.addons.dcasa_camila.models.juan_permiso', level='WARNING'):
+            self.mensaje('cliente', 'dora.zzcm@example.com', minutos=2)
+        self.assertTrue(self.conv.mensaje_ids.filtered(lambda m: m.texto == 'dora.zzcm@example.com'))
+        self.assertFalse(self.dora.email)
 
 
 @tagged('post_install', '-at_install')

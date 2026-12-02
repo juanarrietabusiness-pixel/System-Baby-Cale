@@ -24,6 +24,8 @@
                             <field name="cotizar_envios"/>
                             <field name="cotizacion_dias_abierta"/>
                             <field name="enlace_pago_yappy" widget="url" placeholder="https://link.yappy.com.pa/…"/>
+                            <field name="recordatorio_pago_activo"/>
+                            <field name="recordatorio_pago_minutos" invisible="not recordatorio_pago_activo"/>
                         </group>
                         <group string="Dónde contesta">
                             <field name="canal_whatsapp_qr"/>

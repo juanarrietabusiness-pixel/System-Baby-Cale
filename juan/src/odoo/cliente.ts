@@ -63,6 +63,12 @@ export interface CuerpoMensaje {
   cita?: { id_canal: string; texto?: string };
   reenviado?: "una" | "muchas";
   partes?: ParteOdoo[];
+  /**
+   * 2026-12-02 (un Odoo viejo lo ignora): un mensaje del teléfono del negocio que NO es una persona tomando la conversación (la respuesta
+   * automática de WhatsApp Business o un mensaje para empezar a alguien que no escribía): `false` = se guarda en la historia sin callar al
+   * asistente ni cancelar su seguimiento (`tomaLaConversacion` en motor/conversacion.ts). Sin el campo, como siempre: toma.
+   */
+  toma?: boolean;
 }
 
 /** Una burbuja o un archivo de un mensaje nuestro, con el id que le dio el canal. */

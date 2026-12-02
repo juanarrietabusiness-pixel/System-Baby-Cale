@@ -2880,14 +2880,15 @@
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
    },
-   "nota": "Solo acepta enlaces de Yappy (https://link.yappy.com.pa/…) y solo Gerencia lo cambia; cada cambio queda en el historial. Vacío, el cobro lo hace una vendedora. Un pago lo valida siempre una persona: el asistente nunca lo da por hecho.",
+   "nota": "Solo acepta enlaces de Yappy (https://link.yappy.com.pa/…) y solo Gerencia lo cambia; cada cambio queda en el historial. Vacío, el cobro lo hace una vendedora. Un pago lo valida siempre una persona: el asistente nunca lo da por hecho. Si la clienta no manda el comprobante, el asistente le recuerda el pago UNA vez con el mismo total y el mismo enlace; se apaga o se cambian los minutos en «Recordarle el pago una vez», ahí mismo.",
    "brian": "¿Qué enlace de pago está dando el bot?",
    "palabras": [
     "enlace de pago",
     "yappy",
     "cobrar",
     "link de pago",
-    "pagar por el chat"
+    "pagar por el chat",
+    "recordatorio de pago"
    ]
   },
   {

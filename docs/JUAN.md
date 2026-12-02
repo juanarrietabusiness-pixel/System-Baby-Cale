@@ -72,7 +72,9 @@ Meta). El par es único.
     "ts":"2026-10-09T14:03:00Z"}
    ```
    `direccion` ∈ `entrante|saliente`; `autor` ∈ `cliente|bot|vendedora`; `adjuntos` opcional
-   (`tipo` ∈ `imagen|audio|documento|video`). Respuesta:
+   (`tipo` ∈ `imagen|audio|documento|video`). `toma` opcional (2026-12-02, solo `autor:"vendedora"`): `false` cuando el
+   mensaje del teléfono **no** toma la conversación (ver «Mensajes del teléfono» abajo); queda en la historia, pero ni
+   pausa al bot ni cancela su seguimiento. Sin `toma` (un Juan viejo, una persona que contesta), toma como siempre. Respuesta:
    `{"ok":true,"conversacion_id":12,"partner_id":55,"estado":"bot","bot_activo":true,"pausada_hasta":null,"dentro_de_horario":true}`.
    Crea la conversación y la ficha del cliente si no existen (celular como llave; nunca duplica).
    Un comprobante de pago o documento de identidad entra como adjunto con `sensible:true` en la
@@ -231,7 +233,11 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
 - Puente → Worker: `POST /webhooks/whatsapp-qr` con
   `{id_mensaje, de, nombre, tipo:"texto|imagen|audio|documento|video", texto?, medio?:{url_temporal|base64,mime,nombre}, ts, propio:false}`.
   Los mensajes **que la vendedora escribe desde el teléfono** llegan con `propio:true` (el Worker
-  los registra como `autor:"vendedora"` y pausa al bot).
+  los registra como `autor:"vendedora"` y pausa al bot). **Mensajes del teléfono (2026-12-02):** solo toman la conversación
+  si contestan al cliente como una persona, entre `TOMA_DESDE_MS` (10 s) y `TOMA_HASTA_MS` (30 min) después de su último
+  mensaje (`juan/src/motor/conversacion.ts`). Antes de 10 s (la respuesta automática de WhatsApp Business) o sin un mensaje
+  reciente del cliente (la tienda escribiendo para empezar) se guardan en la historia con `toma:false`: el asistente los ve
+  y sigue atendiendo. Lo que escribe una vendedora desde el panel de Odoo toma siempre.
   La ubicación que comparte la clienta (2026-11-25, `docs/UBICACION.md`) llega con `tipo:"texto"`, un texto **sin coordenadas**
   y el punto aparte en `ubicacion?:{lat,lon,nombre?,direccion?}`; la cola de pendientes del puente la cambia por
   `ubicacion_omitida:true` (ahí nunca se guarda un punto). La que comparte la tienda desde el teléfono no viaja.
@@ -632,6 +638,20 @@ Respuestas por `estado`: `listo` `{enlace, cotizacion, total, total_texto, envio
 con `cotizar` + `agregar_envio`); `cual_cotizacion` / `cotizacion_no_encontrada` (más de una abierta: que pregunte cuál);
 `sin_enlace` y `ya_confirmada` (cobra una vendedora: `pasar_a_vendedora`). Si el enlace que devuelve Odoo no es el de la
 configuración, el Worker no se lo pasa al modelo y lo trata como `sin_enlace`.
+
+**Recordatorio de pago** (decisión del dueño del 2026-12-02; todo en Odoo, `models/recordatorio_pago.py`): con `listo`, Odoo
+guarda lo que se le dio (cotización, `total_texto` y enlace) y programa **UN** recordatorio a los
+`recordatorio_pago_minutos` (75 de fábrica, de 15 a 240; *Ajustes de Juan › Recordarle el pago una vez*, que lo apaga). El cron
+de cada 5 min lo manda a nombre del asistente (`/odoo/enviar` con `autor:"bot"`, como los avisos de la ubicación) con el
+mismo total y el mismo enlace, en un texto fijo de usted y sin presión: la IA no lo redacta. Se intenta una sola vez (si no
+toca, no se pasa para después; queda una nota con el motivo): no sale con el recordatorio o el asistente apagados, atrasado
+más de 30 min, si la atiende una persona o se la pasó a una vendedora, si alguien del equipo le escribió o ella mandó un
+archivo después del enlace, si está conversando (escribió hace menos de 15 min), con «No contactar», si la cotización ya no
+está abierta, ya tuvo su recordatorio (uno por cotización) o cambió su total, si cambió el enlace, fuera de la ventana de 24 h
+del canal o fuera del horario laboral. El seguimiento de las 5 h sigue sus reglas y no lo repite: lo redacta la IA sin
+precios ni enlaces y la guardia los quita. Brian/MCP (solo Gerencia): `ver_enlace_de_pago` lo muestra (`recordatorio`) y
+`cambiar_recordatorio_de_pago` lo enciende, lo apaga o cambia los minutos (queda en la auditoría de Brian y en el historial
+de los ajustes).
 
 `precios_ia` es **por nombre de modelo** (lo que lee el Worker) y solo trae los modelos con precio de entrada **y** de salida; `precios` es
 lo mismo por nivel (con `null` donde no hay precio). Odoo **no** publica los modelos del proveedor de respaldo

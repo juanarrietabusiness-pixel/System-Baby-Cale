@@ -19,6 +19,8 @@ from . import brian_juan, herramientas_juan, herramientas_juan_cotizacion, herra
 from . import brian_voz
 # Cerrar la venta por el chat: el enlace de pago de Yappy y el total de la cotización (decisión del dueño, 2026-12-02).
 from . import herramientas_juan_pago
+# UN recordatorio de pago después de darle el enlace (decisión del dueño, 2026-12-02).
+from . import recordatorio_pago
 # El origen «Chatbot» de las cotizaciones de Juan (y de sus facturas).
 from . import sale_origen
 # Brian lee el Resumen, el Reparto y las cotizaciones que vencen solas (2026-11-06).

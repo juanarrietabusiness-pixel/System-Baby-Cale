@@ -26,6 +26,11 @@ _logger = logging.getLogger(__name__)
 # ese dominio: un enlace de pago cambiado es una estafa clásica, así que nada más pasa (aquí y en el Worker).
 HOST_YAPPY = 'link.yappy.com.pa'
 MAX_ENLACE_PAGO = 300
+# UN recordatorio de pago después de darle el enlace (decisión del dueño, 2026-12-02): a los 75 minutos, que se cambian
+# en Ajustes de Juan. Siempre antes del primer seguimiento (5 h): nunca chocan.
+RECORDATORIO_PAGO_MINUTOS = 75
+RECORDATORIO_PAGO_MINIMO = 15
+RECORDATORIO_PAGO_MAXIMO = 240
 
 
 def enlace_yappy_valido(texto):
@@ -413,6 +418,16 @@ class JuanAjustes(models.Model):
              'y le pide la captura del comprobante (un pago lo valida siempre una persona). Vacío: el asistente pasa '
              'la conversación a una vendedora para cobrar. Solo Gerencia lo cambia y cada cambio queda en el '
              'historial.')
+    recordatorio_pago_activo = fields.Boolean(
+        'Recordarle el pago una vez', default=True, tracking=True,
+        help='Si la clienta recibió el enlace de pago y no mandó el comprobante, el asistente le escribe UNA vez, a '
+             'los minutos de abajo, con el mismo total y el mismo enlace (una vez por cotización). Solo en horario '
+             'laboral (si toca fuera, no se manda), nunca si la atiende una persona, si ya mandó un archivo, si pidió '
+             'que no la contacten o si la cotización cambió.')
+    recordatorio_pago_minutos = fields.Integer(
+        'Recordatorio de pago a los (minutos)', default=RECORDATORIO_PAGO_MINUTOS, tracking=True,
+        help=f'Minutos después de darle el enlace de pago (de {RECORDATORIO_PAGO_MINIMO} a '
+             f'{RECORDATORIO_PAGO_MAXIMO}).')
     guardar_foto_perfil = fields.Boolean(
         'Guardar la foto de perfil del cliente', default=True, tracking=True,
         help='El asistente trae la foto de perfil de quien escribe (Telegram, WhatsApp, Messenger, Instagram) y la '
@@ -522,6 +537,15 @@ class JuanAjustes(models.Model):
                 raise ValidationError(self.env._(
                     'El enlace de pago tiene que ser el de cobro de Yappy, que empieza con https://link.yappy.com.pa/ '
                     '(cópielo de la app de Yappy comercial). Déjelo vacío para que el cobro lo haga una vendedora.'))
+
+    @api.constrains('recordatorio_pago_minutos')
+    def _check_recordatorio_pago(self):
+        for registro in self:
+            if not RECORDATORIO_PAGO_MINIMO <= registro.recordatorio_pago_minutos <= RECORDATORIO_PAGO_MAXIMO:
+                raise ValidationError(self.env._(
+                    'El recordatorio de pago va de %(minimo)s a %(maximo)s minutos después de darle el enlace (para '
+                    'apagarlo, desmarque «Recordarle el pago una vez»).',
+                    minimo=RECORDATORIO_PAGO_MINIMO, maximo=RECORDATORIO_PAGO_MAXIMO))
 
     def _enlace_pago_yappy(self):
         """El enlace de cobro de Yappy, limpio, o ``''`` si no hay uno válido."""

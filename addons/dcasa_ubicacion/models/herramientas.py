@@ -25,6 +25,14 @@ from ..motor import enlaces_mapa, geo
 from .zona import UbicacionInvalida
 
 INTERNO = ('base.group_user',)
+# Primero la barriada, el punto exacto después (análisis de 1.309 conversaciones, 2026-12-02): casi nadie comparte su
+# ubicación para preguntar cuánto cuesta el envío; se cotiza con el lugar que escribe y el punto exacto (para el
+# motorizado) se pide cuando ya dijo que sí compra.
+PRIMERO_LA_BARRIADA = ('pregúntale por texto, en una sola pregunta corta, en qué barriada o sector es la entrega y '
+                       'cotiza con cotizar_envio con el lugar que escriba (lugar=…). La ubicación exacta para el '
+                       'motorizado (como dice tu guía para este canal, o con enlace_de_ubicacion) pídesela solo '
+                       'cuando ya dijo que sí compra. Nunca le pidas la dirección exacta escrita.')
+SIN_UBICACION = 'Todavía no tenemos su ubicación (no es un error): ' + PRIMERO_LA_BARRIADA
 
 
 class BrianHerramientasUbicacion(models.AbstractModel):
@@ -49,8 +57,7 @@ class BrianHerramientasUbicacion(models.AbstractModel):
             # que le pida su ubicación como dice su guía para el canal.
             return {
                 'estado': 'sin_ubicacion',
-                'instruccion': 'Todavía no tenemos su ubicación (no es un error): pídesela como dice tu guía para este '
-                               'canal o con enlace_de_ubicacion. Nunca le pidas la dirección exacta escrita.',
+                'instruccion': SIN_UBICACION,
             }
         donde = ficha._dcasa_ubic_donde()
         if confirmada is True:
@@ -77,8 +84,7 @@ class BrianHerramientasUbicacion(models.AbstractModel):
                            'le pidas más). Todavía no des ningún precio ni pases la conversación: pregúntale primero '
                            'si el envío es ahí, como la vez pasada (con la pregunta de la vez pasada de tu guía). Si '
                            'dice que sí, vuelve a llamar a cotizar_envio sin lugar con confirmada=true. Si dice que '
-                           'no, que se mudó o que está en otro sitio, no uses esta: pídele su ubicación como dice tu '
-                           'guía para este canal.',
+                           'no, que se mudó o que está en otro sitio, no uses esta: ' + PRIMERO_LA_BARRIADA,
         }
 
     # ------------------------------------------------------------------

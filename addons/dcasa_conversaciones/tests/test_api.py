@@ -181,6 +181,35 @@ class TestMensaje(ApiCase):
         self.assertEqual((respuesta['estado'], respuesta['bot_activo']), ('humano', False))
         self.assertRegex(respuesta['pausada_hasta'], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
 
+    def test_un_mensaje_del_telefono_que_no_toma_no_calla_al_asistente(self):
+        """2026-12-02: la respuesta automática de WhatsApp Business (o la dueña escribiendo para empezar) llega con
+        ``toma: false``: queda en la historia, pero el asistente sigue y su seguimiento no se cancela."""
+        self.post('mensaje', self.mensaje())
+        conv = self.conversacion()
+        proximo = fields.Datetime.now() + timedelta(hours=5)
+        conv.write({'seguimiento_proximo': proximo})
+        respuesta = self.post('mensaje', self.mensaje(direccion='saliente', autor='vendedora', toma=False,
+                                                      texto='¡Hola! Gracias por escribir. Le respondemos en breve.'))
+        respuesta = respuesta.json()
+        self.assertEqual((respuesta['estado'], respuesta['bot_activo']), ('bot', True))
+        conv.invalidate_recordset()
+        self.assertEqual(conv.seguimiento_proximo, proximo, 'su seguimiento sigue en pie')
+        self.assertFalse(conv.pausada_hasta)
+        self.assertTrue(conv.mensaje_ids.filtered(lambda m: m.autor == 'vendedora' and 'Gracias por' in m.texto),
+                        'queda en la historia')
+        # …pero no cuenta como «el último mensaje»: el seguimiento mira quién escribió último y se perdería.
+        self.assertEqual(conv.ultimo_mensaje_autor, 'cliente')
+        conv.write({'ultimo_mensaje_autor': 'bot'})   # como si el asistente hubiera contestado antes
+        self.post('mensaje', self.mensaje(direccion='saliente', autor='vendedora', toma=False, texto='¿Desea algo?'))
+        conv.invalidate_recordset()
+        self.assertEqual(conv.ultimo_mensaje_autor, 'bot')
+        # Sin ``toma`` (un Juan viejo, el panel, una persona que contesta): toma la conversación, como siempre.
+        respuesta = self.post('mensaje', self.mensaje(direccion='saliente', autor='vendedora',
+                                                      texto='Hola, soy Marta')).json()
+        self.assertEqual((respuesta['estado'], respuesta['bot_activo']), ('humano', False))
+        conv.invalidate_recordset()
+        self.assertFalse(conv.seguimiento_proximo)
+
     def test_el_bot_apagado_en_los_ajustes_se_refleja(self):
         self.env['dcasa.juan.ajustes'].obtener().canal_whatsapp_qr = False
         self.assertFalse(self.post('mensaje', self.mensaje()).json()['bot_activo'])

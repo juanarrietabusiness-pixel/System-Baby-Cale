@@ -91,3 +91,12 @@ export function mencionaUnaPersona(texto: string): boolean {
   const t = sinAcentos(texto);
   return /\b(persona|vendedora|vendedor|humano|humana|asesora?|agente|alguien|encargad[oa]|gerente|supervisora?|dueñ[oa]|llamen|llamenme|llameme|llamar|human|someone|agent)\b/.test(t);
 }
+
+/**
+ * ¿Cambió el pedido? «mejor 2 cajas», «agrégueme otra», «quíteme las toallitas», «en vez de la M, la G», «ya no quiero…». Si lo dijo
+ * después de la última cotización, el total de esa cotización ya no sirve: hay que volver a cotizar antes del enlace de pago (2026-12-02).
+ */
+export function cambiaElPedido(texto: string): boolean {
+  const t = sinAcentos(texto);
+  return /\b(mejor|cambi\w*|en vez|en lugar|agreg\w*|anad\w*|añad\w*|quit\w*|sac\w*(me|le|la|lo|las|los)|ya no (quiero|lo|la|los|las)|otr[oa]s? (caja|cajas|paquete|paquetes|talla)|mas bien|al final|tambien (quiero|me)|aument\w*|en realidad)\b/.test(t);
+}

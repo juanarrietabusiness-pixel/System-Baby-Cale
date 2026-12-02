@@ -11,24 +11,24 @@ B. **El día de la entrega: «¿hay alguien en casa?».** En el sistema no hay u
    la lista para varias o Brian). Una vez por venta y por día. Sin punto confiable, el mensaje lleva el enlace del mapa.
    Juan entiende la respuesta (juan/src/dcasa/prompt.ts).
 
-¿Cuándo puede escribirle sola? (``dcasa.conversacion._dcasa_puede_escribir_ya``)
+¿Cuándo puede escribirle sola? (``dcasa.conversacion._dcasa_puede_escribir_ya``, en dcasa_conversaciones desde el
+2026-12-02: el recordatorio de pago lo usa también)
 
 * WhatsApp por QR y Telegram: siempre (no tienen ventana).
 * WhatsApp de la API oficial, Instagram y Messenger: solo dentro de las 24 horas desde su último mensaje (fuera de eso
   Meta pide una plantilla aprobada, que este sistema no tiene: el error 131047). Se deja una hora de margen.
 * Siempre: el canal y el asistente encendidos en Ajustes de Juan, el Worker configurado y la clienta sin «No contactar».
 
-El mensaje se escribe a nombre del asistente (``autor='bot'``): una vendedora callaría a Juan
-(docs/CONTEXTO_AGENTICO.md). Y no sale en esta transacción: queda «por enviar» y se adelanta el cron que manda lo
-pendiente. Llamar al Worker confirma la transacción (``transaccion.confirmar``) y aquí se corre dentro de la
-confirmación de una venta o de una herramienta de Brian, en un savepoint; además, si la venta no llega a confirmarse,
-el mensaje tampoco sale.
+El mensaje se escribe a nombre del asistente (``_dcasa_escribir_como_asistente``, ``autor='bot'``): una vendedora
+callaría a Juan (docs/CONTEXTO_AGENTICO.md). Y no sale en esta transacción: queda «por enviar» y se adelanta el cron
+que manda lo pendiente. Llamar al Worker confirma la transacción (``transaccion.confirmar``) y aquí se corre dentro de
+la confirmación de una venta o de una herramienta de Brian, en un savepoint; además, si la venta no llega a
+confirmarse, el mensaje tampoco sale.
 
 Nada de esto hace fallar una venta ni un pago (va en un savepoint; el error queda en el registro, solo con el id de la
 venta). Las coordenadas no salen nunca: ni en los textos, ni en las notas, ni en las actividades, ni en el registro.
 """
 import logging
-from datetime import timedelta
 
 from markupsafe import Markup, escape
 
@@ -45,12 +45,6 @@ from ..motor import geo
 
 _logger = logging.getLogger(__name__)
 
-# Los canales que solo dejan escribir dentro de las 24 h desde el último mensaje de la clienta (juan/src/canales: la
-# capacidad ``ventana24h``). Telegram y WhatsApp por QR no tienen ventana.
-CANALES_CON_VENTANA = ('whatsapp_cloud', 'instagram', 'messenger')
-# Una hora de margen: el mensaje sale con el cron (segundos o minutos después) y puede reintentarse.
-VENTANA_SEGURA = timedelta(hours=23)
-CRON_DE_ENVIOS = 'dcasa_conversaciones.ir_cron_mantenimiento'
 TIPO_PEDIR_UBICACION = 'dcasa_ubicacion.actividad_pedir_ubicacion'
 GRUPO_VENTAS = 'sales_team.group_sale_salesman'
 ETIQUETA_CANAL = dict(CANALES)
@@ -61,38 +55,6 @@ def url_whatsapp(numero, texto):
     """El enlace de WhatsApp con el mensaje ya escrito (``api.whatsapp.com/send``: con ``wa.me`` los emojis llegaban
     como «�» en WhatsApp Web y en Instagram; dcasa_base/whatsapp.py)."""
     return whatsapp.enlace(numero, texto)
-
-
-class DcasaConversacionAvisos(models.Model):
-    _inherit = 'dcasa.conversacion'
-
-    def _dcasa_puede_escribir_ya(self, ajustes=None, ahora=None):
-        """¿El asistente puede escribirle ahora por esta conversación, sin una plantilla de Meta?"""
-        self.ensure_one()
-        conv = self.sudo()
-        ajustes = ajustes or self.env['dcasa.juan.ajustes'].obtener()
-        ahora = ahora or fields.Datetime.now()
-        if not conv.id_externo or not ajustes.canal_activo(conv.canal):
-            return False
-        if conv.canal in CANALES_CON_VENTANA:
-            return bool(conv.ultimo_mensaje_cliente) and conv.ultimo_mensaje_cliente >= ahora - VENTANA_SEGURA
-        return True
-
-    def _dcasa_escribir_como_asistente(self, texto):
-        """El mensaje queda «por enviar» a nombre del asistente (Juan sigue atendiendo y lo ve en su historia) y se
-        adelanta el cron que manda lo pendiente: sale en cuanto se confirme esta transacción. Si el Worker no responde,
-        se reintenta como cualquier otro (nada se pierde: al agotarse queda «No se pudo enviar» a la vista)."""
-        self.ensure_one()
-        conv = self.sudo()
-        Mensaje = self.env['dcasa.mensaje']
-        mensaje, _creado = Mensaje._crear_si_no_existe({
-            'conversacion_id': conv.id, 'id_mensaje': Mensaje._id_local(), 'direccion': 'saliente', 'autor': 'bot',
-            'texto': texto, 'ts': fields.Datetime.now(), 'origen': 'odoo', 'estado_envio': 'por_enviar'})
-        conv._notificar_panel('mensaje', mensaje)
-        cron = self.env.ref(CRON_DE_ENVIOS, raise_if_not_found=False)
-        if cron:
-            cron.sudo()._trigger()
-        return mensaje
 
 
 class ResPartnerAvisos(models.Model):

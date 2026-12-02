@@ -11,6 +11,11 @@ Juan nunca las activa por su cuenta ni pregunta si las quiere. Dos herramientas:
    respuesta le dice a Juan qué contarle: que le llegarán a ese correo y que puede decir que no cuando quiera.
 2. **no_quiere_novedades** (``juan_no_quiere_novedades``): si el cliente dice que no (claro o con dudas), se quitan y
    queda el «no» (origen «Se lo dijo a Juan en el chat»); con él ya no se activan solas. Siempre se honra un «no».
+3. **El correo que llega cuando atiende una persona** (2026-12-02): al mandar el comprobante, el asistente le pide su
+   correo (si la ficha no tiene) y pasa la conversación a una vendedora en el mismo turno. Si el cliente lo escribe
+   mientras la atiende una persona, se guarda solo en su ficha: un mensaje con UN correo bien escrito y una ficha sin
+   correo, con las mismas reglas que ``guardar_correo``. No contesta nada y no activa las novedades (nadie se lo dijo
+   al cliente): queda un aviso en el hilo, una nota en la ficha y una línea en el registro. Nunca frena el mensaje.
 
 En lo que Odoo le contesta al Worker (``/mensaje`` y ``/estado``) va ``permiso_correo``: «activo» (recibe las
 novedades: si dice que no, la herramienta), «sin_correo» (si da su correo, guardarlo) o «sin_permiso» (tiene correo
@@ -48,6 +53,46 @@ class DcasaConversacionPermiso(models.Model):
         if permiso:
             estado['permiso_correo'] = permiso
         return estado
+
+    def _despues_de_mensaje(self, mensaje):
+        super()._despues_de_mensaje(mensaje)
+        # Primero lo barato (sin tocar la base): solo un mensaje del cliente con una arroba, con una persona atendiendo.
+        if mensaje.autor != 'cliente' or mensaje.tipo != 'mensaje' or '@' not in (mensaje.texto or '') \
+                or self._controla_bot():
+            return
+        self.env.cr.flush()   # lo pendiente de quien llama, AFUERA del try: un error suyo no se traga
+        try:
+            with self.env.cr.savepoint():
+                self._dcasa_camila_guardar_correo_solo(mensaje)
+        except ValidationError as error:   # las reglas de contactos (un error de dedo): se queda como estaba
+            _logger.info('DCASA_CAMILA el correo del chat %s no se guardó solo: %s', self.id, error)
+        except Exception:
+            _logger.warning('Camila: no se pudo guardar solo el correo del chat %s', self.id, exc_info=True)
+
+    def _dcasa_camila_guardar_correo_solo(self, mensaje):
+        """Guarda en la ficha el ÚNICO correo bien escrito del mensaje si la ficha no tiene uno (``True`` si lo
+        guardó)."""
+        self.ensure_one()
+        ficha = self.sudo().partner_id.commercial_partner_id
+        if not ficha or correo_valido(ficha.email) \
+                or ficha._dcasa_promos_motivo_para_no_activar() in ('empresa', 'equipo'):
+            return False
+        correos = {correo for correo in map(correo_valido, reglas_sofia.correos_en(mensaje.texto)) if correo}
+        if len(correos) != 1:   # dos correos (el suyo y el de su esposo): que lo vea una persona
+            return False
+        (dado,) = correos
+        llave = claves.llave_correo(dado)
+        if dado in ficha._dcasa_correos_del_equipo() or (llave and ficha._dcasa_otra_ficha('correo', llave)):
+            return False
+        # Sin la marca de «una persona lo agregó»: las novedades no se activan (nadie se lo dijo al cliente).
+        ficha.with_context(dcasa_promos_auto=False).write({'email': dado})
+        nota = self.env._('✉️ El cliente escribió su correo en el chat (%(correo)s) y se guardó solo en su ficha. Las '
+                          'novedades por correo no se activaron.', correo=dado)
+        self._aviso(nota)
+        ficha.message_post(body=nota, subtype_xmlid='mail.mt_note')
+        _logger.info('DCASA_CAMILA correo guardado solo en la ficha %s (chat %s, mensaje %s)', ficha.id, self.id,
+                     mensaje.id)
+        return True
 
     def _dcasa_camila_permiso_para_juan(self):
         """«activo» si recibe las novedades con su correo de hoy; «sin_correo» si su ficha no tiene un correo bien

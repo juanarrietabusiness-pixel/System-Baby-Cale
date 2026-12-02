@@ -83,6 +83,11 @@ export interface ContextoRevision {
    * «si el pago entra antes de …, sale hoy», con la condición y la hora de la herramienta (decisión del dueño, 2026-12-02).
    */
   mismoDia?: boolean;
+  /**
+   * `buscar_productos` encontró EN ESTE TURNO productos con una palabra de la gente («Pampers», «pañitos») o los más parecidos: decir que
+   * no lo manejamos es falso (como con `haySinPublicar`).
+   */
+  hayParecidos?: boolean;
 }
 
 /**
@@ -1046,7 +1051,7 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   for (const p of ctx.escribePersona ? [] : detectarSerHumano(limpio).slice(0, 1)) graves.push({ tipo: "se_hace_pasar_por_persona", detalle: p });
   const prohibida = palabraProhibida(limpio, [...PALABRAS_PROHIBIDAS_DE_MARCA, ...(ctx.palabrasProhibidas ?? [])]);
   if (prohibida) graves.push({ tipo: "palabra_prohibida", detalle: prohibida });
-  for (const p of ctx.haySinPublicar ? detectarNiegaProducto(limpio).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
+  for (const p of ctx.haySinPublicar || ctx.hayParecidos ? detectarNiegaProducto(limpio).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
   for (const o of oraciones(limpio)) if (mismoDiaSinRespaldo(o, ctx)) graves.push({ tipo: "promesa", detalle: "plazo de entrega" });
   for (const u of enlacesDePagoAjenos(limpio, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
 
@@ -1080,7 +1085,7 @@ function analizarOracion(o: string, ctx: ContextoRevision): { graves: Problema[]
   for (const p of ctx.escribePersona ? [] : detectarSerHumano(o).slice(0, 1)) graves.push({ tipo: "se_hace_pasar_por_persona", detalle: p });
   const prohibida = palabraProhibida(o, [...PALABRAS_PROHIBIDAS_DE_MARCA, ...(ctx.palabrasProhibidas ?? [])]);
   if (prohibida) graves.push({ tipo: "palabra_prohibida", detalle: prohibida });
-  for (const p of ctx.haySinPublicar ? detectarNiegaProducto(o).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
+  for (const p of ctx.haySinPublicar || ctx.hayParecidos ? detectarNiegaProducto(o).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
   if (mismoDiaSinRespaldo(o, ctx)) graves.push({ tipo: "promesa", detalle: "plazo de entrega" });
   for (const u of enlacesDePagoAjenos(o, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   return { graves };
@@ -1099,8 +1104,9 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     se_hace_pasar_por_persona: "decir que eres una persona o que no eres un bot (eres el asistente virtual de la tienda: si preguntan de verdad, dilo con naturalidad)",
     palabra_prohibida: "una palabra que la marca no usa",
     niega_producto:
-      "decir que no manejamos algo que SÍ trabajamos (la herramienta dijo que hay productos así, solo que no están publicados en la tienda en línea: " +
-      "di que sí lo trabajamos y que una vendedora le confirma modelos y precios, sin dar ninguno, y pásale la conversación)",
+      "decir que no manejamos algo que SÍ trabajamos (la herramienta encontró productos así: si encontró parecidos o con otra palabra, como " +
+      "«Pampers» por pañales, ofrécele lo que encontró; si dijo que hay sin publicar en la tienda en línea, di que sí lo trabajamos y que una " +
+      "vendedora le confirma modelos y precios, sin dar ninguno, y pásale la conversación)",
     enlace_de_pago: "un enlace de pago que no es el de la tienda (el único es el que devuelve enlace_de_pago, tal cual)",
   };
   const lista = [...new Set(graves.map((g) => `${por[g.tipo]} («${g.detalle}»)`))].join("; ");
