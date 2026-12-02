@@ -24,6 +24,7 @@ Los datos del dueño: el 31 % de quienes compran vuelve a comprar, a los 24 día
   vuelta, como los avisos de la entrega. Además, a lo más ``MAX_POR_VUELTA`` por hora.
 """
 import logging
+import re
 from datetime import timedelta
 
 from odoo import api, fields, models
@@ -40,7 +41,37 @@ MAX_CANDIDATAS = 200
 CANALES_PRIMER_MENSAJE = ('whatsapp_qr',)
 COBRADA = ('paid', 'in_payment')
 MAX_PRODUCTOS_EN_EL_TEXTO = 2
+# El catálogo guarda los nombres en MAYÚSCULAS y al cliente eso le suena a gritos (voz de la marca: «sin mayúsculas
+# gritadas»). En el mensaje (no en Odoo) van legibles: las tallas y siglas cortas siguen en mayúsculas, los conectores
+# en minúscula y lo demás con mayúscula inicial («PAÑALES VELVEE TALLA M» → «Pañales Velvee Talla M»).
+TALLAS = frozenset({'RN', 'NB', 'P', 'M', 'G', 'XG', 'XXG', 'XXXG', 'EG', 'XS', 'S', 'L', 'XL', 'XXL', 'XXXL'})
+CONECTORES = frozenset({'a', 'al', 'con', 'de', 'del', 'el', 'en', 'la', 'las', 'los', 'o', 'para', 'por', 'sin', 'y'})
+_PALABRA = re.compile(r'[^\W_]+')
+_VOCALES = set('AEIOUÁÉÍÓÚÜ')
 CRON_DE_ENVIOS = 'dcasa_conversaciones.ir_cron_mantenimiento'
+
+
+def nombre_legible(nombre):
+    """El nombre de un producto para el mensaje: si viene todo en mayúsculas, con mayúscula inicial; las tallas y siglas
+    de 1 a 3 letras (RN, P, M, XL, XXG; sin vocales) y lo que lleva números (2XL, 3) quedan en mayúsculas y los
+    conectores («de», «y», «con»…) en minúscula. Un nombre que ya tiene minúsculas se deja como está. Los acentos se
+    conservan."""
+    nombre = ' '.join(str(nombre or '').split())
+    if not nombre or nombre != nombre.upper():
+        return nombre
+    primera = [True]
+
+    def legible(coincidencia):
+        palabra = coincidencia.group(0)
+        inicio, primera[0] = primera[0], False
+        if any(c.isdigit() for c in palabra) or palabra in TALLAS:
+            return palabra
+        if palabra.lower() in CONECTORES:
+            return palabra.capitalize() if inicio else palabra.lower()
+        if len(palabra) <= 3 and not _VOCALES & set(palabra):
+            return palabra   # una sigla corta sin vocales (PH, XXG): se lee igual
+        return palabra.capitalize()
+    return _PALABRA.sub(legible, nombre)
 
 
 def texto_de_recompra(nombre, asistente, tienda, productos):
@@ -54,6 +85,7 @@ def texto_de_recompra(nombre, asistente, tienda, productos):
         quien, si = f'Le escribe {asistente}, de {tienda}.', 'Si me dice que sí, lo armamos.'
     else:
         quien, si = f'Le escribimos de {tienda}.', 'Si nos dice que sí, lo armamos.'
+    productos = [nombre_legible(producto) for producto in productos]
     if len(productos) > MAX_PRODUCTOS_EN_EL_TEXTO:
         lo_que = f"{', '.join(productos[:MAX_PRODUCTOS_EN_EL_TEXTO])} y otros productos"
     else:

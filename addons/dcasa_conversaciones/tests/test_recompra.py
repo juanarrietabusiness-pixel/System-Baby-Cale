@@ -8,7 +8,7 @@ from freezegun import freeze_time
 from odoo import Command, fields
 from odoo.tests import tagged
 
-from ..models.recompra import HORAS_SIN_ESCRIBIR, VENTANA_DIAS, texto_de_recompra
+from ..models.recompra import HORAS_SIN_ESCRIBIR, VENTANA_DIAS, nombre_legible, texto_de_recompra
 from .common import JuanCase
 
 DE_DIA = datetime(2026, 12, 2, 15, 0)     # miércoles, 10:00 en Panamá (horario de fábrica: 8:00 a 17:00)
@@ -65,9 +65,10 @@ class TestRecompra(JuanCase):
         self.assertEqual(self.correr(), 1)
         (mensaje,) = self.mensajes_del_bot()
         self.assertEqual(mensaje.estado_envio, 'por_enviar', 'sale con el mantenimiento, como todo lo pendiente')
-        # El nombre del producto, tal como está en Odoo (el catálogo lo guarda en mayúsculas).
+        # El catálogo lo guarda en mayúsculas; en el mensaje va legible (Odoo no se toca).
+        self.assertEqual(self.panal.name, 'PAÑAL ETAPA 3 RECOMPRA')
         self.assertEqual(mensaje.texto, 'Hola, Ana. Le escribe Caleb, de Baby Caleb Panamá. La última vez se llevó '
-                                        f'{self.panal.name}. ¿Le gustaría que le preparemos el mismo pedido? Si '
+                                        'Pañal Etapa 3 Recompra. ¿Le gustaría que le preparemos el mismo pedido? Si '
                                         'me dice que sí, lo armamos.')
         self.assertNotIn('$', mensaje.texto)
         self.assertNotIn('Envío', mensaje.texto, 'los servicios no son «lo que se llevó»')
@@ -165,6 +166,20 @@ class TestRecompra(JuanCase):
         self.ana.name = 'WhatsApp +507 6123-4800'
         factura = self.compra_pagada()
         self.assertTrue(self.conv._recompra_texto(factura, self.ajustes).startswith('Hola. Le escribe Caleb'))
+
+    def test_los_nombres_en_mayusculas_no_gritan(self):
+        for guardado, en_el_mensaje in (
+                ('PAÑALES VELVEE TALLA M', 'Pañales Velvee Talla M'),
+                ('TOALLITAS DANY BABY', 'Toallitas Dany Baby'),
+                ('PAÑAL NATEEN ETAPA 3 XXG', 'Pañal Nateen Etapa 3 XXG'),
+                ('PANTS NATEEN 2XL Y RN', 'Pants Nateen 2XL y RN'),
+                ('FULAR DE ALGODÓN (TALLA P)', 'Fular de Algodón (Talla P)'),
+                ('CREMA PH NEUTRO', 'Crema PH Neutro'),
+                ('Water wipes Nateen', 'Water wipes Nateen')):    # ya legible: se deja
+            with self.subTest(guardado):
+                self.assertEqual(nombre_legible(guardado), en_el_mensaje)
+        texto = texto_de_recompra(['ANA'], 'Caleb', 'Baby Caleb Panamá', ['PAÑALES VELVEE TALLA XL'])
+        self.assertIn('se llevó Pañales Velvee Talla XL.', texto)
 
     # -- Brian / MCP ----------------------------------------------------------------------------------------------
 
