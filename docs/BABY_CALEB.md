@@ -64,6 +64,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-02 | El asistente se llama **Caleb** | Pedido del dueño: Juan (mensajería) y Andrés (chat de la web) le dicen a la clienta que se llaman **Caleb**, de Baby Caleb Panamá; antes hablaban sin nombre propio (2026-11-24). El nombre vive en *Ajustes de Juan › Nombre del asistente* (vacío = sin nombre propio) y llega al Worker por `nombre_asistente`; «Juan» y «Andrés» siguen siendo los nombres internos. Saludo de WhatsApp y de la web: «Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻» (la web antes decía «Hola, soy Andrés. ¿Qué buscas hoy?», tuteando). **Brian** ya no dice «el asistente de D'CASA» ni habla con la voz de D'CASA: usa el nombre de la empresa y trata de usted (prompt, Telegram y MCP). **Camila** ya no dice «D'CASA Panamá» ni «el pana que sabe de casas» (sigue de tú: lo vigilan sus reglas) |
 | 2026-12-02 | Espera antes de contestar (la ráfaga) | **7 s** (antes 15 s): lo que la clienta mande seguido en ese rato va en una sola respuesta, y a lo más se espera 3 veces eso (21 s) desde su primer mensaje. `BUFFER_SEGUNDOS` en `juan/wrangler.jsonc` (producción y staging) |
 | 2026-12-02 | «Escribiendo…» del WhatsApp por QR | «Acortar un poco»: lo que tarda cada burbuja en «escribirse» pasa de **máximo 5 s a máximo 3 s** (30 ms por letra en vez de 35, así una burbuja corta tarda casi lo mismo). La pausa de «leer» antes de contestar y la de entre burbujas **no cambian** (`puente-wa/contenedor/lib/ritmo.mjs`) |
+| 2026-12-02 | **Volver a pedir** | Datos del dueño: el 31 % de quienes compran vuelve a comprar, a los 24 días (mediana). Decisión: a los **20 días del pago**, el asistente le escribe al cliente que compró (venta confirmada y cobrada), **un mensaje por compra**, de usted, corto, con el nombre de lo que se llevó (sin precios) y la oferta de prepararle lo mismo. Solo en horario laboral y por WhatsApp (QR); nunca a quien pidió que no lo contacten, a quien ya volvió a comprar, a quien atiende una persona ni a quien escribió en las últimas 48 horas. Se enciende y cambia en *Ajustes de Juan › Volver a pedir* (encendido, 20 días) o con Brian/MCP (`ver_recompra`, `cambiar_recompra`). Empieza con las compras pagadas desde esta versión |
 
 ## Estado
 
@@ -225,6 +226,15 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   (panel o Telegram): `archivar_cliente` (se deshace en Contactos › Archivados; la tarjeta dice lo que la ficha tiene
   abierto) y `unir_clientes` (la misma fusión de «Posibles duplicados»: la ficha que se une se borra y todo, puntos
   incluidos, pasa a la que queda). Ninguna toca la ficha de un usuario, un empleado o la empresa.
+- **Volver a pedir (2026-12-02).** Decisión del dueño (ver la tabla): a los 20 días del pago, Caleb le escribe al
+  cliente que compró para ofrecerle el mismo pedido. Cómo quedó: Odoo anota cuándo se cobró cada factura
+  (`dcasa_pagada_en`, con el mismo gancho de pago que usan Socios y el aviso a la vendedora); cada hora, en horario
+  laboral, revisa las compras que cumplen 20 días (y hasta 7 más; después ya no sale) y le deja al cliente, en su chat
+  de WhatsApp (QR), un mensaje «por enviar» a nombre del asistente, que sale con el mantenimiento de siempre (como los
+  avisos de la entrega), a lo más 10 por hora. La compra queda marcada (`dcasa_recompra_en`): un mensaje por compra.
+  WhatsApp de la API oficial no, porque pide una plantilla de Meta que no tenemos. Las compras pagadas antes de esta
+  versión no tienen la fecha de pago: los primeros mensajes salen 20 días después de las primeras compras cobradas con
+  esta versión (encenderlo no le escribe de golpe a nadie).
 
 - **WhatsApp por QR: vincular sin tropiezos, «escribiendo…» y respuestas más rápidas (2026-12-02).** El dueño vinculó
   el número de prueba y solo funcionó al décimo intento; las respuestas se sentían lentas (primera respuesta ≈ 31 s,

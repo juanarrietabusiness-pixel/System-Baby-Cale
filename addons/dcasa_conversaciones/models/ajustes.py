@@ -60,6 +60,9 @@ NIVELES_IA = ('rapido', 'inteligente')
 TIPOS_PRECIO = ('entrada', 'salida', 'cache')
 MAX_LECCIONES = 20
 MAX_LARGO_LECCION = 300
+# «Volver a pedir» (decisión del dueño, 2026-12-02; models/recompra.py): a los 20 días del pago, de 7 a 90.
+DIAS_RECOMPRA = 20
+MIN_DIAS_RECOMPRA, MAX_DIAS_RECOMPRA = 7, 90
 # «Máximo de clientes esperándole a la vez» (reparto): de 0 (sin límite) a esto.
 MAX_ESPERANDO_A_LA_VEZ = 50
 
@@ -391,6 +394,18 @@ class JuanAjustes(models.Model):
              'guarda reducida, solo la ven quienes atienden conversaciones, se renueva a lo más una vez por semana, '
              'NUNCA se manda a la IA y se borra con la conversación. Apágalo para dejar de pedirla (las ya guardadas '
              'se quedan).')
+    # «Volver a pedir» (decisión del dueño, 2026-12-02; ver models/recompra.py).
+    recompra_activa = fields.Boolean(
+        'Recordar volver a pedir', default=True, tracking=True,
+        help='A los días de abajo desde que se pagó su compra, el asistente le escribe al cliente por WhatsApp (QR), '
+             'de usted y en horario laboral, para ofrecerle preparar el mismo pedido (dice qué se llevó, sin precios). '
+             'Un mensaje por compra. Nunca a quien pidió que no lo contacten, a quien ya volvió a comprar, a quien '
+             'atiende una persona ni a quien escribió en los últimos dos días. Empieza con las compras que se pagan '
+             'desde que existe esta opción.')
+    recompra_dias = fields.Integer(
+        'Días después de la compra', default=DIAS_RECOMPRA, tracking=True,
+        help='Cuántos días después del pago se le escribe (de 7 a 90). El 31 % de quienes compran vuelve a comprar, '
+             'a los 24 días (mediana, datos del dueño): por eso 20.')
     usuarios_aviso_ids = fields.Many2many(
         'res.users', 'dcasa_juan_ajustes_aviso_rel', 'ajustes_id', 'user_id', string='Avisar por Telegram a',
         domain=[('share', '=', False)],
@@ -495,6 +510,14 @@ class JuanAjustes(models.Model):
                     'El nombre del asistente tiene que ser un nombre: solo letras (puede llevar espacio, apóstrofo o '
                     'guion), de 2 a 30 caracteres. Por ejemplo, «Caleb». Déjalo vacío para que hable solo como la '
                     'tienda.'))
+
+    @api.constrains('recompra_dias')
+    def _check_recompra_dias(self):
+        for registro in self:
+            if not MIN_DIAS_RECOMPRA <= registro.recompra_dias <= MAX_DIAS_RECOMPRA:
+                raise ValidationError(self.env._(
+                    'Los días para recordar volver a pedir van de %(minimo)s a %(maximo)s.',
+                    minimo=MIN_DIAS_RECOMPRA, maximo=MAX_DIAS_RECOMPRA))
 
     @api.constrains('cotizacion_dias_abierta')
     def _check_cotizacion_dias_abierta(self):

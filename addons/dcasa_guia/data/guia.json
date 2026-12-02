@@ -3869,6 +3869,26 @@
    ]
   },
   {
+   "id": "juan-volver-a-pedir",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Recordarle a quien compró que puede volver a pedir",
+   "logras": "A los días que elijas desde que pagó su compra (20 de fábrica), el asistente le escribe al cliente por WhatsApp, de usted y en horario de la tienda: le dice qué se llevó y le ofrece prepararle lo mismo. Un mensaje por compra.",
+   "nota": "En Ajustes de Juan, en «Volver a pedir (clientes que compraron)»: «Recordar volver a pedir» y «Días después de la compra». No le escribe a quien pidió que no lo contacten, a quien ya volvió a comprar, a quien atiende una persona ni a quien escribió en los últimos dos días. Solo por WhatsApp (QR) y a quien ya tiene un chat con la tienda. También se lo puedes preguntar o pedir a Brian.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
+   },
+   "brian": "¿Está encendido el recordatorio de volver a pedir?",
+   "palabras": [
+    "volver a pedir",
+    "volver a comprar",
+    "recompra",
+    "recordatorio",
+    "clientes que compraron",
+    "repetir pedido"
+   ]
+  },
+  {
    "id": "juan-abrir-chat",
    "categoria": "tienda",
    "grupo": "Conversaciones",

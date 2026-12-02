@@ -23,6 +23,8 @@ from . import sale_origen
 from . import herramientas_conversaciones
 # Brian/MCP carga los contactos del CRM viejo sin duplicar (2026-12-02).
 from . import herramientas_importar_contactos
+# «Volver a pedir»: el asistente le escribe a quien compró, a los 20 días del pago (2026-12-02).
+from . import recompra, herramientas_recompra
 # El horario de la tienda en el sitio (Visítanos y el pie), de estos mismos ajustes (2026-11-13).
 from . import horario_sitio
 # Solo para el entorno de prueba.

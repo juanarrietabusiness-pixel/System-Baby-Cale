@@ -992,6 +992,19 @@ Juan), `texto_privacidad_corto` (se agrega a la primera respuesta), `palabras_pr
 `pausa_por_defecto_minutos` (120) y `lecciones` (lo que las vendedoras aprendieron; máximo 20
 líneas; ayudan con el tono y el modo de atender, **nunca** son fuente de precios ni de políticas).
 
+**Volver a pedir** (`recompra_activa`, `recompra_dias`; decisión del dueño de Baby Caleb, 2026-12-02;
+`dcasa_conversaciones/models/recompra.py`). No viaja al Worker: lo decide y lo escribe Odoo. A los `recompra_dias` (20)
+del pago de una factura de cliente que viene de una venta confirmada (`dcasa_pagada_en`, que anota el gancho de pago de
+Odoo), un mensaje por compra (`dcasa_recompra_en`), en horario laboral y por la conversación de WhatsApp (QR) que el
+cliente ya tiene: «Hola, Ana. Le escribe Caleb, de Baby Caleb Panamá. La última vez se llevó … ¿Le gustaría que le
+preparemos el mismo pedido? Si me dice que sí, lo armamos.» Sin precios: si contesta, Juan sigue con su catálogo. Los
+nombres que el catálogo guarda en MAYÚSCULAS van legibles solo en el mensaje (`nombre_legible`: «PAÑALES VELVEE TALLA
+M» → «Pañales Velvee Talla M»; tallas y siglas cortas como RN, XL o 2XL siguen en mayúsculas). Nunca a
+quien tiene «No contactar», a quien volvió a comprar desde ese pago, a quien atiende una persona o espera a una, ni a
+quien escribió en las últimas 48 horas (`HORAS_SIN_ESCRIBIR`); pasados 7 días (`VENTANA_DIAS`) ya no sale. El mensaje
+queda «por enviar» con `autor='bot'` y lo manda el mantenimiento de cada 5 minutos (el mismo camino que los avisos de la
+entrega), a lo más 10 por hora (`MAX_POR_VUELTA`). WhatsApp de la API oficial no: pide una plantilla aprobada de Meta.
+
 ## 9. Qué datos usa Juan y de dónde (para que nadie los invente)
 
 Precios, existencias, medidas, combos, horario, dirección, cifras de Socios, políticas: **solo** de
