@@ -376,7 +376,7 @@ class TestEstadoYConfig(ApiCase):
         self.assertTrue(cuerpo.pop('ok'))
         cuerpo.pop('brian_tienda', None)   # la agrega dcasa_brian_tienda (el chat de la web) si está instalado
         self.assertEqual(set(cuerpo), {
-            'nombre_publico', 'bot_activo_global', 'canales_activos', 'horario', 'seguimiento',
+            'nombre_publico', 'nombre_asistente', 'bot_activo_global', 'canales_activos', 'horario', 'seguimiento',
             'presupuesto_ia_mensual_usd', 'proveedor_ia', 'proveedor_respaldo_ia', 'modelo_rapido',
             'modelo_inteligente', 'modelos_por_defecto', 'precios', 'precios_ia', 'lecciones', 'mensaje_bienvenida',
             'texto_privacidad_corto', 'palabras_prohibidas', 'pausa_por_defecto_minutos', 'guardar_foto_perfil',
