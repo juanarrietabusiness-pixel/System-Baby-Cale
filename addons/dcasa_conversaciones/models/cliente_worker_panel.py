@@ -8,6 +8,8 @@ Rutas del Worker (``juan/src/odoo-panel*.ts``), todas con ``Authorization: Beare
 * ``POST /odoo/embeber``    — la «huella de significado» de unos textos (búsqueda en el conocimiento por significado).
 * ``GET  /odoo/costos``     — gasto de IA del mes, por modelo.
 * ``GET  /odoo/qr``         — el código QR para vincular WhatsApp (NUNCA se escribe en un registro).
+* ``GET  /odoo/whatsapp-estado`` — la salud del puente de WhatsApp: memoria, procesador, colas, reconexiones, QR (solo
+  números y palabras cortas; ni el QR, ni claves, ni la sesión).
 * ``POST /odoo/reiniciar``  — reinicia el puente de WhatsApp.
 * ``POST /odoo/desvincular``— desvincula el número de WhatsApp (hay que escanear otro QR).
 * ``POST /odoo/olvidar``    — el Worker borra su copia de trabajo de UNA conversación (cuando Odoo la elimina).
@@ -153,6 +155,11 @@ class JuanClientePanel(models.AbstractModel):
     @api.model
     def qr(self):
         return self._pedir('GET', '/odoo/qr')
+
+    @api.private
+    @api.model
+    def estado_whatsapp(self):
+        return self._pedir('GET', '/odoo/whatsapp-estado')
 
     @api.private
     @api.model

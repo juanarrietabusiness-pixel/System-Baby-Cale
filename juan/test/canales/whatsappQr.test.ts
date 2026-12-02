@@ -313,3 +313,27 @@ describe("foto de perfil (vía el puente)", () => {
     expect(peticiones).toHaveLength(0);
   });
 });
+
+
+describe("«escribiendo…» por el puente (2026-12-02)", () => {
+  it("composing y paused van a /api/presencia con el token; un grupo o un estado, jamás", async () => {
+    const { peticiones, env } = puenteFalso();
+    await adaptador.escribiendo!("whatsapp_qr", "50760261919", env);
+    await adaptador.dejarDeEscribir!("whatsapp_qr", "50760261919", env);
+    await adaptador.escribiendo!("whatsapp_qr", "120363025246125486@g.us", env);
+    await adaptador.escribiendo!("whatsapp_qr", "status@broadcast", env);
+    expect(peticiones.map((p) => [p.url, p.metodo, p.cuerpo])).toEqual([
+      ["https://puente/api/presencia", "POST", { para: "50760261919", estado: "composing" }],
+      ["https://puente/api/presencia", "POST", { para: "50760261919", estado: "paused" }],
+    ]);
+    expect(tokensIguales(tokenDelPuente(new Request("https://x", { headers: peticiones[0].cabeceras })), WA_TOKEN)).toBe(true);
+  });
+
+  it("nunca lanza: puente caído, error del puente o sin binding", async () => {
+    const caido = { WA_TOKEN, PUENTE: { fetch: async () => { throw new Error("red caída"); } } } as unknown as Env;
+    await expect(adaptador.escribiendo!("whatsapp_qr", "50760261919", caido)).resolves.toBeUndefined();
+    const { env } = puenteFalso(() => Response.json({ error: "No hay conexión con WhatsApp." }, { status: 409 }));
+    await expect(adaptador.dejarDeEscribir!("whatsapp_qr", "50760261919", env)).resolves.toBeUndefined();
+    await expect(adaptador.escribiendo!("whatsapp_qr", "50760261919", { WA_TOKEN } as unknown as Env)).resolves.toBeUndefined();
+  });
+});

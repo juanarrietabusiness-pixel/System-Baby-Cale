@@ -24,6 +24,8 @@ function stubFalso(sobre: Partial<Record<keyof PuenteStub, any>> = {}) {
     qr: f({ status: 200, cuerpo: { qr: "data:image/png;base64,QQQ" } }),
     enviar: f({ status: 200, cuerpo: { ok: true, ids: ["A"] } }),
     fotoPerfil: f({ status: 200, cuerpo: { ok: true, mime: "image/jpeg", base64: "QUJD" } }),
+    presencia: f({ status: 200, cuerpo: { ok: true } }),
+    sesionNueva: f({ ok: true, borradas: 3, copia: "c9" }),
     desvincular: f({ status: 200, cuerpo: { ok: true } }),
     matar: f({ reiniciosForzados: 2 }),
     copiarAhora: f({ copia: "2026-10-09T03-17-00Z", filas: 3, r2: { subida: false, motivo: "apagado" } }),
@@ -110,6 +112,7 @@ describe("autenticación de /api/* (WA_TOKEN, en tiempo constante)", () => {
     ["GET", "/api/qr"],
     ["POST", "/api/enviar"],
     ["POST", "/api/foto-perfil"],
+    ["POST", "/api/presencia"],
     ["POST", "/api/desvincular"],
     ["POST", "/api/reiniciar"],
     ["GET", "/api/copias"],
@@ -194,6 +197,14 @@ describe("/api/*: lo que ve Juan", () => {
     expect(stub.enviar).toHaveBeenCalledWith(c);
     expect(r.status).toBe(200);
     expect(await cuerpo(r)).toEqual({ ok: true, ids: ["A"] });
+  });
+
+  it("POST /api/presencia: pasa el cuerpo tal cual al Durable Object y devuelve su respuesta", async () => {
+    const stub = stubFalso();
+    const c = JSON.stringify({ para: "60261919", estado: "composing" });
+    const r = await api(envBase(), stub, "/api/presencia", { method: "POST", body: c });
+    expect(r.status).toBe(200);
+    expect(stub.presencia).toHaveBeenCalledWith(c);
   });
 
   it("POST /api/foto-perfil: pasa el cuerpo TAL CUAL y devuelve la respuesta (también el 404 de «sin foto»)", async () => {
@@ -341,6 +352,19 @@ describe("/puente/*: lo que llama el contenedor", () => {
       expect((await puente(env, stub, "/puente/kv-lote", { method: "POST", body: JSON.stringify(mal) })).status).toBe(400);
     }
     expect((await puente(env, stub, "/puente/kv-lote", { method: "POST", body: "no json" })).status).toBe(400);
+  });
+
+  it("sesión nueva (al desvincular): con la época del contenedor; un 409 de escritor obsoleto pasa tal cual", async () => {
+    const stub = stubFalso();
+    const r = await puente(envBase(), stub, "/puente/sesion-nueva", { method: "POST", body: "{}", epoca: "4" });
+    expect(r.status).toBe(200);
+    expect(await cuerpo(r)).toEqual({ ok: true, borradas: 3, copia: "c9" });
+    expect(stub.sesionNueva).toHaveBeenCalledWith("4");
+    const zombi = stubFalso({ sesionNueva: vi.fn(async () => ({ ok: false, status: 409, error: "Escritor obsoleto" })) });
+    expect((await puente(envBase(), zombi, "/puente/sesion-nueva", { method: "POST", body: "{}", epoca: "3" })).status).toBe(409);
+    // Con WA_TOKEN (la puerta de Juan) no se puede borrar la sesión.
+    const conApi = await api(envBase(), stub, "/puente/sesion-nueva", { method: "POST", body: "{}" });
+    expect(conApi.status).toBe(401);
   });
 
   it("enviados recientes", async () => {

@@ -65,6 +65,7 @@ function contenedor(d: Do, conexion: string | null = "conectada", extra: Record<
       const n = (c.chunks?.length ?? 0) + (c.medios?.length ?? 0);
       return jsonResp({ ok: true, ids: Array.from({ length: n }, (_, i) => `ID${i + 1}`), id_mensaje: `ID${n}`, enviados: { chunks: c.chunks?.length ?? 0, medios: c.medios?.length ?? 0 } });
     }
+    if (u.pathname === "/presencia") return jsonResp({ ok: true });
     if (u.pathname === "/foto-perfil") {
       const c = JSON.parse(String(init?.body));
       return c.para === "sin-foto" ? jsonResp({ ok: false, error: "sin foto de perfil" }, 404) : jsonResp({ ok: true, mime: "image/jpeg", base64: "QUJD" });
@@ -323,6 +324,34 @@ describe("la vigilancia", () => {
     expect(d.paradas).toHaveLength(1);
     expect(d.arranques).toHaveLength(2);
     expect((await d.diario()).reiniciosForzados).toBe(1);
+  });
+
+  it("vinculando (sin sesión vinculada o con un QR reciente): ni pide reconectar ni destruye, aunque pase la gracia", async () => {
+    const { d } = await montar();
+    contenedor(d, "conectada");
+    await d.vigilar();
+    avanzar(11 * MIN); // fuera de la gracia del arranque
+    // Entre una tanda de códigos y la siguiente, o instalando lo recién escaneado: «cerrada», pero vinculando.
+    contenedor(d, "cerrada", { vinculando: true });
+    for (let i = 0; i < 60; i++) {
+      await d.vigilar();
+      avanzar(30_000);
+    }
+    expect(d.llamadas.filter((l: any) => l.url.endsWith("/reconectar"))).toHaveLength(0);
+    expect(d.paradas).toHaveLength(0);
+    // Deja de estar vinculando (pasaron 5 min sin QR y la sesión estaba vinculada): vuelve la vigilancia de siempre.
+    contenedor(d, "cerrada", { vinculando: false });
+    await d.vigilar();
+    expect(d.paradas.length + d.llamadas.filter((l: any) => l.url.endsWith("/reconectar")).length).toBeGreaterThan(0);
+  });
+
+  it("el estado público trae la salud del QR (cuántos, edad) y si está vinculando, sin el QR", async () => {
+    const { d } = await montar();
+    contenedor(d, "esperando-qr", { vinculando: true, qr: { generados: 3, edadS: 12, venceEnS: 8, enPausa: false } });
+    await d.vigilar();
+    const e: any = await d.estadoPublico();
+    expect(e.contenedor).toMatchObject({ vinculando: true, qr: { generados: 3, edadS: 12, venceEnS: 8 } });
+    expect(JSON.stringify(e)).not.toContain("data:image");
   });
 
   it("caído tras haber estado conectado: primero pide reconectar (lo barato)", async () => {
@@ -770,6 +799,48 @@ describe("enviar: ritmo y topes", () => {
     expect((await d.enviar(cuerpo("60269002", ["otra cosa"]))).status).toBe(200);
   });
 
+  describe("«escribiendo…» (presencia)", () => {
+    const presencia = (para: string, estado = "composing") => JSON.stringify({ para, estado });
+    const aPresencia = (d: Do) => d.llamadas.filter((l: any) => l.url.endsWith("/presencia"));
+
+    it("solo a quien nos escribió: a un «frío» jamás (y no cuesta ningún mensaje del cupo)", async () => {
+      const { d } = await listo();
+      expect(await d.presencia(presencia("60261919"))).toMatchObject({ status: 200, cuerpo: { ignorada: expect.stringContaining("no nos ha escrito") } });
+      expect(aPresencia(d)).toHaveLength(0);
+      await d.marcarEntrante("50760261919");
+      expect(await d.presencia(presencia("60261919"))).toMatchObject({ status: 200, cuerpo: { ok: true } });
+      expect(aPresencia(d)).toHaveLength(1);
+      expect(JSON.parse(aPresencia(d)[0].cuerpo)).toEqual({ para: "60261919", estado: "composing" });
+      expect((await d.estadoPublico() as any).cuotas.ultimas_24h).toBe(0);
+    });
+
+    it("si ya no se le podría contestar (tope del día), no hay «escribiendo»; el tope del minuto no lo frena", async () => {
+      const { d } = await listo({ LIMITE_POR_DIA: "2", LIMITE_POR_MINUTO: "2" });
+      await d.marcarEntrante("50760261919");
+      await d.marcarEntrante("50760262020");
+      expect((await d.enviar(cuerpo("60262020", ["1", "2"]))).status).toBe(200); // minuto y día llenos
+      expect(await d.presencia(presencia("60261919"))).toMatchObject({ cuerpo: { ignorada: expect.stringContaining("día") } });
+      expect(aPresencia(d)).toHaveLength(0);
+      const { d: d2 } = await listo({ LIMITE_POR_MINUTO: "2" });
+      await d2.marcarEntrante("50760261919");
+      await d2.marcarEntrante("50760262020");
+      expect((await d2.enviar(cuerpo("60262020", ["1", "2"]))).status).toBe(200); // solo el minuto lleno
+      expect(await d2.presencia(presencia("60261919"))).toMatchObject({ cuerpo: { ok: true } });
+      expect(aPresencia(d2)).toHaveLength(1);
+    });
+
+    it("«paused» pasa siempre; estado o destino inválido es 400; con el contenedor apagado, 409 sin encenderlo", async () => {
+      const { d, ctx } = await listo();
+      expect((await d.presencia(presencia("60261919", "paused"))).status).toBe(200);
+      expect((await d.presencia(presencia("60261919", "bailando"))).status).toBe(400);
+      expect((await d.presencia(presencia("120363025246125486@g.us", "paused"))).status).toBe(400);
+      ctx.container.running = false;
+      const arranques = d.arranques.length;
+      expect((await d.presencia(presencia("60261919", "paused"))).status).toBe(409);
+      expect(d.arranques.length).toBe(arranques);
+    });
+  });
+
   it("lo que no salió se devuelve al tope (un fallo del contenedor no gasta cuota)", async () => {
     const { d } = await listo({ LIMITE_POR_DIA: "3", LIMITE_POR_MINUTO: "60" });
     d.manejador = () => jsonResp({ ok: false, error: "No hay conexión con WhatsApp.", estado: "cerrada" }, 409);
@@ -884,6 +955,17 @@ describe("estado público", () => {
     expect(e.contenedor).toMatchObject({ error: expect.stringContaining("4 s") });
   });
 
+  it("QR que tarda con una sesión ya guardada: «ocupado» (instalando lo recién escaneado), no «arrancando»", async () => {
+    const { d } = await montar();
+    contenedor(d, "cerrada");
+    await d.vigilar(); // época 1
+    await d.kvSet("creds", '{"me":{"id":"x"}}', "1");
+    d.manejador = () => new Promise<Response>(() => {});
+    const p = d.qr();
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(await p).toEqual({ status: 202, cuerpo: { qr: null, estado: "ocupado" } });
+  });
+
   it("QR: lo pasa tal cual; si tarda, devuelve 202 «arrancando»", async () => {
     const { d } = await montar();
     contenedor(d, "esperando-qr");
@@ -892,6 +974,41 @@ describe("estado público", () => {
     const p = d.qr();
     await vi.advanceTimersByTimeAsync(4100);
     expect(await p).toEqual({ status: 202, cuerpo: { qr: null, estado: "arrancando" } });
+  });
+
+  it("desvincular: si el contenedor no termina a tiempo, 504 claro (no deja colgada la pantalla)", async () => {
+    const { d } = await montar();
+    contenedor(d, "conectada");
+    await d.vigilar();
+    d.manejador = () => new Promise<Response>(() => {});
+    const p = d.desvincular();
+    await vi.advanceTimersByTimeAsync(20_100);
+    expect((await p).status).toBe(504);
+  });
+
+  it("sesión nueva (al desvincular): borra TODO lo de la identidad vieja con copia antes; solo el escritor vigente", async () => {
+    const { d } = await montar();
+    contenedor(d);
+    await d.vigilar(); // época 1
+    await d.kvLote({ escribir: { creds: '{"me":{"id":"x"}}', "pre-key-1": "a", "pre-key-2": "b", "session-50760261919.0": "s" } }, "1");
+    expect(await d.sesionNueva("0")).toMatchObject({ ok: false, status: 409 }); // un zombi no borra nada
+    expect(await d.kvGet("creds")).not.toBe(null);
+    const r = await d.sesionNueva("1");
+    expect(r).toMatchObject({ ok: true, borradas: 4 });
+    expect((r as any).copia).toBeTruthy();
+    for (const k of ["creds", "pre-key-1", "session-50760261919.0"]) expect(await d.kvGet(k)).toBe(null);
+    expect((await d.listarCopias())[0]).toMatchObject({ filas: 4 }); // se puede volver atrás (/api/restaurar)
+    expect(await d.sesionNueva("1")).toMatchObject({ ok: true, borradas: 0, copia: null }); // vacía: sin copia
+  });
+
+  it("sesión nueva: el respaldo de la poda (pre-keys de la identidad vieja) también se va", async () => {
+    const { d } = await montar();
+    contenedor(d);
+    await d.vigilar();
+    await d.kvLote({ escribir: Object.fromEntries(Array.from({ length: 1100 }, (_, i) => [`pre-key-${i}`, "x"])) }, "1");
+    await d.podar();
+    await d.sesionNueva("1");
+    expect(await d.deshacerPoda()).toMatchObject({ restauradas: 0 });
   });
 
   it("desvincular pide al contenedor cerrar la sesión", async () => {

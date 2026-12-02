@@ -11,8 +11,10 @@ import { EncabezadoJuan } from "./resumen";
 import { iconoDeCanal, mensajeDeError } from "./utilidades";
 
 const CADA_CUANTO_REFRESCA = 30_000;
-const CADA_CUANTO_QR = 4_000;
-const MAX_INTENTOS_QR = 45; // unos 3 minutos; después hay que pedirlo de nuevo
+// El QR se pide cada 2 s mientras se muestra (2026-12-02: antes 4 s y se rendía a los ~3 min). Mientras la pantalla lo
+// pide, el puente sigue generando códigos; si nadie lo pide en 5 min, se queda quieto hasta el próximo «Mostrar».
+const CADA_CUANTO_QR = 2_000;
+const DURANTE_CUANTO_QR = 5 * 60_000;
 
 const NOMBRES_DE_ESTADO_DEL_QR = {
     necesita_qr: "Esperando que lo escanees",
@@ -21,10 +23,13 @@ const NOMBRES_DE_ESTADO_DEL_QR = {
     conectada: "WhatsApp está conectado",
     arrancando: "El puente está arrancando…",
     apagado: "El puente está apagado",
-    desvinculada: "El número está desvinculado: escanea un código nuevo",
+    desvinculada: "El número está desvinculado: preparando un código nuevo…",
     desconectado: "Reconectando…",
     cerrada: "Reconectando…",
     iniciando: "El puente está arrancando…",
+    generando: "Preparando un código nuevo…",
+    vinculando: "Vinculando… no cierres esta pantalla ni toques nada en el teléfono",
+    ocupado: "El puente está terminando de instalar la sesión. Espera un momento; no lo reinicies",
 };
 
 export class ConexionesJuan extends Component {
@@ -42,7 +47,7 @@ export class ConexionesJuan extends Component {
             datos: null,
             cargando: true,
             error: null,
-            qr: { visible: false, cargando: false, imagen: null, estado: null, mensaje: null, intentos: 0 },
+            qr: { visible: false, cargando: false, imagen: null, estado: null, mensaje: null, desde: 0, vence: null, restante: null },
             trabajando: null, // "reiniciar" | "desvincular"
         });
         onMounted(() => {
@@ -53,6 +58,8 @@ export class ConexionesJuan extends Component {
             clearInterval(this.reloj);
             this.detenerQr();
         });
+        // La cuenta atrás del código se mueve cada segundo entre una pregunta y otra.
+        this.relojCuenta = null;
     }
 
     get d() {
@@ -102,7 +109,9 @@ export class ConexionesJuan extends Component {
     // --- El código QR ---------------------------------------------------------------------------------
 
     mostrarQr() {
-        Object.assign(this.state.qr, { visible: true, imagen: null, estado: null, mensaje: null, intentos: 0 });
+        this.detenerQr();
+        Object.assign(this.state.qr, { visible: true, imagen: null, estado: null, mensaje: null, desde: Date.now(), vence: null, restante: null });
+        this.relojCuenta = setInterval(() => this.contar(), 1000);
         this.pedirQr();
     }
 
@@ -112,8 +121,18 @@ export class ConexionesJuan extends Component {
     }
 
     detenerQr() {
+        // Una pregunta que todavía viaja de la vuelta anterior no arma otra vuelta en paralelo.
+        this.vueltaQr = (this.vueltaQr || 0) + 1;
         clearTimeout(this.temporizadorQr);
         this.temporizadorQr = null;
+        clearInterval(this.relojCuenta);
+        this.relojCuenta = null;
+    }
+
+    /** Segundos que le quedan al código que se ve (el puente dice cuánto vale cada uno). */
+    contar() {
+        const q = this.state.qr;
+        q.restante = q.imagen && q.vence ? Math.max(0, Math.ceil((q.vence - Date.now()) / 1000)) : null;
     }
 
     async pedirQr() {
@@ -121,32 +140,51 @@ export class ConexionesJuan extends Component {
         if (!qr.visible) {
             return;
         }
+        const vuelta = this.vueltaQr;
         qr.cargando = true;
         try {
             const r = await this.orm.silent.call("dcasa.juan.panel", "qr", []);
+            if (vuelta !== this.vueltaQr) {
+                return;
+            }
             qr.imagen = r.qr || null;
             qr.estado = r.estado;
             qr.mensaje = r.ok ? r.mensaje : r.mensaje || "No pude pedir el código.";
+            qr.vence = r.qr && typeof r.vence_en_s === "number" ? Date.now() + r.vence_en_s * 1000 : null;
         } catch (error) {
+            if (vuelta !== this.vueltaQr) {
+                return;
+            }
             qr.mensaje = mensajeDeError(error);
             qr.imagen = null;
+            qr.vence = null;
         } finally {
             qr.cargando = false;
         }
-        qr.intentos++;
+        this.contar();
         if (["conectado", "conectada"].includes(qr.estado)) {
             qr.imagen = null;
+            this.detenerQr();
             this.notification.add("WhatsApp quedó conectado.", { type: "success" });
             this.cargar(true);
             return;
         }
-        if (qr.visible && qr.intentos < MAX_INTENTOS_QR) {
-            this.temporizadorQr = setTimeout(() => this.pedirQr(), CADA_CUANTO_QR);
+        if (!qr.visible) {
+            return;
         }
+        if (this.qrVencio) {
+            // Sin pedidos, el puente deja de generar códigos a los 5 min: se para aquí también (vuelve con «Pedir un código nuevo»).
+            this.detenerQr();
+            qr.imagen = null;
+            return;
+        }
+        this.temporizadorQr = setTimeout(() => this.pedirQr(), CADA_CUANTO_QR);
     }
 
     get qrVencio() {
-        return this.state.qr.visible && this.state.qr.intentos >= MAX_INTENTOS_QR;
+        // «Vinculando» (ya se escaneó) no vence: se sigue preguntando hasta que conecte.
+        const q = this.state.qr;
+        return q.visible && q.estado !== "vinculando" && q.estado !== "ocupado" && Date.now() - q.desde >= DURANTE_CUANTO_QR;
     }
 
     // --- Reiniciar y desvincular (siempre con confirmación) ------------------------------------------------
@@ -169,7 +207,12 @@ export class ConexionesJuan extends Component {
             confirmLabel: "Sí, desvincular",
             confirmClass: "btn-danger",
             cancelLabel: "No, dejarlo conectado",
-            confirm: () => this.accion("desvincular", "desvincular_puente", "El número quedó desvinculado. Muestra el QR para conectarlo de nuevo."),
+            confirm: async () => {
+                // El puente abre solo una sesión nueva (2026-12-02): el QR aparece aquí mismo en unos segundos, sin «Reiniciar».
+                if (await this.accion("desvincular", "desvincular_puente", "El número quedó desvinculado. En unos segundos aparece aquí un código nuevo para vincularlo otra vez.")) {
+                    this.mostrarQr();
+                }
+            },
             cancel: () => {},
         });
     }
@@ -180,8 +223,10 @@ export class ConexionesJuan extends Component {
             await this.orm.call("dcasa.juan.panel", metodo, []);
             this.notification.add(exito, { type: "success" });
             await this.cargar(true);
+            return true;
         } catch (error) {
             this.notification.add(mensajeDeError(error), { type: "danger" });
+            return false;
         } finally {
             this.state.trabajando = null;
         }

@@ -55,6 +55,16 @@ export function crearClienteKv(puente, BufferJSON) {
     async del(/** @type {string} */ clave) {
       await puente(`/puente/kv?clave=${encodeURIComponent(clave)}`, { method: "DELETE" });
     },
+    /**
+     * Borra TODA la sesión guardada (credenciales, llaves de Signal, pre-keys, estado de la app), con una copia antes,
+     * del lado del Worker. Es lo que se hace al desvincular: las llaves de la identidad vieja no le sirven a la nueva y,
+     * si se quedaran, la poda de pre-keys (que conserva las de número más alto) podría quedarse justo con las viejas.
+     */
+    async sesionNueva() {
+      const r = await puente("/puente/sesion-nueva", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      if (!r.ok) throw new Error(`sesionNueva → ${r.status} · ${await porQue(r)}`);
+      return r.json();
+    },
     async lote(/** @type {{ leer?: string[], escribir?: Record<string, string>, borrar?: string[] }} */ cuerpo) {
       const r = await puente("/puente/kv-lote", {
         method: "POST",
@@ -68,19 +78,95 @@ export function crearClienteKv(puente, BufferJSON) {
 }
 
 /**
+ * @typedef {{
+ *   state: any,
+ *   saveCreds: () => Promise<void>,
+ *   veniaGuardada: boolean,
+ *   deMemoria: boolean,
+ *   esperarEscrituras: (maxMs: number) => Promise<boolean>,
+ * }} EstadoRemoto
+ */
+
+/**
  * @param {ReturnType<typeof crearClienteKv>} kv
  * @param {{ BufferJSON: any, initAuthCreds: () => any, proto: any }} baileys
- * @param {{ alEscribir?: (escritas: string[], borradas: string[]) => void }} [opciones]
+ * @param {{ alEscribir?: (escritas: string[], borradas: string[]) => void, credsEnMemoria?: any }} [opciones]
  *   `alEscribir` se entera de cada lote guardado (solo las CLAVES, nunca los valores): con eso
  *   el /estado cuenta cuántas llaves se escriben y de qué clase (ver lib/llaves.mjs).
- * @returns {Promise<{ state: any, saveCreds: () => Promise<void>, veniaGuardada: boolean }>}
+ *
+ *   `credsEnMemoria`: las credenciales del socket anterior. La carrera del 515 (2026-12-02): justo después de
+ *   escanear, WhatsApp pide reiniciar la conexión (515) y el puente reconecta en 1 s, RELEYENDO las credenciales del
+ *   Worker. Si la escritura de las credenciales recién vinculadas todavía no había llegado, se leían las de antes (sin
+ *   vincular) y el teléfono veía fallar el vínculo o salía un QR nuevo. Quien reconecta espera antes las escrituras
+ *   (`esperarEscrituras`); y si aun así lo guardado no está vinculado pero lo de memoria sí, se usa lo de memoria (y se
+ *   vuelve a guardar). Al desvincular NO se pasa: ahí lo de memoria es justo lo que hay que olvidar.
+ * @returns {Promise<EstadoRemoto>}
  */
-export async function crearEstadoRemoto(kv, { BufferJSON, initAuthCreds, proto }, { alEscribir } = {}) {
+export async function crearEstadoRemoto(kv, { BufferJSON, initAuthCreds, proto }, { alEscribir, credsEnMemoria } = {}) {
   const guardadas = await kv.get("creds");
-  const creds = guardadas || initAuthCreds();
+  const deMemoria = Boolean(credsEnMemoria?.me?.id) && !guardadas?.me?.id;
+  const creds = deMemoria ? credsEnMemoria : guardadas || initAuthCreds();
+
+  /**
+   * Las escrituras en vuelo (credenciales y llaves). Quien reconecta las espera: releer la sesión mientras todavía
+   * viaja una escritura es leer una sesión vieja.
+   * @type {Set<Promise<unknown>>}
+   */
+  const enVuelo = new Set();
+  /** @template T @param {Promise<T>} p @returns {Promise<T>} */
+  const seguir = (p) => {
+    enVuelo.add(p);
+    p.then(
+      () => enVuelo.delete(p),
+      () => enVuelo.delete(p),
+    );
+    return p;
+  };
+
+  // Las credenciales se guardan EN ORDEN, una tras otra: dos escrituras sueltas pueden llegar al revés y la vieja
+  // pisaría a la nueva. Cada turno serializa `creds` en el momento de ir, así que siempre viaja lo último.
+  /** @type {Promise<unknown>} */
+  let cadenaCreds = Promise.resolve();
+  const saveCreds = () => {
+    const turno = cadenaCreds.then(async () => {
+      await kv.set("creds", creds);
+      try {
+        alEscribir?.(["creds"], []);
+      } catch {
+        /* contar es una ayuda */
+      }
+    });
+    cadenaCreds = turno.catch(() => {});
+    return seguir(turno);
+  };
+
+  /**
+   * Espera a que terminen las escrituras en vuelo, como mucho `maxMs`. `true` = todo quedó guardado (o falló, pero
+   * ya no viaja nada); `false` = se acabó el tiempo con algo todavía en camino.
+   * @param {number} maxMs
+   */
+  async function esperarEscrituras(maxMs) {
+    const pendientes = [...enVuelo];
+    if (pendientes.length === 0) return true;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let reloj;
+    const tope = new Promise((r) => {
+      reloj = setTimeout(() => r(false), maxMs);
+    });
+    try {
+      return /** @type {boolean} */ (await Promise.race([Promise.allSettled(pendientes).then(() => true), tope]));
+    } finally {
+      clearTimeout(reloj);
+    }
+  }
+
+  // Lo de memoria ya estaba vinculado y lo guardado no: se guarda otra vez (la escritura que se perdió).
+  if (deMemoria) saveCreds().catch(() => {});
 
   return {
     veniaGuardada: Boolean(guardadas),
+    deMemoria,
+    esperarEscrituras,
     state: {
       creds,
       keys: {
@@ -109,36 +195,32 @@ export async function crearEstadoRemoto(kv, { BufferJSON, initAuthCreds, proto }
           return salida;
         },
         // El lote entero en una petición: es el camino de las 812 llaves del emparejamiento.
-        set: async (/** @type {Record<string, Record<string, any>>} */ datos) => {
-          /** @type {Record<string, string>} */
-          const escribir = {};
-          /** @type {string[]} */
-          const borrar = [];
-          for (const tipo in datos) {
-            for (const id in datos[tipo]) {
-              const valor = datos[tipo][id];
-              const clave = `${tipo}-${id}`;
-              if (valor) escribir[clave] = JSON.stringify(valor, BufferJSON.replacer);
-              else borrar.push(clave);
-            }
-          }
-          if (!Object.keys(escribir).length && !borrar.length) return;
-          await kv.lote({ escribir, borrar });
-          try {
-            alEscribir?.(Object.keys(escribir), borrar);
-          } catch {
-            // Contar es una ayuda: nunca puede romper el guardado de la sesión.
-          }
-        },
+        set: (/** @type {Record<string, Record<string, any>>} */ datos) =>
+          seguir(
+            (async () => {
+              /** @type {Record<string, string>} */
+              const escribir = {};
+              /** @type {string[]} */
+              const borrar = [];
+              for (const tipo in datos) {
+                for (const id in datos[tipo]) {
+                  const valor = datos[tipo][id];
+                  const clave = `${tipo}-${id}`;
+                  if (valor) escribir[clave] = JSON.stringify(valor, BufferJSON.replacer);
+                  else borrar.push(clave);
+                }
+              }
+              if (!Object.keys(escribir).length && !borrar.length) return;
+              await kv.lote({ escribir, borrar });
+              try {
+                alEscribir?.(Object.keys(escribir), borrar);
+              } catch {
+                // Contar es una ayuda: nunca puede romper el guardado de la sesión.
+              }
+            })(),
+          ),
       },
     },
-    saveCreds: async () => {
-      await kv.set("creds", creds);
-      try {
-        alEscribir?.(["creds"], []);
-      } catch {
-        /* contar es una ayuda */
-      }
-    },
+    saveCreds,
   };
 }

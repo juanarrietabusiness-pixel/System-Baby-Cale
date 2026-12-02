@@ -167,6 +167,12 @@ async function rutasDelContenedor(request: Request, env: Env, s: PuenteStub, rut
     return r.ok ? json(200, r) : json(r.status, { error: r.error });
   }
 
+  // «Desvincular»: borra la sesión guardada ENTERA (con copia) para empezar una nueva. Solo el escritor vigente.
+  if (ruta === "/puente/sesion-nueva" && request.method === "POST") {
+    const r = await s.sesionNueva(epoca);
+    return r.ok ? json(200, r) : json(r.status, { error: r.error });
+  }
+
   // Los ids que el puente ya envió: el contenedor los carga al arrancar para no tomar el
   // eco de un mensaje suyo por una respuesta escrita por una persona.
   if (ruta === "/puente/enviados" && request.method === "GET") {
@@ -233,6 +239,11 @@ async function rutasDeApi(request: Request, env: Env, s: PuenteStub, ruta: strin
   if (ruta === "/api/enviar" && request.method === "POST") {
     const r = await s.enviar(await request.text());
     return json(r.status, r.cuerpo, r.status === 429 || r.status === 503 ? { "retry-after": String(retryAfter(r.cuerpo)) } : {});
+  }
+
+  if (ruta === "/api/presencia" && request.method === "POST") {
+    const r = await s.presencia(await request.text());
+    return json(r.status, r.cuerpo);
   }
 
   if (ruta === "/api/foto-perfil" && request.method === "POST") {

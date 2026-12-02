@@ -70,9 +70,11 @@ Hazlo **solo cuando hayas decidido el número** y con el asistente ya probado.
 
 1. En el teléfono del negocio: **WhatsApp → Ajustes → Dispositivos vinculados → Vincular un dispositivo**.
 2. Pide el código QR (en Odoo, cuando esa pantalla esté lista; mientras tanto lo pide quien opera, apéndice A).
-3. Apunta la cámara del teléfono al código. **El código vence a los 45 segundos**: si el teléfono dice
-   «Revisa tu conexión y vuelve a intentarlo», casi seguro el código ya estaba vencido; pide uno nuevo
-   y escanea enseguida.
+3. Apunta la cámara del teléfono al código. **Cada código dura poco** (el primero 60 segundos, los siguientes 20) y
+   la pantalla te muestra cuánto le queda; cuando se acaba, sale otro solo. Si el teléfono dice «Revisa tu conexión y
+   vuelve a intentarlo», escanea el código que se ve ahora.
+   Tras escanear, la pantalla dice **«Vinculando…»**: no la cierres ni toques nada en el teléfono hasta que diga
+   conectado (el puente está guardando la vinculación y subiendo sus llaves).
 4. En unos segundos el estado pasa a **conectado**. Entonces en la lista de dispositivos del teléfono verás
    uno llamado **DCASA Panama**.
 5. **La prueba que de verdad cuenta:** desde **otro** teléfono, escríbele al número. El asistente tiene que
@@ -272,11 +274,12 @@ siempre en la cabecera `Authorization: Bearer`; **nunca en la URL** (no se acept
 |---|---|
 | `GET /health` | «ok». Sin token. |
 | `GET /api/estado` | `estado` (`conectado` · `necesita_qr` · `desconectado` · `iniciando` · `apagado` · `sin_configurar`), `conectado`, `ocupado` (sin conexión pero avanzando: no reiniciar), `desconectado_min`/`desconectado_desde`, la sesión (`vinculado`, `instalacionCompleta`, `siguiente`, `sinSubir`, `preKeys`…), contadores, cuota, copias, `pendientes`, `secretos_faltantes`. Además (2026-11-24): `contenedor.metricas` (memoria rss/heap y pico, % de CPU de un núcleo —en `lite` el techo es ~6 %—, atraso del bucle de eventos, llaves escritas por clase y mensajes en los últimos 15 min, colas, reconexiones de la última hora, minutos desde el último mensaje), `contenedor.sincronizando`/`intentoEnCurso`/`ultimaReconexion` (atrasados atendidos y sin contestar), `ultimas_metricas` (la última lectura, aunque el contenedor ya no conteste), `actividad` (lo que escribió la sesión: últimos 15 min y hora por hora de las últimas 24 h; si una hora solo tiene `preKeysNuevas`, estaba en bucle), `paciencia` (gracia, reinicios seguidos, cuánto falta para el próximo martillo), `alarmas` y `poda` (respaldo y última poda). Sin `WA_TOKEN` configurado responde igual, sin token, pero solo con los **nombres** que faltan. |
-| `GET /api/qr` | El QR como imagen (`data:image/png;base64,…`) mientras sirve (<45 s); `null` si ya está conectado. Sin caché. Nunca se imprime en registros. |
+| `GET /api/qr` | El QR como imagen (`data:image/png;base64,…`) mientras sirve (60 s el primero de la tanda, 20 s los demás, lo que Baileys lo deja vivo) con `venceEnMs`; `null` si ya está conectado o si su conexión se cerró. `estado`: `esperando-qr`, `vinculando` (ya se escaneó), `generando` (preparando otro), `conectada`… Pedirlo es lo que mantiene vivas las tandas de códigos (ver «QR a pedido»). Sin caché. Nunca se imprime en registros. |
+| `POST /api/presencia` | `{para, estado:"composing"\|"paused"}`: «escribiendo…» mientras Juan piensa. El puente lo repite cada 10 s hasta que empieza el envío, llega `paused` o pasan 90 s. Solo a quien nos escribió y si todavía se le puede contestar (topes del día y de la persona); no escribe mensajes ni gasta cupo. |
 | `POST /api/foto-perfil` | `{para}` (celular, jid de persona o `@lid`) → 200 `{ok, mime, base64}` con la foto pequeña de WhatsApp (`profilePictureUrl(jid,'preview')`, bajada solo de `pps.whatsapp.net` / `mmg.whatsapp.net`, hasta 300 KB); 404 si no tiene foto o no la deja ver (lo normal); 400 destino inválido (grupos y estados nunca); 409 sin conexión; 502 la descarga falló. No escribe nada ni cuenta para los topes de envío. |
 | `POST /api/enviar` | `{para, chunks:[…], medios?:[{tipo:"imagen\|documento", url, nombre?, mime?, pie?}]}`. Respuestas: 200 `{ok, id_mensaje, ids, enviados}`; 400 cuerpo inválido; 409 sin conexión; 422 medio rechazado; 429 tope (`Retry-After`); 502 falla (con `parcial` e `ids` de lo que sí salió); 503 apagado o cola llena. |
 | `POST /api/reiniciar` | Destruye y levanta el contenedor (**no pide QR**). Tras desplegar una imagen nueva, úsalo para que la tome. |
-| `POST /api/desvincular` | Cierra la sesión en WhatsApp y la borra: pedirá QR. |
+| `POST /api/desvincular` | Cierra la sesión en WhatsApp, borra la sesión guardada **entera** (credenciales, llaves y pre-keys de la identidad vieja; antes queda una copia) y abre una sesión nueva: en segundos hay un QR, sin «Reiniciar» (2026-12-02). |
 | `GET/POST /api/copias` · `GET /api/copias/exportar?id=` | Listar · sacar una copia ahora · bajar una copia (cifrada) como archivo. |
 | `POST /api/restaurar` | Ver B. |
 | `POST /api/podar` · `POST /api/podar/deshacer` | Podar pre-keys a mano: deja las **1.000 de número más alto**, guarda lo borrado (cifrado) 14 días y **nunca toca `creds`** · devolver a la sesión las de la última poda. La poda también corre sola (`puente-wa/src/poda.ts`): una vez por semana si hay más de 2.000 y el canal está sano, o de emergencia (una vez al día) tras 30 min de la alarma «solo pre-keys». |
@@ -374,7 +377,8 @@ número de **pruebas**, nunca el del negocio, y nunca el mismo número en los do
 | Conversaciones fantasma por estados/grupos | `esChatDeUnaPersona` al entrar y al salir. |
 | Notas de voz y fotos llegaban vacías | Se descargan en el momento y viajan en base64; si no se puede, se dice (`medio_omitido`). |
 | `unhandledRejection` mataba Node 22 | Capturado en `servidor.mjs`. |
-| QR vencido → «revisa tu conexión» | El QR se sirve solo si tiene menos de 45 s y nunca con la sesión conectada. |
+| QR vencido → «revisa tu conexión» | El QR se sirve solo mientras Baileys lo deja vivo (60 s / 20 s), se olvida al cerrarse su conexión y nunca sale con la sesión conectada (2026-12-02; antes 45 s, también de una conexión ya cerrada). |
+| **2026-12-02: vincular solo funcionó al décimo intento** | Ver «Vincular por QR sin tropiezos» abajo. |
 | `npx wrangler@4` rompió el despliegue | Wrangler fijado en el lock; el workflow usa `npm ci`. |
 | Una prueba que pasa no dice que el sistema funcione | Prueba de punta a punta (`test/integracion.test.ts`) y el estado muestra `instalacionCompleta`. |
 | **24-nov-2026: 14 h en bucle al volver de un corte** (vigilante impaciente + avalancha de lo atrasado + 15.934 pre-keys en un `lite`) | Vigilante paciente, reconexión liviana, autolimpieza de pre-keys, avisos y métricas: detalle en la tabla de abajo. Prueba de carga: `test/carga.test.ts`. |
@@ -407,6 +411,44 @@ Cada recomendación del informe del CRM de Baby Caleb, contra este puente (rutas
 Pendiente de medir en producción real: el costo de 24 horas del Durable Object con su alarma, y todo lo que
 solo se ve con WhatsApp de verdad (la primera vinculación, el primer día de uso y una vuelta real de un corte largo:
 cuánta memoria y CPU marca `/api/estado` en ese momento).
+
+### Vincular por QR sin tropiezos (2026-12-02)
+
+El dueño vinculó el número de prueba y solo funcionó al décimo intento. Lo que se encontró y cómo quedó:
+
+| Qué pasaba | Cómo queda |
+|---|---|
+| Justo después de escanear, WhatsApp pide reconectar (cierre 515) y el puente reconectaba en 1 s **releyendo** las credenciales antes de que terminara de guardarlas: el vínculo fallaba o salía otro QR. | `conectar()` espera las escrituras pendientes (hasta 10 s) y, si lo guardado no está vinculado pero lo de memoria sí, usa lo de memoria y lo vuelve a guardar. Las credenciales se guardan en orden (una vieja nunca pisa a una nueva). |
+| Se mostraba un QR de una conexión ya cerrada (hasta 25 s) y el primero se escondía a los 45 s aunque valía 60. | Cada QR vale lo que Baileys lo deja vivo y se olvida al cerrarse su conexión. La pantalla muestra la cuenta atrás. |
+| Entre una tanda de códigos y otra la espera crecía hasta 60 s, y el puente abría tandas aunque nadie mirara. | **QR a pedido:** mientras la pantalla pide el QR (cada 2 s), al acabarse una tanda sale otra en 1 s, sin espera creciente y sin contarla como caída. Si nadie lo pide en 5 min, queda quieto en «esperando-qr» hasta el próximo «Mostrar el QR». Una tanda que dura menos de 30 s es una falla: espera creciente (nunca un bucle). |
+| Pasados 10 min de intentos, la vigilancia veía «cerrada» entre tandas y pedía reconectar o destruía el contenedor… con el QR en pantalla. Un `/reconectar` en el momento justo abría una segunda conexión que cerraba la del QR. | El contenedor dice `vinculando` (sin sesión vinculada, o con un QR mostrado hace menos de 5 min) y la vigilancia lo trata como «esperando a una persona». `/reconectar` se ignora mientras un `conectar()` sigue leyendo la sesión. |
+| La versión de WhatsApp Web se consultaba a GitHub en cada conexión y sin tope (también en la reconexión de después de escanear). | Una vez por proceso, con tope de 3 s; si no contesta, la que trae Baileys. |
+| «Desvincular» borraba solo las credenciales: quedaban las llaves de la identidad vieja (y la poda, que conserva las pre-keys de número más alto, podía quedarse con ellas), y el QR nuevo solo salía tras «Reiniciar». | Borra la sesión entera (con copia, `/puente/sesion-nueva`, solo el escritor vigente) y abre una nueva: el QR sale en la misma pantalla. Lo mismo si el teléfono desvincula: al pedir el QR, sesión nueva. |
+| Tras escanear, si el contenedor tardaba más de 4 s en contestar, la pantalla decía «arrancando» y daban ganas de volver a empezar. | Con sesión guardada dice «ocupado» («terminando de instalar la sesión; no lo reinicies»); antes de eso, «Vinculando…». |
+
+**Respuestas más rápidas (mismo día).** La foto de perfil de quien escribe se pide **después** de contestar (le sumaba
+hasta 8 s a la primera respuesta de cada conversación). «Escribiendo…» mientras Caleb piensa (`POST /api/presencia`).
+Y dos decisiones del dueño (2026-12-02): la ráfaga espera **7 s** (antes 15; `BUFFER_SEGUNDOS` del Worker `juan`) y el
+«escribiendo» de cada burbuja dura **como mucho 3 s** (antes 5; 30 ms por letra; la pausa de «leer» y la de entre
+burbujas no cambiaron, `contenedor/lib/ritmo.mjs`).
+
+**Para decidir `lite` o `basic` con datos:** Brian/MCP `estado_del_whatsapp` (Gerencia y administradores, solo
+lectura) da la memoria (y su pico), el procesador y cuánto estuvo frenado por el tope, el atraso del bucle, las colas,
+las reconexiones de la última hora, cómo terminó la última vez (p. ej. código 137) y cuántos QR generó. Sale de
+`GET /api/estado` por el Worker `juan` (`GET /odoo/whatsapp-estado`), campo por campo: nunca el QR, claves, la sesión
+ni el número.
+
+**El teléfono apagado.** Con dispositivos vinculados (lo que usa el puente), WhatsApp dice que el vinculado sigue
+funcionando sin el teléfono conectado, pero lo cierra si el teléfono principal no se usa en unos 14 días. Es lo que
+publica WhatsApp; no se probó aquí. Si WhatsApp lo cierra, el puente queda «desvinculado», avisa por Telegram a los
+10 min y Conexiones pide escanear un QR nuevo.
+
+**El aviso «Finalizó la sincronización con WhatsApp en macOS» del teléfono, según el código, no sale del puente.** El puente se presenta
+como «Baby Caleb Panama» con tipo de navegador Chrome (`NAVEGADOR_POR_DEFECTO`); Baileys solo se anuncia como Mac si se
+le pide `["Mac OS", "Desktop", …]` con el historial completo, y aquí no es así. Una reconexión no vuelve a sincronizar
+el historial (WhatsApp solo lo manda al vincular un dispositivo nuevo). Ese aviso es de una sesión de WhatsApp en una
+Mac (la app de escritorio o WhatsApp Web en Safari): en *WhatsApp › Dispositivos vinculados* el puente aparece como
+«Baby Caleb Panama»; si hay otro con «macOS» o «Mac», es ese.
 
 ## G. Decisiones de infraestructura (propuestas; nada de esto está aplicado)
 

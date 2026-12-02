@@ -9,6 +9,7 @@
 //     la manda como texto («Ubicación compartida: lat, lon (lugar)»): se reconoce igual y las coordenadas salen del texto.
 //   Worker → Puente:  POST /api/enviar  {para, chunks:[texto...], medios?:[{tipo, url, nombre?, mime?, pie?}]}
 //     (1 s entre burbujas lo pone el puente). GET /api/estado dice si está conectado o pide QR.
+//     POST /api/presencia {para, estado:"composing"|"paused"}: «escribiendo…» mientras Juan piensa (2026-12-02).
 //
 // Es un canal NO oficial (Baileys): el número puede ser bloqueado. Decisión de la dueña, con mitigaciones:
 // ritmo conservador de envío, seguimientos limitados y el adaptador de la Cloud API listo como plan B.
@@ -122,6 +123,9 @@ function decodificarBase64(b64: string): Uint8Array | null {
   }
 }
 
+/** Lo más que se espera al puente por un «escribiendo…»: es un adorno, nunca una espera. */
+export const PLAZO_PRESENCIA_MS = 4000;
+
 export interface OpcionesWhatsappQr {
   fetch?: typeof fetch;
 }
@@ -172,6 +176,25 @@ export function crearWhatsappQr(op: OpcionesWhatsappQr = {}): AdaptadorCanal {
       ...(deUbicacion?.ubicacion ? { ubicacion: deUbicacion.ubicacion } : {}),
       ...(deUbicacion?.omitida ? { ubicacion_omitida: "whatsapp" as const } : {}),
     };
+  }
+
+  /**
+   * «Escribiendo…» por el puente (2026-12-02). El puente lo repite cada 10 s mientras Juan piensa (WhatsApp lo borra solo a los
+   * ~25 s) y lo apaga al empezar a enviar, con «paused» o a los 90 s. Mejor esfuerzo: un tope corto y nunca lanza, así jamás
+   * frena ni rompe una respuesta. El puente decide además si toca (solo a quien nos escribió, y respetando los topes).
+   */
+  async function presencia(env: Env, para: string, estado: "composing" | "paused"): Promise<void> {
+    if (!esChatDeUnaPersona(para) || !env.PUENTE || !env.WA_TOKEN) return;
+    try {
+      const r = await llamarAlPuente(env, "/api/presencia", {
+        method: "POST",
+        body: JSON.stringify({ para, estado }),
+        signal: AbortSignal.timeout(PLAZO_PRESENCIA_MS),
+      });
+      await r.body?.cancel().catch(() => {});
+    } catch {
+      /* un adorno: si no llega, la respuesta sale igual */
+    }
   }
 
   function llamarAlPuente(env: Env, ruta: string, init: RequestInit = {}): Promise<Response> {
@@ -243,6 +266,14 @@ export function crearWhatsappQr(op: OpcionesWhatsappQr = {}): AdaptadorCanal {
         throw parcial ? new EnvioParcialError(mensaje, parcial) : new Error(mensaje);
       }
       return { ids: [] };
+    },
+
+    escribiendo(_canal: CanalId, para: string, env: Env): Promise<void> {
+      return presencia(env, para, "composing");
+    },
+
+    dejarDeEscribir(_canal: CanalId, para: string, env: Env): Promise<void> {
+      return presencia(env, para, "paused");
     },
 
     async fotoDePerfil(_canal: CanalId, para: string, env: Env): Promise<{ bytes: Uint8Array; mime: string } | null> {

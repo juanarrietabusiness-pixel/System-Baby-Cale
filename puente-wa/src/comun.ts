@@ -194,10 +194,15 @@ export type Veredicto = "sano" | "esperando-a-una-persona" | "ocupado" | "caido"
  */
 export function veredictoDeSalud(
   conexion: string | null | undefined,
-  { progresoReciente = false }: { progresoReciente?: boolean } = {},
+  { progresoReciente = false, vinculando = false }: { progresoReciente?: boolean; vinculando?: boolean } = {},
 ): Veredicto {
   if (conexion === "conectada") return "sano";
   if (conexion === "esperando-qr" || conexion === "desvinculada") return "esperando-a-una-persona";
+  // Vinculando (2026-12-02): sin sesión vinculada, o con un QR mostrado hace menos de 5 min. Entre una tanda de
+  // códigos y la siguiente, o mientras se instala lo recién escaneado, el contenedor está «cerrada» o «arrancando»:
+  // antes eso era «caido» y, pasados los 10 min de gracia, la vigilancia pedía reconectar o lo destruía… con el QR que
+  // alguien estaba escaneando. Es la persona la que manda aquí, no el reloj.
+  if (vinculando) return "esperando-a-una-persona";
   return progresoReciente ? "ocupado" : "caido";
 }
 

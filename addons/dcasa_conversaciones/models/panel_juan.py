@@ -26,8 +26,45 @@ from .ajustes import CANALES
 _logger = logging.getLogger(__name__)
 
 GRUPO_GERENCIA = 'sales_team.group_sale_manager'
+GRUPOS_GERENCIA_O_ADMIN = (GRUPO_GERENCIA, 'base.group_system')
 PREFIJO_QR = 'data:image/png;base64,'
 MAX_QR = 200_000
+# La salud del puente (``estado_whatsapp``): qué grupos y qué campos pasan, por nombre. Lo que no esté aquí no pasa.
+CAMPOS_DE_LA_SALUD = {
+    'memoria': ('rss_mb', 'rss_maximo_mb', 'contenedor_mb', 'limite_mb'),
+    'cpu': ('porcentaje', 'limitado_porcentaje', 'limite_vcpu'),
+    'bucle': ('retraso_p99_ms', 'retraso_max_ms'),
+    'colas': ('entrantes', 'envios'),
+    'mensajes': ('recibidos', 'procesados', 'minutos_desde_el_ultimo'),
+    'qr': ('generados', 'edad_s', 'vence_en_s', 'en_pausa'),
+    'latido': ('arranques_ultima_hora', 'reinicios_forzados', 'ultima_salida'),
+    'ultimas_metricas': ('en', 'rss_mb', 'rss_maximo_mb', 'cpu_porcentaje', 'retraso_bucle_ms'),
+    'sesion': ('vinculada', 'instalacion_completa'),
+}
+SUELTOS_DE_LA_SALUD = ('estado', 'conectado', 'desconectado_min', 'ocupado', 'contenedor_responde', 'conexion',
+                       'vinculando', 'sincronizando', 'ultimo_error', 'reconexiones_ultima_hora', 'pendientes')
+
+
+def _numero(valor):
+    return valor if isinstance(valor, (int, float)) and not isinstance(valor, bool) else None
+
+
+def _valor_de_salud(valor):
+    """Un número, un sí/no o un texto corto (sin nada que parezca un QR o una clave larga). Lo demás, ``None``."""
+    if isinstance(valor, bool) or _numero(valor) is not None:
+        return valor
+    if isinstance(valor, str):
+        texto = ' '.join(valor.split())
+        return texto[:120] if texto and not texto.startswith('data:') else None
+    return None
+
+
+def _salud_del_puente(cuerpo):
+    salida = {campo: _valor_de_salud(cuerpo.get(campo)) for campo in SUELTOS_DE_LA_SALUD}
+    for grupo, campos in CAMPOS_DE_LA_SALUD.items():
+        datos = cuerpo.get(grupo) if isinstance(cuerpo.get(grupo), dict) else {}
+        salida[grupo] = {campo: _valor_de_salud(datos.get(campo)) for campo in campos}
+    return salida
 NOMBRES_DE_CLAVES_DEL_ENTORNO = ('JUAN_URL', 'JUAN_WORKER_TOKEN')
 
 
@@ -596,10 +633,27 @@ class DcasaJuanPanel(models.AbstractModel):
         # Solo una imagen PNG en base64: cualquier otra cosa no se pinta.
         if not (isinstance(qr, str) and qr.startswith(PREFIJO_QR) and len(qr) <= MAX_QR):
             qr = None
-        edad = cuerpo.get('edad_s')
         return {'ok': True, 'estado': str(cuerpo.get('estado') or 'desconocido')[:30], 'qr': qr,
-                'edad_s': edad if isinstance(edad, (int, float)) and not isinstance(edad, bool) else None,
+                'edad_s': _numero(cuerpo.get('edad_s')),
+                # Cuánto le queda a este código: la pantalla lo muestra como cuenta atrás (2026-12-02).
+                'vence_en_s': _numero(cuerpo.get('vence_en_s')) if qr else None,
                 'mensaje': str(cuerpo.get('mensaje') or '')[:300] or None}
+
+    @api.model
+    def estado_whatsapp(self):
+        """La salud del puente de WhatsApp (para Brian, ``estado_del_whatsapp``, y para quien opera): si está conectado,
+        su memoria y procesador, las colas, las reconexiones de la última hora, cómo terminó la última vez y cómo va el
+        QR. Solo números y palabras cortas que el Worker ya eligió (``juan/src/odoo-panel-conexiones.ts``,
+        ``saludDelPuente``); aquí se vuelven a filtrar por nombre. Gerencia o administradores."""
+        if not self.env.su and not any(self.env.user.has_group(g) for g in GRUPOS_GERENCIA_O_ADMIN):
+            raise AccessError(self.env._('Solo Gerencia o un administrador ve el estado del puente de WhatsApp.'))
+        respuesta = self.env['dcasa.juan.cliente'].estado_whatsapp()
+        if respuesta['sin_configurar']:
+            return {'ok': False, 'estado': 'sin_conectar', 'mensaje': respuesta['error']}
+        if respuesta['error'] or not respuesta['conectado']:
+            return {'ok': False, 'estado': 'sin_respuesta',
+                    'mensaje': respuesta['error'] or 'El Worker de Juan no respondió.'}
+        return {'ok': True, **_salud_del_puente(respuesta['cuerpo'])}
 
     @api.model
     def _accion_del_puente(self, nombre, llamar, texto_aviso):

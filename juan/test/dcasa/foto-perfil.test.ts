@@ -26,6 +26,24 @@ describe("foto de perfil", () => {
     expect(m.odoo.fotosPerfil).toEqual([{ canal: "whatsapp_qr", id_externo: "50760261919", mime: "image/jpeg", base64: BASE64_FOTO }]);
   });
 
+  it("se pide DESPUÉS de contestar: nunca le suma tiempo a la primera respuesta (2026-12-02)", async () => {
+    const m = mundoConFoto();
+    m.guion([{ texto: "Hola Karen, ¿en qué te ayudo?" }]);
+    await m.conversar("Hola");
+    const orden = m.canal.orden.filter((x) => x === "enviar" || x === "foto");
+    expect(orden).toEqual(["enviar", "foto"]);
+    expect(m.odoo.fotosPerfil).toHaveLength(1);
+  });
+
+  it("aunque el bot no conteste (apagado en Odoo), la foto se guarda igual para la pantalla", async () => {
+    const m = mundoConFoto();
+    m.odoo.estadoActual = { ...m.odoo.estadoActual, bot_activo: false };
+    m.guion([{ texto: "no debe salir" }]);
+    await m.conversar("Hola");
+    expect(m.canal.textos).toEqual([]);
+    expect(m.canal.fotosPedidas).toBe(1);
+  });
+
   it("no llega nunca al modelo: ni los bytes ni su base64 aparecen en lo que ve la IA", async () => {
     const m = mundoConFoto();
     const g = m.guion([{ texto: "Hola" }]);

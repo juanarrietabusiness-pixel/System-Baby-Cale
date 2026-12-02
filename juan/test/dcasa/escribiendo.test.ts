@@ -47,6 +47,44 @@ describe("«escribiendo» para las pantallas de Odoo", () => {
   });
 });
 
+describe("«escribiendo…» en el canal mientras Juan piensa (2026-12-02: el QR también lo tiene)", () => {
+  it("se pone al empezar a pensar y se quita una vez al terminar, después de la respuesta", async () => {
+    const m = crearMundo();
+    m.guion([{ texto: "Claro que sí, ¿para cuántas personas?" }]);
+    await m.conversar("Hola, busco una cama");
+    expect(m.canal.orden[0]).toBe("escribiendo");
+    expect(m.canal.dejarDeEscribirVeces).toBe(1);
+    expect(m.canal.orden.lastIndexOf("dejar")).toBeGreaterThan(m.canal.orden.lastIndexOf("enviar"));
+  });
+
+  it("si la IA falla, también se quita (no queda «escribiendo» hasta el tope del puente)", async () => {
+    const m = crearMundo();
+    m.guion([{ error: new Error("sin cupo") }]);
+    await m.conversar("Hola");
+    expect(m.canal.escribiendoVeces).toBeGreaterThan(0);
+    expect(m.canal.dejarDeEscribirVeces).toBe(1);
+  });
+
+  it("si el canal falla al quitarlo, la respuesta ya salió y nada se rompe", async () => {
+    const m = crearMundo();
+    m.canal.dejarDeEscribir = async () => {
+      throw new Error("el puente no contesta");
+    };
+    m.guion([{ texto: "Hola, ¿en qué te ayudo?" }]);
+    await m.conversar("Hola");
+    expect(m.canal.textos.join(" ")).toContain("¿en qué te ayudo?");
+  });
+
+  it("con el bot apagado no se pone ni se quita nada", async () => {
+    const m = crearMundo();
+    m.odoo.estadoActual = { ...m.odoo.estadoActual, bot_activo: false };
+    m.guion([{ texto: "no debe salir" }]);
+    await m.conversar("Hola");
+    expect(m.canal.escribiendoVeces).toBe(0);
+    expect(m.canal.dejarDeEscribirVeces).toBe(0);
+  });
+});
+
 describe("el gasto de IA también se anota por día", () => {
   it("cada turno suma al día de hoy del negocio (la gráfica de Costos de IA no depende de que alguien abra la pantalla)", async () => {
     const m = crearMundo();

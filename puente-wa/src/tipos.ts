@@ -65,6 +65,7 @@ export interface PuenteStub {
     | Fallo
   >;
   enviadosRecientes(): Promise<{ id: string; ts: number }[]>;
+  sesionNueva(epoca: string | null): Promise<{ ok: true; borradas: number; copia: string | null } | Fallo>;
   marcarEntrante(celular: string): Promise<void>;
   encolarPendiente(cuerpo: string): Promise<number>;
 
@@ -76,6 +77,7 @@ export interface PuenteStub {
   qr(): Promise<{ status: number; cuerpo: unknown }>;
   enviar(cuerpoTexto: string): Promise<{ status: number; cuerpo: unknown }>;
   fotoPerfil(cuerpoTexto: string): Promise<{ status: number; cuerpo: unknown }>;
+  presencia(cuerpoTexto: string): Promise<{ status: number; cuerpo: unknown }>;
   desvincular(): Promise<{ status: number; cuerpo: unknown }>;
   matar(): Promise<Diario>;
   copiarAhora(): Promise<{ copia: string; filas: number; r2: { subida: boolean; motivo: string } }>;

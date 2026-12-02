@@ -1,4 +1,4 @@
-// El Durable Object de una conversación: SQLite propio, alarma para la ráfaga de 15 s, la cola de Odoo y la bandeja de Meta.
+// El Durable Object de una conversación: SQLite propio, alarma para la ráfaga (7 s), la cola de Odoo y la bandeja de Meta.
 // La lógica vive en MotorConversacion (motor/conversacion.ts); esto solo le presta Cloudflare.
 // Un objeto por `canal:id_externo`: dos mensajes de la misma persona se atienden uno a la vez.
 
@@ -8,7 +8,7 @@ import type { Entrante } from "../canales/tipos";
 import type { Env } from "../env";
 import { mesDelNegocio } from "../config";
 import { obtenerConfig, obtenerHerramientas, odooDe } from "../odoo/fabrica";
-import { MotorConversacion, type DepsMotor, type GlobalApi, type NotaDeRespuestaAComentario, type SolicitudEnviar, type SolicitudSeguimiento } from "./conversacion";
+import { BUFFER_SEGUNDOS_POR_DEFECTO, MotorConversacion, type DepsMotor, type GlobalApi, type NotaDeRespuestaAComentario, type SolicitudEnviar, type SolicitudSeguimiento } from "./conversacion";
 import { fabricaDeProduccion, proveedoresConClave } from "./proveedores";
 import { USO_VACIO } from "./precios";
 import { sqlDeDurableObject } from "./sql";
@@ -50,7 +50,7 @@ export function depsDeProduccion(ctx: DurableObjectState, env: Env): DepsMotor {
     global: globalDe(env),
     dormir: (ms) => new Promise((r) => setTimeout(r, ms)),
     uuid: () => crypto.randomUUID(),
-    bufferMs: (Number(env.BUFFER_SEGUNDOS) || 15) * 1000,
+    bufferMs: (Number(env.BUFFER_SEGUNDOS) || BUFFER_SEGUNDOS_POR_DEFECTO) * 1000,
     topeDiario: Number(env.TOPE_DIARIO) || TOPE_DIARIO_POR_DEFECTO,
     urlPublica: env.URL_PUBLICA || undefined,
     urlSitio: env.URL_SITIO || undefined,

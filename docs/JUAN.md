@@ -44,7 +44,7 @@ nunca se desplegó.
 
 - **Odoo** guarda el historial permanente, la ficha del cliente (celular = llave), las oportunidades,
   el catálogo y las reglas de Socios, **y decide** quién necesita seguimiento y cuándo.
-- **El Worker `juan`** guarda solo memoria de trabajo (últimos mensajes, ráfaga de 15 s, anti-spam,
+- **El Worker `juan`** guarda solo memoria de trabajo (últimos mensajes, ráfaga de 7 s, anti-spam,
   gasto de IA del mes). Decide **qué decir** y lo envía.
 - Cifras de Socios: solo de `addons/dcasa_socios/data/puntos.json`, vía herramienta. Precios y
   existencias: solo del catálogo (herramienta). **Nunca** de la memoria del modelo.
@@ -239,6 +239,9 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
   1 s entre burbujas; imágenes con `sendMessage(jid,{image:{url},caption})`.
 - `GET /api/estado` (conectado / necesita QR), `GET /api/qr` (solo con token; la dueña lo escanea
   desde Odoo, **sin imprimir el QR en logs**).
+- Worker → Puente: `POST /api/presencia` con `{para, estado:"composing"|"paused"}` (2026-12-02): «escribiendo…» al
+  empezar a pensar (y en cada herramienta) y `paused` al terminar el turno; el puente lo repite cada 10 s y lo apaga al
+  enviar. Mejor esfuerzo: tope de 4 s y nunca frena ni rompe una respuesta (`juan/src/canales/whatsappQr.ts`).
 - La sesión (credenciales de Baileys) vive cifrada; copia diaria; **nunca** en Git ni en logs.
 
 ## Reglas de comportamiento del bot (pruebas obligatorias en `juan/`)
@@ -290,7 +293,7 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
 7. Una persona de D'CASA tomó la conversación → el bot calla y no la retoma solo (hasta que se la
    devuelvan o venza la pausa).
 8. Tope de IA del mes: al llegar, baja al modelo barato; nunca se queda sin contestar por dinero.
-9. Anti-spam: mensaje repetido → descanso 1 h; tope diario por persona; ráfaga de 15 s. Lo que el anti-spam o el tope frenan
+9. Anti-spam: mensaje repetido → descanso 1 h; tope diario por persona; ráfaga de 7 s (antes 15; decisión del dueño, 2026-12-02). Lo que el anti-spam o el tope frenan
    no se transcribe ni se lee con IA; notas de voz transcritas: 20 por persona al día.
 10. **Seguimiento (decisión de la dueña):** solo a quien **mostró intención de compra y nunca
     compró**. Intención de compra = hay una oportunidad de CRM viva (ni ganada ni perdida) ligada a
@@ -686,7 +689,7 @@ Base: ajuste `dcasa_conversaciones.juan_url` o variable `JUAN_URL` (https; `http
 - **Arranque cerrado.** Si Odoo no entrega la lista de herramientas (y no hay una anterior en memoria), el asistente **no contesta
   de memoria** (sin catálogo, precios ni existencias inventaría): reintenta a los 60 s y 5 min y, si Odoo no vuelve, le avisa al
   cliente con honestidad y pasa la conversación a una vendedora, igual que si fallara la IA. Una lista vacía nunca se recuerda.
-- **Tope de la ráfaga.** Cada mensaje nuevo reinicia la espera de 15 s, pero pasadas 3 esperas (45 s) desde el primer mensaje de la
+- **Tope de la ráfaga.** Cada mensaje nuevo reinicia la espera de 7 s (antes 15), pero pasadas 3 esperas (21 s; antes 45 s) desde el primer mensaje de la
   ráfaga se contesta con lo que haya: quien escribe una frase cada 10 s ya no se queda sin respuesta.
 - Las herramientas **no se reintentan solas** (podrían duplicar una nota u oportunidad). Las que **escriben** en Odoo se ejecutan de a
   una por turno del bot (las consultas siguen corriendo juntas): dos escrituras a la vez sobre la misma conversación chocan en Postgres.
@@ -747,7 +750,7 @@ sin anunciarse como asistente, y nunca dice ser humano (Parte 1, «Qué es»).
    │                    |                                                   │
    │                    v                                                   │
    │   Durable Object «Conversacion»  (uno por canal:id_externo)            │
-   │     ráfaga de 15 s -> IA con herramientas -> guardia de salida         │
+   │     ráfaga de 7 s -> IA con herramientas -> guardia de salida          │
    │     -> burbujas cortas -> el canal                                     │
    │   Durable Object «Global»  (uno solo: gasto de IA del mes, salud)      │
    └───────────────────────┬──────────────────────────┬─────────────────────┘
@@ -924,7 +927,7 @@ propósito: así un despliegue no las pisa.
 | `META_AI_BASE_URL`, `OPENAI_BASE_URL` | Solo si hay que apuntar a otra dirección de esas APIs. Vacío = la oficial. |
 
 Las que sí están en `wrangler.jsonc` (y se cambian con un despliegue): `ENTORNO`, `URL_SITIO`,
-`BUFFER_SEGUNDOS` (15), `TOPE_DIARIO` (50), `TRANSCRIBIR_AUDIO` (1) y `RECONOCER_IMAGENES` (1).
+`BUFFER_SEGUNDOS` (7; antes 15, decisión del dueño del 2026-12-02), `TOPE_DIARIO` (50), `TRANSCRIBIR_AUDIO` (1) y `RECONOCER_IMAGENES` (1).
 
 ## 6. Probar con Telegram
 

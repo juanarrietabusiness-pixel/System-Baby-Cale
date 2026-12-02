@@ -671,6 +671,18 @@ class TestConexiones(JuanCase):
         r = self.panel.qr()
         self.assertEqual((r['ok'], r['estado'], r['qr'], r['edad_s']), (True, 'necesita_qr', self.QR, 12))
 
+    def test_el_qr_dice_cuanto_le_queda_solo_si_hay_codigo(self):
+        self.worker.rutas[('GET', '/odoo/qr')] = {'ok': True, 'estado': 'necesita_qr', 'qr': self.QR, 'vence_en_s': 17}
+        self.assertEqual(self.panel.qr()['vence_en_s'], 17)
+        for estado in ('vinculando', 'generando', 'ocupado'):
+            with self.subTest(estado=estado):
+                self.worker.rutas[('GET', '/odoo/qr')] = {'ok': True, 'estado': estado, 'qr': None, 'vence_en_s': 17}
+                r = self.panel.qr()
+                self.assertEqual((r['estado'], r['qr'], r['vence_en_s']), (estado, None, None))
+        self.worker.rutas[('GET', '/odoo/qr')] = {'ok': True, 'estado': 'necesita_qr', 'qr': self.QR,
+                                                  'vence_en_s': 'pronto'}
+        self.assertIsNone(self.panel.qr()['vence_en_s'])
+
     def test_el_qr_nunca_se_escribe_en_los_registros(self):
         import logging
         with self.assertLogs(level=logging.DEBUG) as registro:
@@ -720,3 +732,95 @@ class TestConexiones(JuanCase):
         with patch.dict(os.environ, {'JUAN_URL': '', 'JUAN_WORKER_TOKEN': ''}), self.assertRaises(UserError) as error:
             self.panel.desvincular_puente()
         self.assertIn('Falta conectar el bot', str(error.exception))
+
+
+SALUD_DEL_PUENTE = {
+    'ok': True, 'estado': 'conectado', 'conectado': True, 'desconectado_min': None, 'ocupado': False,
+    'contenedor_responde': True, 'conexion': 'conectada', 'vinculando': False, 'sincronizando': False,
+    'ultimo_error': 'cierre 428',
+    'memoria': {'rss_mb': 120.5, 'rss_maximo_mb': 180, 'contenedor_mb': 150, 'limite_mb': 256, 'heap': 'no pasa'},
+    'cpu': {'porcentaje': 4.2, 'limitado_porcentaje': 35.1, 'limite_vcpu': 0.0625},
+    'bucle': {'retraso_p99_ms': 850, 'retraso_max_ms': 2100},
+    'colas': {'entrantes': 1, 'envios': 0},
+    'reconexiones_ultima_hora': 2,
+    'mensajes': {'recibidos': 40, 'procesados': 39, 'minutos_desde_el_ultimo': 3},
+    'qr': {'generados': 4, 'edad_s': 900, 'vence_en_s': None, 'en_pausa': False},
+    'latido': {'arranques_ultima_hora': 0, 'reinicios_forzados': 1, 'ultima_salida': 'código 137 · runtime_signal'},
+    'ultimas_metricas': {'en': '2026-12-02T15:00:00.000Z', 'rss_mb': 120.5, 'rss_maximo_mb': 180,
+                         'cpu_porcentaje': 4.2, 'retraso_bucle_ms': 850},
+    'sesion': {'vinculada': True, 'instalacion_completa': True},
+    'pendientes': 0,
+    # Lo que el Worker no debería mandar nunca: aquí no pasa aunque llegue.
+    'vinculado_como': '***1919:3@s.whatsapp.net', 'clave': 'x' * 40, 'qr_imagen': 'data:image/png;base64,AAAA',
+}
+
+
+@tagged('post_install', '-at_install')
+class TestEstadoDelWhatsapp(JuanCase):
+    """La salud del puente de WhatsApp para Brian (``estado_del_whatsapp``) y quien opera: solo Gerencia y
+    administradores, solo números y palabras cortas, y nunca el QR, una clave o el número del negocio."""
+
+    def setUp(self):
+        super().setUp()
+        self.worker = WorkerFalso({('GET', '/odoo/whatsapp-estado'): dict(SALUD_DEL_PUENTE)})
+        self.configurar_worker()
+        parche = patch('requests.request', side_effect=self.worker)
+        parche.start()
+        self.addCleanup(parche.stop)
+        self.admin = new_test_user(self.env, login='juan_admin_whatsapp', groups='base.group_user,base.group_system')
+
+    def test_gerencia_ve_la_salud_filtrada_por_nombre(self):
+        r = self.env['dcasa.juan.panel'].with_user(self.gerente).estado_whatsapp()
+        self.assertTrue(r['ok'])
+        self.assertEqual((r['estado'], r['conectado'], r['reconexiones_ultima_hora']), ('conectado', True, 2))
+        self.assertEqual(r['memoria'], {'rss_mb': 120.5, 'rss_maximo_mb': 180, 'contenedor_mb': 150, 'limite_mb': 256})
+        self.assertEqual(r['cpu']['limitado_porcentaje'], 35.1)
+        self.assertEqual(r['latido']['ultima_salida'], 'código 137 · runtime_signal')
+        self.assertEqual(r['qr']['generados'], 4)
+        enviado = json.dumps(r, ensure_ascii=False)
+        for prohibido in ('1919', 'x' * 40, 'data:image', 'heap', TOKEN_WORKER):
+            self.assertNotIn(prohibido, enviado)
+        self.assertEqual(self.worker.llamadas[-1][:2], ('GET', '/odoo/whatsapp-estado'))
+
+    def test_solo_gerencia_y_administradores(self):
+        self.assertTrue(self.env['dcasa.juan.panel'].with_user(self.admin).estado_whatsapp()['ok'])
+        with self.assertRaises(AccessError):
+            self.env['dcasa.juan.panel'].with_user(self.vendedora).estado_whatsapp()
+
+    def test_sin_worker_o_con_el_puente_caido_no_se_inventa_nada(self):
+        self.worker.rutas[('GET', '/odoo/whatsapp-estado')] = (
+            {'ok': False, 'error': 'El puente de WhatsApp no contestó.'}, 504)
+        r = self.env['dcasa.juan.panel'].with_user(self.gerente).estado_whatsapp()
+        self.assertEqual((r['ok'], r['estado']), (False, 'sin_respuesta'))
+        self.assertNotIn('memoria', r)
+        with patch.dict(os.environ, {'JUAN_URL': '', 'JUAN_WORKER_TOKEN': ''}):
+            self.assertEqual(self.env['dcasa.juan.panel'].with_user(self.gerente).estado_whatsapp()['estado'],
+                             'sin_conectar')
+
+    def brian(self, usuario):
+        return self.env['brian.herramientas'].with_user(usuario).ejecutar('estado_del_whatsapp', {})
+
+    def test_brian_la_da_a_gerencia_y_administradores_y_es_de_lectura(self):
+        Brian = self.env['brian.herramientas']
+        catalogo = {e['name']: e for e in Brian.with_user(self.gerente).catalogo()}
+        self.assertEqual(catalogo['estado_del_whatsapp']['nivel'], 'lectura')
+        self.assertIn('estado_del_whatsapp', {e['name'] for e in Brian.with_user(self.admin).catalogo()})
+        self.assertNotIn('estado_del_whatsapp', {e['name'] for e in Brian.with_user(self.vendedora).catalogo()})
+        respuesta = self.brian(self.vendedora)
+        self.assertFalse(respuesta['ok'])
+        self.assertIn('no tienes permiso', respuesta['error'])
+        datos = self.brian(self.gerente)['datos']
+        self.assertEqual((datos['whatsapp'], datos['conectado']), ('conectado', True))
+        self.assertEqual(datos['procesador']['limitado_porcentaje'], 35.1)
+        self.assertEqual(datos['arranques_y_salidas']['ultima_salida'], 'código 137 · runtime_signal')
+        self.assertIn('basic', datos['como_leerlo'])
+        self.assertEqual(datos['abrir']['titulo'], 'Conexiones')
+        self.assertTrue(self.brian(self.admin)['ok'])
+        # Brian no reinicia ni desvincula el puente: no hay herramienta que lo haga.
+        self.assertFalse([n for n in Brian._todas() if 'desvincul' in n or ('reinici' in n and 'puente' in n)])
+
+    def test_brian_sin_el_puente_lo_dice_sin_cifras(self):
+        self.worker.rutas[('GET', '/odoo/whatsapp-estado')] = requests.ConnectionError('sin red')
+        datos = self.brian(self.gerente)['datos']
+        self.assertIn('no se inventan', datos['sin_cifras'])
+        self.assertNotIn('memoria_mb', datos)

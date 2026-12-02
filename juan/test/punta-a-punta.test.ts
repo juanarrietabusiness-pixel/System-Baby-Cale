@@ -1,6 +1,6 @@
 /**
  * De punta a punta, con las clases REALES (Worker, Conversacion, Global) sobre Durable Objects de mentira:
- * Telegram (webhook con secreto) → ráfaga de 15 s → IA (la API de Claude, falsa) → respuesta por Telegram → todo registrado en Odoo.
+ * Telegram (webhook con secreto) → ráfaga de 7 s → IA (la API de Claude, falsa) → respuesta por Telegram → todo registrado en Odoo.
  * Solo el exterior es de mentira: `fetch` (Telegram y Claude), el service binding DCASA (Odoo) y el reloj.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -159,12 +159,12 @@ describe("el primer despliegue: sin ningún secreto el Worker NO se cae", () => 
 });
 
 describe("una conversación completa por Telegram", () => {
-  it("el mensaje espera la ráfaga de 15 s y NO se contesta antes", async () => {
+  it("el mensaje espera la ráfaga de 7 s (decisión del dueño, 2026-12-02; antes 15 s) y NO se contesta antes", async () => {
     const e = escenario();
     expect((await e.telegram("Hola")).status).toBe(200);
     const conv = e.cluster.conversaciones.get("telegram:555")!;
-    expect(conv.ctx.alarma).toBeGreaterThanOrEqual(Date.now() + 13_000);
-    expect(conv.ctx.alarma).toBeLessThanOrEqual(Date.now() + 15_000);
+    expect(conv.ctx.alarma).toBeGreaterThanOrEqual(Date.now() + 5_000);
+    expect(conv.ctx.alarma).toBeLessThanOrEqual(Date.now() + 7_000);
     expect(e.textosAlCliente()).toEqual([]);
     expect(e.alIA()).toHaveLength(0);
     // Pero el mensaje YA está en Odoo: el historial no espera a la ráfaga.

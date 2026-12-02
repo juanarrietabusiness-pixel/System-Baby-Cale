@@ -1279,7 +1279,7 @@ class TestPantallasDeJuan(PanelUiCase):
         self.rutas = {
             ('GET', '/odoo/salud'): (SALUD, 200),
             ('GET', '/odoo/costos'): (COSTOS, 200),
-            ('GET', '/odoo/qr'): ({'ok': True, 'estado': 'necesita_qr', 'edad_s': 3,
+            ('GET', '/odoo/qr'): ({'ok': True, 'estado': 'necesita_qr', 'edad_s': 3, 'vence_en_s': 17,
                                    'qr': 'data:image/png;base64,' + base64.b64encode(png((0, 0, 0), (64, 64))).decode()},
                                   200),
         }
@@ -1427,6 +1427,9 @@ class TestPantallasDeJuan(PanelUiCase):
     const imagen = await esperar(() => document.querySelector(".o_dcj_p_qr_imagen img"), "el código QR");
     if (!imagen.src.startsWith("data:image/png;base64,") || !imagen.alt) { throw new Error("el QR debe ser una imagen con texto alternativo"); }
     await esperar(() => aqui(".o_dcj_p_qr", "Esperando que lo escanees"), "el estado del QR");
+    // La cuenta atrás de ESTE código (2026-12-02): dice cuánto le queda, en segundos.
+    const cuenta = await esperar(() => document.querySelector(".o_dcj_p_qr_cuenta"), "la cuenta atrás del código");
+    if (!/^\\d+ s$/.test(cuenta.textContent.trim()) || Number.parseInt(cuenta.textContent, 10) > 17) { throw new Error("cuenta atrás: " + cuenta.textContent); }
     aqui("button", "Ocultar el QR").click();
     await esperar(() => !document.querySelector(".o_dcj_p_qr"), "ocultar el QR");
 
@@ -1468,6 +1471,8 @@ class TestPantallasDeJuan(PanelUiCase):
     await esperar(() => document.querySelector(".modal-footer .btn-danger"), "la confirmación");
     document.querySelector(".modal-footer .btn-danger").click();
     await esperar(() => aqui(".o_notification", "desvinculado"), "el aviso de que quedó desvinculado");
+    // El puente abre solo una sesión nueva: el QR aparece aquí sin tener que «Reiniciar» (2026-12-02).
+    await esperar(() => document.querySelector(".o_dcj_p_qr_imagen img"), "el código nuevo tras desvincular");
     console.log("test successful");
 })().catch((e) => console.error(e.message || e));
 """, url=ACCION_CONEXIONES, login=GERENTE)

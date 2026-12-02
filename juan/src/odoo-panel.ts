@@ -8,6 +8,7 @@
 //   POST /odoo/voz         → una nota de voz de Brian del panel: el audio entra, solo sale el texto (odoo-panel-voz.ts)
 //   GET  /odoo/costos      → gasto de IA del mes por modelo (odoo-panel-costos.ts)
 //   GET  /odoo/qr          → el QR para vincular WhatsApp (odoo-panel-conexiones.ts)
+//   GET  /odoo/whatsapp-estado → la salud del puente de WhatsApp (memoria, procesador, colas, reconexiones, QR)
 //   POST /odoo/reiniciar   → reiniciar el puente de WhatsApp
 //   POST /odoo/desvincular → desvincular el número de WhatsApp
 
@@ -37,6 +38,7 @@ export async function rutasDelPanel(ruta: string, req: Request, env: Env, d: Dep
     case "/odoo/costos":
       return manejarCostos(req, env, d);
     case "/odoo/qr":
+    case "/odoo/whatsapp-estado":
     case "/odoo/reiniciar":
     case "/odoo/desvincular":
       return manejarConexiones(ruta, req, env);

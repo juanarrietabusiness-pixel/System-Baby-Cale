@@ -309,6 +309,11 @@ export interface AdaptadorCanal {
   nombreDePerfil?(canal: CanalId, para: string, env: Env): Promise<string | null>;
   /** "Escribiendo…", si el canal lo tiene. Mejor esfuerzo. */
   escribiendo?(canal: CanalId, para: string, env: Env): Promise<void>;
+  /**
+   * Quitar el "escribiendo…" al terminar un turno (si el canal lo sostiene solo, como el puente QR, que lo repite mientras Juan
+   * piensa). Mejor esfuerzo: nunca lanza ni frena nada.
+   */
+  dejarDeEscribir?(canal: CanalId, para: string, env: Env): Promise<void>;
   /** Salud de la conexión, si hay una que vigilar. */
   salud?(canal: CanalId, env: Env): Promise<SaludCanal>;
   /** Lo que el canal sabe de sí mismo sin salir a la red (puerta, vencimiento de su llave): /salud lo muestra. */
