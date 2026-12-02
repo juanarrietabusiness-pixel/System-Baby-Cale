@@ -295,6 +295,19 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   mensajes» tras 60 minutos, de lunes a sábado de 9:00 a 18:00; (3) seguir en la caja `lite` (≈ $2 al mes) y pasar a
   `basic` (≈ $7,30) solo si el estado lo pide. La recomendación: la API oficial de Meta como canal principal y el QR de
   respaldo.
+- **Envíos: cinco detalles menores que dejó la revisión del 2026-12-02** (el arreglo de envíos se subió igual: no
+  cobra de más, de menos ni dos veces). Para un próximo arreglo, cada uno con su prueba:
+  1. Un punto sin precio deja en $0 «por cotizar» una línea de envío que ya tenía precio, y la promesa se pierde sin
+     nota (`addons/dcasa_ubicacion/models/delivery.py`, cerca de la línea 252).
+  2. La promesa guardada gana a una promoción mejor que aparezca hoy (el mismo archivo, cerca de la línea 208).
+  3. En la tienda web (`/shop/checkout`, `/shop/payment` y el recálculo del carrito,
+     `addons/dcasa_ubicacion/controllers/checkout.py`) la promesa todavía se pierde; el arreglo cubrió el panel.
+  4. `_dcasa_ubic_lugar_al_dia` cambia el lugar mientras calcula el precio y deja zona, barriada y distrito viejos.
+     Si se archiva un lugar, ahora toma el lugar activo más cercano dentro de 3 km.
+  5. El tiempo máximo de Google `(1.5, 2.5)` es por conexión y por lectura, no del total; la búsqueda del nombre (DNS)
+     no tiene límite.
+  Pruebas que faltan: promesa vencida, promesa contra promoción mejor, punto sin precio sobre una línea con precio, el
+  camino de la tienda web y la escritura dentro de una lectura.
 - **Duración de cada foto del carrusel de la portada:** 3 s de fábrica (vino de un pedido de la dueña de D'CASA); se
   cambia desde el panel.
 - Qué herramientas se quitan para bajar costos (el dueño no quiere el sistema dormido, 2026-11-19). La lista para
