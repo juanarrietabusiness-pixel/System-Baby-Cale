@@ -18,6 +18,7 @@
                     <group>
                         <group string="Cómo se presenta">
                             <field name="nombre_publico"/>
+                            <field name="nombre_asistente" placeholder="Sin nombre propio: habla como la tienda"/>
                             <field name="bot_activo_global"/>
                             <field name="cotizacion_automatica"/>
                             <field name="cotizar_envios"/>

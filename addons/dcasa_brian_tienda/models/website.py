@@ -24,12 +24,15 @@ class Website(models.Model):
 
     def _dcasa_brian_datos(self):
         """Lo que la página necesita para la burbuja, igual para todo visitante (la página se puede guardar en el
-        borde): el WhatsApp del sitio, el nombre de la tienda (la empresa del sitio: el título del chat) y la clave
+        borde): el WhatsApp del sitio, el nombre de la tienda (la empresa del sitio: el título del chat), el nombre del
+        asistente para el saludo (Ajustes de Juan › Nombre del asistente; Baby Caleb, 2026-12-02: «Caleb») y la clave
         pública de Turnstile si el sitio lo tiene. Nada de la sesión."""
         self.ensure_one()
         numero = self._dcasa_whatsapp_numero()
+        ajustes = self.env['dcasa.juan.ajustes'].sudo().search([], limit=1)
         return {
             'whatsapp': numero if RE_NUMERO.match(numero) else '',
             'marca': (self.company_id.name or self.name or '').strip(),
+            'asistente': ajustes.como_json()['nombre_asistente'] if ajustes else '',
             'turnstile': self.env['dcasa.brian.tienda'].sudo()._turnstile_clave_publica(),
         }

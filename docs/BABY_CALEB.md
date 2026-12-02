@@ -61,6 +61,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-11-24 | Pagos en línea | Tilopay, Yappy directo y la comisión del sitio, traídos de D'CASA (#130 y #131). **Nacen apagados y sin credenciales**; staging fijado en modo de prueba. Cómo se encienden: `docs/TILOPAY.md` y `docs/YAPPY.md` |
 | 2026-11-24 | Promoción de Dany Baby | **2 cajas por $35.00 (4 por $70.00), sin fecha de fin; una caja suelta va a precio completo** («la promoción solamente son 2 cajas… si no, la tercera caja se cobra completa»): 3 = $55.00, 5 = $90.00. Programada como **Precio por par** del producto (solo Gerencia; DANY-AW600 a $35.00 por `catalogo.json` y, en staging, por la migración de `dcasa_catalogo` 19.0.2.4.0). Igual en la web y su pago, el chat de la tienda, la cotización y el PDF de Juan y las ventas del panel. No se suma a la campaña del sitio (gana la más barata) y el tope de la vendedora se mide sobre el precio de la promoción. Detalle: `docs/CATALOGO.md` › «La promoción por pares» |
 | 2026-11-24 | Caja de producción | **Personalizada: 1 vCPU, 3 GiB y 8 GB de disco** (≈ $21 al mes, 24/7), en `edge/wrangler.jsonc`. `basic` (la de staging) le pareció demasiado lenta al dueño; D'CASA usa `standard-1` (½ vCPU, 4 GiB, ≈ $28-31). Si su jefe la ve lenta, se vuelve a `standard-1` con una línea y un despliegue. Recomendado además: la tienda rápida (`TIENDA_FEED_TOKEN` en los secretos de producción) |
+| 2026-12-02 | El asistente se llama **Caleb** | Pedido del dueño: Juan (mensajería) y Andrés (chat de la web) le dicen a la clienta que se llaman **Caleb**, de Baby Caleb Panamá; antes hablaban sin nombre propio (2026-11-24). El nombre vive en *Ajustes de Juan › Nombre del asistente* (vacío = sin nombre propio) y llega al Worker por `nombre_asistente`; «Juan» y «Andrés» siguen siendo los nombres internos. Saludo de WhatsApp y de la web: «Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻» (la web antes decía «Hola, soy Andrés. ¿Qué buscas hoy?», tuteando). **Brian** ya no dice «el asistente de D'CASA» ni habla con la voz de D'CASA: usa el nombre de la empresa y trata de usted (prompt, Telegram y MCP). **Camila** ya no dice «D'CASA Panamá» ni «el pana que sabe de casas» (sigue de tú: lo vigilan sus reglas) |
 
 ## Estado
 
@@ -193,6 +194,13 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   usa (Conversaciones de Discuss, Calendario, Rastreador de enlaces, Aplicaciones…) escondidos para todos, también en
   modo desarrollador (grupo vacío `dcasa_base.group_menus_ocultos`). (4) La prueba del código público ya no falla por
   azar.
+- **El asistente se llama Caleb (2026-12-02).** El dueño vio que Brian y Juan contestaban «como D'CASA» y que el
+  saludo de la web decía «Hola, soy Andrés. ¿Qué buscas hoy?». Hallado: el prompt de Brian, sus mensajes de Telegram y
+  las instrucciones del MCP decían «D'CASA Panamá» con su voz («el pana que sabe de casas», tuteando); Camila, igual; la
+  web saludaba con el nombre interno y de tú. Arreglo: campo *Nombre del asistente* (Caleb) en Ajustes de Juan → Worker
+  (`nombre_asistente`, con el mismo filtro de «solo un nombre» en los dos lados) → prompts de Juan, de Andrés y del
+  seguimiento; saludo de la web de usted con el nombre y la marca de Odoo; Brian, Camila y el MCP con el nombre de la
+  compañía. Migración `dcasa_conversaciones` 19.0.1.7.0: cambia la bienvenida solo si todavía es una de fábrica.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
@@ -313,6 +321,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   (`puente-wa/contenedor/nucleo.mjs`, `/logout` y `programarReconexion`), así que el QR nuevo solo sale tras
   «Reiniciar». Arreglo pendiente: que `/logout` abra una sesión nueva (y salga el QR) o que el mensaje diga «toca
   Reiniciar y luego Mostrar el QR» (`addons/dcasa_conversaciones/static/src/js/conexiones.js`), con su prueba.
+- **La política de privacidad todavía nombra a «Juan» y a «Andrés»** (`website_dcasa/views/legal_templates.xml`,
+  `dcasa_brian_tienda/views/templates.xml`), que para la clienta ahora son «Caleb». Es texto legal que aprueban el dueño
+  (y el abogado): se cambia cuando lo diga. Lo mismo el trato de Camila (de tú) y los textos fijos del chat de la web
+  que no son el saludo (botones y avisos, varios de tú).
 - **Duración de cada foto del carrusel de la portada:** 3 s de fábrica (vino de un pedido de la dueña de D'CASA); se
   cambia desde el panel.
 - Qué herramientas se quitan para bajar costos (el dueño no quiere el sistema dormido, 2026-11-19). La lista para

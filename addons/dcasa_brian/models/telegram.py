@@ -85,21 +85,23 @@ def partir_texto(texto, limite=LIMITE_MENSAJE):
     return [t for t in trozos if t] or ['…']
 
 
+# El nombre de la empresa sale de la compañía ({empresa}), nunca escrito a mano. Baby Caleb (el dueño, 2026-12-02):
+# decía «el asistente de D'CASA» y tuteaba; ahora, de usted, como el asistente del panel de Baby Caleb.
 AYUDA = (
-    "Soy Brian, el asistente de D'CASA.\n\n"
-    "Escríbeme lo que necesitas (por ejemplo: «¿cómo van las ventas de hoy?») o mándame "
+    "Soy Brian, el asistente de {empresa}.\n\n"
+    "Escríbame lo que necesita (por ejemplo: «¿cómo van las ventas de hoy?») o mándeme "
     "una foto o un documento.\n\n"
     "Comandos:\n"
     "/nuevo — empezar una conversación nueva\n"
-    "/desvincular — desconectar este chat de tu usuario\n"
+    "/desvincular — desconectar este chat de su usuario\n"
     "/ayuda — ver este mensaje"
 )
 
 INSTRUCCIONES_VINCULAR = (
-    "Hola, soy Brian, el asistente de D'CASA. Este chat todavía no está vinculado a un "
+    "Hola, soy Brian, el asistente de {empresa}. Este chat todavía no está vinculado a un "
     "usuario.\n\n"
-    "1. Entra al panel de Odoo → tu perfil (Mis preferencias) → «Vincular Telegram».\n"
-    "2. Envíame aquí: /vincular 123456 (con el código que te muestra; vence en 10 minutos)."
+    "1. Entre al panel de Odoo → su perfil (Mis preferencias) → «Vincular Telegram».\n"
+    "2. Envíeme aquí: /vincular 123456 (con el código que le muestra; vence en 10 minutos)."
 )
 
 
@@ -192,6 +194,11 @@ class BrianTelegramEnlace(models.Model):
     def _chat_permitido(self, chat_id):
         permitidos = self._chats_permitidos()
         return permitidos is None or str(chat_id) in permitidos
+
+    @api.model
+    def _empresa(self):
+        """El nombre con que se presenta Brian: el de la compañía (Baby Caleb Panamá), nunca escrito a mano."""
+        return (self.env.company.name or '').strip() or 'la empresa'
 
     @api.model
     def _enviar(self, chat_id, texto, botones=None):
@@ -384,14 +391,14 @@ class BrianTelegramEnlace(models.Model):
         if comando == '/vincular':
             return self._vincular(chat_id, resto.strip(), mensaje.get('from') or {})
         if not enlace:
-            return self._enviar(chat_id, INSTRUCCIONES_VINCULAR)
+            return self._enviar(chat_id, INSTRUCCIONES_VINCULAR.format(empresa=self._empresa()))
         if update.get('update_id') and update['update_id'] <= enlace.ultimo_update:
             return False   # reintento de Telegram: ya procesado
         enlace.ultimo_update = update.get('update_id') or enlace.ultimo_update
         if _limitar(_mensajes, chat_id, MAX_MENSAJES_MINUTO, 60):
             return self._enviar(chat_id, 'Vas muy rápido. Espera un minuto y vuelve a escribirme.')
         if comando in ('/start', '/ayuda', '/help'):
-            return self._enviar(chat_id, f'Hola, {enlace.user_id.name}. {AYUDA}')
+            return self._enviar(chat_id, f'Hola, {enlace.user_id.name}. {AYUDA.format(empresa=self._empresa())}')
         if comando == '/nuevo':
             enlace.conversacion_id = False
             return self._enviar(chat_id, 'Listo, empezamos una conversación nueva.')
@@ -433,7 +440,8 @@ class BrianTelegramEnlace(models.Model):
             self.sudo().create(dict(valores, chat_id=chat_id))
         with _candado:
             _intentos.pop(chat_id, None)
-        return self._enviar(chat_id, f'Listo, {usuario.name}: este chat quedó vinculado a tu usuario. {AYUDA}')
+        return self._enviar(chat_id, f'Listo, {usuario.name}: este chat quedó vinculado a su usuario. '
+                                            f'{AYUDA.format(empresa=self._empresa())}')
 
     def _enlace_vigente(self, chat_id):
         """El enlace activo del chat, o vacío. Si la persona ya no puede usar Brian (usuario archivado, o ya no es

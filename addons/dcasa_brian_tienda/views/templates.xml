@@ -18,6 +18,7 @@
                 <t t-set="dcbt" t-value="website._dcasa_brian_datos()"/>
                 <aside id="o_dcasa_brian" class="o_dcbt" aria-label="Chat de la tienda"
                        t-att-data-whatsapp="dcbt['whatsapp']" t-att-data-marca="dcbt['marca']"
+                       t-att-data-asistente="dcbt['asistente'] or None"
                        t-att-data-turnstile="dcbt['turnstile'] or None">
                     <a class="o_dcbt_burbuja" href="/whatsapp" target="_blank" rel="noopener nofollow"
                        title="Chat de la tienda" aria-label="Escríbenos por WhatsApp (se abre en una pestaña nueva)">

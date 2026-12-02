@@ -6,7 +6,7 @@ trabajo.
 """
 import re
 
-from odoo.tests import BaseCase, tagged
+from odoo.tests import BaseCase, TransactionCase, tagged
 
 from ..models import camila as K
 
@@ -24,3 +24,17 @@ class TestCamilaSinConocimientoDeFabrica(BaseCase):
         self.assertIn('Sin cifras ni números de ningún tipo', K.SISTEMA_IA)
         self.assertIn('No inventes nada que no esté en los datos', K.SISTEMA_LINEA)
         self.assertIn('solo de esa lista', K.SISTEMA_SUGERIR)
+
+
+@tagged('post_install', '-at_install')
+class TestCamilaConElNombreDeLaEmpresa(TransactionCase):
+
+    def test_las_instrucciones_llevan_el_nombre_de_la_empresa_y_no_el_de_d_casa(self):
+        """Baby Caleb (2026-12-02): decían «D'CASA Panamá» y «el pana que sabe de casas»; ahora, el de la compañía."""
+        camila = self.env['dcasa.camila']
+        empresa = self.env.company.name
+        for nombre in ('SISTEMA_IA', 'SISTEMA_LINEA', 'SISTEMA_SUGERIR'):
+            texto = camila._con_empresa(getattr(K, nombre))
+            self.assertIn(empresa, texto, nombre)
+            self.assertNotIn('__EMPRESA__', texto, nombre)
+            self.assertNotRegex(texto, r"D['’]CASA|pana que sabe de casas", nombre)

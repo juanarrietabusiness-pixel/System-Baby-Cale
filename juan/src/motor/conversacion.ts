@@ -2316,7 +2316,7 @@ export class MotorConversacion {
   private presentacion(cfg: Config): string[] {
     const propia = cfg.mensaje_bienvenida;
     // La bienvenida de Odoo manda, salvo que afirme ser una persona real (Juan nunca lo dice): entonces se usa la de siempre.
-    const base = propia?.trim() && detectarSerHumano(propia).length === 0 ? propia : presentacionPorDefecto(cfg.nombre_publico);
+    const base = propia?.trim() && detectarSerHumano(propia).length === 0 ? propia : presentacionPorDefecto(cfg.nombre_publico, cfg.nombre_asistente);
     const priv = cfg.texto_privacidad_corto;
     return partirEnBurbujas(priv ? `${base}\n${priv}` : base, { objetivo: 520, maxLineas: 6 });
   }

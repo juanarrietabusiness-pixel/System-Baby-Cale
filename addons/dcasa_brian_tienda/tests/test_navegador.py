@@ -54,13 +54,14 @@ CHAT = """(async () => {
     const res = { errores: [] };
     const burbuja = document.querySelector('button.o_dcbt_burbuja');
     burbuja.click();
-    await hasta(() => globos().some((g) => g.includes('Hola, soy Andrés. ¿Qué buscas hoy?')), 'el saludo');
+    await hasta(() => globos().some((g) => g.includes('Buenas, un gusto atenderle. Soy Caleb, de ')), 'el saludo');
     // En la computadora el chat abre YA ampliado (la dueña, 2026-11-19); en el celular, no.
     const panel0 = document.querySelector('#o_dcbt_panel');
     res.alAbrir = { ampliado: panel0.classList.contains('o_dcbt_ampliado'), ancho: panel0.getBoundingClientRect().width,
                     pulsado: panel0.querySelector('.o_dcbt_cab_boton[aria-pressed]').getAttribute('aria-pressed'),
                     etiqueta: panel0.querySelector('.o_dcbt_cab_boton[aria-pressed]').getAttribute('aria-label') };
-    res.saludos = globos().filter((g) => g.includes('Hola, soy Andrés')).length;
+    res.saludos = globos().filter((g) => g.includes('Soy Caleb')).length;
+    res.saludo = globos().find((g) => g.includes('Soy Caleb')) || '';
     res.expandido = burbuja.getAttribute('aria-expanded');
     // Las sugerencias dependen del catálogo (las dos categorías con más productos): se escribe «Colchones», que es lo
     // mismo que manda el botón.
@@ -165,7 +166,7 @@ BURBUJA = """(async () => {
 QUIETO = """(async () => {
     /*ESPERAR*/
     document.querySelector('button.o_dcbt_burbuja').click();
-    await hasta(() => globos().some((g) => g.includes('Hola, soy Andrés')), 'el saludo');
+    await hasta(() => globos().some((g) => g.includes('Soy Caleb')), 'el saludo');
     await esperar(300);
     const delChat = (a) => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('#o_dcasa_brian');
     return { animaciones: document.getAnimations().filter((a) => a.playState === 'running' && delChat(a)).map((a) => a.animationName || 'waapi'),
@@ -179,6 +180,8 @@ PURAS = """(() => {
                m.urlPropia('https://dcasapty.com/shop/x-2'), m.urlPropia('//malo.example.com/x')],
         precio: m.partirPrecio('$278.00 + ITBMS'),
         wa: m.mensajeWhatsApp({ lineas: [{ cantidad: 2, nombre: 'Colchón' }] }),
+        saludos: [m.saludoDeLaTienda('Caleb', 'Baby Caleb Panamá'), m.saludoDeLaTienda('', 'Baby Caleb Panamá'),
+                  m.saludoDeLaTienda('  ', '')],
         tipos: [m.tipoDePagina('/').tipo, m.tipoDePagina('/shop').tipo, m.tipoDePagina('/shop/cart').tipo,
                 m.tipoDePagina('/socios').tipo],
         // El robot de D'CASA y sus poses se fueron con la marca (2026-11-19): el JS ya no los trae.
@@ -249,7 +252,7 @@ NOCHE_CHAT = """(async () => {
     const burbuja = document.querySelector('button.o_dcbt_burbuja');
     const deLaMarca = Boolean(burbuja.querySelector('.o_dcbt_burbuja_ico svg')) && !burbuja.querySelector('img');
     document.querySelector('button.o_dcbt_burbuja').click();
-    await hasta(() => globos().some((g) => g.includes('Hola, soy Andrés')) && globos().length >= 2, 'el saludo');
+    await hasta(() => globos().some((g) => g.includes('Soy Caleb')) && globos().length >= 2, 'el saludo');
     let pase = null;
     try { pase = JSON.parse(sessionStorage.getItem('dcasa.brian.pase')); } catch (e) { pase = null; }
     return { deLaMarca, globos: globos(), noche: pase && pase.noche, avisar: pase && pase.avisar_cerrado,
@@ -347,6 +350,8 @@ class TestChatEnElNavegador(NavegadorCase):
 
     def revisar_chat(self, r, ancho):
         self.assertEqual(r['saludos'], 1, 'Brian se presenta una sola vez')
+        self.assertNotIn('Andrés', r['saludo'], 'el nombre interno no sale en el saludo')
+        self.assertNotRegex(r['saludo'], r'\b(?:buscas|te ayudo)\b', 'de usted, nunca tuteando')
         self.assertEqual(r['expandido'], 'true')
         self.assertEqual(r['tarjeta'], 'ZZBT Colchón Queen', 'la tarjeta sale de buscar_productos de Odoo')
         self.assertEqual(r['precio'], '$278.00+ ITBMS')
@@ -397,6 +402,10 @@ class TestChatEnElNavegador(NavegadorCase):
         # El mensaje de WhatsApp no lleva el nombre de la tienda de origen (lo recibe la tienda: sabe quién es).
         self.assertEqual(r['wa'], 'Hola, vengo del chat de la web. Tengo en el carrito: 2 × Colchón.')
         self.assertEqual(r['tipos'], ['inicio', 'catalogo', 'carrito', 'socios'], 'el tipo de página sigue yendo al Worker')
+        # El saludo, de usted y con el nombre de Ajustes de Juan (el dueño de Baby Caleb, 2026-12-02); sin él, como la tienda.
+        self.assertEqual(r['saludos'], ['Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻',
+                                        'Buenas, un gusto atenderle. Somos Baby Caleb Panamá 👼🏻',
+                                        'Buenas, un gusto atenderle. Somos la tienda 👼🏻'])
         self.assertEqual(r['delRobot'], [], 'nada del robot de D’CASA en el JS')
 
 
@@ -587,8 +596,9 @@ class TestBrianDeNoche(NavegadorCase):
         self.assertEqual((r['noche'], r['avisar']), (True, False), 'el pase dice la verdad y que no hay que avisar')
         self.assertTrue(r['deLaMarca'], 'de noche, la misma burbuja de la marca')
         self.assertEqual(r['avatares'], 0, 'en el chat no hay robot (ni dormido)')
-        self.assertEqual(r['globos'][:2], ['Hola, soy Andrés. ¿Qué buscas hoy?', 'Con gusto te ayudo a encontrar lo '
-                         'que buscas, ver precios, calcular el envío o dejarte el carrito listo.'], 'saluda como de día')
+        self.assertEqual(r['globos'][1], 'Con gusto le ayudo a encontrar lo que busca, ver precios, calcular el envío o '
+                         'dejarle el carrito listo.', 'saluda como de día, de usted')
+        self.assertTrue(r['globos'][0].startswith('Buenas, un gusto atenderle. Soy Caleb, de '), r['globos'])
         self.assertFalse([g for g in r['globos'] if cerrada in g])
         self.env['ir.config_parameter'].sudo().set_param('dcasa_brian_tienda.avisar_cerrado', 'True')
         with self.chrome(1366, 768, movil=False) as browser:
@@ -706,7 +716,7 @@ CARRITO_EN_LA_BARRA = """(async () => {
     /*ESPERAR*/ /*BARRA*/
     const r = {};
     document.querySelector('button.o_dcbt_burbuja').click();
-    await hasta(() => globos().some((g) => g.includes('Hola, soy Andrés')), 'el saludo');
+    await hasta(() => globos().some((g) => g.includes('Soy Caleb')), 'el saludo');
     await esperar(600);
     r.vacio = barra();
     const primeras = document.querySelector('#o_dcbt_panel .o_dcbt_chips');
@@ -726,7 +736,7 @@ CARRITO_EN_LA_BARRA = """(async () => {
 SIGUE_EN_OTRA_PAGINA_1 = """(async () => {
     /*ESPERAR*/ /*BARRA*/
     document.querySelector('button.o_dcbt_burbuja').click();
-    await hasta(() => globos().some((g) => g.includes('Hola, soy Andrés')), 'el saludo');
+    await hasta(() => globos().some((g) => g.includes('Soy Caleb')), 'el saludo');
     await esperar(600);
     const antes = barra();
     await agregarDesdeLaPagina(1, null);   // sin tocar el menú: como la página que agrega y se va a otra
@@ -739,7 +749,7 @@ SIGUE_EN_OTRA_PAGINA_2 = """(async () => {
     await hasta(() => document.querySelector('#o_dcbt_panel:not([hidden])'), 'el chat abierto otra vez');
     await hasta(() => barra().carrito, 'el carrito en la barra');
     const pie = document.querySelector('#o_dcbt_panel .o_dcbt_vitrina_pie');
-    return { barra: barra(), pie: pie ? pie.textContent : null, historial: globos().filter((g) => g.includes('Hola, soy Andrés')).length };
+    return { barra: barra(), pie: pie ? pie.textContent : null, historial: globos().filter((g) => g.includes('Soy Caleb')).length };
 })()"""
 
 
@@ -812,7 +822,7 @@ VENDEDOR = """(async () => {
     };
     const cuantos = (t) => globos().filter((g) => g.includes(t)).length;
     document.querySelector('button.o_dcbt_burbuja').click();
-    await hasta(() => globos().some((g) => g.includes('Hola, soy Andrés')) && document.querySelector('#o_dcbt_panel .o_dcbt_chip'), 'el saludo');
+    await hasta(() => globos().some((g) => g.includes('Soy Caleb')) && document.querySelector('#o_dcbt_panel .o_dcbt_chip'), 'el saludo');
     r.barraVacia = barra();
     // Camas: tres de la base (desde su tarjeta).
     escribir('Muéstrame camas');
@@ -979,7 +989,7 @@ VOZ = """
     const preguntoPorLaVoz = () => performance.getEntriesByType('resource').some((e) => e.name.includes('/tienda/v1/voz'));
     const abrirChat = async () => {
         document.querySelector('button.o_dcbt_burbuja').click();
-        await hasta(() => globos().some((g) => g.includes('Hola, soy Andrés')) && document.querySelector('#o_dcbt_panel .o_dcbt_chip'), 'el saludo');
+        await hasta(() => globos().some((g) => g.includes('Soy Caleb')) && document.querySelector('#o_dcbt_panel .o_dcbt_chip'), 'el saludo');
         await hasta(preguntoPorLaVoz, 'la pregunta al Worker por el micrófono');
         await esperar(400);
     };
@@ -1516,13 +1526,13 @@ class TestChatAmpliadoPorDefecto(NavegadorCase):
         with self.chrome(1440, 900, movil=False) as browser:
             r1 = self._pagina(browser, """
                 await abrir();
-                await hasta(() => globos().some((g) => g.includes('Hola, soy Andrés')), 'el saludo');
+                await hasta(() => globos().some((g) => g.includes('Soy Caleb')), 'el saludo');
                 await esperar(1500);
                 return { alAbrir: estado(), marca: marca() };""")
             browser.navigate_to(self.base_url() + '/shop', wait_stop=True)
             r2 = self.evaluar(browser, self._js("""
                 await hasta(() => panel() && !panel().hidden, 'el chat abierto otra vez');
-                const r = { estado: estado(), saludos: globos().filter((g) => g.includes('Hola, soy Andrés')).length, marca: marca() };
+                const r = { estado: estado(), saludos: globos().filter((g) => g.includes('Soy Caleb')).length, marca: marca() };
                 await esperar(2500);   // que la página termine de arrancar: cerrar Chrome a media carga deja un error de red de Odoo
                 return r;"""),
                 timeout=120)

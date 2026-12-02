@@ -259,6 +259,18 @@ export function textoErrorVoz(motivo) {
     return textos[motivo] || "No pude escuchar tu nota ahora. Inténtalo otra vez o escríbelo, por favor.";
 }
 
+/**
+ * El primer globo del chat: con el nombre del asistente, «Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻»; sin él,
+ * el saludo del CRM de Baby Caleb, «… Somos Baby Caleb Panamá 👼🏻». De usted, siempre (el dueño, 2026-12-02).
+ */
+export function saludoDeLaTienda(asistente, marca) {
+    const tienda = (marca || "").trim() || "la tienda";
+    const nombre = (asistente || "").trim();
+    return nombre
+        ? "Buenas, un gusto atenderle. Soy " + nombre + ", de " + tienda + " 👼🏻"
+        : "Buenas, un gusto atenderle. Somos " + tienda + " 👼🏻";
+}
+
 function leerAlmacen(clave) {
     try {
         const crudo = window.sessionStorage.getItem(clave);
@@ -348,6 +360,8 @@ export class ChatBrian {
         this.raiz = raiz;
         // El nombre de la tienda (la empresa del sitio, en el HTML como data-marca): el título del chat.
         this.marca = (raiz.dataset.marca || "").trim().slice(0, 60) || "La tienda";
+        // El nombre del asistente (Ajustes de Juan; Baby Caleb, 2026-12-02: «Caleb»). Sin él, saluda como la tienda.
+        this.asistente = (raiz.dataset.asistente || "").trim().slice(0, 30);
         this.whatsapp = /^\d{8,15}$/.test(raiz.dataset.whatsapp || "") ? raiz.dataset.whatsapp : "";
         this.ruta = window.location.pathname;
         this.pagina = tipoDePagina(this.ruta);
@@ -2064,7 +2078,7 @@ export class ChatBrian {
                 if (["fallo", "red"].includes(pase.motivo) || !pase.motivo) {
                     // Sin conexión con Odoo: lo dice, ofrece WhatsApp y al volver a abrir lo intenta otra vez.
                     this.estado.saludado = false;
-                    this.globo("Ahora no me puedo conectar. Inténtalo en un momento o escríbenos por WhatsApp.");
+                    this.globo("Ahora no me puedo conectar. Inténtelo en un momento o escríbanos por WhatsApp.");
                     this.tarjetaWA();
                     return;
                 }
@@ -2076,10 +2090,12 @@ export class ChatBrian {
             const quitar = this.escribiendo();
             await pausa(700);
             quitar();
-            const saludo = "Hola, soy Andrés. ¿Qué buscas hoy?";
+            // El saludo, de usted y con la voz del CRM de Baby Caleb (el dueño, 2026-12-02): antes decía «Hola, soy Andrés.
+            // ¿Qué buscas hoy?», con el nombre interno y tuteando.
+            const saludo = saludoDeLaTienda(this.asistente, this.marca);
             const segundo = noche
-                ? "Ahora la tienda está cerrada, pero yo te ayudo con gusto. Si necesitas a una vendedora, te responde por WhatsApp en cuanto abramos" + (pase.horario_texto ? " (atendemos " + pase.horario_texto + ")" : "") + "."
-                : "Con gusto te ayudo a encontrar lo que buscas, ver precios, calcular el envío o dejarte el carrito listo.";
+                ? "Ahora la tienda está cerrada, pero con gusto le ayudo. Si necesita a una vendedora, le responde por WhatsApp en cuanto abramos" + (pase.horario_texto ? " (atendemos " + pase.horario_texto + ")" : "") + "."
+                : "Con gusto le ayudo a encontrar lo que busca, ver precios, calcular el envío o dejarle el carrito listo.";
             this.globo(saludo);
             await pausa(500);
             this.globo(segundo);

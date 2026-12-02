@@ -43,8 +43,9 @@ MAX_CUERPO = 1024 * 1024
 MAX_PETICIONES_MINUTO = 120
 MAX_FALLOS_IP_MINUTO = 20
 
+# {empresa}: el nombre de la compañía, nunca escrito a mano (Baby Caleb, 2026-12-02: decía «de D'CASA Panamá»).
 INSTRUCCIONES = (
-    "Brian es el asistente del ERP de D'CASA Panamá (Odoo). Las herramientas corren con los "
+    "Brian es el asistente del ERP de {empresa} (Odoo). Las herramientas corren con los "
     "permisos del usuario dueño de la clave de API. Las de lectura no cambian nada; las de "
     "construcción crean o editan y quedan auditadas; las sensibles no se ejecutan aquí: quedan "
     "por confirmar y las aprueba una persona en el panel o en Telegram. Responde en español."
@@ -226,11 +227,13 @@ class BrianMCP(http.Controller):
 
     def _initialize(self, params):
         pedida = params.get('protocolVersion')
+        empresa = (request.env.company.name or '').strip() or 'la empresa'
         return {
             'protocolVersion': pedida if pedida in VERSIONES else VERSION_ACTUAL,
             'capabilities': {'tools': {'listChanged': False}},
-            'serverInfo': {'name': 'brian-dcasa', 'title': "Brian — D'CASA Panamá", 'version': '19.0.1.0.0'},
-            'instructions': INSTRUCCIONES,
+            # «name» es el identificador técnico que ya guardaron los clientes MCP: no cambia.
+            'serverInfo': {'name': 'brian-dcasa', 'title': f'Brian — {empresa}', 'version': '19.0.1.0.0'},
+            'instructions': INSTRUCCIONES.format(empresa=empresa),
         }
 
     def _permite_confirmar(self):

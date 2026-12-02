@@ -49,6 +49,12 @@ export interface Horario {
 
 export interface Config {
   nombre_publico: string;
+  /**
+   * El nombre propio con que el asistente se presenta a los clientes (Ajustes de Juan › Nombre del asistente). Baby Caleb
+   * (2026-12-02): «Caleb». Vacío: no tiene nombre propio y habla solo como la tienda («somos …»). «Juan» y «Andrés» siguen
+   * siendo los nombres internos del código y del panel.
+   */
+  nombre_asistente: string;
   /** ¿El negocio cobra ITBMS? Baby Caleb no (Odoo: DCASA_COBRA_ITBMS=0): entonces ningún precio lleva «+ ITBMS». */
   cobra_itbms: boolean;
   bot_activo_global: boolean;
@@ -184,6 +190,8 @@ const MAX_TEXTO_PUBLICO = 300;
 export const CONFIG_POR_DEFECTO: Config = {
   // Sin Odoo, un nombre neutro («Buenas, un gusto atenderle. Somos la tienda.»): el de la empresa lo pone la dueña en Ajustes de Juan.
   nombre_publico: "el equipo de la tienda",
+  // Sin Odoo, sin nombre propio: el nombre lo pone la dueña en Ajustes de Juan.
+  nombre_asistente: "",
   cobra_itbms: true,
   bot_activo_global: true,
   canales_activos: {},
@@ -304,6 +312,17 @@ export function normalizarTextoPublico(v: unknown): string {
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const texto = (v: unknown, defecto: string) => (typeof v === "string" && v.trim() ? v.trim() : defecto);
+
+/**
+ * El nombre propio del asistente, tal como llega de Odoo: va dentro del prompt y del saludo, así que solo se acepta un nombre
+ * de verdad (letras, espacios, apóstrofo o guion; de 2 a 30 caracteres). Cualquier otra cosa —vacío, una frase, llaves,
+ * una dirección web— se descarta y el asistente habla sin nombre propio, como la tienda.
+ */
+export function nombreDeAsistente(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const n = v.replace(/\s+/g, " ").trim();
+  return /^[\p{L}][\p{L}\p{M} '’-]{1,29}$/u.test(n) && /\p{L}$/u.test(n) ? n : "";
+}
 const numero = (v: unknown, defecto: number, min: number, max: number) => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : defecto;
@@ -377,6 +396,7 @@ export function normalizarConfig(crudo: unknown): Config {
     : d.horario.dias;
   return {
     nombre_publico: texto(c.nombre_publico, d.nombre_publico),
+    nombre_asistente: nombreDeAsistente(c.nombre_asistente),
     cobra_itbms: typeof c.cobra_itbms === "boolean" ? c.cobra_itbms : d.cobra_itbms,
     bot_activo_global: typeof c.bot_activo_global === "boolean" ? c.bot_activo_global : d.bot_activo_global,
     canales_activos: canales,

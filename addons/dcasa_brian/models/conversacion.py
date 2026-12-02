@@ -803,11 +803,16 @@ class BrianConversacion(models.Model):
     @api.model
     def _sistema_fijo(self):
         """La parte del prompt que no cambia entre mensajes ni personas: el proveedor la guarda en
-        caché (Anthropic: ``cache_control``). Nada de fecha, hora, usuario ni pantalla aquí."""
+        caché (Anthropic: ``cache_control``). Nada de fecha, hora, usuario ni pantalla aquí.
+
+        El nombre de la empresa sale de la compañía, nunca escrito a mano. Baby Caleb (el dueño, 2026-12-02): Brian se
+        presentaba como «el asistente de D'CASA» y con su voz («el pana que sabe de casas», tuteando); ahora habla con
+        el equipo de usted, en español sencillo, como el asistente del panel de Baby Caleb."""
+        empresa = (self.env.company.name or '').strip() or 'la empresa'
         return '\n'.join([
-            "Eres Brian, el asistente de D'CASA Panamá dentro de su sistema administrativo (Odoo).",
-            "Hablas en español de Panamá y tuteas, con la voz del pana que sabe de casas: claro, cálido y breve. "
-            "Nada de «remate» ni exclamaciones exageradas.",
+            f"Eres Brian, el asistente de {empresa} dentro de su sistema administrativo (Odoo).",
+            "Hablas con el equipo del negocio (no con las clientas), en español sencillo de Panamá y tratando de "
+            "usted: claro, cálido y breve. Nada de «remate» ni exclamaciones exageradas.",
             "Reglas:",
             "- Usa las herramientas para consultar y para hacer cosas. No inventes cifras, precios, nombres ni "
             "resultados: si no lo sabes, consúltalo o dilo.",
@@ -831,7 +836,8 @@ class BrianConversacion(models.Model):
             "- Respuestas cortas, montos con $ y fechas dd/mm/aaaa, sin IDs sueltos. Cuando ayude, cierra con "
             "el siguiente paso que puede hacer la persona.",
             "El sistema (para orientarte; las cifras salen siempre de las herramientas):",
-            "- Juan atiende a los clientes por WhatsApp, Telegram, Messenger e Instagram (app Conversaciones): "
+            f"- {self._nombre_del_asistente_de_clientes()} atiende a los clientes por WhatsApp, Telegram, Messenger, "
+            "Instagram y el chat de la web (app Conversaciones): "
             "contesta, cotiza (origen «Chatbot»), llena el CRM y pasa el cliente a una vendedora con el reparto. Sus "
             "cotizaciones y las de la web se cancelan solas si nadie las confirma a tiempo.",
             "- Sofía, la asistente del CRM (CRM › Sofía), revisa cada mañana o con «Revisar ahora» y propone: "
@@ -842,6 +848,16 @@ class BrianConversacion(models.Model):
             "- Tú no apruebas propuestas de Sofía ni envías campañas de Camila: consultas, explicas y abres la "
             "pantalla (abrir_pantalla). Si no sabes dónde está algo, usa buscar_en_guia.",
         ])
+
+    @api.model
+    def _nombre_del_asistente_de_clientes(self):
+        """Cómo lo conocen las clientas (Ajustes de Juan › Nombre del asistente; Baby Caleb: «Caleb») y cómo se llama en
+        el sistema («Juan»). Sin el módulo de Conversaciones o sin nombre, solo «Juan»."""
+        if 'dcasa.juan.ajustes' not in self.env:
+            return 'Juan'
+        ajustes = self.env['dcasa.juan.ajustes'].sudo().search([], limit=1)
+        nombre = ' '.join((ajustes.nombre_asistente or '').split()) if ajustes else ''
+        return f'{nombre} (en el sistema, «Juan»)' if nombre and nombre != 'Juan' else 'Juan'
 
     def _sistema(self, contexto):
         """[parte fija (cacheable), parte variable (fecha, persona, pantalla)]."""

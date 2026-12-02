@@ -67,7 +67,12 @@ MAX_ESPERANDO_A_LA_VEZ = 50
 # propio («Juan» es solo el nombre interno).
 # El primer mensaje es corto; el aviso largo de privacidad no se manda por el chat (vive en la política del sitio).
 # Lo que no cambia: Juan nunca afirma ser humano y, si alguien pregunta de verdad, dice que es el asistente virtual.
-BIENVENIDA = "Buenas, un gusto atenderle. Somos Baby Caleb Panamá 👼🏻"
+# El dueño de Baby Caleb, 2026-12-02: el asistente de las clientas se llama «Caleb» (antes, sin nombre propio).
+NOMBRE_ASISTENTE = 'Caleb'
+BIENVENIDA = "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻"
+# Un nombre de verdad: letras, espacios, apóstrofo o guion, de 2 a 30 caracteres (va dentro del prompt). El Worker lo
+# vuelve a revisar con la misma regla (juan/src/config.ts › nombreDeAsistente) y, si no pasa, habla sin nombre propio.
+RE_NOMBRE_ASISTENTE = re.compile(r"^[^\W\d_][^\W\d_ '’-]*(?:[ '’-]+[^\W\d_]+)*$")
 # Comentarios de Instagram y Facebook (2026-11-12, la dueña: «Corto y lo demás por privado»). Lo público nunca lleva
 # nada que escriba quien comenta, ni su nombre (decisión del coordinador, 2.ª vuelta de la revisión, 2026-11-13): sin
 # {nombre}.
@@ -117,7 +122,12 @@ class JuanAjustes(models.Model):
 
     nombre_publico = fields.Char(
         'Nombre público', required=True, default='Baby Caleb Panamá', tracking=True,
-        help="Cómo se presenta el asistente ante los clientes. «Juan» es solo el nombre interno.")
+        help="El nombre de la tienda con que habla el asistente («somos …»). «Juan» es solo el nombre interno.")
+    nombre_asistente = fields.Char(
+        'Nombre del asistente', default=NOMBRE_ASISTENTE, tracking=True,
+        help="Cómo se llama el asistente ante los clientes, por WhatsApp, redes y el chat de la web (p. ej. «Caleb»). "
+             "Vacío: no tiene nombre propio y habla solo como la tienda. «Juan» y «Andrés» son solo los nombres "
+             "internos.")
 
     # --- Encendido -----------------------------------------------------------------------------
     bot_activo_global = fields.Boolean(
@@ -466,6 +476,16 @@ class JuanAjustes(models.Model):
                 raise ValidationError(self.env._(
                     'El seguimiento admite como máximo 2 mensajes (decisión de la dueña): pon 0, 1 o 2.'))
 
+    @api.constrains('nombre_asistente')
+    def _check_nombre_asistente(self):
+        for r in self:
+            nombre = ' '.join((r.nombre_asistente or '').split())
+            if nombre and not (2 <= len(nombre) <= 30 and RE_NOMBRE_ASISTENTE.match(nombre)):
+                raise ValidationError(self.env._(
+                    'El nombre del asistente tiene que ser un nombre: solo letras (puede llevar espacio, apóstrofo o '
+                    'guion), de 2 a 30 caracteres. Por ejemplo, «Caleb». Déjalo vacío para que hable solo como la '
+                    'tienda.'))
+
     @api.constrains('cotizacion_dias_abierta')
     def _check_cotizacion_dias_abierta(self):
         for registro in self:
@@ -685,6 +705,7 @@ class JuanAjustes(models.Model):
         self.ensure_one()
         return {
             'nombre_publico': self.nombre_publico,
+            'nombre_asistente': ' '.join((self.nombre_asistente or '').split()),
             # Baby Caleb no cobra ITBMS (DCASA_COBRA_ITBMS=0, dcasa_base.aplicar_sin_itbms): el Worker no le pone
             # «+ ITBMS» a ningún precio.
             'cobra_itbms': not sin_itbms(self.env),
