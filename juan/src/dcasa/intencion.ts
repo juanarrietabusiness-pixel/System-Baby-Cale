@@ -53,3 +53,50 @@ export function hayFrustracion(texto: string): boolean {
   const t = sinAcentos(texto);
   return /\b(no sirve|no funciona|horrible|pesim[oa]|mal servicio|molest[oa]|queja|reclamo|estafa|harto|harta|inaceptable|decepcion|me enganaron|es la (segunda|tercera|cuarta) vez|nadie me (contesta|responde)|no me (contestan|responden)|ya les escribi|garantia|devolucion|devolver|defectuos[oa]|danado|dañado|roto|llego mal|llego danado)\b/.test(t);
 }
+
+/**
+ * ¿Dice que NO está en la ubicación que teníamos guardada? «me mudé», «ya no vivo ahí», «no estoy allá», «envíelo a mi ubicación actual»,
+ * «hasta donde estoy». Incidente del 2026-12-02: con eso, Juan cotizó (y pasó a una vendedora) con la dirección de una compra de antes.
+ * Entonces nunca se usa la guardada: se le pide la de ahora (`motor/herramientas.ts`).
+ */
+export function diceQueNoEstaAhi(texto: string): boolean {
+  const t = normalizar(texto);
+  if (!t) return false;
+  return [
+    /\b(me|nos) (mude|mudamos|cambie de casa|cambiamos de casa)\b/,
+    /\b(ya )?no (vivo|vivimos|estoy|estamos) (ahi|alli|alla|ahi mismo|en esa (casa|direccion)|en la misma)\b/,
+    /\b(ubicacion|direccion) (actual|de ahora|nueva)\b/,
+    /\b(nueva|otra) (ubicacion|direccion)\b/,
+    /\b(hasta|a|para) donde estoy\b/,
+    /\bdonde estoy (ahora|ahorita|en este momento)\b/,
+    /\bya no es (ahi|alli|alla|esa|la misma)\b/,
+    /\b(moved|i m not there|current location)\b/,
+  ].some((r) => r.test(t));
+}
+
+/** Habla de un pago o de un comprobante: eso lo revisa siempre una vendedora (el bot nunca confirma un pago). */
+export function hablaDeUnPago(texto: string): boolean {
+  const t = sinAcentos(texto);
+  return /\b(pague|pagamos|pago|pagos|pagar|transferi|transferencia|deposite|deposito|yappy|comprobante|recibo|abone|abono|tarjeta|ach|paid|payment|receipt)\b/.test(t);
+}
+
+/** Quiere cambiar el día o la hora de una entrega, o no habrá nadie para recibirla: eso lo confirma siempre una vendedora. */
+export function pideCambiarLaEntrega(texto: string): boolean {
+  const t = sinAcentos(texto);
+  return /\b(otro dia|otra hora|otra fecha|que dia|a que hora|cambiar (el dia|la fecha|la hora)|reprogram\w*|no (hay|habra|habria|va a haber) nadie|no (voy|vamos) a estar|no estare|ma[nñ]ana|pasado ma[nñ]ana|fecha de entrega|cuando (me )?(llega|llegaria|entregan|lo traen|lo entregan))\b/.test(t);
+}
+
+/** Nombra a una persona del equipo aunque no lo pida con todas las letras («¿me atiende alguien?», «que me llame la encargada»). */
+export function mencionaUnaPersona(texto: string): boolean {
+  const t = sinAcentos(texto);
+  return /\b(persona|vendedora|vendedor|humano|humana|asesora?|agente|alguien|encargad[oa]|gerente|supervisora?|dueñ[oa]|llamen|llamenme|llameme|llamar|human|someone|agent)\b/.test(t);
+}
+
+/**
+ * ¿Cambió el pedido? «mejor 2 cajas», «agrégueme otra», «quíteme las toallitas», «en vez de la M, la G», «ya no quiero…». Si lo dijo
+ * después de la última cotización, el total de esa cotización ya no sirve: hay que volver a cotizar antes del enlace de pago (2026-12-02).
+ */
+export function cambiaElPedido(texto: string): boolean {
+  const t = sinAcentos(texto);
+  return /\b(mejor|cambi\w*|en vez|en lugar|agreg\w*|anad\w*|añad\w*|quit\w*|sac\w*(me|le|la|lo|las|los)|ya no (quiero|lo|la|los|las)|otr[oa]s? (caja|cajas|paquete|paquetes|talla)|mas bien|al final|tambien (quiero|me)|aument\w*|en realidad)\b/.test(t);
+}

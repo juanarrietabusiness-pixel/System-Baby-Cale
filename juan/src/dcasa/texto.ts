@@ -19,10 +19,13 @@ export function normalizar(t: string): string {
     .trim();
 }
 
-/** Parte en oraciones conservando cada una tal cual (incluida su puntuación). */
+/**
+ * Parte en oraciones conservando cada una tal cual (incluida su puntuación). La hora «1:00 p. m.» o «8 a. m.» no corta la oración (así
+ * «si el pago entra antes de la 1:00 p. m., sale hoy» se revisa entera: la condición va con lo que promete).
+ */
 export function oraciones(t: string): string[] {
   return t
-    .split(/(?<=[.!?…])\s+|\n+/)
+    .split(/(?<=[.!?…])(?<![ap]\. ?m\.)\s+(?!m\.)|\n+/i)
     .map((s) => s.trim())
     .filter(Boolean);
 }

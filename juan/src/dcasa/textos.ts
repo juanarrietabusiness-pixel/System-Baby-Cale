@@ -25,3 +25,39 @@ export function textoPasoAVendedora(dentroDeHorario: boolean, horario: Horario):
     ? "Listo, ya le pasé su consulta a una vendedora. Le escribe por aquí en un momento."
     : `Listo, dejé su consulta para una vendedora. Le escribe por aquí cuando abramos, a partir de las ${horaLegible(horario.inicio).replace(/\.$/, "")}.`;
 }
+
+/**
+ * La frase con que se avisa que pasó la conversación a una vendedora, como la manda Odoo (`_pasar_a_vendedora`: «Listo, ya avisé a una
+ * vendedora para que te atienda por aquí. Ella te escribe en cuanto pueda.»), como la pasa el modelo a «usted» o como la dice el Worker sin
+ * Odoo (`textoPasoAVendedora`). Lo de fuera del horario («Ya dejé tu consulta anotada…») no entra: lleva la hora en que le escriben.
+ */
+const AVISO_DE_VENDEDORA =
+  /listo,?\s+ya\s+(?:le\s+)?(?:avis[ée]|pas[ée]\s+su\s+consulta)\s+a\s+una\s+vendedora[^.!?\n]*[.!?]?(?:\s*(?:ella\s+)?(?:te|le)\s+escribe[^.!?\n]*[.!?]?)?/i;
+
+/** Las otras formas de decir lo mismo, para no repetirle al cliente la misma frase (2026-12-02: la misma, tres veces en un chat). */
+export const AVISOS_DE_VENDEDORA_SIN_REPETIR = [
+  "Le volví a avisar a una vendedora: le escribe por aquí en cuanto pueda.",
+  "Su consulta ya la tiene una vendedora: le escribe por aquí en cuanto pueda.",
+] as const;
+
+const comparable = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Si el texto que va a salir trae el aviso de «ya avisé a una vendedora» y ese aviso ya se le dijo en los últimos mensajes del asistente
+ * (`recientes`), se cambia por otra forma que no se haya dicho (si ya se dijeron todas, la última). Lo demás del texto no se toca.
+ */
+export function sinRepetirElAvisoDeVendedora(texto: string, recientes: readonly string[]): string {
+  const m = AVISO_DE_VENDEDORA.exec(texto);
+  if (!m) return texto;
+  const dichos = recientes.map(comparable);
+  const yaSeDijo = (frase: string) => dichos.some((d) => d.includes(comparable(frase)));
+  const antes = dichos.some((d) => AVISO_DE_VENDEDORA.test(d));
+  if (!antes && !AVISOS_DE_VENDEDORA_SIN_REPETIR.some(yaSeDijo)) return texto;
+  const otra = AVISOS_DE_VENDEDORA_SIN_REPETIR.find((f) => !yaSeDijo(f)) ?? AVISOS_DE_VENDEDORA_SIN_REPETIR[AVISOS_DE_VENDEDORA_SIN_REPETIR.length - 1];
+  return `${texto.slice(0, m.index)}${otra}${texto.slice(m.index + m[0].length)}`.replace(/[ \t]{2,}/g, " ").trim();
+}
+
+/** El texto sin el aviso de «ya avisé a una vendedora» (cuando NO se avisó: `pasar_a_vendedora` no se hizo en ese turno). */
+export function sinElAvisoDeVendedora(texto: string): string {
+  return texto.replace(AVISO_DE_VENDEDORA, "").replace(/[ \t]{2,}/g, " ").trim();
+}

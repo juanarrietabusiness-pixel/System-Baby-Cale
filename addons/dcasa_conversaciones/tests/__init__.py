@@ -70,3 +70,4 @@ from . import test_promo_par_juan
 from . import test_avisos_brian
 from . import test_importar_contactos
 from . import test_recompra
+from . import test_pago_yappy

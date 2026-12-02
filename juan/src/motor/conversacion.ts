@@ -21,14 +21,14 @@ import { noQuiereSeguimiento, pideUnaPersona } from "../dcasa/intencion";
 import { contextoDelChat, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { analizar, detectarSerHumano, notaDeCorreccion, quitarGraves, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
-import { TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
+import { sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
 import { aMilisegundosOdoo, OdooError, type AdjuntoOdoo, type CuerpoComentario, type CuerpoMensaje, type DefHerramienta, type EstadoOdoo, type MotivoSinLeer, type OdooApi, type ParteOdoo, type RespuestaMensaje, type ResultadoUbicacion } from "../odoo/cliente";
 import type { Env } from "../env";
 import { Bandeja, Cola, Comentarios, crearEsquema, Fotos, Kv, Medios, Mensajes, Recibidos, type CitaLocal, type ContextoLocal, type FilaBandeja, type FilaComentario, type FilaMensaje, type UbicacionLocal } from "./almacen";
 import { DESCANSO_POR_REPETIDO_MS, DESCANSO_POR_TOPE_MS, esRepetido, MIRAR_ATRAS, superaTopeDiario, TOPE_DIARIO_POR_DEFECTO } from "./antispam";
 import { partirEnBurbujas } from "./burbujas";
 import { clasePorReglas, clasificarConIa, notaDelTurnoDeComentario, pareceQueja, textoPublico, unSoloMensaje, type ClaseDeComentario } from "./comentarios";
-import { cifrasDeTexto, consultaPrevia, construirHerramientas, RegistroDelTurno, textoDeLaHerramienta } from "./herramientas";
+import { cifrasDeTexto, consultaPrevia, construirHerramientas, RegistroDelTurno, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
 import { consultasComoTexto, correrTurno, elegirNivel, rondasDeHerramientas, type ConsultaDelTurno, type EntradaDelTurno, type SalidaDelTurno } from "./modelo";
 import { planDeIntentos, type FabricaDeModelos, type ProveedorIa, type SeleccionDeModelo } from "./proveedores";
 import { aplicarTope, costoDe, sumarUso, USO_VACIO, type Nivel, type Uso } from "./precios";
@@ -41,6 +41,41 @@ import { MARCA_BOTON_UBICACION, TEXTO_BOTON_UBICACION, type UbicacionEntrante } 
 // ── Constantes ──────────────────────────────────────────────────────────────
 
 const MENSAJE_VENCIDO_MS = 2 * 3600_000;
+/**
+ * Lo que dura «una persona acaba de devolver la conversación» (el botón «Devolver al asistente»): mientras tanto el asistente la atiende
+ * él y no la vuelve a pasar a una vendedora sin un motivo del cliente (incidente del 2026-12-02: tres «ya avisé a una vendedora» seguidos).
+ */
+export const RECIEN_DEVUELTA_MS = 30 * 60_000;
+/**
+ * La captura de un pago que el lector de imágenes reconoció (`esComprobante`; decisión del dueño, 2026-12-02): UN mensaje y el traspaso en
+ * el mismo turno. El pago lo valida siempre una persona: el bot nunca lo da por hecho.
+ */
+const NOTA_DEL_COMPROBANTE =
+  "[El cliente mandó la captura de un pago (el lector la reconoció como comprobante). NO lo ves y no puedes describirlo. NUNCA des por confirmado un pago. " +
+  "Sigue lo de los comprobantes: en UN solo mensaje, " +
+  "agradécele y dile que el equipo valida el pago y coordina el despacho (NUNCA lo des por recibido ni por confirmado); si buscar_conocimiento trae el " +
+  "horario de los envíos, la condición del mismo día tal cual («si su pago entró antes de …, sale hoy»), nunca una hora de llegada; y solo si su ficha " +
+  "no tiene correo, pídele su correo para mandarle el comprobante de compra. En este mismo turno llama a pasar_a_vendedora con el motivo " +
+  "«Comprobante recibido: validar pago y despachar», sin esperar el correo.]";
+/**
+ * Un mensaje del teléfono del negocio (WhatsApp por QR, `fromMe`) solo cuenta como una persona tomando la conversación si contesta al
+ * cliente como lo haría alguien: entre `TOMA_DESDE_MS` y `TOMA_HASTA_MS` después del último mensaje del cliente. Antes es la respuesta
+ * automática de WhatsApp Business (saltaba 46 veces justo después de que el cliente escribía y el asistente se quedaba callado); sin
+ * un mensaje reciente del cliente es la dueña empezando una conversación («¿Desea algún pedido?»). Datos de 1.309 conversaciones: 89
+ * de los 98 clientes sin respuesta acababan de recibir un mensaje del teléfono (2026-12-02).
+ */
+export const TOMA_DESDE_MS = 10_000;
+export const TOMA_HASTA_MS = 30 * 60_000;
+
+/** ¿Ese mensaje del teléfono toma la conversación? Solo en WhatsApp por QR se mira el tiempo: en los demás canales, como siempre. */
+export function tomaLaConversacion(canal: CanalId | null, tsMensaje: number, ultimoDelCliente: number | null): boolean {
+  if (canal !== "whatsapp_qr") return true;
+  if (ultimoDelCliente === null) return false;
+  const pasado = tsMensaje - ultimoDelCliente;
+  return pasado >= TOMA_DESDE_MS && pasado <= TOMA_HASTA_MS;
+}
+/** Cuántos mensajes atrás se mira si ya se le dijo «ya avisé a una vendedora» (para no repetírselo igual). */
+const MENSAJES_PARA_NO_REPETIR_EL_AVISO = 12;
 /** Lo más que un punto de entrega espera en la memoria del objeto a que Odoo lo pueda guardar (Odoo caído, conversación sin registrar). */
 const ESPERA_UBICACION_MS = 10 * 60_000;
 const REINTENTOS_DE_IA = [60_000, 300_000];
@@ -789,8 +824,16 @@ export class MotorConversacion {
     // A quien nunca escribió (Messenger, Instagram), el «eco de una vendedora» espera un minuto antes de llegar a Odoo: suele ser la
     // privada de Juan a un comentario, y el aviso de la otra conversación lo quita de la cola (`anotarRespuestaDeComentario`).
     const sinHistoria = this.kv.numero("ultimo_cliente_ts") === null && this.mensajes.ultimos(1).length === 0 && !!this.deps.canal(e.canal)?.capacidades(e.canal, this.deps.env).ventana24h;
+    // ¿Contesta al cliente como una persona, o es la respuesta automática / un mensaje para empezar? (`tomaLaConversacion`)
+    const toma = tomaLaConversacion(e.canal, e.ts, this.kv.numero("ultimo_cliente_ts"));
     this.mensajes.insertar({ id_mensaje: e.id_mensaje, rol: "vendedora", texto: texto || "(archivo)", adjuntos: lista, ts: e.ts });
-    this.cola.agregar("mensaje", this.cuerpoDeMensaje(e, texto, "vendedora", "saliente", lista), ahora, sinHistoria ? ahora + ESPERA_ECO_SIN_HISTORIA_MS : ahora);
+    this.cola.agregar("mensaje", { ...this.cuerpoDeMensaje(e, texto, "vendedora", "saliente", lista), ...(toma ? {} : { toma: false }) }, ahora, sinHistoria ? ahora + ESPERA_ECO_SIN_HISTORIA_MS : ahora);
+    if (!toma) {
+      // Queda en la historia (el asistente ve lo que escribió el teléfono), sin callarlo ni cancelar su seguimiento.
+      this.log("info", "mensaje del teléfono que no toma la conversación (respuesta automática o para empezar): el asistente sigue");
+      await this.programar();
+      return { ok: true, accion: "propio" };
+    }
     this.humanoIntervino(cfg, ahora);
     await this.programar();
     return { ok: true, accion: "propio" };
@@ -1917,9 +1960,56 @@ export class MotorConversacion {
     }
     const dentro = this.kv.texto("odoo_dentro_horario") !== null ? this.kv.bandera("odoo_dentro_horario") : dentroDeHorario(cfg.horario, ahora);
     texto ??= textoPasoAVendedora(dentro, cfg.horario);
-    await this.responder(cfg, texto, [], undefined);
+    await this.responder(cfg, this.sinRepetirElAviso(texto), [], undefined);
     this.kv.poner("pausa_hasta", ahora + cfg.pausa_por_defecto_minutos * 60_000);
     await this.programar();
+  }
+
+  /** ¿Una persona devolvió la conversación al asistente hace menos de `RECIEN_DEVUELTA_MS`? */
+  private recienDevuelta(ahora: number): boolean {
+    const devuelta = this.kv.numero("devuelta_el");
+    return devuelta !== null && ahora >= devuelta && ahora - devuelta < RECIEN_DEVUELTA_MS;
+  }
+
+  /** Lo que hace falta para decidir si `pasar_a_vendedora` va justo después de una devolución (ver `motivoParaVolverAPasar`). */
+  private turnoTrasDevolucion(pend: FilaMensaje[], ids: number[], textoDelCliente: string): TurnoTrasDevolucion {
+    const primera = ids.length ? Math.min(...ids) : Number.POSITIVE_INFINITY;
+    const ultimoDelBot = this.mensajes
+      .ultimos(HISTORIAL_PARA_EL_MODELO)
+      .filter((f) => f.id < primera && f.rol === "bot")
+      .at(-1)?.texto ?? "";
+    return { textoDelCliente, ultimoDelBot, trajoArchivo: pend.some((f) => this.trajoArchivo(f)) };
+  }
+
+  /** ¿El cliente mandó un archivo (que no sea un sticker, una nota de voz ni una foto de un producto)? Puede ser un comprobante. */
+  private trajoArchivo(f: FilaMensaje): boolean {
+    if (!f.adjuntos) return false;
+    try {
+      const lista = JSON.parse(f.adjuntos) as AdjuntoLocal[];
+      return lista.some((a) => !a.sticker && a.tipo !== "audio" && !(a.tipo === "imagen" && esProductoSeguro(a.lectura)));
+    } catch {
+      return false;
+    }
+  }
+
+  /** Lo que escribió el cliente después de la última cotización de este chat (``cotizado_el``), o vacío si no hubo una. */
+  private textoDespuesDeCotizar(): string {
+    const cotizado = this.kv.numero("cotizado_el");
+    if (cotizado === null) return "";
+    return this.mensajes
+      .ultimos(HISTORIAL_PARA_EL_MODELO)
+      .filter((f) => f.rol === "cliente" && f.ts > cotizado)
+      .map((f) => f.texto)
+      .join("\n");
+  }
+
+  /** «Ya avisé a una vendedora» no se le repite igual si ya se le dijo en los últimos mensajes (2026-12-02: tres veces en un chat). */
+  private sinRepetirElAviso(texto: string): string {
+    const recientes = this.mensajes
+      .ultimos(MENSAJES_PARA_NO_REPETIR_EL_AVISO)
+      .filter((f) => f.rol === "bot")
+      .map((f) => f.texto);
+    return sinRepetirElAvisoDeVendedora(texto, recientes);
   }
 
   /**
@@ -1949,8 +2039,18 @@ export class MotorConversacion {
         salida.push({ role: "assistant", content: f.texto });
       }
     }
-    // La conversación del modelo empieza con el cliente y termina con el cliente (lo último que dijo la IA no es nada que contestar).
-    while (salida.length && salida[0].role !== "user") salida.shift();
+    // La conversación del modelo empieza con el cliente y termina con el cliente (lo último que dijo la IA no es nada que contestar). Lo
+    // que el teléfono de la tienda le escribió ANTES (la dueña para empezar: «¿Desea algún pedido?», 2026-12-02) no se pierde: va como
+    // nota en el primer mensaje del cliente, para que el asistente sepa a qué contesta.
+    const antes: string[] = [];
+    while (salida.length && salida[0].role !== "user") {
+      const primero = salida.shift()!;
+      if (typeof primero.content === "string" && primero.content.startsWith("[Vendedora] ")) antes.push(primero.content.slice(12).trim());
+    }
+    if (antes.length && salida.length && typeof salida[0].content === "string") {
+      const nota = `[Antes, la tienda le escribió desde su teléfono: «${antes.join(" / ").slice(0, 600)}»]\n`;
+      salida[0] = { role: "user", content: nota + salida[0].content };
+    }
     while (salida.length && salida[salida.length - 1].role !== "user") salida.pop();
     return salida;
   }
@@ -1973,6 +2073,8 @@ export class MotorConversacion {
       if (a.sticker) continue;
       if (a.tipo === "imagen" && esProductoSeguro(a.lectura)) {
         notas.push(notaDeProductoLeido(a.lectura));
+      } else if (a.tipo === "imagen" && esComprobante(a.lectura)) {
+        notas.push(NOTA_DEL_COMPROBANTE);
       } else if (a.tipo === "audio") {
         if (!/\(nota de voz\)/.test(f.texto)) notas.push("[El cliente mandó una nota de voz que no puedes escuchar. Pídele con amabilidad que lo escriba, o dile que una vendedora la escucha.]");
       } else {
@@ -2123,6 +2225,10 @@ export class MotorConversacion {
       },
       fotosYaEnviadas: () => this.fotosEnviadas(),
       textoDelCliente: () => this.mensajes.textosDelCliente(8).join("\n"),
+      textoDeEsteTurno: () => textoReciente,
+      enlacePago: cfg.enlace_pago_yappy,
+      textoDespuesDeCotizar: () => this.textoDespuesDeCotizar(),
+      recienDevuelta: () => (this.recienDevuelta(this.deps.ahora()) ? this.turnoTrasDevolucion(pend, ids, textoReciente) : null),
       sinArchivos: op.sinArchivos,
     });
 
@@ -2151,6 +2257,7 @@ export class MotorConversacion {
         notaDeLaVendedora: this.kv.texto("nota_vendedora") ?? undefined,
         campanaDeCorreo: this.kv.texto("campana_correo") ?? undefined,
         permisoDeCorreo: this.kv.texto("permiso_correo") ?? undefined,
+        recienDevuelta: this.recienDevuelta(ahora),
       }) + bloqueDeUbicacion + (op.extraDinamico ?? "") + extra;
     const mensajes = this.mensajesParaElModelo(ids);
 
@@ -2203,6 +2310,9 @@ export class MotorConversacion {
       haySinPublicar: registro.haySinPublicar,
       marca: marcaDe(cfg.nombre_publico),
       frasesDeLaTienda: registro.frases,
+      enlacePago: cfg.enlace_pago_yappy,
+      mismoDia: registro.mismoDia,
+      hayParecidos: registro.hayParecidos,
     });
     let analisis = analizar(salida.texto, contextoDeRevision());
     const reparables = analisis.graves.filter((g) => g.tipo !== "fuga");
@@ -2251,7 +2361,14 @@ export class MotorConversacion {
       await this.alFallarLaIA(cfg, ids, red.error);
       return;
     }
-    const { texto, registro, modelo } = red.r;
+    const { registro, modelo } = red.r;
+    let texto = red.r.texto;
+    if (registro.traspasoFrenado && !registro.pasoAVendedora) {
+      // No se avisó a nadie: si el modelo igual dice «ya avisé a una vendedora», eso no sale.
+      this.log("info", "recién devuelta por una persona: el asistente la sigue atendiendo (no se pasó otra vez)");
+      texto = sinElAvisoDeVendedora(texto) || TEXTO_SIN_DATO;
+    }
+    texto = this.sinRepetirElAviso(texto);
     const ahora = this.deps.ahora();
 
     // ── Última puerta: ¿alguien tomó la conversación mientras el bot pensaba? ──
@@ -2283,6 +2400,8 @@ export class MotorConversacion {
     // Un PIN escrito en el chat no se queda en la historia que se le muestra al modelo, lo haya usado o no.
     for (const pin of new Set(pend.flatMap((p) => pinesEscritos(p.texto)))) this.mensajes.redactar(pin, MARCA_PIN);
     if (registro.pasoAVendedora) this.kv.poner("pausa_hasta", this.deps.ahora() + cfg.pausa_por_defecto_minutos * 60_000);
+    // Cuándo se armó (o se le sumó el envío a) la última cotización: lo que cambie el cliente después pide volver a cotizar.
+    if (registro.llamadas.some((l) => l.ok && (l.nombre === "cotizar" || l.nombre === "agregar_envio"))) this.kv.poner("cotizado_el", this.deps.ahora());
   }
 
   private async anotarGasto(mes: string, modelo: string, uso: Uso, cfg: Config): Promise<void> {
@@ -2607,7 +2726,10 @@ export class MotorConversacion {
       this.humanoIntervino(cfg, ahora, aMilisegundosOdoo(s.pausada_hasta));
       // Quien toma la conversación borra la nota anterior (Odoo hace lo mismo).
       this.kv.poner("nota_vendedora", null);
+      this.kv.poner("devuelta_el", null);
     } else {
+      // Cuándo se la devolvieron: por un rato el asistente la atiende él (`RECIEN_DEVUELTA_MS`).
+      this.kv.poner("devuelta_el", ahora);
       // Al devolverla puede venir una nota («ya quedó la visita del sábado»): el bot la lee hasta que otra persona tome la conversación.
       this.kv.poner("nota_vendedora", limpiarNota(s.nota_para_el_bot));
       this.kv.poner("pausa_hasta", null);

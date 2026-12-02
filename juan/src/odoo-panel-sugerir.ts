@@ -170,6 +170,7 @@ const QUE_SE_QUITO: Record<TipoProblema, string> = {
   se_hace_pasar_por_persona: "una frase sobre ser persona o no ser un bot",
   palabra_prohibida: "una palabra que la marca no usa",
   niega_producto: "decir que no manejamos algo que sí se vende aunque no esté publicado en la tienda en línea",
+  enlace_de_pago: "un enlace de pago que no es el de la tienda",
 };
 
 /** Lo que dice la revisión de un borrador. */

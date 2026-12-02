@@ -278,11 +278,24 @@ siguiente turno. Cualquier otro valor (o ninguno) es una vendedora, como siempre
 
 ### 3. `cotizar_envio` sin lugar
 
-Si la clienta ya tiene un punto de entrega guardado y confirmado (o, en las últimas 24 horas, el de la otra dirección
-que marcó por un enlace de esta conversación), `cotizar_envio()` sin `lugar` ni `lugar_id` cotiza con ese punto
-(`por_ubicacion: true`, y `ubicacion_guardada` con la zona para ofrecer «¿Se lo llevamos a …, como la vez pasada?»).
-Sin punto devuelve `{"estado": "sin_ubicacion"}` (no es un error: que le pida la ubicación según el canal). Así, cuando contesta «sí, súmelo» al mensaje del enlace, el modelo vuelve a
-cotizar sin pedirle nada y llama a `agregar_envio` con el `lugar_id` que sale.
+Si la clienta ya tiene un punto de entrega guardado (o, en las últimas 24 horas, el de la otra dirección que marcó por
+un enlace de esta conversación), `cotizar_envio()` sin `lugar` ni `lugar_id` mira de cuándo es:
+
+* **De este chat** (se puso hace menos de 24 horas: el clip, el enlace o la web de hoy; o la clienta ya confirmó en el
+  chat, en ese tiempo, que el envío va ahí): cotiza con ese punto (`por_ubicacion: true` y `zona_de_entrega`).
+* **De antes** (una compra de hace semanas): `{"estado": "confirmar_ubicacion", "ubicacion_guardada": "Villa Lucre, San
+  Miguelito"}`, sin precio ni vendedora (2026-12-02: «me mudé…» y se cotizó con la dirección de antes). Juan pregunta
+  «¿Se lo llevamos a …, como la vez pasada?» y, solo si dice que sí, vuelve a llamar con `confirmada: true` (queda en la
+  conversación: `dcasa_ubic_confirmada_el`). Si dijo que se mudó o pide su ubicación actual, el Worker no deja usar la de
+  antes y Juan se la pide según el canal.
+
+Con la ubicación, la frase nombra **su** zona (la barriada, o el corregimiento y el distrito: «Envío a Villa Lucre, San
+Miguelito: $X.»), no el lugar de la tabla que pone el precio, que puede ser un sitio conocido cercano (si ese lugar ya es
+su barriada, se nombra como siempre); esa zona va entre los nombres de `respaldo_envio` para la guardia del Worker. El
+precio no cambia.
+Sin punto devuelve `{"estado": "sin_ubicacion"}` (no es un error: que le pida la ubicación según el canal). Así, cuando
+contesta «sí, súmelo» al mensaje del enlace, el modelo vuelve a cotizar sin pedirle nada y llama a `agregar_envio` con el
+`lugar_id` que sale.
 
 ### 4. Enlaces de mapa en el texto (lo resuelve el Worker)
 

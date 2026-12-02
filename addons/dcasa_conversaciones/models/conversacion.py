@@ -33,6 +33,13 @@ from .mensaje import CLAVE_SISTEMA, VENTANA_ADOPCION
 
 _logger = logging.getLogger(__name__)
 
+# Los canales que solo dejan escribir dentro de las 24 h desde el último mensaje de la clienta (juan/src/canales: la
+# capacidad ``ventana24h``). Telegram y WhatsApp por QR no tienen ventana.
+CANALES_CON_VENTANA = ('whatsapp_cloud', 'instagram', 'messenger')
+# Una hora de margen: el mensaje sale con el cron (segundos o minutos después) y puede reintentarse.
+VENTANA_SEGURA = timedelta(hours=23)
+CRON_DE_ENVIOS = 'dcasa_conversaciones.ir_cron_mantenimiento'
+
 GRUPO_VENDEDORA = 'sales_team.group_sale_salesman'
 ESTADOS = [('bot', 'Con el asistente'), ('humano', 'Con una vendedora'), ('cerrada', 'Cerrada')]
 MAX_BURBUJAS = 200
@@ -487,7 +494,10 @@ class DcasaConversacion(models.Model):
             return conv, mensaje, False
         if datos.get('adjuntos'):
             mensaje._adjuntar(datos['adjuntos'])
-        conv._despues_de_mensaje(mensaje)
+        # Un mensaje del teléfono que no toma la conversación (``toma: False``: la respuesta automática de WhatsApp
+        # Business o un mensaje para empezar, 2026-12-02) queda en la historia sin callar al asistente ni cancelar su
+        # seguimiento.
+        conv.with_context(dcasa_sin_toma=datos.get('toma') is False)._despues_de_mensaje(mensaje)
         if datos['direccion'] == 'entrante' and datos['autor'] == 'cliente' and datos.get('adjuntos'):
             conv._avisar_archivos_del_cliente(datos['adjuntos'], mensaje)
         mensaje._publicar_en_chatter()
@@ -516,11 +526,13 @@ class DcasaConversacion(models.Model):
         self.ensure_one()
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         ahora = fields.Datetime.now()
-        valores = {
-            'ultima_actividad': max(self.ultima_actividad or mensaje.ts, mensaje.ts),
-            'ultimo_mensaje_texto': (mensaje.texto or self.env._('(adjunto)'))[:140],
-            'ultimo_mensaje_autor': mensaje.autor,
-        }
+        valores = {'ultima_actividad': max(self.ultima_actividad or mensaje.ts, mensaje.ts)}
+        sin_toma = mensaje.autor == 'vendedora' and self.env.context.get('dcasa_sin_toma')
+        if not sin_toma:
+            # El del teléfono que no toma (2026-12-02) no cuenta como «el último»: el seguimiento mira quién escribió
+            # último (``_motivo_sin_seguimiento``) y se perdería. Queda en la historia, nada más.
+            valores.update({'ultimo_mensaje_texto': (mensaje.texto or self.env._('(adjunto)'))[:140],
+                            'ultimo_mensaje_autor': mensaje.autor})
         if mensaje.autor == 'cliente':
             valores.update({
                 'ultimo_mensaje_cliente': mensaje.ts,
@@ -533,6 +545,8 @@ class DcasaConversacion(models.Model):
                 self._aviso(self.env._('La conversación estaba cerrada y se reabrió porque el cliente escribió.'))
             if H.pide_no_contactar(mensaje.texto):
                 self._marcar_no_contactar(self.env._('El cliente pidió que no lo contactemos.'))
+        elif sin_toma:
+            pass   # solo la actividad: el asistente sigue y su seguimiento también
         elif mensaje.autor == 'vendedora':
             valores['seguimiento_proximo'] = False
             valores['reparto_desde'] = False   # alguien del equipo le contestó (p. ej. desde el teléfono)
@@ -851,6 +865,8 @@ class DcasaConversacion(models.Model):
     @api.model
     def _cron_mantenimiento(self):
         """Cada 5 minutos: reintenta envíos y avisos, devuelve las pausas vencidas y cierra seguimientos sin aviso."""
+        # Primero el recordatorio de pago (models/recordatorio_pago.py): lo que deja «por enviar» sale en esta vuelta.
+        self._cron_recordatorios_de_pago()
         self.env['dcasa.mensaje']._cron_enviar_programados()
         self.env['dcasa.mensaje']._cron_reintentar_envios()
         vencidas = self.sudo().search([('estado', '=', 'humano'), ('pausada_hasta', '!=', False),
@@ -1067,6 +1083,36 @@ class DcasaConversacion(models.Model):
         """Una línea del sistema dentro del hilo («Ana tomó la conversación»). No sale por el canal."""
         self.ensure_one()
         return self.env['dcasa.mensaje']._crear_interno(self.sudo(), 'aviso', texto)
+
+    def _dcasa_puede_escribir_ya(self, ajustes=None, ahora=None):
+        """¿El asistente puede escribirle ahora por esta conversación, sin una plantilla de Meta? (WhatsApp por QR y
+        Telegram, siempre; WhatsApp de la API oficial, Instagram y Messenger, dentro de las 24 h desde su último
+        mensaje, con una hora de margen.) El «No contactar» lo mira quien llama."""
+        self.ensure_one()
+        conv = self.sudo()
+        ajustes = ajustes or self.env['dcasa.juan.ajustes'].obtener()
+        ahora = ahora or fields.Datetime.now()
+        if not conv.id_externo or not ajustes.canal_activo(conv.canal):
+            return False
+        if conv.canal in CANALES_CON_VENTANA:
+            return bool(conv.ultimo_mensaje_cliente) and conv.ultimo_mensaje_cliente >= ahora - VENTANA_SEGURA
+        return True
+
+    def _dcasa_escribir_como_asistente(self, texto):
+        """El mensaje queda «por enviar» a nombre del asistente (Juan sigue atendiendo y lo ve en su historia) y se
+        adelanta el cron que manda lo pendiente: sale en cuanto se confirme esta transacción. Si el Worker no responde,
+        se reintenta como cualquier otro (nada se pierde: al agotarse queda «No se pudo enviar» a la vista)."""
+        self.ensure_one()
+        conv = self.sudo()
+        Mensaje = self.env['dcasa.mensaje']
+        mensaje, _creado = Mensaje._crear_si_no_existe({
+            'conversacion_id': conv.id, 'id_mensaje': Mensaje._id_local(), 'direccion': 'saliente', 'autor': 'bot',
+            'texto': texto, 'ts': fields.Datetime.now(), 'origen': 'odoo', 'estado_envio': 'por_enviar'})
+        conv._notificar_panel('mensaje', mensaje)
+        cron = self.env.ref(CRON_DE_ENVIOS, raise_if_not_found=False)
+        if cron:
+            cron.sudo()._trigger()
+        return mensaje
 
     def _usuarios_del_panel(self):
         grupo = self.env.ref(GRUPO_VENDEDORA)

@@ -81,6 +81,9 @@ NOTA_NO_LO_MANEJAMOS = (
     'puedes decirle que eso no lo manejamos y ofrecerle lo que sí hay (listar_categorias).')
 NO_NIEGUES = ('Por esta búsqueda no le digas al cliente que no lo manejamos: si no das con lo que pide, dile que una '
               'vendedora se lo confirma.')
+NOTA_PARECIDOS = ('Ningún producto tiene todas las palabras de la búsqueda, pero estos son los más parecidos '
+                  '(coinciden en {coinciden}). Ofrécelos como lo más parecido que tenemos, sin decir que son '
+                  'exactamente lo que pidió, y pregúntale si le sirve alguno. ')
 MAX_CATEGORIAS_SIN_PUBLICAR = 5
 # Relleno que no dice qué producto es: no cuenta para saber si alguna palabra de la búsqueda sí existe.
 PALABRAS_VACIAS = frozenset({'con', 'sin', 'para', 'por', 'los', 'las', 'del', 'una', 'uno', 'unos', 'unas', 'que',
@@ -185,6 +188,28 @@ class BrianHerramientasJuan(models.AbstractModel):
             if any(P.puntuar(palabra, nombre, codigo, extra) for _plantilla, nombre, codigo, extra in candidatos):
                 vistas.append(palabra)
         return vistas
+
+    @api.model
+    def _j_parecidos(self, palabras, candidatos):
+        """Las plantillas con más ``palabras`` (aunque no todas), la mejor primero; solo las del primer puesto."""
+        puntuados = []
+        for plantilla, nombre, codigo, extra in candidatos:
+            puntos = [P.puntuar(palabra, nombre, codigo, extra) for palabra in palabras]
+            cuantas = sum(1 for x in puntos if x)
+            if cuantas:
+                puntuados.append((-cuantas, -sum(puntos), nombre, plantilla.id, plantilla))
+        puntuados.sort(key=lambda t: t[:4])
+        return [t[4] for t in puntuados if t[0] == puntuados[0][0]] if puntuados else []
+
+    @api.model
+    def _j_sinonimos_usados(self, sinonimos):
+        """Lo que se le dice al asistente cuando buscó con la palabra del catálogo y no con la del cliente."""
+        if not sinonimos:
+            return {}
+        como = '; '.join(f'«{s["dijo"]}» es como la gente le dice a «{s["es"]}»' for s in sinonimos)
+        return {'sinonimos': sinonimos,
+                'nota_sinonimos': f'{como}: busqué con la palabra del catálogo. No digas que no lo manejamos; '
+                                  'ofrécele lo que encontré con su nombre de la tienda.'}
 
     @api.model
     def _j_sin_publicar(self, busca, plantillas):
@@ -372,11 +397,19 @@ class BrianHerramientasJuan(models.AbstractModel):
             en_la_categoria = publicadas.filtered(lambda p: p.public_categ_ids & categorias)
         candidatos = self._j_candidatos(publicadas)
         todos = self._j_puntuados(consulta, candidatos)
-        ids_de_la_categoria = set(en_la_categoria.ids)
-        encontrados = [p for p in todos if p.id in ids_de_la_categoria]
         # Lo no publicado se busca igual (las mismas palabras, sin categoría: la pregunta es si D'CASA lo trabaja).
         candidatos_sin_publicar = self._j_candidatos(self._j_plantillas_sin_publicar())
         sin_publicar = self._j_puntuados(consulta, candidatos_sin_publicar)
+        # Con sus palabras no hay nada: con las del catálogo («pampers» = pañal, «pañitos» = toallitas, 2026-12-02).
+        reescrita, sinonimos = P.con_sinonimos(consulta)
+        usados = {}
+        if not todos and not sin_publicar and sinonimos:
+            todos = self._j_puntuados(reescrita, candidatos)
+            sin_publicar = self._j_puntuados(reescrita, candidatos_sin_publicar)
+            if todos or sin_publicar:
+                usados = self._j_sinonimos_usados(sinonimos)
+        ids_de_la_categoria = set(en_la_categoria.ids)
+        encontrados = [p for p in todos if p.id in ids_de_la_categoria]
         if encontrados:
             tope = P.limite_seguro(limite)
             base = self._j_base_url()
@@ -389,19 +422,35 @@ class BrianHerramientasJuan(models.AbstractModel):
             if sin_publicar:
                 resultado.update(self._j_sin_publicar(f'«{consulta}»', sin_publicar),
                                  nota_sin_publicar=NOTA_TAMBIEN_SIN_PUBLICAR)
-            return resultado
+            return {**resultado, **usados}
         vacio = {'encontrados': 0, 'mostrados': 0, 'productos': []}
         if todos:   # publicados sí hay, pero en otra categoría
-            return {**vacio, 'estado': 'busca_de_nuevo',
+            return {**vacio, 'estado': 'busca_de_nuevo', **usados,
                     'nota': f'En la categoría «{categoria}» no hay nada así, pero en otras de la tienda sí: vuelve a '
                             f'buscar sin categoría. {NO_NIEGUES}'}
         if sin_publicar:
             return {**vacio, 'estado': 'hay_sin_publicar', **self._j_sin_publicar(f'«{consulta}»', sin_publicar),
-                    'nota': NOTA_HAY_SIN_PUBLICAR}
+                    'nota': NOTA_HAY_SIN_PUBLICAR, **usados}
         if parece_codigo(consulta):   # un código mal copiado no es «no lo manejamos»
             return {**vacio, 'estado': 'busca_de_nuevo',
                     'nota': f'No encuentro el código «{consulta}» en el sistema (puede estar mal escrito): '
                             f'pídele al cliente el nombre o una foto del producto y búscalo así. {NO_NIEGUES}'}
+        # Ninguno con TODAS las palabras: los publicados con más de ellas, en vez de una búsqueda más (2026-12-02).
+        relajada = reescrita if sinonimos else consulta
+        coinciden = self._j_palabras_que_aparecen(relajada, candidatos)
+        parecidos = self._j_parecidos(coinciden, candidatos)
+        if parecidos:
+            tope = P.limite_seguro(limite)
+            base = self._j_base_url()
+            usados = self._j_sinonimos_usados([s for s in sinonimos if P.normalizar(s['es']) in coinciden])
+            return {
+                'encontrados': len(parecidos), 'mostrados': min(len(parecidos), tope),
+                'productos': [self._j_ficha_corta(p, base) for p in parecidos[:tope]],
+                'estado': 'parecidos', 'coinciden': coinciden,
+                'nota': NOTA_PARECIDOS.format(coinciden=', '.join(f'«{p}»' for p in coinciden)) + NO_NIEGUES + ' '
+                        + AVISO_PRECIOS,
+                **usados,
+            }
         palabras = self._j_palabras_que_aparecen(consulta, candidatos + candidatos_sin_publicar)
         if palabras:
             return {**vacio, 'estado': 'busca_de_nuevo',

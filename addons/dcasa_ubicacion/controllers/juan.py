@@ -26,6 +26,19 @@ class JuanAPIUbicacion(JuanAPI):
     def ubicacion(self, **_kw):
         return self._servir(self._guardar_ubicacion)
 
+    @staticmethod
+    def _ubicacion_a_lugar(entorno, argumentos, contexto):
+        """«Usar mi ubicación» del chat de la tienda: lo de siempre (el lugar de la tabla más cercano pone el precio) y,
+        además, la zona del punto («Villa Lucre, San Miguelito») para nombrar el destino: ese lugar puede ser un sitio
+        conocido cercano («Envío a Basílica Menor Don Bosco…», 2026-12-02). Las coordenadas tampoco siguen de aquí."""
+        punto = geo.punto(argumentos.get('lat'), argumentos.get('lon'))
+        donde = geo.donde(entorno['dcasa.ubicacion'].sudo()._zona(*punto)) if punto else ''
+        del punto
+        argumentos, directo = JuanAPI._ubicacion_a_lugar(entorno, argumentos, contexto)
+        if directo is None and donde and contexto.get('juan_envio_por_ubicacion'):
+            contexto['juan_envio_destino'] = donde
+        return argumentos, directo
+
     def _guardar_ubicacion(self, entorno):
         cuerpo = self._cuerpo(MAX_CUERPO_UBICACION)
         conversacion_id = cuerpo.get('conversacion_id')

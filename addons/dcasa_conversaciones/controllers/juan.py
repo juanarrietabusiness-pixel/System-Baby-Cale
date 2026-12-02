@@ -355,6 +355,9 @@ class JuanAPI(http.Controller):
             'cita': _cita(cuerpo.get('cita')) if direccion == 'entrante' else None,
             'reenviado': _reenviado(cuerpo.get('reenviado')) if direccion == 'entrante' else None,
             'partes': _partes(cuerpo.get('partes')) if direccion == 'saliente' else None,
+            # 2026-12-02 (un Juan viejo no lo manda): un mensaje del teléfono que NO toma la conversación (la respuesta
+            # automática de WhatsApp Business o un mensaje para empezar): ``toma: false``.
+            'toma': cuerpo.get('toma') is not False if autor == 'vendedora' else None,
         }
         conversacion, mensaje, _creado = entorno['dcasa.conversacion']._registrar_mensaje(datos)
         # Todo lo de ``_estado_para_worker`` (estado, pausa, horario, nota y lo que agreguen otros módulos, como la

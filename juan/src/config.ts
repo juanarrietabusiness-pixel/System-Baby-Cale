@@ -80,6 +80,12 @@ export interface Config {
   /** Lo que las vendedoras han aprendido de casos reales (máx. 20 líneas). Va al prompt; NO es fuente de datos. */
   lecciones: string[];
   mensaje_bienvenida: string;
+  /**
+   * El enlace de cobro del Yappy comercial (Ajustes de Juan › Enlace de pago; decisión del dueño, 2026-12-02: el 95 % paga con Yappy).
+   * Solo `https://link.yappy.com.pa/…` (`enlaceDeYappy`); vacío = el cobro lo hace una vendedora. La guardia de salida deja decir este
+   * enlace y ningún otro de pago.
+   */
+  enlace_pago_yappy: string;
   texto_privacidad_corto: string;
   palabras_prohibidas: string[];
   pausa_por_defecto_minutos: number;
@@ -207,6 +213,7 @@ export const CONFIG_POR_DEFECTO: Config = {
   precios_ia: {},
   lecciones: [],
   mensaje_bienvenida: "",
+  enlace_pago_yappy: "",
   texto_privacidad_corto: "",
   palabras_prohibidas: [],
   pausa_por_defecto_minutos: 120,
@@ -323,6 +330,25 @@ export function nombreDeAsistente(v: unknown): string {
   const n = v.replace(/\s+/g, " ").trim();
   return /^[\p{L}][\p{L}\p{M} '’-]{1,29}$/u.test(n) && /\p{L}$/u.test(n) ? n : "";
 }
+/** El único dominio de los enlaces de cobro que acepta el Worker (lo mismo valida Odoo en Ajustes de Juan). */
+export const HOST_DE_YAPPY = "link.yappy.com.pa";
+
+/**
+ * El enlace de cobro de Yappy, solo si es `https://link.yappy.com.pa/<algo>` (sin usuario, sin puerto, sin espacios, hasta 300 letras).
+ * Cualquier otra cosa se descarta: un enlace de pago cambiado es una estafa clásica.
+ */
+export function enlaceDeYappy(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const t = v.trim();
+  if (!t || t.length > 300 || /\s/.test(t) || !t.toLowerCase().startsWith(`https://${HOST_DE_YAPPY}/`)) return "";
+  try {
+    const u = new URL(t);
+    if (u.protocol !== "https:" || u.hostname !== HOST_DE_YAPPY || u.port || u.username || u.password || u.pathname.length <= 1) return "";
+  } catch {
+    return "";
+  }
+  return t;
+}
 const numero = (v: unknown, defecto: number, min: number, max: number) => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : defecto;
@@ -426,6 +452,7 @@ export function normalizarConfig(crudo: unknown): Config {
     precios_ia: normalizarPrecios(c.precios_ia),
     lecciones: normalizarLecciones(c.lecciones),
     mensaje_bienvenida: typeof c.mensaje_bienvenida === "string" ? c.mensaje_bienvenida.trim() : "",
+    enlace_pago_yappy: enlaceDeYappy(c.enlace_pago_yappy),
     texto_privacidad_corto: typeof c.texto_privacidad_corto === "string" ? c.texto_privacidad_corto.trim() : "",
     palabras_prohibidas: Array.isArray(c.palabras_prohibidas)
       ? c.palabras_prohibidas.filter((p): p is string => typeof p === "string" && p.trim().length > 0).map((p) => p.trim())

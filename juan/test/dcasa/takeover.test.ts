@@ -39,7 +39,8 @@ describe("la vendedora escribe desde su teléfono (propio:true)", () => {
     const m = crearMundo();
     const g = m.guion([{ texto: "no debería salir" }]);
     await m.escribir("hola, quiero una cama");
-    await m.pasar(5_000);
+    // A los 12 s: una persona contestando (antes de 10 s sería la respuesta automática de WhatsApp Business: telefono.test.ts).
+    await m.pasar(12_000);
     await m.escribir("Hola, te atiendo yo.", { propio: true });
     await m.pasar(20_000);
     expect(g.doGenerateCalls.length).toBe(0);
@@ -85,7 +86,10 @@ describe("la vendedora escribe desde su teléfono (propio:true)", () => {
     m.guion([{ texto: "Hola." }, { texto: "Aquí sigo para lo que necesites." }]);
     await m.conversar("hola");
     await m.escribir("Hola, te atiendo yo.", { propio: true });
-    await m.pasar(DOS_HORAS - 60_000);
+    await m.pasar(DOS_HORAS - 5 * 60_000);
+    // El cliente le escribe a ella (el bot sigue callado) y ella le contesta al minuto: eso renueva la pausa.
+    await m.escribir("¿me manda las fotos?");
+    await m.pasar(60_000);
     await m.escribir("Te mando las fotos ahora.", { propio: true });
     await m.pasar(DOS_HORAS - 60_000);
     // Pasaron casi 4 horas desde el primero, pero 2 desde el último: sigue pausado.

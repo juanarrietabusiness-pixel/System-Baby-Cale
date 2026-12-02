@@ -3,7 +3,10 @@
 Juan:
 * ``enlace_de_ubicacion``: el enlace de un solo uso para que la clienta marque su punto (Instagram, Messenger, o si no
   puede compartir su ubicación). Cuando lo confirma, Juan le escribe con la zona y el precio.
-* ``cotizar_envio`` sin lugar: si la clienta ya tiene un punto de entrega confirmado, cotiza con ese punto.
+* ``cotizar_envio`` sin lugar: si la clienta ya tiene un punto de entrega, cotiza con ese punto, nombrando su zona (no
+  el lugar de la tabla que pone el precio). Si el punto es de antes (no lo puso ni lo confirmó en este chat en las
+  últimas 24 horas), primero ``confirmar_ubicacion``: sin precio ni vendedora, Juan le pregunta si sigue siendo ahí y
+  solo con su sí (``confirmada=true``) cotiza con él (2026-12-02: «me mudé…» y Juan cotizó con la dirección de antes).
 
 Brian (todo el equipo; por MCP también):
 * ``ubicacion_de_entrega``: el punto de entrega de una venta (zona, referencia, de dónde salió, Waze y Google Maps).
@@ -22,6 +25,14 @@ from ..motor import enlaces_mapa, geo
 from .zona import UbicacionInvalida
 
 INTERNO = ('base.group_user',)
+# Primero la barriada, el punto exacto después (análisis de 1.309 conversaciones, 2026-12-02): casi nadie comparte su
+# ubicación para preguntar cuánto cuesta el envío; se cotiza con el lugar que escribe y el punto exacto (para el
+# motorizado) se pide cuando ya dijo que sí compra.
+PRIMERO_LA_BARRIADA = ('pregúntale por texto, en una sola pregunta corta, en qué barriada o sector es la entrega y '
+                       'cotiza con cotizar_envio con el lugar que escriba (lugar=…). La ubicación exacta para el '
+                       'motorizado (como dice tu guía para este canal, o con enlace_de_ubicacion) pídesela solo '
+                       'cuando ya dijo que sí compra. Nunca le pidas la dirección exacta escrita.')
+SIN_UBICACION = 'Todavía no tenemos su ubicación (no es un error): ' + PRIMERO_LA_BARRIADA
 
 
 class BrianHerramientasUbicacion(models.AbstractModel):
@@ -32,30 +43,49 @@ class BrianHerramientasUbicacion(models.AbstractModel):
     # ------------------------------------------------------------------
 
     @api.model
-    def _j_cotizar_envio(self, lugar=None, lugar_id=None):
+    def _j_cotizar_envio(self, lugar=None, lugar_id=None, confirmada=False, destino=None):
         sin_lugar = lugar_id is None and not (isinstance(lugar, str) and lugar.strip())
         conv = self._j_conversacion_opcional() if sin_lugar else None
-        destino = conv._dcasa_ubic_destino() if conv else None
         if not conv:
-            return super()._j_cotizar_envio(lugar=lugar, lugar_id=lugar_id)
+            return super()._j_cotizar_envio(lugar=lugar, lugar_id=lugar_id, confirmada=confirmada, destino=destino)
+        ficha = conv._dcasa_ubic_destino()
         apagado = self._j_envios_encendidos()
         if apagado:
             return dict(apagado, por_ubicacion=True)
-        if not destino or not destino._dcasa_ubic_punto():
+        if not ficha or not ficha._dcasa_ubic_punto():
             # Sin lugar y sin punto guardado no es un error (Juan lo llama primero para ofrecer «como la vez pasada»):
             # que le pida su ubicación como dice su guía para el canal.
             return {
                 'estado': 'sin_ubicacion',
-                'instruccion': 'Todavía no tenemos su ubicación (no es un error): pídesela como dice tu guía para este '
-                               'canal o con enlace_de_ubicacion. Nunca le pidas la dirección exacta escrita.',
+                'instruccion': SIN_UBICACION,
             }
-        if not destino.dcasa_ubic_lugar_id:
+        donde = ficha._dcasa_ubic_donde()
+        if confirmada is True:
+            conv._dcasa_ubic_confirmar_punto(ficha)
+        elif not conv._dcasa_ubic_punto_de_este_chat(ficha):
+            # Un punto de antes (una compra de hace semanas): primero se le pregunta si sigue ahí. Sin precio y sin
+            # pasar a una vendedora: puede haberse mudado (2026-12-02).
+            return self._j_envio_confirmar_ubicacion(donde)
+        if not ficha.dcasa_ubic_lugar_id:
             return self._j_envio_sin_lugar_cerca()
-        datos = super()._j_cotizar_envio(lugar_id=destino.dcasa_ubic_lugar_id.id)
+        # Nombrado con SU zona: el lugar de la tabla que pone el precio puede ser un sitio conocido cercano.
+        datos = super()._j_cotizar_envio(lugar_id=ficha.dcasa_ubic_lugar_id.id, destino=donde or None)
         datos['por_ubicacion'] = True
-        if destino.dcasa_ubic_zona:
-            datos['ubicacion_guardada'] = destino.dcasa_ubic_zona
         return datos
+
+    @staticmethod
+    def _j_envio_confirmar_ubicacion(donde):
+        """El punto guardado es de antes: que Juan le pregunte si el envío va ahí antes de dar un precio."""
+        donde = donde or 'la ubicación que nos dio la vez pasada'
+        return {
+            'estado': 'confirmar_ubicacion',
+            'ubicacion_guardada': donde,
+            'instruccion': f'Tenemos guardada su ubicación de antes, en {donde} (no es la dirección exacta: no '
+                           'le pidas más). Todavía no des ningún precio ni pases la conversación: pregúntale primero '
+                           'si el envío es ahí, como la vez pasada (con la pregunta de la vez pasada de tu guía). Si '
+                           'dice que sí, vuelve a llamar a cotizar_envio sin lugar con confirmada=true. Si dice que '
+                           'no, que se mudó o que está en otro sitio, no uses esta: ' + PRIMERO_LA_BARRIADA,
+        }
 
     # ------------------------------------------------------------------
     # Juan: enlace_de_ubicacion

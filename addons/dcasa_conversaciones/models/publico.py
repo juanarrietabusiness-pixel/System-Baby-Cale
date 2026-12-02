@@ -22,6 +22,18 @@ from odoo.addons.dcasa_base.models.codigo_publico import es_codigo_publico, norm
 
 LIMITE_POR_DEFECTO = 5
 LIMITE_MAXIMO = 8
+# Cómo le dice la gente a lo que vende la tienda (análisis de 1.309 conversaciones, 2026-12-02: «¿tienen Pampers?» y
+# el asistente contestaba «no manejamos Pampers» con los pañales en el catálogo). Solo palabras genéricas del tipo de
+# producto: ninguna dice qué modelos hay ni a qué precio. Si la palabra del catálogo tampoco encuentra nada, la búsqueda
+# sigue como siempre. (patrón sobre lo que escribió, palabra con la que se busca en el catálogo)
+SINONIMOS = (
+    (r'\bpampers?\b', 'pañal'),
+    (r'\bpa[ñn]alitos?\b', 'pañal'),
+    (r'\bpull[\s-]*ups?\b', 'pants'),
+    (r'\bpa[ñn]itos?(?:\s+h[uú]medos?)?\b', 'toallitas'),
+    (r'\bwipes\b', 'toallitas'),
+    (r'\btoallas?\s+h[uú]medas?\b', 'toallitas'),
+)
 
 
 def normalizar(texto):
@@ -41,6 +53,20 @@ def raiz(palabra):
 
 def palabras(consulta):
     return [raiz(p) for p in re.findall(r'[a-z0-9]+', normalizar(consulta)) if len(p) > 1 or p.isdigit()]
+
+
+def con_sinonimos(consulta):
+    """``(consulta con las palabras del catálogo, [{'dijo', 'es'}])``: «pampers talla 3» → «pañal talla 3».
+
+    Sin ninguna palabra de la gente, ``(consulta, [])``."""
+    texto, cambios = str(consulta or ''), []
+    for patron, es in SINONIMOS:
+        for dijo in re.findall(patron, texto, flags=re.IGNORECASE):
+            cambio = {'dijo': ' '.join(dijo.lower().split()), 'es': es}
+            if cambio not in cambios:
+                cambios.append(cambio)
+        texto = re.sub(patron, es, texto, flags=re.IGNORECASE)
+    return texto, cambios
 
 
 def puntuar(consulta, nombre, codigo, extra=''):

@@ -494,7 +494,8 @@ describe("el prompt: la regla de envíos", () => {
     expect(como).toContain("«¿Desea que se lo sume a la cotización?»");
     expect(como).toMatch(/solo si dice que sí, llama a agregar_envio/);
     expect(como).toMatch(/La promoción de envío NUNCA la calculas tú/);
-    expect(como).toMatch(/La fecha de entrega la confirma siempre una vendedora/);
+    // El día y la hora de llegada siguen con una vendedora; lo único: la condición del mismo día (decisión del dueño, 2026-12-02).
+    expect(como).toMatch(/El día y la hora en que le llega los confirma siempre una vendedora; lo único que puedes decir es la condición del mismo día, tal cual la trae buscar_conocimiento/);
     // Revisión adversarial: la condición junto al beneficio, lo abonado como ahorro y, con varias cotizaciones, preguntar a cuál.
     expect(como).toContain("el mínimo va en la misma oración que el beneficio");
     expect(como).toContain("lo que la tienda abona o regala dilo siempre como ahorro");

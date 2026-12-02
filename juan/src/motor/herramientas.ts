@@ -12,10 +12,21 @@
 //   · de `enlace_de_ubicacion` se toma `boton_whatsapp` (Odoo lo pone en el WhatsApp de la API oficial): con él, la respuesta lleva
 //     al final el botón nativo «Enviar ubicación» (`RegistroDelTurno.pedirUbicacion`). Es una señal para el Worker: el modelo no la ve.
 //     Con `para_otra_casa` (un parámetro del Worker: el pedido va a otra persona u otro lugar) no hay botón.
+//   · `cotizar_envio` sin lugar con un punto guardado de antes devuelve `confirmar_ubicacion` (Odoo, 2026-12-02): si en este turno el
+//     cliente dijo que se mudó o pide «mi ubicación actual», el Worker quita `confirmada` y cambia esa respuesta por la de pedirle su
+//     ubicación de ahora (`diceQueNoEstaAhi`): la de antes nunca se usa.
+//   · `pasar_a_vendedora` justo después de que una persona devolvió la conversación (`OpcionesHerramientas.recienDevuelta`): sin un motivo
+//     del cliente (pide una persona, se queja, un pago o un archivo, cambiar la entrega) ni de una herramienta, no se pasa otra vez y el
+//     modelo recibe que la atienda él (`TRASPASO_FRENADO`). Un comprobante de pago siempre pasa (el pago lo valida una persona).
+//   · `enlace_de_pago` (2026-12-02, cerrar la venta con Yappy): el enlace que devuelve Odoo tiene que ser el de la configuración
+//     (`OpcionesHerramientas.enlacePago`); si no, no llega al modelo y el cobro lo hace una vendedora. El total lo calcula Odoo.
+//   · `buscar_conocimiento` que trae el horario del mismo día (`RegistroDelTurno.mismoDia`): solo entonces la guardia deja decir «si el
+//     pago entra antes de …, sale hoy», con la condición y la hora de la herramienta.
 
 import { jsonSchema, tool, type ToolSet } from "ai";
 import type { DefHerramienta, OdooApi, ResultadoHerramienta } from "../odoo/cliente";
 import type { MedioSaliente } from "../canales/tipos";
+import { cambiaElPedido, diceQueNoEstaAhi, hablaDeUnPago, hayFrustracion, mencionaUnaPersona, pideCambiarLaEntrega, pideUnaPersona } from "../dcasa/intencion";
 import { extraerMontos, parseMonto, type LugarDeEnvio } from "../dcasa/salvaguardas";
 import { sinAcentos } from "../dcasa/texto";
 
@@ -57,6 +68,20 @@ export class RegistroDelTurno {
    * salida deja sus íconos tal cual cuando el modelo las copia (`ContextoRevision.frasesDeLaTienda`).
    */
   readonly frases: string[] = [];
+  /** Una herramienta de este turno dijo que se llame a `pasar_a_vendedora` (se cotiza aparte, las cotizaciones las hace una vendedora…). */
+  herramientaPideVendedora = false;
+  /** `pasar_a_vendedora` no se hizo: una persona acababa de devolver la conversación y no había motivo (`TRASPASO_FRENADO`). */
+  traspasoFrenado = false;
+  /**
+   * `buscar_conocimiento` trajo en este turno la regla del mismo día (el horario de los envíos: lo pagado antes de la hora límite sale ese
+   * mismo día). Solo con eso la guardia deja decir «si el pago entra antes de …, sale hoy» (decisión del dueño, 2026-12-02).
+   */
+  mismoDia = false;
+  /**
+   * `buscar_productos` encontró productos con una palabra de la gente («Pampers» = pañal, «pañitos» = toallitas: `sinonimos`) o los más
+   * parecidos (`estado: parecidos`): decir «no lo manejamos» sería falso (análisis de 1.309 conversaciones, 2026-12-02).
+   */
+  hayParecidos = false;
 }
 
 /**
@@ -74,20 +99,118 @@ function declara(def: DefHerramienta, parametro: string): boolean {
   return esObjeto(def.parametros) && esObjeto(def.parametros.properties) && parametro in def.parametros.properties;
 }
 
-/** El esquema de `enlace_de_ubicacion` con `para_otra_casa` (si Odoo no lo trae). */
-function esquemaConOtraCasa(def: DefHerramienta): unknown {
-  if (declara(def, PARAMETRO_OTRA_CASA)) return def.parametros;
+/** El esquema de la herramienta con un parámetro del Worker (si Odoo no lo trae ya: entonces vale el de Odoo). */
+function esquemaCon(def: DefHerramienta, parametro: string, definicion: Record<string, unknown>): unknown {
+  if (declara(def, parametro)) return def.parametros;
   const base = esObjeto(def.parametros) ? def.parametros : {};
   const propiedades = esObjeto(base.properties) ? base.properties : {};
-  return {
-    ...base,
-    type: "object",
-    properties: {
-      ...propiedades,
-      [PARAMETRO_OTRA_CASA]: { type: "boolean", description: "true si el pedido va a otra persona u otro lugar (un regalo, la abuela, el trabajo), no a donde está ella ahora." },
-    },
-  };
+  return { ...base, type: "object", properties: { ...propiedades, [parametro]: definicion } };
 }
+
+/** El esquema de `enlace_de_ubicacion` con `para_otra_casa` (si Odoo no lo trae). */
+function esquemaConOtraCasa(def: DefHerramienta): unknown {
+  return esquemaCon(def, PARAMETRO_OTRA_CASA, {
+    type: "boolean",
+    description: "true si el pedido va a otra persona u otro lugar (un regalo, la abuela, el trabajo), no a donde está ella ahora.",
+  });
+}
+
+/**
+ * `confirmada` de `cotizar_envio` (2026-12-02): sin lugar, true solo después de que la clienta dijo que el envío va a la ubicación que
+ * teníamos guardada (la herramienta devolvió `confirmar_ubicacion`). Odoo lo declara; con un Odoo de antes, el Worker lo pone en el esquema y
+ * lo quita antes de llamar (como `para_otra_casa`).
+ */
+export const PARAMETRO_CONFIRMADA = "confirmada";
+function esquemaConConfirmada(def: DefHerramienta): unknown {
+  return esquemaCon(def, PARAMETRO_CONFIRMADA, {
+    type: "boolean",
+    description: "Sin lugar: true solo después de que el cliente confirmó que el envío va a la ubicación que ya teníamos (estado «confirmar_ubicacion»). Nunca si dijo que se mudó o que está en otro sitio.",
+  });
+}
+
+/** El esquema que ve el modelo: el de Odoo, más los parámetros del Worker. */
+function esquemaDe(def: DefHerramienta): unknown {
+  if (def.nombre === "enlace_de_ubicacion") return esquemaConOtraCasa(def);
+  if (def.nombre === "cotizar_envio") return esquemaConConfirmada(def);
+  return def.parametros;
+}
+
+const INSTRUCCION_NO_ESTA_AHI =
+  "El cliente dijo que ya no está en la ubicación que teníamos guardada (se mudó, está en otro sitio o pide el envío a su ubicación actual): no se la ofrezcas ni des un precio con ella. Pregúntale por texto su barriada o sector de ahora y cotiza con cotizar_envio con lo que escriba; la ubicación exacta (como dice el contexto del chat para este canal), cuando ya diga que sí compra.";
+
+/**
+ * El cliente dijo en este turno que no está en la ubicación guardada: si Odoo pidió confirmarla (`confirmar_ubicacion`), no se le pregunta
+ * «¿como la vez pasada?»: se le pide la de ahora. Cualquier otra respuesta (un punto que compartió hoy, un lugar escrito) pasa igual.
+ */
+export function sinLaUbicacionDeAntes(resultado: unknown): unknown {
+  if (!esObjeto(resultado) || resultado.estado !== "confirmar_ubicacion") return resultado;
+  return { estado: "sin_ubicacion", motivo: "no_esta_ahi", instruccion: INSTRUCCION_NO_ESTA_AHI };
+}
+
+/**
+ * El cliente cambió el pedido después de la última cotización y en este turno no se volvió a cotizar: el total que daría `enlace_de_pago`
+ * sería el de antes. No se llama a Odoo; el modelo recibe que vuelva a cotizar (y a sumar el envío) y después llame otra vez. `ok:false`
+ * dentro del resultado: no se recuerda como hecho, así la llamada de después de cotizar sí llega.
+ */
+export const VOLVER_A_COTIZAR = {
+  ok: false,
+  estado: "volver_a_cotizar",
+  instruccion:
+    "El cliente cambió el pedido después de la última cotización: ese total ya no sirve. No des ningún total ni enlace todavía. Confírmale lo que lleva ahora, vuelve a armar la cotización con cotizar (y suma el envío con agregar_envio si ya lo había elegido) y después llama otra vez a enlace_de_pago.",
+} as const;
+
+const SIN_ENLACE_DE_PAGO = {
+  estado: "sin_enlace",
+  instruccion:
+    "No hay un enlace de pago que se pueda dar ahora: no des ningún enlace ni datos de cuenta. El cobro lo hace una vendedora: llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.",
+};
+
+/**
+ * `enlace_de_pago`: el enlace que devuelve Odoo tiene que ser exactamente el de la configuración (Ajustes de Juan, ya validado:
+ * `config.enlaceDeYappy`). Si no coincide (o el Worker no tiene ninguno), al modelo no le llega ni el enlace ni la frase: cobra una
+ * vendedora. Así un enlace cambiado en un solo lado nunca sale.
+ */
+export function conElEnlaceDePago(resultado: unknown, configurado: string | undefined): unknown {
+  if (!esObjeto(resultado) || !("enlace" in resultado)) return resultado;
+  return configurado && resultado.enlace === configurado ? resultado : { ...SIN_ENLACE_DE_PAGO };
+}
+
+/** Lo que el Worker sabe del turno cuando una persona acaba de devolverle la conversación al asistente (ver `recienDevuelta`). */
+export interface TurnoTrasDevolucion {
+  /** Lo que escribió el cliente en este turno. */
+  textoDelCliente: string;
+  /** El último mensaje del asistente antes de este turno. */
+  ultimoDelBot: string;
+  /** El cliente mandó un archivo en este turno (puede ser un comprobante). */
+  trajoArchivo: boolean;
+}
+
+/**
+ * ¿Hay motivo para volver a pasar la conversación aunque una persona acabe de devolverla? Sí si el cliente pide una persona (o nombra a
+ * alguien del equipo), se queja, habla de un pago o mandó un archivo, quiere cambiar el día o la hora de la entrega, o contesta a la
+ * oferta de pasarle con una vendedora; si una herramienta de este turno dijo que se pase (se cotiza aparte, un producto sin publicar…);
+ * o si el modelo la marca urgente (solo con un reclamo o un pago).
+ */
+export function motivoParaVolverAPasar(t: TurnoTrasDevolucion, argumentos: Record<string, unknown>, reg: RegistroDelTurno): boolean {
+  if (argumentos.urgencia === "alta" || t.trajoArchivo || reg.haySinPublicar || reg.herramientaPideVendedora) return true;
+  // El traspaso de un comprobante (decisión del dueño, 2026-12-02): el pago lo valida una persona y despacha el equipo. Nunca se frena.
+  if (typeof argumentos.motivo === "string" && MOTIVO_COMPROBANTE.test(argumentos.motivo)) return true;
+  const dicho = t.textoDelCliente;
+  if ([pideUnaPersona, mencionaUnaPersona, hayFrustracion, hablaDeUnPago, pideCambiarLaEntrega].some((f) => f(dicho))) return true;
+  return /vendedora|persona del equipo/i.test(t.ultimoDelBot) && t.ultimoDelBot.includes("?");
+}
+
+/** El motivo con que se pasa un comprobante de pago («Comprobante recibido: validar pago y despachar»). */
+export const MOTIVO_DEL_COMPROBANTE = "Comprobante recibido: validar pago y despachar";
+const MOTIVO_COMPROBANTE = /^\s*comprobante recibido\b/i;
+
+/** Lo que recibe el modelo si quiere pasar la conversación justo después de que se la devolvieron, sin un motivo. */
+export const TRASPASO_FRENADO = {
+  pasada: false,
+  motivo: "recien_devuelta",
+  instruccion:
+    "No se pasó: una persona del equipo te acaba de devolver esta conversación para que la atiendas tú. Contesta tú con lo que digan tus herramientas (si pregunta por su ubicación o el envío, con cotizar_envio). Si algo lo tiene que confirmar una vendedora, díselo sin pasar la conversación y sin decir que avisaste a nadie.",
+} as const;
 
 /**
  * `boton_whatsapp` de `enlace_de_ubicacion`: se anota en el registro del turno y se quita de lo que ve el modelo (el botón lo pone el
@@ -301,6 +424,20 @@ export interface OpcionesHerramientas {
   alEmpezar?: () => void;
   /** Lo último que escribió el cliente (texto plano): `crear_oportunidad` solo anota la zona y el «para cuándo» que están ahí. */
   textoDelCliente?: () => string;
+  /** Lo que escribió el cliente en ESTE turno: si dice que se mudó o pide «mi ubicación actual», la guardada no se usa. */
+  textoDeEsteTurno?: () => string;
+  /**
+   * Una persona devolvió la conversación al asistente hace poco (`RECIEN_DEVUELTA_MS` en motor/conversacion.ts): lo que hace falta para
+   * decidir si `pasar_a_vendedora` va o no (`motivoParaVolverAPasar`). `null` = no hay devolución reciente: va como siempre.
+   */
+  recienDevuelta?: () => TurnoTrasDevolucion | null;
+  /** El enlace de cobro de Yappy de la configuración (`Config.enlace_pago_yappy`): el único que `enlace_de_pago` puede dar. */
+  enlacePago?: string;
+  /**
+   * Lo que escribió el cliente después de la última cotización de esta conversación (vacío si no hubo una en la memoria del Worker): si
+   * ahí cambió el pedido, `enlace_de_pago` no va hasta volver a cotizar en este turno (`VOLVER_A_COTIZAR`).
+   */
+  textoDespuesDeCotizar?: () => string;
   /**
    * La respuesta no puede llevar archivos (la respuesta privada a un comentario: Meta deja UN mensaje de texto): no se ofrecen las
    * herramientas que mandan una foto o un PDF (`enviar_foto_producto`, `cotizar`, `agregar_envio`).
@@ -397,6 +534,11 @@ export function haySinPublicarEn(nombre: string, resultado: unknown): boolean {
 function anotarConsulta(nombre: string, resultado: unknown, reg: RegistroDelTurno, sitio: string | undefined): unknown {
   if (haySinPublicarEn(nombre, resultado)) reg.haySinPublicar = true;
   if (esObjeto(resultado) && typeof resultado.frase_para_el_cliente === "string" && resultado.frase_para_el_cliente.trim()) reg.frases.push(resultado.frase_para_el_cliente);
+  // Odoo dijo que se pase a una vendedora (se cotiza aparte, las cotizaciones las hace una vendedora, envíos apagados…): eso vale aunque
+  // una persona acabe de devolver la conversación.
+  if (nombre !== "pasar_a_vendedora" && (JSON.stringify(resultado) ?? "").includes("pasar_a_vendedora")) reg.herramientaPideVendedora = true;
+  if (nombre === "buscar_conocimiento" && /mismo d[ií]a/i.test(JSON.stringify(resultado) ?? "")) reg.mismoDia = true;
+  if (nombre === "buscar_productos" && esObjeto(resultado) && (resultado.estado === "parecidos" || (Array.isArray(resultado.sinonimos) && resultado.sinonimos.length > 0))) reg.hayParecidos = true;
   if (nombre === "buscar_conocimiento" && busquedaFlojaDe(resultado)) {
     reg.busquedasFlojas++;
     // Sin respuesta en la base de conocimiento: el modelo recibe la orden de NO improvisar, junto con lo poco que haya salido.
@@ -514,12 +656,33 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
     if (op.sinArchivos && HERRAMIENTAS_CON_ARCHIVO.has(def.nombre)) continue;
     tools[def.nombre] = tool({
       description: def.descripcion,
-      inputSchema: jsonSchema((def.nombre === "enlace_de_ubicacion" ? esquemaConOtraCasa(def) : def.parametros) as never),
+      inputSchema: jsonSchema(esquemaDe(def) as never),
       execute: unaVezPorTurno(def.nombre, async (args: unknown) => {
         const argumentos = esObjeto(args) ? { ...args } : {};
         // El pedido va a otra casa: sin botón «Enviar ubicación». El parámetro es del Worker: a Odoo no le llega si no lo declara.
         const otraCasa = def.nombre === "enlace_de_ubicacion" && (argumentos[PARAMETRO_OTRA_CASA] === true || argumentos[PARAMETRO_OTRA_CASA] === "true");
         if (def.nombre === "enlace_de_ubicacion" && !declara(def, PARAMETRO_OTRA_CASA)) delete argumentos[PARAMETRO_OTRA_CASA];
+        // Sin lugar, la ubicación guardada: si en este turno dijo que se mudó o pide la de ahora, nunca la de antes (ni confirmada).
+        const sinLugar = def.nombre === "cotizar_envio" && !(typeof argumentos.lugar === "string" && argumentos.lugar.trim()) && (argumentos.lugar_id === undefined || argumentos.lugar_id === null);
+        const noEstaAhi = sinLugar && !!op.textoDeEsteTurno && diceQueNoEstaAhi(op.textoDeEsteTurno());
+        if (def.nombre === "cotizar_envio" && (noEstaAhi || !declara(def, PARAMETRO_CONFIRMADA))) delete argumentos[PARAMETRO_CONFIRMADA];
+        // Un total viejo nunca sale: si cambió el pedido después de la última cotización, primero se vuelve a cotizar en este turno.
+        if (def.nombre === "enlace_de_pago" && !registro.llamadas.some((l) => l.ok && (l.nombre === "cotizar" || l.nombre === "agregar_envio"))) {
+          const despues = op.textoDespuesDeCotizar?.() ?? "";
+          if (despues && cambiaElPedido(despues)) {
+            registro.llamadas.push({ nombre: def.nombre, ok: true });
+            return { ok: true, resultado: { ...VOLVER_A_COTIZAR } };
+          }
+        }
+        // Recién devuelta por una persona: sin un motivo, no se vuelve a pasar (el camino de «persona» no pasa por aquí: va directo).
+        if (def.nombre === "pasar_a_vendedora") {
+          const trasDevolucion = op.recienDevuelta?.();
+          if (trasDevolucion && !motivoParaVolverAPasar(trasDevolucion, argumentos, registro)) {
+            registro.llamadas.push({ nombre: def.nombre, ok: true });
+            registro.traspasoFrenado = true;
+            return { ok: true, resultado: { ...TRASPASO_FRENADO } };
+          }
+        }
         // Un cliente (o un mensaje manipulado) no puede pedir el saldo de otro número.
         if (def.nombre === "saldo_puntos" && op.celularDeLaConversacion) argumentos.celular = op.celularDeLaConversacion;
         if (def.nombre === "saldo_puntos" && typeof argumentos.pin === "string") registro.pines.push(argumentos.pin);
@@ -578,6 +741,8 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         if (HERRAMIENTAS_DE_ENVIO.has(def.nombre)) resultado = tomarRespaldoDeEnvio(resultado, registro);
         if (def.nombre === "agregar_envio") resultado = tomarDocumentoDeLaCotizacion(resultado, registro, true);
         if (def.nombre === "enlace_de_ubicacion") resultado = tomarBotonDeUbicacion(resultado, registro, otraCasa);
+        if (noEstaAhi) resultado = sinLaUbicacionDeAntes(resultado);
+        if (def.nombre === "enlace_de_pago") resultado = conElEnlaceDePago(resultado, op.enlacePago);
         return { ok: true, resultado: acotar(anotarConsulta(def.nombre, resultado, registro, op.sitio)) };
       }),
     });

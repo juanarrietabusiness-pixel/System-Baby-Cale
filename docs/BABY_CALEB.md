@@ -65,6 +65,12 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-02 | Espera antes de contestar (la ráfaga) | **7 s** (antes 15 s): lo que la clienta mande seguido en ese rato va en una sola respuesta, y a lo más se espera 3 veces eso (21 s) desde su primer mensaje. `BUFFER_SEGUNDOS` en `juan/wrangler.jsonc` (producción y staging) |
 | 2026-12-02 | «Escribiendo…» del WhatsApp por QR | «Acortar un poco»: lo que tarda cada burbuja en «escribirse» pasa de **máximo 5 s a máximo 3 s** (30 ms por letra en vez de 35, así una burbuja corta tarda casi lo mismo). La pausa de «leer» antes de contestar y la de entre burbujas **no cambian** (`puente-wa/contenedor/lib/ritmo.mjs`) |
 | 2026-12-02 | **Volver a pedir** | Datos del dueño: el 31 % de quienes compran vuelve a comprar, a los 24 días (mediana). Decisión: a los **20 días del pago**, el asistente le escribe al cliente que compró (venta confirmada y cobrada), **un mensaje por compra**, de usted, corto, con el nombre de lo que se llevó (sin precios) y la oferta de prepararle lo mismo. Solo en horario laboral y por WhatsApp (QR); nunca a quien pidió que no lo contacten, a quien ya volvió a comprar, a quien atiende una persona ni a quien escribió en las últimas 48 horas. Se enciende y cambia en *Ajustes de Juan › Volver a pedir* (encendido, 20 días) o con Brian/MCP (`ver_recompra`, `cambiar_recompra`). Empieza con las compras pagadas desde esta versión |
+| 2026-12-02 | Cerrar la venta por el chat con Yappy | El 95 % de las clientas paga con Yappy y casi todas las ventas se cierran por WhatsApp, así que Caleb **cierra la venta**: confirma productos, talla, cantidad y a dónde se entrega → arma la cotización y suma el envío → dice el total tal cual lo da Odoo → manda el **enlace de pago de Yappy** (*Ajustes de Juan › Enlace de pago (Yappy comercial)*, solo `link.yappy.com.pa`; lo cambia solo Gerencia y queda en el historial) → pide la captura del comprobante. No ofrece todas las formas de pago: solo Yappy; con tarjeta u otra forma, la tienda en línea (el enlace del producto) o una vendedora. Sin enlace configurado, cobra una vendedora como antes |
+| 2026-12-02 | Comprobante → correo → vendedora | Con la captura del pago, Caleb da las gracias, dice que el equipo valida el pago y coordina el despacho (**nunca lo confirma**, ni promete puntos de Socios), pide el correo solo si la ficha no tiene (para el comprobante de compra) y pasa la conversación a una vendedora con «Comprobante recibido: validar pago y despachar» |
+| 2026-12-02 | El mismo día, con su condición | Caleb puede decir que **sale hoy** solo con la condición y la hora de la base de conocimiento (`horario-de-envios`: lo pagado antes de la 1:00 p. m. de lunes a viernes, 12:00 m. el sábado, sale ese día): «si el pago entra antes de …, sale hoy». Nunca que le llega hoy ni a qué hora llega; las horas no se escriben en el código |
+| 2026-12-02 | Un recordatorio de pago | Si la clienta recibió el enlace de pago y no mandó el comprobante, Caleb le escribe **UNA vez** a los **75 minutos** (*Ajustes de Juan › Recordarle el pago una vez*: se apaga o se cambian los minutos, de 15 a 240; también por Brian/MCP, solo Gerencia) con el **mismo total y el mismo enlace**, de usted y sin presión. Una vez por cotización y solo en horario laboral: si toca fuera, no se manda ni se pasa para después. Nunca si la atiende una persona, si ya mandó el comprobante o un archivo, si se la pasó a una vendedora, con «No contactar», si cambió la cotización o fuera de la ventana de 24 h del canal. El seguimiento de las 5 h y el de los 5 días siguen sus reglas y no repiten el total ni el enlace |
+| 2026-12-02 | «Se cotiza aparte» sigue con una vendedora | Los lugares cuyo envío «se cotiza aparte» siguen pasando a una vendedora, como hasta ahora |
+| 2026-12-02 | Los mensajes del teléfono | El dueño apaga las respuestas automáticas de WhatsApp Business; igual, un mensaje del teléfono solo calla a Caleb si contesta al cliente entre 10 s y 30 min después de su último mensaje (ver la bitácora) |
 
 ## Estado
 
@@ -254,6 +260,52 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   escribió y respetando los topes). Brian/MCP `estado_del_whatsapp` (Gerencia y administradores, solo lectura): la
   salud del puente (memoria, procesador frenado, atraso, colas, reconexiones, última salida, QR) para decidir con datos
   si la caja `lite` se queda chica.
+- **Caleb y la ubicación, tres arreglos (2026-12-02).** Vistos hoy en producción. (1) **La ubicación de antes y la de
+  ahora**: clientas con la casa guardada de una compra en la web dijeron «me mudé…» o «envíenlo a mi ubicación actual» y
+  Caleb cotizó (y pasó a una vendedora) con la dirección de antes. Ahora, si el punto guardado es de antes (no se puso
+  ni se confirmó en el chat en las últimas 24 horas), `cotizar_envio` sin lugar devuelve `confirmar_ubicacion`: sin
+  precio ni vendedora, Caleb pregunta «¿Se lo llevamos a [su barriada], como la vez pasada?» y solo con su sí
+  (`confirmada=true`, en el esquema de Odoo y del Worker) da el precio. Si dice que se mudó o pide su ubicación actual,
+  nunca la de antes: se la pide como dice el canal (regla del prompt y, por si acaso, el Worker cambia la respuesta). A
+  «¿sabe cuál es mi ubicación?» contesta con la zona guardada (barriada, nunca la dirección exacta) y pregunta si es
+  ahí. (2) **No volver a pasarla recién devuelta**: tras «Devolver al asistente», la clienta preguntó por su ubicación y
+  Caleb la volvió a pasar («Listo, ya avisé a una vendedora…» salió tres veces). Durante 30 minutos después de
+  devolverla, el contexto le dice que la atienda él y la herramienta no la pasa sin un motivo de la clienta (pide una
+  persona, se queja, un pago o un archivo, cambiar la entrega) o de una herramienta; «persona» sigue pasando siempre. Y
+  el «ya avisé a una vendedora» no se repite igual en el mismo chat. (3) **El destino con su zona**: con su ubicación,
+  el precio lo pone el lugar de la tabla más cercano, que a veces es un sitio conocido («Envío a Basílica Menor Don
+  Bosco (Calidonia, Panamá): $4»). Ahora la frase dice su barriada (o corregimiento y distrito): «Envío a [su barriada],
+  [su distrito]: …». El precio y la promoción no cambian. Falta subir la versión de `dcasa_ubicacion` (dos campos nuevos
+  en la conversación; lo demás es solo código) y desplegar Odoo y el Worker de Juan.
+- **Cerrar la venta con Yappy (2026-12-02).** Decisión del dueño (ver la tabla). Nuevo en *Ajustes de Juan*: «Enlace de pago
+  (Yappy comercial)», vacío de fábrica (lo pone Gerencia en producción). Herramientas: `enlace_de_pago` (Caleb: el enlace y el
+  total de la cotización que calcula Odoo), `ver_enlace_de_pago` y `cambiar_enlace_de_pago` (Brian/MCP, solo Gerencia; cambiarlo
+  pide confirmación). La guardia deja salir solo ese enlace y el total de la herramienta, y «sale hoy» solo con la condición de la
+  base de conocimiento. Con la captura del pago: gracias, nunca confirmarlo, correo si falta y a una vendedora.
+- **Lo que salió de 1.309 conversaciones del bot anterior (2026-12-02).** Seis arreglos, sin decisión nueva del dueño:
+  - **F · El teléfono no calla a Caleb por accidente.** 89 de los 98 clientes que se quedaron sin respuesta acababan de
+    recibir un mensaje del teléfono (la respuesta automática de WhatsApp Business saltó 46 veces). Un mensaje del teléfono
+    solo toma la conversación si contesta entre 10 s y 30 min después del último mensaje del cliente; si no, queda en la
+    historia (Caleb lo ve) sin pausarlo ni cancelar su seguimiento (`toma:false` en `/mensaje`). El panel, igual que siempre.
+  - **G · Primero la barriada.** Casi nadie comparte su ubicación para preguntar el envío: Caleb pregunta por texto la
+    barriada o sector y cotiza con eso; la ubicación exacta (para el motorizado) la pide cuando ya dijo que sí compra. «La
+    ubicación de antes» y «me mudé» siguen igual.
+  - **C' · El comprobante, en un solo mensaje.** Gracias, el equipo valida y coordina el despacho, la condición del mismo día
+    si aplica y el correo solo si la ficha no tiene; y a una vendedora en ese mismo turno, sin esperar el correo. Si el
+    cliente escribe su correo cuando ya lo atiende una persona, se guarda solo en su ficha (sin contestar ni activar las
+    novedades; queda un aviso en el hilo y una nota en la ficha).
+  - **H · «Pampers», «pañitos», «pull ups».** La búsqueda entiende las palabras de la gente (pañal, toallitas, pants) y, si
+    ningún producto tiene todas las palabras, trae los más parecidos. Con eso, la guardia no deja decir «no lo manejamos».
+  - **I · El primer mensaje del anuncio.** Corto y con una sola pregunta (el peso del bebé o cuántas cajas), sin listas.
+  - **J · Nunca un total viejo.** Si el cliente cambió el pedido después de cotizar, el enlace de pago no sale hasta volver
+    a cotizar en ese turno.
+- **Un recordatorio de pago (2026-12-02).** Decisión del dueño (ver la tabla). Todo en Odoo (`recordatorio_pago.py`): al dar
+  el enlace se guarda lo que se le dio y el cron de cada 5 min manda el recordatorio con un texto fijo (la IA no lo escribe).
+  Nuevo en *Ajustes de Juan*: «Recordarle el pago una vez» y «Recordatorio de pago a los (minutos)»; por Brian/MCP,
+  `ver_enlace_de_pago` y `cambiar_recordatorio_de_pago`. Las funciones para escribirle a nombre del asistente
+  (`_dcasa_puede_escribir_ya`, `_dcasa_escribir_como_asistente`) pasaron de `dcasa_ubicacion` a `dcasa_conversaciones`.
+  Falta subir la versión de `dcasa_conversaciones` (campos nuevos en Ajustes, en la conversación y en la cotización) y
+  desplegar Odoo y el Worker de Juan.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 

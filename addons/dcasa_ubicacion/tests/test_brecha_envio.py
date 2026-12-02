@@ -42,6 +42,9 @@ class TestChatDeJuan(UbicacionCase):
         self.assertEqual(datos['estado'], 'sin_ubicacion')
         self.assertIn('enlace_de_ubicacion', datos['instruccion'])
         self.assertNotIn('ubicacion_guardada', datos)
+        # Primero la barriada por texto y se cotiza con ella; el punto exacto, cuando ya dijo que sí compra.
+        for frase in ('barriada o sector', 'cotizar_envio con el lugar que escriba', 'ya dijo que sí compra'):
+            self.assertIn(frase, datos['instruccion'])
 
     def test_el_listo_repite_la_casa_para_no_volver_a_preguntarla(self):
         conv = self.conversacion(id_externo='50761230015')

@@ -21,7 +21,7 @@ RAIZ = '/dcasa/juan/v1'
 PUBLICAS = {'buscar_productos', 'ver_producto', 'listar_categorias', 'reglas_socios', 'horario_y_tienda',
             'saldo_puntos', 'crear_oportunidad', 'anotar_conversacion', 'pasar_a_vendedora',
             'buscar_conocimiento', 'registrar_pregunta_sin_respuesta', 'etiquetar_conversacion', 'cotizar',
-            'cotizar_envio', 'agregar_envio'}
+            'cotizar_envio', 'agregar_envio', 'enlace_de_pago'}
 # Las que agregan otros módulos cuando están instalados (dcasa_camila: el correo del cliente y el «no» a las novedades;
 # dcasa_ubicacion: el enlace de un solo uso para marcar la ubicación).
 DE_OTROS_MODULOS = {'guardar_correo', 'no_quiere_novedades', 'enlace_de_ubicacion', 'guardar_indicaciones',
@@ -180,6 +180,35 @@ class TestMensaje(ApiCase):
                                                       texto='Hola, soy Marta')).json()
         self.assertEqual((respuesta['estado'], respuesta['bot_activo']), ('humano', False))
         self.assertRegex(respuesta['pausada_hasta'], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
+
+    def test_un_mensaje_del_telefono_que_no_toma_no_calla_al_asistente(self):
+        """2026-12-02: la respuesta automática de WhatsApp Business (o la dueña escribiendo para empezar) llega con
+        ``toma: false``: queda en la historia, pero el asistente sigue y su seguimiento no se cancela."""
+        self.post('mensaje', self.mensaje())
+        conv = self.conversacion()
+        proximo = fields.Datetime.now() + timedelta(hours=5)
+        conv.write({'seguimiento_proximo': proximo})
+        respuesta = self.post('mensaje', self.mensaje(direccion='saliente', autor='vendedora', toma=False,
+                                                      texto='¡Hola! Gracias por escribir. Le respondemos en breve.'))
+        respuesta = respuesta.json()
+        self.assertEqual((respuesta['estado'], respuesta['bot_activo']), ('bot', True))
+        conv.invalidate_recordset()
+        self.assertEqual(conv.seguimiento_proximo, proximo, 'su seguimiento sigue en pie')
+        self.assertFalse(conv.pausada_hasta)
+        self.assertTrue(conv.mensaje_ids.filtered(lambda m: m.autor == 'vendedora' and 'Gracias por' in m.texto),
+                        'queda en la historia')
+        # …pero no cuenta como «el último mensaje»: el seguimiento mira quién escribió último y se perdería.
+        self.assertEqual(conv.ultimo_mensaje_autor, 'cliente')
+        conv.write({'ultimo_mensaje_autor': 'bot'})   # como si el asistente hubiera contestado antes
+        self.post('mensaje', self.mensaje(direccion='saliente', autor='vendedora', toma=False, texto='¿Desea algo?'))
+        conv.invalidate_recordset()
+        self.assertEqual(conv.ultimo_mensaje_autor, 'bot')
+        # Sin ``toma`` (un Juan viejo, el panel, una persona que contesta): toma la conversación, como siempre.
+        respuesta = self.post('mensaje', self.mensaje(direccion='saliente', autor='vendedora',
+                                                      texto='Hola, soy Marta')).json()
+        self.assertEqual((respuesta['estado'], respuesta['bot_activo']), ('humano', False))
+        conv.invalidate_recordset()
+        self.assertFalse(conv.seguimiento_proximo)
 
     def test_el_bot_apagado_en_los_ajustes_se_refleja(self):
         self.env['dcasa.juan.ajustes'].obtener().canal_whatsapp_qr = False
@@ -381,7 +410,8 @@ class TestEstadoYConfig(ApiCase):
             'modelo_inteligente', 'modelos_por_defecto', 'precios', 'precios_ia', 'lecciones', 'mensaje_bienvenida',
             'texto_privacidad_corto', 'palabras_prohibidas', 'pausa_por_defecto_minutos', 'guardar_foto_perfil',
             'telegram_chats', 'telegram_abierto', 'comentarios',
-            'cobra_itbms'})   # Baby Caleb (2026-11-24): si el negocio cobra ITBMS (interruptor DCASA_COBRA_ITBMS)
+            'cobra_itbms',    # Baby Caleb (2026-11-24): si el negocio cobra ITBMS (interruptor DCASA_COBRA_ITBMS)
+            'enlace_pago_yappy'})   # Baby Caleb (2026-12-02): el enlace de cobro de Yappy (vacío: cobra una vendedora)
         # Lo que dice la base (que puede tenerlo encendido); que venga apagado de fábrica lo prueba test_comentarios.
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         self.assertEqual(cuerpo['comentarios']['activo'], bool(ajustes.comentarios_activo))
