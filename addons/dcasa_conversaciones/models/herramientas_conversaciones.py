@@ -437,9 +437,9 @@ class BrianHerramientasConversaciones(models.AbstractModel):
 
     @herramienta(
         nombre='estado_del_whatsapp',
-        descripcion='Cómo está el WhatsApp por QR (el puente): si está conectado o esperando el QR, y su salud por '
-                    'dentro (memoria, procesador frenado por el tope, atraso, colas, reconexiones de la última hora, '
-                    'cómo terminó la última vez y cuántos QR generó). Solo lectura: no reinicia ni desvincula nada.',
+        descripcion='Cómo está el WhatsApp por QR: conectado o esperando el QR, y su salud (memoria, procesador '
+                    'frenado, atraso, colas, reconexiones de la última hora, última salida y QR generados). Solo '
+                    'lectura.',
         nivel='lectura', categoria='ventas', grupos=GERENCIA_O_ADMIN,
         ejemplos=['¿está conectado el WhatsApp?', '¿por qué Juan contesta lento por WhatsApp?',
                   '¿el puente de WhatsApp necesita más memoria?', '¿cuántas veces se reconectó el WhatsApp hoy?'],

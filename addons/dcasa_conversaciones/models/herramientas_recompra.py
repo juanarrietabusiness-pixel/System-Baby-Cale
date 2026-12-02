@@ -42,7 +42,7 @@ class BrianHerramientasRecompra(models.AbstractModel):
             'dias_despues_del_pago': ajustes.recompra_dias,
             'en_horario_ahora': H.dentro_de_horario(ahora, ajustes.horario()),
             'mensajes_ultimos_30_dias': self.env['account.move'].sudo().search_count(
-                [('dcasa_recompra_en', '>=', ahora - timedelta(days=30))]),
+                [('move_type', '=', 'out_invoice'), ('dcasa_recompra_en', '>=', ahora - timedelta(days=30))]),
             'les_toca_ahora': listas,
             'en_la_ventana_pero_no_van': dict(motivos),
             'asi_suena': texto_de_recompra('Ana', ajustes.nombre_asistente, ajustes.nombre_publico,

@@ -371,6 +371,9 @@ LISTA_BLANCA = {
         OVERRIDE + ' Solo IMPIDE escribir a mano (sin sudo) los campos del consentimiento de Meta.',
     ('dcasa_meta_eventos', 'res.partner', 'create'):
         OVERRIDE + ' Solo IMPIDE crear una ficha con el consentimiento de Meta escrito a mano.',
+    ('dcasa_conversaciones', 'account.move', 'button_draft'):
+        OVERRIDE + ' Tras super() (que exige el permiso de escribir la factura), borra con sudo solo la fecha de pago '
+                   'que usa «Volver a pedir» (dcasa_pagada_en).',
     ('dcasa_meta_eventos', 'account.move', 'button_draft'):
         OVERRIDE + ' Comprueba check_access("write") antes de cancelar con sudo lo pendiente de Meta de la factura.',
     ('dcasa_meta_eventos', 'account.move', 'button_cancel'):
@@ -1003,6 +1006,7 @@ LISTA_BLANCA = {
         'enciende o apaga el reparto de Ajustes de Juan; el campo lleva seguimiento (queda quién y cuándo).',
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'conexiones'): PANEL_GERENCIA,
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'qr'): PANEL_GERENCIA,
+    ('dcasa_conversaciones', 'dcasa.juan.panel', 'estado_whatsapp'): PANEL_GERENCIA,
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'reiniciar_puente'): PANEL_GERENCIA,
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'desvincular_puente'): PANEL_GERENCIA,
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'pagar_ia'):
