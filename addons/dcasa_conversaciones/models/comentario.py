@@ -201,8 +201,9 @@ class DcasaComentario(models.Model):
                 quien = conv.partner_id.display_name or conv.id_externo
                 texto = armar(
                     self.env._('📣 Para Gerencia: una queja en un comentario'),
-                    self.env._('%(quien)s se quejó en un comentario de %(red)s: "%(dicho)s". Juan no la respondió.',
-                               quien=quien, red=dict(REDES)[self.red], dicho=self._lo_que_dijo()),
+                    self.env._('%(quien)s se quejó en un comentario de %(red)s: "%(dicho)s". %(asistente)s no la '
+                               'respondió.', quien=quien, red=dict(REDES)[self.red], dicho=self._lo_que_dijo(),
+                               asistente=conv._asistente(inicio=True)),
                     self.env._('Contéstale tú o pídeselo a alguien: está en Conversaciones.'),
                     self.enlace or '')
                 gerencia = self.env['dcasa.reparto']._gerencia_que_recibe_avisos()

@@ -450,6 +450,8 @@ descripción de menos de 260 letras; la prueba ahora revisa **todas** las catego
 | `reparto_de_conversaciones(periodo?)` | El Reparto: el modo, las reglas (activa en N minutos, pasar a otra), y por vendedora si recibe o no (disponible, «No disponible», sin actividad, fuera del reparto), cuántas recibió y cuántos clientes le esperan; los que esperan sin dueña; el tope de clientes esperándole a la vez; a Gerencia, los clientes que cambiaron de mano (total y los 10 más recientes: cuándo, de quién, a quién y cómo; sin nombres de clientes). La vendedora ve solo lo suyo | lectura | Ventas | `dcasa_conversaciones` |
 | `costos_de_juan()` | Cuánto se le debe a Meta de la IA de Juan: **por pagar** (lo consumido desde el último pago; sin pagos, lo del mes; «aprox.» si a algún mes le faltan fotos), el último pago (monto y fecha) y el gasto del mes frente al tope. Si el Worker no responde, no da cifras de hoy (sí el último pago, que está en Odoo). **No marca pagos**: eso se hace con «Pagar» en Conversaciones › Costos de IA (decisión de la dueña, 2026-11-12) | lectura | Gerencia y administradores | `dcasa_conversaciones` (`herramientas_conversaciones.py`) |
 | `cotizaciones_que_vencen(dias?, limite?)` | Las cotizaciones del chatbot y de la web que se cancelarán solas en los próximos días (sin las que el cron no toca: bloqueadas, con factura, pago en curso o apartado), los días de Ajustes de Juan y cómo darles más días | lectura (texto de clientes) | Ventas | `dcasa_conversaciones` |
+| `ver_conversacion_cliente(conversacion)` | Una conversación con un cliente por su número (el de los avisos: «Conversación n.º N»; acepta «Conversación n.º 42»): quién la atiende, por qué la pasó el asistente, la nota para el asistente, el resumen con IA y los últimos 10 mensajes, recortados (un documento sensible no se muestra). Los permisos de la pantalla de Conversaciones. En la auditoría queda el número, no el nombre ni los mensajes (`privado`) | lectura (texto de clientes) | Ventas | `dcasa_conversaciones` (`herramientas_conversaciones.py`, 2026-12-02) |
+| `devolver_conversacion_al_asistente(conversacion, nota?)` | «Devolver al asistente» (lo mismo que el botón «Que siga Caleb» de los avisos): el asistente vuelve a contestar y vender; la nota la lee en sus respuestas. Por la misma ruta que la pantalla (`dcasa.conversacion.devolver`): el cliente de otra vendedora que está trabajando, no. No agrega avisos | construcción | Ventas | `dcasa_conversaciones` (2026-12-02) |
 | `clientes_repetidos(tipo?, limite?)` | Las fichas que comparten celular, correo o RUC (Posibles duplicados): cuántas, quiénes y cómo se unen. Brian **no** fusiona | lectura (texto de clientes) | Gerencia de ventas | `dcasa_brian` (`herramientas_clientes.py`) |
 | `estado_del_correo(dias?)` | Si sale correo a los clientes o por qué no, qué se manda (al pagar, bienvenida, recordatorio de abono) y la cola de los últimos días por tipo y estado, con los que no salieron y su motivo. La clave de Resend nunca se lee (ni sus últimas letras). Fechas en hora de Panamá | lectura (texto de clientes) | Gerencia y administradores | `dcasa_correo` |
 | `estado_de_meta()` | El catálogo para anuncios (encendido, cuántos productos entran y cuántos quedan fuera) y el píxel y las ventas a Meta (interruptores, si la clave está cargada —nunca su valor—, eventos de 30 días y el último error). No enciende ni apaga nada | lectura | Gerencia de ventas y administradores | `dcasa_brian` (`herramientas_meta.py`; los módulos de Meta no son dependencia) |
@@ -721,6 +723,27 @@ Se pueden mandar fotos y documentos (hasta 10 MB): se guardan como adjuntos de l
 Las acciones sensibles llegan con el detalle exacto y botones **Permitir / Rechazar** (sin
 «Siempre»); solo el dueño del chat vinculado puede pulsarlos. Un chat no vinculado solo recibe las instrucciones para vincularse.
 Para cortar el acceso: `/desvincular` en el chat, o *Brian → Telegram* → *Desvincular*.
+
+**El mismo bot lleva los avisos de Juan (2026-12-02).** Lo que pasó en producción: tras «🙋 Un cliente pide una
+persona…», el dueño le preguntó a Brian por el aviso y Brian contestó «no te dije eso»; «véndele tú» → Brian quiso
+armar la venta él; «solo escríbeme si compra» → contestó dos veces y prometió un aviso que no existe. Desde entonces:
+
+* Cada aviso que Telegram acepta queda como **nota oculta** en la conversación de Brian de ese chat
+  (`_anotar_aviso` → `_nota_de_aviso`, `brian.mensaje.aviso`): marcada como DATO, recortada a 1.500 letras, con el
+  número de la conversación del cliente fuera del bloque de datos. Sin conversación activa se abre una (una por chat),
+  salvo que el chat esté ocupado con un turno de Brian (`SKIP LOCKED`: el aviso nunca espera). El modelo ve solo los
+  5 avisos más nuevos, y en el turno que sigue a un aviso lo que crea o cambia algo pide **Permitir** (trae texto de
+  un cliente, como `texto_externo`).
+* Responder (con «Responder» de Telegram) a un mensaje del bot que **no** es un aviso de cliente le pasa a Brian lo
+  citado; responder a un aviso de cliente sigue siendo escribirle al cliente (la consola de Juan).
+* Por Telegram sale **solo la respuesta final** del turno y las tarjetas de permiso: el texto de un paso intermedio
+  (junto a una herramienta) queda en el historial del panel. El error no se repite si ya es el texto que salió.
+* El update se reclama **antes** de pensar (`_reclamar_update`: un `UPDATE … WHERE ultimo_update < id` atómico). Si
+  dos peticiones del mismo chat chocan, el controlador deja subir el error de concurrencia y Odoo repite la petición
+  (el cuerpo se lee con `cache=True` para poder releerlo): un reintento de Telegram ya no hace contestar dos veces y
+  un segundo mensaje seguido no se pierde.
+* Regla del prompt: Brian solo hace lo que hacen sus herramientas; no promete avisos, recordatorios ni filtros. Los
+  avisos de Juan se cambian en Ajustes de Juan (`abrir_pantalla(pantalla=ajustes_de_juan)`).
 
 #### Conectar el Telegram de la gerencia (paso a paso, sin correo)
 

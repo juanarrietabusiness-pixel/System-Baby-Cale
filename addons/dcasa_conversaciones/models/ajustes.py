@@ -420,6 +420,16 @@ class JuanAjustes(models.Model):
         ajustes = self.sudo().search([], limit=1)
         return ajustes or self.sudo().create({})
 
+    @api.model
+    def _nombre_ante_el_equipo(self, inicio=False):
+        """Cómo se le dice al asistente de los clientes en lo que lee el equipo (los avisos por Telegram, sus botones):
+        su nombre público («Caleb», *Nombre del asistente*) o, si no tiene, «el asistente». «Juan» es solo el nombre
+        interno: «Juan anotó…» en un aviso confundía al dueño (2026-12-02). ``inicio``: para empezar una frase."""
+        nombre = ' '.join((self.obtener().nombre_asistente or '').split())
+        if nombre:
+            return nombre
+        return self.env._('El asistente') if inicio else self.env._('el asistente')
+
     @api.model_create_multi
     def create(self, vals_list):
         if len(vals_list) > 1 or self.sudo().search_count([]):

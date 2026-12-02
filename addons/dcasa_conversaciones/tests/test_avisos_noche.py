@@ -294,9 +294,10 @@ class TestAlAbrir(NocheCase):
         texto, botones = avisos[-1]
         self.assertTrue(texto.startswith('🟢 Cliente nuevo para ti\n'), texto)
         self.assertIn('Escribió de noche, con la tienda cerrada.', texto)
-        self.assertIn('Juan anotó: Pregunta', texto)
+        self.assertIn('Caleb anotó: Pregunta', texto)
         self.assertIn(PIE_DE_AVISO % tercero.id, texto)
-        self.assertEqual(botones, [[{'text': 'Atender', 'callback_data': f'juan:t:{tercero.id}'}]])
+        self.assertEqual(botones, [[{'text': 'Atender', 'callback_data': f'juan:t:{tercero.id}'},
+                                    {'text': 'Que siga Caleb', 'callback_data': f'juan:d:{tercero.id}'}]])
         self.assertForma(texto.split('\n\n')[0])
 
     def test_vuelve_con_su_vendedora_de_siempre_aunque_este_llena(self):
@@ -406,8 +407,9 @@ class TestConElInterruptorApagado(NocheCase):
         self.assertFalse(conv.aviso_de_noche)
         (texto, botones), = self.avisos_a(self.vendedora)
         self.assertTrue(texto.startswith('🟢 Cliente nuevo para ti\n'), texto)
-        self.assertIn('Escribió con la tienda cerrada: Juan le dijo que le escriben mañana a primera hora', texto)
-        self.assertEqual(botones, [[{'text': 'Atender', 'callback_data': f'juan:t:{conv.id}'}]])
+        self.assertIn('Escribió con la tienda cerrada: Caleb le dijo que le escriben mañana a primera hora', texto)
+        self.assertEqual(botones, [[{'text': 'Atender', 'callback_data': f'juan:t:{conv.id}'},
+                                    {'text': 'Que siga Caleb', 'callback_data': f'juan:d:{conv.id}'}]])
         self.enviar.reset_mock()
         otra = self.cliente()
         self.mandar(otra, COMPROBANTE)
@@ -445,8 +447,8 @@ class TestSoloComprobantesDeVerdad(NocheCase):
         conv = self.cliente()
         self.mandar(conv, SIN_LEER, 'listo, ya te hice el Yappy')
         texto = self.textos()[0]
-        self.assertTrue(texto.startswith('📎 Mandó una imagen que Juan no pudo leer\n'), texto)
-        self.assertIn('mandó por WhatsApp una imagen que Juan no pudo leer: puede ser un comprobante.', texto)
+        self.assertTrue(texto.startswith('📎 Mandó una imagen que Caleb no pudo leer\n'), texto)
+        self.assertIn('mandó por WhatsApp una imagen que Caleb no pudo leer: puede ser un comprobante.', texto)
         self.assertIn('Si es un pago, verifícalo en el banco antes de entregar nada.', texto)
         avisados = len(self.textos())
         self.mandar(conv, SIN_LEER, 'otra')
@@ -455,7 +457,7 @@ class TestSoloComprobantesDeVerdad(NocheCase):
     def test_un_envio_con_varios_archivos_avisa_por_lo_mas_importante(self):
         for adjuntos, titulo in (([PDF, CEDULA], '🪪 Mandó su cédula'), ([SIN_LEER, COMPROBANTE, CEDULA],
                                                                          '💵 Posible comprobante de pago'),
-                                 ([INSTAGRAM, SIN_LEER], '📎 Mandó una imagen que Juan no pudo leer')):
+                                 ([INSTAGRAM, SIN_LEER], '📎 Mandó una imagen que Caleb no pudo leer')):
             with self.subTest(titulo=titulo):
                 self.enviar.reset_mock()
                 conv = self.cliente()
@@ -474,7 +476,7 @@ class TestSoloComprobantesDeVerdad(NocheCase):
         self.mandar(conv, PDF, 'ahí va')
         texto = self.textos()[0]
         self.assertTrue(texto.startswith('📎 Mandó un archivo\n'), texto)
-        self.assertIn('mandó por WhatsApp un archivo PDF. Juan no puede leerlo: puede ser un comprobante.', texto)
+        self.assertIn('mandó por WhatsApp un archivo PDF. Caleb no puede leerlo: puede ser un comprobante.', texto)
         self.assertIn('Si es un pago, verifícalo en el banco antes de entregar nada.', texto)
         self.assertIn(PIE_DE_AVISO % conv.id, texto)
         avisados = len(self.textos())
@@ -483,7 +485,7 @@ class TestSoloComprobantesDeVerdad(NocheCase):
         conv.sudo().ultimo_aviso_archivo_en = fields.Datetime.now() - timedelta(minutes=11)
         self.mandar(conv, {**PDF, 'mime': 'application/msword', 'nombre': 'datos.doc'}, 'y otro')
         self.assertGreater(len(self.textos()), avisados)
-        self.assertIn('mandó por WhatsApp un archivo. Juan no puede leerlo', self.textos()[-1])
+        self.assertIn('mandó por WhatsApp un archivo. Caleb no puede leerlo', self.textos()[-1])
 
     def test_la_cedula_y_el_comprobante_avisan(self):
         self.mandar(self.cliente(), CEDULA)
@@ -534,7 +536,7 @@ class TestImagenesQueJuanNoLeyo(NocheCase):
                 self.mandar(conv, self.sin_leer(motivo), 'mira')
                 self.mandar(conv, self.sin_leer(motivo), 'y esta')
                 (texto, _b), = self.avisos_a(self.vendedora)
-                self.assertTrue(texto.startswith('📎 Mandó una imagen que Juan no pudo leer\n'), texto)
+                self.assertTrue(texto.startswith('📎 Mandó una imagen que Caleb no pudo leer\n'), texto)
                 with freeze_time(self.AHORA + timedelta(minutes=11)):
                     self.mandar(conv, self.sin_leer(motivo), 'otra')
                 self.assertEqual(len(self.avisos_a(self.vendedora)), 2)
@@ -570,29 +572,29 @@ class TestImagenesQueJuanNoLeyo(NocheCase):
         conv = self.cliente()
         self.mandar(conv, SIN_LEER, '¿y esta?')
         (texto, _b), = self.avisos_a(self.vendedora)
-        self.assertTrue(texto.startswith('📎 Mandó una imagen que Juan no pudo leer\n'), texto)
+        self.assertTrue(texto.startswith('📎 Mandó una imagen que Caleb no pudo leer\n'), texto)
         mensaje = conv.mensaje_ids.filtered(lambda m: m.autor == 'cliente').sorted('id')[-1]
         self.assertEqual(mensaje.imagen_sin_leer, 'fallo')
 
     def test_gerencia_sabe_una_vez_al_dia_si_el_lector_esta_apagado(self):
         for n in range(3):
             self.mandar(self.cliente(), self.sin_leer('apagado'), f'mira {n}')
-        del_lector = [t for t, _b in self.avisos_a(self.gerente) if t.startswith('⚠️ Para Gerencia: Juan no está')]
+        del_lector = [t for t, _b in self.avisos_a(self.gerente) if t.startswith('⚠️ Para Gerencia: Caleb no está')]
         self.assertEqual(len(del_lector), 1)
-        self.assertIn('El lector de imágenes de Juan está apagado', del_lector[0])
+        self.assertIn('El lector de imágenes del asistente está apagado', del_lector[0])
         self.assertFalse([t for t, _b in self.avisos_a(self.vendedora) if 'Para Gerencia' in t])
         with freeze_time(self.AHORA + timedelta(days=1)):
             self.mandar(self.cliente(), self.sin_leer('apagado'), 'mira')
-        self.assertEqual(len([t for t, _b in self.avisos_a(self.gerente) if 'Juan no está leyendo' in t]), 2)
+        self.assertEqual(len([t for t, _b in self.avisos_a(self.gerente) if 'Caleb no está leyendo' in t]), 2)
 
     def test_gerencia_sabe_si_el_lector_falla_seguido(self):
         for n in range(FALLOS_SEGUIDOS - 1):
             self.mandar(self.cliente(), self.sin_leer('fallo'), f'mira {n}')
-        self.assertFalse([t for t, _b in self.avisos_a(self.gerente) if 'Juan no está leyendo' in t],
+        self.assertFalse([t for t, _b in self.avisos_a(self.gerente) if 'Caleb no está leyendo' in t],
                          'Un fallo suelto no es una alarma')
         with freeze_time(self.AHORA + timedelta(minutes=30)):
             self.mandar(self.cliente(), self.sin_leer('fallo'), 'una más')
-        del_lector = [t for t, _b in self.avisos_a(self.gerente) if 'Juan no está leyendo' in t]
+        del_lector = [t for t, _b in self.avisos_a(self.gerente) if 'Caleb no está leyendo' in t]
         self.assertEqual(len(del_lector), 1)
         self.assertIn(f'no pudo leer las fotos de {FALLOS_SEGUIDOS} mensajes de clientes', del_lector[0])
         self.assertForma(del_lector[0])
@@ -602,7 +604,7 @@ class TestImagenesQueJuanNoLeyo(NocheCase):
             with self.subTest(motivo=motivo):
                 for n in range(FALLOS_SEGUIDOS + 2):
                     self.mandar(self.cliente(), self.sin_leer(motivo), f'mira {n}')
-                self.assertFalse([t for t, _b in self.avisos_a(self.gerente) if 'Juan no está leyendo' in t])
+                self.assertFalse([t for t, _b in self.avisos_a(self.gerente) if 'Caleb no está leyendo' in t])
 
     def test_sin_bajar_avisa_solo_si_habla_de_pago_o_una_vez_al_dia(self):
         conv = self.cliente()
@@ -652,7 +654,7 @@ class TestTextosClaros(NocheCase):
                 self.assertForma(texto)
         self.assertEqual(textos['traspaso'].split('\n'), [
             '🟢 Cliente nuevo para ti', f'{conv.partner_id.name} te escribe por WhatsApp.',
-            'Juan anotó: quiere el precio de la cama queen.', 'Toca «Atender» para contestarle.'])
+            'Caleb anotó: quiere el precio de la cama queen.', 'Toca «Atender» para contestarle.'])
         self.assertTrue(textos['traspaso urgente'].startswith('🔴 URGENTE: un cliente pide una persona\n'))
         self.assertIn('Lo tiene Vendedora Prueba.', textos['traspaso urgente'])
         self.assertIn('lleva 2 horas sin respuesta', textos['espera a todas'])

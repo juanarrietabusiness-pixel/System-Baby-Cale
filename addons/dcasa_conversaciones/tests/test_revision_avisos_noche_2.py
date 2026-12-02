@@ -47,7 +47,7 @@ class TestRevision2DeDia(NocheCase):
                         self.mandar(conv, {**adjunto, 'nombre': f'captura{n}.jpg'}, f'¿y esta la tienen? {n}')
                 a_ana = self.avisos_a(self.vendedora)
                 self.assertLessEqual(len(a_ana), 1, f'{len(a_ana)} avisos en una hora: {a_ana[:1]}')
-                del_lector += [t for t, _b in self.avisos_a(self.gerente) if 'Juan no está leyendo las fotos' in t]
+                del_lector += [t for t, _b in self.avisos_a(self.gerente) if 'Caleb no está leyendo las fotos' in t]
         self.assertEqual(len(del_lector), 1, 'Gerencia sabe (una vez al día) que el lector no está leyendo')
 
     def test_rv2_odoo_nuevo_con_el_juan_de_produccion_un_sticker_avisa(self):

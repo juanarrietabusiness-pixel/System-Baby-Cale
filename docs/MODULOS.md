@@ -439,7 +439,8 @@ además como módulo de todo el servidor (`server_wide_modules = base,web,dcasa_
 - **Rutas web:** `/dcasa/juan/v1/mensaje`, `/estado`, `/config`, `/herramientas`, `/herramienta`,
   `/seguimiento/hecho`, `/escribiendo`, `/foto-perfil`, y enlaces firmados de adjuntos.
 - **Herramientas:** de Brian, `oportunidades_abiertas`, `resumen_del_crm` y (2026-11-06) `resumen_de_conversaciones`,
-  `reparto_de_conversaciones` y `cotizaciones_que_vencen`; de Juan (prefijo `juan_`), 13: buscar y ver
+  `reparto_de_conversaciones` y `cotizaciones_que_vencen`; (2026-12-02) `ver_conversacion_cliente` y
+  `devolver_conversacion_al_asistente` (también el botón «Que siga Caleb» de los avisos); de Juan (prefijo `juan_`), 13: buscar y ver
   productos, categorías, reglas y saldo de Socios, horario y tienda, buscar en el conocimiento, registrar pregunta sin
   respuesta, crear oportunidad, anotar, etiquetar, pasar a una vendedora y cotizar.
 - **Crons:** ajustar el CRM y pedir seguimientos (cada 15 min), reintentar envíos (cada 5 min), foto diaria del gasto

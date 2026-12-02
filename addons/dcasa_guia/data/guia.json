@@ -3851,7 +3851,7 @@
    "grupo": "Conversaciones",
    "titulo": "Saber de qué te avisa Juan por Telegram",
    "logras": "Juan te avisa por Telegram cuando te toca un cliente, cuando uno te espera sin respuesta, cuando un cliente manda un comprobante de pago, su cédula o algo que Juan no pudo leer (un PDF o una foto borrosa), y cuando alguien te menciona en una nota. Las demás fotos, como las capturas de Instagram, se ven en el chat sin aviso. Cada aviso dice qué pasa, quién escribe y qué hacer.",
-   "nota": "En Ajustes de Juan: «Avisar de comprobantes y documentos» (encendido) y «Avisar de fotos y archivos» (viene apagado; enciéndelo si quieres aviso de cada foto). Un precio en una publicación no cuenta como comprobante. Para contestar desde Telegram, toca «Atender» y responde al mensaje.",
+   "nota": "En Ajustes de Juan: «Avisar de comprobantes y documentos» (encendido) y «Avisar de fotos y archivos» (viene apagado; enciéndelo si quieres aviso de cada foto). Un precio en una publicación no cuenta como comprobante. Para contestar desde Telegram, toca «Atender» y responde al mensaje. Si el cliente puede seguir con el asistente, toca «Que siga» (lleva el nombre del asistente): vuelve a atenderlo él, como «Devolver al asistente» en Conversaciones. A Brian también le puedes decir «que siga el asistente con ese cliente».",
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
    },
@@ -3863,7 +3863,9 @@
     "fotos",
     "muchos avisos",
     "repetidos",
-    "instagram"
+    "instagram",
+    "que siga",
+    "devolver al asistente"
    ]
   },
   {

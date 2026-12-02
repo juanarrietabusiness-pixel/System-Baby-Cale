@@ -34,7 +34,7 @@ class TestRevision3DeDia(NocheCase):
         for n in range(6):
             with freeze_time(DIA + timedelta(minutes=11 * n)):
                 self.mandar(conv, {**FOTO_DE_INSTAGRAM, 'nombre': f'ig{n}.jpg'}, f'¿y esta? {n}')
-        alarma = [t for t, _b in self.avisos_a(self.gerente) if 'Juan no está leyendo las fotos' in t]
+        alarma = [t for t, _b in self.avisos_a(self.gerente) if 'Caleb no está leyendo las fotos' in t]
         self.assertFalse(alarma, f'Alarma falsa a Gerencia: {alarma[:1]}')
         self.assertLessEqual(len(self.avisos_a(self.vendedora)), 1, 'Seis capturas de Instagram, seis avisos')
 

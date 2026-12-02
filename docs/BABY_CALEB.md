@@ -201,6 +201,19 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   (`nombre_asistente`, con el mismo filtro de «solo un nombre» en los dos lados) → prompts de Juan, de Andrés y del
   seguimiento; saludo de la web de usted con el nombre y la marca de Odoo; Brian, Camila y el MCP con el nombre de la
   compañía. Migración `dcasa_conversaciones` 19.0.1.7.0: cambia la bienvenida solo si todavía es una de fábrica.
+- **Brian y los avisos de Caleb en el mismo Telegram (2026-12-02).** El dueño recibió «🙋 Un cliente pide una persona…
+  Juan anotó: … Residencial Los Laureles» y le preguntó a Brian «¿Cómo sabes que él vive allá?»: Brian dijo «no te dije
+  eso» (el aviso sale por el mismo bot, pero Brian no lo veía). «Véndele tú» → Brian pidió el celular para armar la
+  venta él. «Solo escríbeme si compra» → contestó dos veces y prometió algo que no existe. Arreglos: (1) cada aviso que
+  llega queda como nota oculta en la conversación de Brian de ese chat, marcada como dato y con el número de la
+  conversación del cliente (se guardan recortados y el modelo ve solo los 5 últimos); responder a un mensaje del bot le
+  pasa a Brian lo citado. (2) Brian ve una conversación de un cliente (`ver_conversacion_cliente`) y se la devuelve al
+  asistente (`devolver_conversacion_al_asistente`), con los permisos de la pantalla; también por MCP. Los avisos de un
+  cliente que espera a una persona traen el botón **«Que siga Caleb»**, que hace lo mismo. (3) Por Telegram sale solo la
+  respuesta final de cada turno, y un reintento de Telegram ya no hace pensar a Brian otra vez. (4) Regla nueva: Brian
+  no promete avisos, recordatorios ni filtros que ninguna herramienta hace; los avisos se cambian en Ajustes de Juan.
+  (5) Los avisos dicen «Caleb anotó», «Caleb sigue atendiendo», «Caleb calla» (el nombre de *Nombre del asistente*;
+  sin nombre, «el asistente»), nunca «Juan».
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 

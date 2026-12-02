@@ -292,7 +292,7 @@ class TestAvisoDeArchivosEnParalelo(JuanCase):
         conv = self.archivo('comprobante')
         (texto,) = self.textos()
         self.assertTrue(texto.startswith('💵 Posible comprobante de pago\n'), texto)
-        self.assertIn('Karen mandó por WhatsApp algo que parece un comprobante de pago. Juan sigue atendiendo.',
+        self.assertIn('Karen mandó por WhatsApp algo que parece un comprobante de pago. Caleb sigue atendiendo.',
                       texto)
         self.assertIn('Verifica el pago en el banco antes de entregar nada.', texto)
         self.assertEqual(conv.estado, 'bot', 'El asistente sigue atendiendo')
@@ -302,7 +302,7 @@ class TestAvisoDeArchivosEnParalelo(JuanCase):
         self.archivo('identidad')
         (texto,) = self.textos()
         self.assertTrue(texto.startswith('🪪 Mandó su cédula\n'), texto)
-        self.assertIn('Karen mandó por WhatsApp un documento de identidad. Juan sigue atendiendo y no lo ve.', texto)
+        self.assertIn('Karen mandó por WhatsApp un documento de identidad. Caleb sigue atendiendo y no lo ve.', texto)
 
     def test_con_avisar_fotos_encendido_una_foto_avisa_aparte_y_a_lo_mas_cada_10_minutos(self):
         self.ajustes.avisar_archivos = True

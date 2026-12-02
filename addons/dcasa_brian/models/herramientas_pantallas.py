@@ -19,6 +19,8 @@ PANTALLAS = {
     'conversaciones': ('dcasa_conversaciones.menu_dcasa_panel_conversaciones', 'Conversaciones'),
     'resumen_de_juan': ('dcasa_conversaciones.menu_dcasa_panel_resumen', 'Resumen de Juan'),
     'reparto': ('dcasa_conversaciones.menu_dcasa_panel_reparto', 'Reparto de conversaciones'),
+    # Los avisos de Juan por Telegram (a quién, de qué archivos, a los cuántos minutos de espera) se cambian aquí.
+    'ajustes_de_juan': ('dcasa_conversaciones.menu_dcasa_juan_ajustes', 'Ajustes de Juan'),
     'sofia': ('dcasa_sofia.menu_sofia', 'Sofía'),
     'camila': ('dcasa_camila.menu_camila', 'Camila'),
     'marketing': ('dcasa_marketing.menu_marketing', 'Marketing'),
@@ -63,9 +65,9 @@ class BrianHerramientasPantallas(models.AbstractModel):
     @api.model
     @herramienta(
         nombre='abrir_pantalla',
-        descripcion='Abre una pantalla del sistema con un botón: Conversaciones, Resumen y Reparto de Juan, Sofía, '
-                    'Camila, Marketing, Envíos, Valor del inventario, Bodega, Reponer, la Guía… Dice también dónde '
-                    'queda en el menú.',
+        descripcion='Abre una pantalla del sistema con un botón: Conversaciones, Resumen, Reparto y Ajustes de Juan '
+                    '(sus avisos), Sofía, Camila, Marketing, Envíos, Valor del inventario, Bodega, Reponer, la Guía… '
+                    'Dice también dónde queda en el menú.',
         parametros={'pantalla': {'type': 'string', 'enum': list(PANTALLAS),
                                  'description': 'Cuál, p. ej. «sofia», «conversaciones» o «envios».'}},
         requeridos=['pantalla'],

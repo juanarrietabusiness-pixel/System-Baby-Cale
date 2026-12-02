@@ -368,8 +368,9 @@ class TestBrianTelegram(HttpCase):
                 'message': {'message_id': 5, 'chat': {'id': 1009, 'type': 'private'}}}})
         self.assertEqual(recibido, {'uid': self.usuario.id, 'conversacion': conversacion.id,
                                     'accion': propuesta['accion_id']})
+        # Un solo mensaje por turno (producción, 2026-12-02): la tarjeta, que es lo último del turno; el texto del paso
+        # intermedio («Listo, creé el contacto.») queda en el historial del panel.
         self.assertEqual(self.textos(), [
-            'Listo, creé el contacto.',
             'Y ahora esto:\n\nNecesito tu permiso:\n\nCrear otro contacto.\n\n'
             'Detalle exacto de lo que voy a hacer:\n• Nombre: Segundo'])
         tarjeta = [d for m, d in self.llamadas if m == 'sendMessage'][-1]

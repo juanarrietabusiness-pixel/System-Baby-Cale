@@ -899,9 +899,10 @@ class DcasaConversacion(models.Model):
             enviados = 0
             if conv.asignada_a:
                 enviados = conv._avisar_por_telegram(conv._texto_espera(minutos, para_quien_lo_tiene=True),
-                                                     usuarios=conv.asignada_a, acciones=True)
+                                                     usuarios=conv.asignada_a, acciones=True, seguir=True)
             if not enviados:
-                conv._avisar_por_telegram(conv._texto_espera(minutos, para_quien_lo_tiene=False), acciones=True)
+                conv._avisar_por_telegram(conv._texto_espera(minutos, para_quien_lo_tiene=False), acciones=True,
+                                          seguir=True)
             avisos += 1
         return avisos
 
@@ -1403,10 +1404,10 @@ class DcasaConversacion(models.Model):
             # las de siempre).
             enviados = self._avisar_por_telegram(
                 self._texto_traspaso(motivo, urgente, para_ella=True, misma=regla == 'misma', cuando=cuando),
-                usuarios=por_turno, acciones=True) if por_turno else 0
+                usuarios=por_turno, acciones=True, seguir=True) if por_turno else 0
             if not enviados:
                 self._avisar_por_telegram(self._texto_traspaso(
-                    motivo, urgente, para_ella=False, sin_nadie=sin_nadie, cuando=cuando), acciones=True)
+                    motivo, urgente, para_ella=False, sin_nadie=sin_nadie, cuando=cuando), acciones=True, seguir=True)
         self._aviso(self.env._('El asistente pasó la conversación a una vendedora. Motivo: %s',
                                (motivo or '—')[:300]))
         if frase_de_noche:
@@ -1475,7 +1476,7 @@ class DcasaConversacion(models.Model):
             _logger.exception('Juan: no se pudo avisar de la mención en la conversación %s', self.id)
         return resultado
 
-    def _avisar_por_telegram(self, texto, usuarios=None, acciones=False, botones=None):
+    def _avisar_por_telegram(self, texto, usuarios=None, acciones=False, botones=None, seguir=False):
         """Aviso por Telegram (el bot de Brian). Nunca falla: es un extra de la actividad. Devuelve a cuántas les llegó.
 
         ``usuarios``: solo a esas personas (por ejemplo, las mencionadas en una nota). Sin ellas: a quienes se eligieron
@@ -1484,11 +1485,23 @@ class DcasaConversacion(models.Model):
         ``acciones``: el aviso es de un cliente que espera. Lleva el botón «Atender» y, al final, de qué conversación
         es: quien responde a ese mensaje le escribe al cliente (con confirmación; ver ``telegram_consola.py``).
 
+        ``seguir`` (con ``acciones``): el cliente espera a una persona (lo pasó el asistente, o lleva rato sin
+        respuesta). Al lado de «Atender» va «Que siga Caleb» (el nombre del asistente): se lo devuelve al asistente,
+        como «Devolver al asistente» de la pantalla (el dueño, 2026-12-02: «véndele tú»).
+
         ``botones``: los de un aviso de varios clientes (la lista de la mañana): un «Atender» por cliente y sin pie.
+
+        Lo que llega se anota también en la conversación de Brian de ese chat (nota oculta, ``_anotar_aviso``): si la
+        persona le pregunta después por el aviso, Brian sabe de qué le habla.
         """
         if acciones and len(self) == 1:
             texto = f'{texto}\n\n{PIE_DE_AVISO % self.id}'
-            botones = [[{'text': 'Atender', 'callback_data': f'juan:t:{self.id}'}]]
+            fila = [{'text': 'Atender', 'callback_data': f'juan:t:{self.id}'}]
+            if seguir:
+                fila.append({'text': self.env._('Que siga %s', self._asistente()),
+                             'callback_data': f'juan:d:{self.id}'})
+            botones = [fila]
+        referencia = self._referencia_para_brian(botones)
         Enlace = self.env['brian.telegram.enlace'].sudo()
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         dominio = [('activo', '=', True)]
@@ -1500,13 +1513,34 @@ class DcasaConversacion(models.Model):
             dominio.append(('user_id.all_group_ids', 'in', self.env.ref(GRUPO_VENDEDORA).ids))
         enviados = 0
         for enlace in Enlace.search(dominio, limit=10):
+            salio = None
             try:
                 with self.env.cr.savepoint():
                     if botones:
-                        Enlace._enviar(enlace.chat_id, texto, botones=botones)
+                        salio = Enlace._enviar(enlace.chat_id, texto, botones=botones)
                     else:
-                        Enlace._enviar(enlace.chat_id, texto)
+                        salio = Enlace._enviar(enlace.chat_id, texto)
                     enviados += 1
             except Exception:   # noqa: BLE001
                 _logger.exception('Juan: no se pudo avisar por Telegram')
+            if salio:   # solo lo que Telegram aceptó: lo que no llegó, la persona no lo leyó
+                enlace._anotar_aviso(texto, referencia)
         return enviados
+
+    def _referencia_para_brian(self, botones=None):
+        """La línea que el sistema agrega a la nota del aviso para Brian (fuera de los datos, donde el nombre del
+        cliente o lo que anotó el asistente podrían traer un «n.º 12» falso): de qué conversación es, para que pueda
+        verla o devolvérsela al asistente. La lista de la mañana trae varias (una por botón)."""
+        ids = []
+        for fila in botones or ():
+            for boton in fila:
+                dato = str(boton.get('callback_data') or '')
+                if dato.startswith('juan:t:') and dato[len('juan:t:'):].isdigit():
+                    ids.append(int(dato[len('juan:t:'):]))
+        ids = list(dict.fromkeys(ids)) or (self.ids if len(self) == 1 else [])
+        if not ids:
+            return ''
+        if len(ids) == 1:
+            return f'Es de la conversación con un cliente n.º {ids[0]} (el número para ver_conversacion_cliente).'
+        return ('Son de las conversaciones con clientes n.º ' + ', '.join(map(str, ids))
+                + ' (en ese orden; el número es para ver_conversacion_cliente).')

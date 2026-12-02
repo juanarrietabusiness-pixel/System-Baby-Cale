@@ -392,9 +392,8 @@ class BrianTelegramEnlace(models.Model):
             return self._vincular(chat_id, resto.strip(), mensaje.get('from') or {})
         if not enlace:
             return self._enviar(chat_id, INSTRUCCIONES_VINCULAR.format(empresa=self._empresa()))
-        if update.get('update_id') and update['update_id'] <= enlace.ultimo_update:
-            return False   # reintento de Telegram: ya procesado
-        enlace.ultimo_update = update.get('update_id') or enlace.ultimo_update
+        if not enlace._reclamar_update(update.get('update_id')):
+            return False   # reintento de Telegram: ya procesado (o lo está procesando otra petición)
         if _limitar(_mensajes, chat_id, MAX_MENSAJES_MINUTO, 60):
             return self._enviar(chat_id, 'Vas muy rápido. Espera un minuto y vuelve a escribirme.')
         if comando in ('/start', '/ayuda', '/help'):
@@ -406,6 +405,24 @@ class BrianTelegramEnlace(models.Model):
             enlace.write({'activo': False, 'conversacion_id': False})
             return self._enviar(chat_id, 'Este chat quedó desvinculado. Para volver, pide un código nuevo en el panel.')
         return enlace._conversar(texto, mensaje)
+
+    def _reclamar_update(self, update_id):
+        """Se queda con el update ANTES de pensar: un solo ``UPDATE … WHERE ultimo_update < id`` (atómico). Antes se
+        anotaba con el ORM, que lo escribe recién al final: dos entregas del mismo update (Telegram reintenta si
+        tardamos) pasaban las dos el filtro y Brian contestaba dos veces. Ahora la segunda espera a que termine la
+        primera y no encuentra nada que reclamar (si chocan, el controlador deja que Odoo repita la petición). Sin
+        ``update_id`` no hay con qué comparar: se procesa."""
+        self.ensure_one()
+        if isinstance(update_id, bool) or not isinstance(update_id, int) or update_id <= 0:
+            return True
+        self.flush_recordset(['ultimo_update'])
+        self.env.cr.execute("""
+            UPDATE brian_telegram_enlace SET ultimo_update = %s
+             WHERE id = %s AND COALESCE(ultimo_update, 0) < %s
+         RETURNING id""", [update_id, self.id, update_id])
+        reclamado = bool(self.env.cr.fetchone())
+        self.invalidate_recordset(['ultimo_update'])
+        return reclamado
 
     @staticmethod
     def _chat_del_update(update):
@@ -496,18 +513,43 @@ class BrianTelegramEnlace(models.Model):
             self._enviar(self.chat_id, 'No pude descargar uno de los archivos (máximo 10 MB).')
         if not texto and not adjunto_ids:
             return self._enviar(self.chat_id, 'Por ahora entiendo texto, fotos y documentos.')
+        citado = self._citado_del_bot(mensaje)
+        if citado:
+            conversacion._nota_de_cita(citado)
         resultado = conversacion.enviar(texto or 'Te mando este archivo.', adjunto_ids=adjunto_ids)
         return self._responder(resultado)
 
+    @staticmethod
+    def _citado_del_bot(mensaje):
+        """El texto del mensaje del bot al que la persona respondió con «Responder» de Telegram (vacío si no respondió
+        a uno del bot). Las respuestas a un aviso de un cliente no llegan aquí: las toma la consola de Juan
+        (``dcasa_conversaciones``) para escribirle al cliente."""
+        previo = mensaje.get('reply_to_message') or {}
+        if not (previo.get('from') or {}).get('is_bot'):
+            return ''
+        return (previo.get('text') or previo.get('caption') or '').strip()
+
     def _responder(self, resultado, ignorar_accion=None):
-        """Manda a Telegram lo nuevo de Brian. ``ignorar_accion``: la tarjeta ya respondida
-        (tras confirmar, ``mensajes`` trae de nuevo el mensaje viejo que la contenía)."""
-        enviados = False
+        """Manda a Telegram lo nuevo de Brian: la respuesta FINAL del turno y las tarjetas que piden permiso.
+
+        Lo que Brian escribe en un paso intermedio (un texto junto a una herramienta, «Déjeme revisar…») no sale: por
+        Telegram llegaba como otro mensaje y parecía que contestaba dos veces (producción, 2026-12-02: «Dale, te aviso
+        solo si se da la compra.» y «Dale, quedamos así…»). Queda en el historial del panel. El error del turno no se
+        repite si ya es el texto que salió. ``ignorar_accion``: la tarjeta ya respondida (tras confirmar, ``mensajes``
+        trae de nuevo el mensaje viejo que la contenía)."""
+        suyos = []
         for mensaje in resultado.get('mensajes') or []:
             confirmacion = mensaje.get('confirmacion')
-            if ignorar_accion and confirmacion and confirmacion.get('accion_id') == ignorar_accion:
+            if mensaje.get('rol') != 'assistant' or (
+                    ignorar_accion and confirmacion and confirmacion.get('accion_id') == ignorar_accion):
                 continue
-            texto = (mensaje.get('texto') or '').strip() if mensaje.get('rol') == 'assistant' else ''
+            suyos.append(mensaje)
+        con_texto = [i for i, m in enumerate(suyos) if (m.get('texto') or '').strip()]
+        final = con_texto[-1] if con_texto else None
+        enviados, ultimo = False, ''
+        for indice, mensaje in enumerate(suyos):
+            confirmacion = mensaje.get('confirmacion')
+            texto = (mensaje.get('texto') or '').strip()
             if confirmacion and confirmacion.get('estado') == 'por_confirmar':
                 previo = f'{texto}\n\n' if texto else ''
                 detalle = self._texto_detalle(confirmacion.get('detalle'))
@@ -515,13 +557,42 @@ class BrianTelegramEnlace(models.Model):
                              f'{previo}Necesito tu permiso:\n\n{confirmacion.get("resumen") or ""}{detalle}',
                              botones=self._botones(confirmacion['accion_id']))
                 enviados = True
-            elif texto:
+            elif indice == final:
                 self._enviar(self.chat_id, mensaje['texto'])
-                enviados = True
-        if not resultado.get('ok') and resultado.get('error'):
+                enviados, ultimo = True, texto
+        error = (resultado.get('error') or '').strip() if not resultado.get('ok') else ''
+        if error and error != ultimo:
             self._enviar(self.chat_id, resultado['error'])
             enviados = True
         return enviados
+
+    def _anotar_aviso(self, texto, referencia=''):
+        """Un aviso automático que acaba de salir por este chat (los de Juan) queda como nota oculta en la conversación
+        activa de Brian: si la persona escribe un mensaje suelto después («¿cómo sabes que vive allá?»), Brian sabe de
+        qué le habla (producción, 2026-12-02: contestó «yo no te mencioné eso»). Ver ``_nota_de_aviso``.
+
+        Nunca falla ni espera: si no hay conversación activa se abre una, salvo que el chat esté ocupado en ese momento
+        (Brian pensando la respuesta de otro mensaje): entonces este aviso no se anota. Devuelve si quedó anotado."""
+        self.ensure_one()
+        # Lo pendiente de quien avisa se escribe antes del savepoint: si eso choca con otra petición, el error sube (y
+        # Odoo repite la petición) en vez de tragárselo aquí con la transacción ya rota.
+        self.env.cr.flush()
+        try:
+            with self.env.cr.savepoint():
+                yo = self._como_usuario()
+                conversacion = yo.env['brian.conversacion'].browse(self.sudo().conversacion_id.id).exists()
+                if not conversacion:
+                    self.env.cr.execute('SELECT id FROM brian_telegram_enlace WHERE id = %s '
+                                        'FOR NO KEY UPDATE SKIP LOCKED', [self.id])
+                    if not self.env.cr.fetchone():
+                        return False
+                    conversacion = self._conversacion()
+                conversacion._nota_de_aviso(texto, referencia)
+        except Exception:  # noqa: BLE001 — anotar es un extra: el aviso ya salió
+            _logger.warning('Brian/Telegram: no se pudo anotar un aviso en la conversación del chat %s.', self.id,
+                            exc_info=True)
+            return False
+        return True
 
     def _procesar_callback(self, callback, update_id=None):
         mensaje = callback.get('message') or {}

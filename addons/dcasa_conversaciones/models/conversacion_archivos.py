@@ -199,17 +199,21 @@ class DcasaConversacionArchivos(models.Model):
         if fila and fila[0] == hoy:
             return
         self.env['ir.config_parameter'].sudo().set_param(PARAMETRO_AVISO_DEL_LECTOR, hoy)
+        # Para Gerencia, pero sin «Juan» (el nombre interno): el asistente como lo conocen los clientes. El Worker es la
+        # pieza técnica que alguien tiene que revisar: se nombra así.
+        asistente, en_medio = self._asistente(inicio=True), self._asistente()
         if que == 'apagado':
-            que_pasa = self.env._('El lector de imágenes de Juan está apagado: las fotos de los clientes llegan sin '
-                                  'leer y Juan no reconoce solo un comprobante ni una cédula.')
+            que_pasa = self.env._('El lector de imágenes del asistente está apagado: las fotos de los clientes llegan '
+                                  'sin leer y %s no reconoce solo un comprobante ni una cédula.', en_medio)
             hacer = self.env._('Mientras tanto, revisa las fotos en Conversaciones y pide que lo enciendan en el '
-                               'Worker de Juan.')
+                               'Worker del asistente.')
         else:
-            que_pasa = self.env._('En la última hora Juan no pudo leer las fotos de %s mensajes de clientes: el lector '
-                                  'de imágenes está fallando.', fallos)
+            que_pasa = self.env._('En la última hora %(asistente)s no pudo leer las fotos de %(fallos)s mensajes de '
+                                  'clientes: el lector de imágenes está fallando.', asistente=en_medio,
+                                  fallos=fallos)
             hacer = self.env._('Mientras tanto, revisa las fotos en Conversaciones; si sigue, pide que revisen el '
-                               'Worker de Juan.')
-        texto = armar(self.env._('⚠️ Para Gerencia: Juan no está leyendo las fotos'), que_pasa, hacer,
+                               'Worker del asistente.')
+        texto = armar(self.env._('⚠️ Para Gerencia: %s no está leyendo las fotos', asistente), que_pasa, hacer,
                       self.env._('Este aviso llega una vez al día.'))
         gerencia = self.env['dcasa.reparto']._gerencia_que_recibe_avisos()
         if not (gerencia and self._avisar_por_telegram(texto, usuarios=gerencia)):

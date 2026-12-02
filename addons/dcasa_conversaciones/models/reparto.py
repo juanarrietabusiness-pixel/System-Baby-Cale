@@ -509,8 +509,8 @@ class DcasaReparto(models.Model):
             conv.write(SIN_PEDIDO_DE_NOCHE)
         if not conv.aviso_de_noche:
             texto = self._texto_de_reasignada(conv, vacio if nunca_supo else antes, regla, minutos)
-            if not conv._avisar_por_telegram(texto, usuarios=elegida, acciones=True):
-                conv._avisar_por_telegram(texto, acciones=True)
+            if not conv._avisar_por_telegram(texto, usuarios=elegida, acciones=True, seguir=True):
+                conv._avisar_por_telegram(texto, acciones=True, seguir=True)
             gerencia = self._gerencia_que_recibe_avisos()
             if gerencia and antes and not nunca_supo:
                 conv._avisar_por_telegram(self._texto_para_gerencia(conv, antes, elegida, minutos), usuarios=gerencia)

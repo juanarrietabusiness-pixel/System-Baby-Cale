@@ -6,6 +6,8 @@ archivo) llegan por el bot de Brian con dos cosas más:
 * El botón **Atender**: la conversación pasa a quien lo pulsa (el asistente calla), igual que el botón de la pantalla.
   La lista de la mañana (los clientes de la noche, 2026-11-13) trae un «Atender» por cliente: al pulsar uno se quitan
   solo los botones de ese cliente, y el «Listo» que confirma trae su propio pie, así que se responde a ESE mensaje.
+* El botón **Que siga Caleb** (con el nombre del asistente; en los avisos de un cliente que espera a una persona): se lo
+  devuelve al asistente, igual que «Devolver al asistente» de la pantalla (el dueño, 2026-12-02: «véndele tú»).
 * Al final, «Conversación n.º N». **Quien responde a ese mensaje** (la función «Responder» de Telegram) escribe el
   texto que quiere mandarle al cliente. El bot NO lo manda: se lo enseña tal cual con los botones **Enviar** y
   **Cancelar**. Solo al pulsar «Enviar» sale por el canal del cliente.
@@ -33,7 +35,7 @@ from .conversacion_panel import MAX_RESPUESTA
 _logger = logging.getLogger(__name__)
 
 VIGENCIA_BORRADOR = timedelta(minutes=15)
-_CALLBACK = re.compile(r'juan:([tex]):(\d+)')
+_CALLBACK = re.compile(r'juan:([tdex]):(\d+)')
 
 
 class DcasaTelegramBorrador(models.Model):
@@ -130,7 +132,7 @@ class BrianTelegramEnlace(models.Model):
                       {'text': 'Cancelar', 'callback_data': f'juan:x:{borrador.id}'}]])
 
     # ------------------------------------------------------------------
-    # Botones: Atender, Enviar, Cancelar
+    # Botones: Atender, Que siga (el asistente), Enviar, Cancelar
     # ------------------------------------------------------------------
 
     def _procesar_callback(self, callback, update_id=None):
@@ -159,6 +161,8 @@ class BrianTelegramEnlace(models.Model):
         accion, identificador = coincide.group(1), int(coincide.group(2))
         if accion == 't':
             return enlace._atender_desde_telegram(identificador)
+        if accion == 'd':
+            return enlace._devolver_desde_telegram(identificador)
         return enlace._resolver_borrador(identificador, enviar=accion == 'e')
 
     def _atender_desde_telegram(self, conversacion_id):
@@ -172,8 +176,25 @@ class BrianTelegramEnlace(models.Model):
         except (UserError, AccessError) as error:
             return self._enviar(self.chat_id, str(error))
         # Con su propio pie: desde la lista de la mañana (varios clientes) se responde a ESTE mensaje.
-        return self._enviar(self.chat_id, f'✅ Listo: tomaste la conversación de {nombre}. Juan calla.\n\n'
+        calla = self.env._('%s calla.', self.env['dcasa.juan.ajustes']._nombre_ante_el_equipo(inicio=True))
+        return self._enviar(self.chat_id, f'✅ Listo: tomaste la conversación de {nombre}. {calla}\n\n'
                                           f'{PIE_DE_AVISO % conversacion_id}')
+
+    def _devolver_desde_telegram(self, conversacion_id):
+        """«Que siga Caleb»: la conversación vuelve al asistente, como «Devolver al asistente» en la pantalla y con
+        los mismos permisos (ser del equipo de ventas; el cliente de otra vendedora que está trabajando, no)."""
+        self.ensure_one()
+        yo = self._como_usuario()
+        try:
+            with self.env.cr.savepoint():
+                conv = yo.env['dcasa.conversacion']._para_panel(conversacion_id, escritura=True)
+                nombre = f'{conv._aviso_cliente()} ({conv._aviso_canal()})'
+                yo.env['dcasa.conversacion'].devolver(conversacion_id)
+        except (UserError, AccessError) as error:
+            return self._enviar(self.chat_id, str(error))
+        asistente = self.env['dcasa.juan.ajustes']._nombre_ante_el_equipo(inicio=True)
+        return self._enviar(self.chat_id, self.env._('✅ Listo: %(asistente)s sigue atendiendo a %(cliente)s.',
+                                                     asistente=asistente, cliente=nombre))
 
     def _resolver_borrador(self, borrador_id, enviar):
         self.ensure_one()

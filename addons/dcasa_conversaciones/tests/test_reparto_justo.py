@@ -235,7 +235,7 @@ class TestRepartoParejo(RepartoCase):
         self.assertEqual(destino, '5550009')
         self.assertTrue(texto.startswith('🟢 Volvió un cliente tuyo\n'), texto)
         self.assertIn('Ya lo atendiste antes.', texto)
-        self.assertIn('Juan anotó: Volvió.', texto)
+        self.assertIn('Caleb anotó: Volvió.', texto)
 
     def test_pasados_los_dias_el_cliente_se_reparte_de_nuevo(self):
         primera = self.pasar()

@@ -274,8 +274,11 @@ class DcasaConversacionNoche(models.Model):
         convs = self.sorted(lambda c: (not c.aviso_de_noche_urgente, c.aviso_de_noche or c.write_date, c.id))
         usuarios = usuario or None
         if len(convs) == 1:
+            # Si espera a una persona, también «Que siga …» (como el aviso de día); si es solo por lo que mandó, el
+            # asistente ya lo está atendiendo.
             return convs._avisar_por_telegram(convs._texto_de_la_manana(usuario, pedido=convs in pedidos),
-                                              usuarios=usuarios, acciones=True)
+                                              usuarios=usuarios, acciones=True,
+                                              seguir=convs._es_pedido(usuario, convs in pedidos))
         llegaron = 0
         for inicio in range(0, len(convs), MAX_EN_UNA_LISTA):
             tramo = convs[inicio:inicio + MAX_EN_UNA_LISTA]
@@ -307,8 +310,10 @@ class DcasaConversacionNoche(models.Model):
         textos = {
             'comprobante': (self.env._('Mandó un comprobante de pago: verifícalo en el banco antes de entregar nada.'),
                             self.env._('mandó un comprobante de pago: verifícalo en el banco antes de entregar nada.')),
-            'documento': (self.env._('Mandó un archivo o una imagen que Juan no pudo leer: puede ser un comprobante.'),
-                          self.env._('mandó un archivo o una imagen que Juan no pudo leer: puede ser un comprobante.')),
+            'documento': (self.env._('Mandó un archivo o una imagen que %s no pudo leer: puede ser un comprobante.',
+                                     self._asistente()),
+                          self.env._('mandó un archivo o una imagen que %s no pudo leer: puede ser un comprobante.',
+                                     self._asistente())),
             'identidad': (self.env._('Mandó su cédula: revísala en Conversaciones.'),
                           self.env._('mandó su cédula: revísala en Conversaciones.')),
         }

@@ -264,7 +264,7 @@ class TestAvisosDeComentarios(JuanCase):
         texto, usuarios, acciones = self.telegram[0]
         self.assertTrue(texto.startswith('📣 Para Gerencia: una queja en un comentario\n'), texto)
         self.assertIn('Ana María López se quejó en un comentario de Facebook: "Estafadores, pagué y nunca llegó". '
-                      'Juan no la respondió.', texto)
+                      'Caleb no la respondió.', texto)
         self.assertIn('Contéstale tú o pídeselo a alguien', texto)
         self.assertIn('https://www.facebook.com/dcasapty/posts/pfbid0abc', texto)
         self.assertIn(self.gerente, usuarios, 'a Gerencia')

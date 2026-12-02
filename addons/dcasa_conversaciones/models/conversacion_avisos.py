@@ -3,8 +3,11 @@ el entendimiento en los textos de las notificaciones sería muy bueno»):
 
 1. Un emoji y un título corto que dice qué pasa («🟢 Cliente nuevo para ti», «⏰ Un cliente te espera»).
 2. Quién y por dónde («Ana te escribe por WhatsApp.»).
-3. Qué quiere o qué pasó, si se sabe (lo que anotó Juan, cuánto espera, de quién era).
+3. Qué quiere o qué pasó, si se sabe (lo que anotó el asistente, cuánto espera, de quién era).
 4. Qué hacer («Toca «Atender» para contestarle.»).
+
+El asistente se nombra como lo conocen los clientes (*Nombre del asistente* en Ajustes de Juan: «Caleb anotó…»), nunca
+«Juan», que es solo el nombre interno (el dueño, 2026-12-02); sin nombre, «el asistente» (``_asistente``).
 
 Los de un cliente llevan además el botón «Atender» y el pie para responder (``PIE_DE_AVISO``): los pone
 ``_avisar_por_telegram``. Telegram va en texto plano (sin formato que escapar). Tuteo, frases cortas y la voz de la
@@ -36,6 +39,11 @@ class DcasaConversacionAvisos(models.Model):
         self.ensure_one()
         return dict(CANALES).get(self.canal, self.canal or '').split(' (')[0]
 
+    def _asistente(self, inicio=False):
+        """«Caleb» (o «el asistente»; «El asistente» con ``inicio``): ver
+        ``dcasa.juan.ajustes._nombre_ante_el_equipo``."""
+        return self.env['dcasa.juan.ajustes']._nombre_ante_el_equipo(inicio)
+
     def _cuanto_tiempo(self, minutos):
         """«1 minuto», «15 minutos», «2 horas»: lo que lleva esperando, en palabras."""
         minutos = max(int(minutos or 0), 0)
@@ -64,11 +72,13 @@ class DcasaConversacionAvisos(models.Model):
                 quien = f"{quien} {self.env._('Ya lo atendiste antes.')}"
         else:
             quien = self.env._('%(cliente)s escribe por %(canal)s.', cliente=cliente, canal=canal)
-        anoto = self.env._('Juan anotó: %s', frase(motivo)) if frase(motivo) else ''
+        anoto = self.env._('%(asistente)s anotó: %(motivo)s', asistente=self._asistente(inicio=True),
+                           motivo=frase(motivo)) if frase(motivo) else ''
         if de_noche:
             contexto = self.env._('Escribió de noche, con la tienda cerrada.')
         elif cuando:
-            contexto = self.env._('Escribió con la tienda cerrada: Juan le dijo que le escriben %s.', cuando)
+            contexto = self.env._('Escribió con la tienda cerrada: %(asistente)s le dijo que le escriben %(cuando)s.',
+                                  asistente=self._asistente(), cuando=cuando)
         else:
             contexto = ''
         if para_ella:
@@ -128,48 +138,49 @@ class DcasaConversacionAvisos(models.Model):
         return self.env._('un archivo')
 
     def _texto_archivo(self, que, adjunto=None, de_noche=False):
-        """``que``: ``comprobante``, ``identidad``, ``documento`` (algo que Juan no leyó: un archivo, o una imagen que
-        el lector no leyó; ``adjunto`` dice cuál, si se sabe) o ``foto``."""
+        """``que``: ``comprobante``, ``identidad``, ``documento`` (algo que el asistente no leyó: un archivo, o una
+        imagen que el lector no leyó; ``adjunto`` dice cuál, si se sabe) o ``foto``."""
         self.ensure_one()
-        cliente, canal = self._aviso_cliente(), self._aviso_canal()
+        cliente, canal, asistente = self._aviso_cliente(), self._aviso_canal(), self._asistente(inicio=True)
         noche = self.env._('Llegó de noche, con la tienda cerrada.') if de_noche else ''
         intervenir = self.env._('Si quieres intervenir, toca «Atender».')
         if que == 'comprobante':
             return armar(
                 self.env._('💵 Posible comprobante de pago'),
-                self.env._('%(cliente)s mandó por %(canal)s algo que parece un comprobante de pago. Juan sigue '
-                           'atendiendo.', cliente=cliente, canal=canal),
+                self.env._('%(cliente)s mandó por %(canal)s algo que parece un comprobante de pago. %(asistente)s '
+                           'sigue atendiendo.', cliente=cliente, canal=canal, asistente=asistente),
                 noche,
                 f"{self.env._('Verifica el pago en el banco antes de entregar nada.')} {intervenir}")
         if que == 'identidad':
             return armar(
                 self.env._('🪪 Mandó su cédula'),
-                self.env._('%(cliente)s mandó por %(canal)s un documento de identidad. Juan sigue atendiendo y no lo '
-                           've.', cliente=cliente, canal=canal),
+                self.env._('%(cliente)s mandó por %(canal)s un documento de identidad. %(asistente)s sigue atendiendo '
+                           'y no lo ve.', cliente=cliente, canal=canal, asistente=asistente),
                 noche,
                 f"{self.env._('Revísalo en Conversaciones.')} {intervenir}")
         if que == 'documento':
             pago = self.env._('Si es un pago, verifícalo en el banco antes de entregar nada.')
             if adjunto and adjunto.get('tipo') == 'imagen':
                 return armar(
-                    self.env._('📎 Mandó una imagen que Juan no pudo leer'),
-                    self.env._('%(cliente)s mandó por %(canal)s una imagen que Juan no pudo leer: puede ser un '
-                               'comprobante.', cliente=cliente, canal=canal),
+                    self.env._('📎 Mandó una imagen que %s no pudo leer', self._asistente()),
+                    self.env._('%(cliente)s mandó por %(canal)s una imagen que %(asistente)s no pudo leer: puede ser '
+                               'un comprobante.', cliente=cliente, canal=canal, asistente=self._asistente()),
                     noche,
                     f"{self.env._('Revísala en Conversaciones.')} {pago}")
             if adjunto:
-                que_mando = self.env._('%(cliente)s mandó por %(canal)s %(que)s. Juan no puede leerlo: puede ser un '
-                                       'comprobante.', cliente=cliente, canal=canal,
+                que_mando = self.env._('%(cliente)s mandó por %(canal)s %(que)s. %(asistente)s no puede leerlo: puede '
+                                       'ser un comprobante.', cliente=cliente, canal=canal, asistente=asistente,
                                        que=self._que_archivo(adjunto.get('mime')))
             else:
-                que_mando = self.env._('%(cliente)s mandó por %(canal)s un archivo o una imagen que Juan no pudo leer: '
-                                       'puede ser un comprobante.', cliente=cliente, canal=canal)
+                que_mando = self.env._('%(cliente)s mandó por %(canal)s un archivo o una imagen que %(asistente)s no '
+                                       'pudo leer: puede ser un comprobante.', cliente=cliente, canal=canal,
+                                       asistente=self._asistente())
             return armar(self.env._('📎 Mandó un archivo'), que_mando, noche,
                          f"{self.env._('Revísalo en Conversaciones.')} {pago}")
         return armar(
             self.env._('🖼️ Mandó una foto'),
-            self.env._('%(cliente)s mandó una foto o un video por %(canal)s. Juan sigue atendiendo.',
-                       cliente=cliente, canal=canal),
+            self.env._('%(cliente)s mandó una foto o un video por %(canal)s. %(asistente)s sigue atendiendo.',
+                       cliente=cliente, canal=canal, asistente=asistente),
             intervenir)
 
     # ------------------------------------------------------------------
