@@ -11,3 +11,5 @@ from . import herramientas_generales, herramientas_ventas, herramientas_catalogo
 from . import herramientas_pantallas, herramientas_asistentes, herramientas_meta
 # La marca del panel (2026-11-18, Ajustes › Marca del panel de dcasa_interfaz).
 from . import herramientas_marca
+# Archivar y unir fichas de clientes, con confirmación (2026-12-02).
+from . import herramientas_fichas

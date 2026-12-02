@@ -68,3 +68,4 @@ from . import test_conocimiento_inicial
 from . import test_cobra_itbms
 from . import test_promo_par_juan
 from . import test_avisos_brian
+from . import test_importar_contactos

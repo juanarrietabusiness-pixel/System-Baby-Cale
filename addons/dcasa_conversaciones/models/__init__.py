@@ -21,6 +21,8 @@ from . import brian_voz
 from . import sale_origen
 # Brian lee el Resumen, el Reparto y las cotizaciones que vencen solas (2026-11-06).
 from . import herramientas_conversaciones
+# Brian/MCP carga los contactos del CRM viejo sin duplicar (2026-12-02).
+from . import herramientas_importar_contactos
 # El horario de la tienda en el sitio (Visítanos y el pie), de estos mismos ajustes (2026-11-13).
 from . import horario_sitio
 # Solo para el entorno de prueba.

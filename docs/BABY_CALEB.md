@@ -214,6 +214,15 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   no promete avisos, recordatorios ni filtros que ninguna herramienta hace; los avisos se cambian en Ajustes de Juan.
   (5) Los avisos dicen «Caleb anotó», «Caleb sigue atendiendo», «Caleb calla» (el nombre de *Nombre del asistente*;
   sin nombre, «el asistente»), nunca «Juan».
+- **Cargar el CRM viejo y ordenar fichas desde Brian/MCP (2026-12-02).** El dueño quiere pasar a Odoo unos 1.750
+  contactos del CRM viejo de WhatsApp. Herramienta nueva `importar_contactos` (Gerencia y administradores; de a 100 por
+  llamada): la llave es el celular (con o sin 507; los de otro país, completos), nunca duplica, a una ficha que ya existe
+  no le cambia nombre, correo ni dirección (solo le agrega la etiqueta «CRM viejo: <segmento>», le enciende «No
+  contactar» —nunca lo apaga— y le anota la nota en el historial); omite celulares inválidos y los del equipo; «solo
+  revisar» dice qué pasaría sin escribir nada; repetir la misma tanda no cambia nada. Además, con confirmación por botón
+  (panel o Telegram): `archivar_cliente` (se deshace en Contactos › Archivados; la tarjeta dice lo que la ficha tiene
+  abierto) y `unir_clientes` (la misma fusión de «Posibles duplicados»: la ficha que se une se borra y todo, puntos
+  incluidos, pasa a la que queda). Ninguna toca la ficha de un usuario, un empleado o la empresa.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 

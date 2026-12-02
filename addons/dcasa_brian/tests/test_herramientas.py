@@ -61,7 +61,8 @@ class TestHerramientas(TransactionCase):
             # Las herramientas de Juan (``juan_*``, solo para su usuario técnico) comparten el registro. Una cotización
             # lleva varios productos: su única lista de líneas (``juan_cotizar.lineas``) es la excepción; el Worker de
             # Juan la prueba con su propio contrato y le devuelve al modelo el texto para corregirse (422).
-            tipos = simples | {'array'} if nombre.startswith('juan_') else simples
+            # ``importar_contactos`` (2026-12-02) recibe una tanda de hasta 100 contactos para la carga por MCP.
+            tipos = simples | {'array'} if nombre.startswith('juan_') or nombre == 'importar_contactos' else simples
             for parametro, esquema in spec['parametros'].items():
                 self.assertIn(esquema['type'], tipos, f'{nombre}.{parametro}')
                 self.assertTrue(esquema.get('description'), f'{nombre}.{parametro}')
