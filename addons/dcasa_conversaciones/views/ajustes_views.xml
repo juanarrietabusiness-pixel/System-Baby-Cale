@@ -83,6 +83,18 @@
                         </group>
                     </group>
                     <group>
+                        <group string="Volver a pedir (clientes que compraron)" name="recompra">
+                            <field name="recompra_activa"/>
+                            <field name="recompra_dias" invisible="not recompra_activa"/>
+                            <div class="text-muted" colspan="2">
+                                Un mensaje por compra, por WhatsApp (QR) y en horario laboral, contado desde el pago:
+                                dice qué se llevó (sin precios) y ofrece prepararle lo mismo. Nunca a quien pidió que no
+                                lo contacten, a quien ya volvió a comprar, a quien atiende una persona ni a quien
+                                escribió en los últimos dos días.
+                            </div>
+                        </group>
+                    </group>
+                    <group>
                         <group string="CRM que se ajusta solo">
                             <field name="crm_automatico"/>
                             <field name="crm_dias_para_perdida" invisible="not crm_automatico"/>
