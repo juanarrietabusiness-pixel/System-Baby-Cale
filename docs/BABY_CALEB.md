@@ -71,6 +71,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-02 | Un recordatorio de pago | Si la clienta recibió el enlace de pago y no mandó el comprobante, Caleb le escribe **UNA vez** a los **75 minutos** (*Ajustes de Juan › Recordarle el pago una vez*: se apaga o se cambian los minutos, de 15 a 240; también por Brian/MCP, solo Gerencia) con el **mismo total y el mismo enlace**, de usted y sin presión. Una vez por cotización y solo en horario laboral: si toca fuera, no se manda ni se pasa para después. Nunca si la atiende una persona, si ya mandó el comprobante o un archivo, si se la pasó a una vendedora, con «No contactar», si cambió la cotización o fuera de la ventana de 24 h del canal. El seguimiento de las 5 h y el de los 5 días siguen sus reglas y no repiten el total ni el enlace |
 | 2026-12-02 | «Se cotiza aparte» sigue con una vendedora | Los lugares cuyo envío «se cotiza aparte» siguen pasando a una vendedora, como hasta ahora |
 | 2026-12-02 | Los mensajes del teléfono | El dueño apaga las respuestas automáticas de WhatsApp Business; igual, un mensaje del teléfono solo calla a Caleb si contesta al cliente entre 10 s y 30 min después de su último mensaje (ver la bitácora) |
+| 2026-12-04 | Lo que Caleb sabe (respuestas del dueño a las 13 preguntas del CRM viejo) | **Tallas solo por peso** (si dan la edad, Caleb pregunta el peso) y las tallas **no son iguales entre marcas**. **Sí se entrega en puntos públicos** (estación del metro, trabajo), con el envío calculado igual, por lugar. **Transferencia: Caleb sí puede dar los datos** (tal cual estén en *Ajustes de Juan*; el campo está en camino). **Tarjeta en la tienda en línea: sí, encendida.** **Dónde se consiguen:** solo con Baby Caleb (único proveedor). Lo responde la dueña (Caleb lo pasa): cuándo llega un agotado, detalles del interior, detalles de las toallitas, video del fular, donaciones, proveedores y ferias, promociones que no estén en el conocimiento |
+| 2026-12-04 | Orden de trabajo | **Primero el conocimiento** (herramientas por MCP y cargar lo aprobado); **después, el pedido del jefe completo en un solo despliegue**, probado de punta a punta antes (cada despliegue toma unas 3 h). Todo debe quedar simple para la esposa del dueño, que lleva el día a día |
 
 ## Estado
 
@@ -316,6 +318,73 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   conector.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
+
+### Prioridades vigentes (puestas el 2026-12-04; mandan sobre lo de abajo)
+
+1. **Conocimiento por MCP (en curso).** Herramientas de Brian/MCP, solo Gerencia: `ver_conocimiento`, `ensenar_a_caleb`
+   (tema, cómo lo preguntan y respuesta; si el tema ya existe, lo actualiza), `cambiar_conocimiento` y
+   `borrar_conocimiento` (la apaga; se puede volver a encender). Caleb lo usa al instante, sin desplegar. Luego: subirlas
+   a producción (solo Odoo) y cargar las 5 entradas aprobadas el 2026-12-04 (talla por peso, dónde se consiguen, lo que
+   responde la dueña, entregas en un punto público) y **reemplazar «Formas de pago»**, que está vieja.
+2. **El pedido del jefe (2026-12-04), todo junto en UN solo despliegue**, con pruebas de punta a punta mostradas antes:
+   - **Parte 1, facturar en un toque:**
+     - 1.1 Resumen corto en vez del PDF de la cotización, y una sola cotización por pedido (se actualiza la abierta).
+     - 1.2 Botones «✅ Pago correcto» y «❌ No llegó» en el aviso «Comprobante recibido» (Telegram y panel).
+     - 1.3 «Pago correcto», todo o nada: confirma la venta; factura desde la venta solo los productos (el envío no se
+       factura); publica sin exigir correo; registra el pago (Yappy por defecto, por el total de la factura); manda el
+       PDF por WhatsApp en el mismo chat (y por correo si lo hay); deja la entrega creada y el stock descontado; contesta
+       en el aviso. Si ya estaba facturada o pagada, no repite nada y lo dice.
+     - 1.4 «No llegó»: Caleb avisa con amabilidad que el pago aún no aparece y pide revisarlo o reenviarlo. No se factura.
+     - 1.5 Lo mismo en palabras («el pago de S00026 está bien») por Brian, Telegram y MCP (`validar_pago_y_facturar`),
+       con una sola confirmación.
+     - 1.6 `crear_factura` mira antes si hay una cotización o venta abierta y propone `validar_pago_y_facturar`.
+     - 1.7 El correo es opcional: se pide después del comprobante y nunca frena; si llega después, se le manda la factura.
+     - 1.8 Las cotizaciones de Caleb sin pagar se cancelan solas a los 5 días (se cambia en *Ajustes de Juan*). Las de
+       fecha futura (quincena), 2 días después de esa fecha. Antes de cancelar, un último mensaje con el total y el enlace.
+     - 1.9 Facturas, PDF y correos con la marca de Baby Caleb Panamá (logo, colores, contacto, Yappy @babycalebpanama).
+     - 1.10 Limpieza de duplicados (S00018, S00020, S00024, S00026 + borrador #15, S00022/S00025): **primero se muestra
+       el plan** y no se toca nada contable sin el «sí».
+   - **Parte 2, corregir y enseñar a Caleb sin código:**
+     - 2.1 `responder_en_conversacion` (MCP y Telegram): «en la 21 dile que somos 100 % en línea».
+     - 2.2 y 2.3: las herramientas del punto 1 de esta lista. «Dile esto y apréndelo» las combina con 2.1.
+     - 2.4 `preguntas_sin_respuesta` (MCP y un resumen diario por Telegram): lo que Caleb no supo, los pases a persona
+       que no eran un comprobante y las correcciones humanas, con su conversación. Al enseñarlo, sale de la lista.
+     - 2.5 Si a Caleb le falta un dato, no pasa la conversación: dice que lo confirma, lo anota en 2.4 y sigue vendiendo.
+       Pasa a persona solo por un comprobante, si la clienta pide una persona, o por una queja o un problema de entrega.
+   - **Parte 3, arreglos de Caleb** (vistos tras el despliegue 18a159e; Caleb cierra la venta, pasar a persona es lo
+     último):
+     - 3.1 100 % en línea: fuera local, dirección, horario de atención, «visítanos», retiro en tienda, en ajustes,
+       conocimiento, instrucciones, respuestas rápidas y web.
+     - 3.2 Seguimientos sin «¿o prefiere que le atienda una vendedora?».
+     - 3.3 Al «sí / dale / cómo pago», el total y el enlace de Yappy en el mismo mensaje. A «contra entrega»: se paga
+       por adelantado por Yappy.
+     - 3.4 Sin mensajes repetidos.
+     - 3.5 Envío fuera de la tabla o al interior: ofrecer agencia (Uno Express o Ferguson; el motorizado cobra $2.50 por
+       llevarlo y la clienta paga la agencia al retirar), sumarlo al pedido y seguir.
+     - 3.6 Pedidos para la quincena: anotar la fecha, ofrecer pagar ya o ese día y escribirle ese día con el total y el
+       enlace.
+     - 3.7 Datos del producto desde su ficha (unidades por caja).
+     - 3.8 Nota de voz ilegible: pedir que lo escriba.
+     - 3.9 Varios comprobantes del mismo pedido: un solo aviso.
+     - 3.10 Recordatorio de pago: un solo valor, el mismo en el código y en *Ajustes* (hoy se ven 75 y 15 minutos).
+     - 3.11 Revisar todos los *Ajustes de Juan* y quitar lo de D'CASA: **antes/después de cada cambio**.
+     - 3.12 Restos de D'CASA (producto DCASA-FLETE, herramientas y textos de muebles, colchones y camas, «D'CASA» en
+       mensajes, correos y PDF): **informe antes de borrar** algo que tenga ventas o movimientos.
+   - **Datos para transferencia** (campo en *Ajustes de Juan* que Caleb da tal cual): programado aparte, va en este lote
+     porque toca el flujo de pago.
+   - **Entrega:** pruebas de punta a punta (venta completa con «Pago correcto» con y sin correo, «No llegó», «el pago
+     está bien» por Telegram, cambio de pedido que actualiza la misma cotización, cancelación automática y quincena que
+     no se cancela, enseñar en la conversación 21, pregunta desconocida → lista → enseñada → contestada, y cada punto de
+     la parte 3) y un informe final: qué se hizo, qué no y por qué.
+   - **Choques con decisiones anteriores, para que decida el dueño:** 3.5 contra «se cotiza aparte sigue con una
+     vendedora» (2026-12-02) y contra «detalles del interior: la dueña» (2026-12-04); 2.5 contra «lo responde la dueña,
+     Caleb lo pasa» (2026-12-04): se puede cumplir anotándolo en 2.4 y avisando a la dueña sin quitarle la conversación
+     a Caleb.
+3. **Lo que falta del lado del dueño:** reiniciar el puente (*Conexiones › Reiniciar*, sin QR), pegar el enlace de
+   Yappy en *Ajustes de Juan › Enlace de pago*, pegar los datos de transferencia cuando exista el campo y apagar las
+   respuestas automáticas de WhatsApp Business.
+
+### Lo demás pendiente
 
 - **Factura electrónica de la DGI (averiguado el 2026-11-24, con fuentes):**
   - El **Facturador Gratuito no se puede conectar**: la DGI dice que «no permite integración con otros sistemas»
