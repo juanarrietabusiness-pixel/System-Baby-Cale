@@ -29,6 +29,8 @@ from . import herramientas_conversaciones
 from . import herramientas_importar_contactos
 # «Volver a pedir»: el asistente le escribe a quien compró, a los 20 días del pago (2026-12-02).
 from . import recompra, herramientas_recompra
+# Brian/MCP lee y mantiene el Conocimiento del bot, como la pantalla (solo Gerencia, 2026-12-04).
+from . import herramientas_conocimiento
 # El horario de la tienda en el sitio (Visítanos y el pie), de estos mismos ajustes (2026-11-13).
 from . import horario_sitio
 # Solo para el entorno de prueba.
