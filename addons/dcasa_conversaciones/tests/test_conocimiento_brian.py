@@ -1,7 +1,8 @@
 """Brian/MCP mantiene el Conocimiento del bot como la pantalla (regla del dueño: todo lo del panel también por MCP).
 
-``ver_conocimiento`` (lectura), ``agregar_conocimiento`` y ``cambiar_conocimiento`` (construcción): solo Gerencia, como
-quien pide (sin sudo), con nota «por Brian» en el historial de la entrada. Las automáticas (``socios`` y ``tienda``) se
+``ver_conocimiento`` (lectura), ``ensenar_a_caleb``, ``cambiar_conocimiento`` y ``borrar_conocimiento`` (construcción):
+solo Gerencia, como quien pide (sin sudo), con nota «por Brian» en el historial de la entrada. ``ensenar_a_caleb``
+crea o actualiza el tema; ``borrar_conocimiento`` solo APAGA (reversible). Las automáticas (``socios`` y ``tienda``) se
 apagan y se encienden, pero su contenido no se escribe. Los textos de las pruebas son inventados."""
 from odoo.exceptions import AccessError
 from odoo.tests import tagged
@@ -10,7 +11,7 @@ from ..models.conocimiento import MAX_CONTENIDO
 from ..models.herramientas_conocimiento import MAX_ENTRADAS, MAX_LETRAS_LISTA
 from .common import JuanCase
 
-HERRAMIENTAS = ('ver_conocimiento', 'agregar_conocimiento', 'cambiar_conocimiento')
+HERRAMIENTAS = ('ver_conocimiento', 'ensenar_a_caleb', 'cambiar_conocimiento', 'borrar_conocimiento')
 
 
 @tagged('post_install', '-at_install')
@@ -41,15 +42,16 @@ class TestConocimientoPorBrian(JuanCase):
 
     def test_solo_gerencia_las_ve_y_las_usa(self):
         catalogo = {h['name']: h for h in self.env['brian.herramientas'].with_user(self.gerente).catalogo()}
-        self.assertEqual([catalogo[n]['nivel'] for n in HERRAMIENTAS], ['lectura', 'construccion', 'construccion'])
+        self.assertEqual([catalogo[n]['nivel'] for n in HERRAMIENTAS], ['lectura'] + ['construccion'] * 3)
         entrada = self.entrada(titulo='Zzhorario de envíos')
         for usuario in (self.vendedora, self.interno, self.juan):
             with self.subTest(usuario=usuario.login):
                 nombres = {h['name'] for h in self.env['brian.herramientas'].with_user(usuario).catalogo()}
                 self.assertFalse(set(HERRAMIENTAS) & nombres)
                 self.error(self.brian('ver_conocimiento', {}, usuario))
-                self.error(self.brian('agregar_conocimiento', {'titulo': 'Zzotra', 'contenido': 'x'}, usuario))
+                self.error(self.brian('ensenar_a_caleb', {'tema': 'Zzotra', 'respuesta': 'x'}, usuario))
                 self.error(self.brian('cambiar_conocimiento', {'entrada': str(entrada.id), 'activo': False}, usuario))
+                self.error(self.brian('borrar_conocimiento', {'entrada': str(entrada.id)}, usuario))
         self.assertTrue(entrada.activo)
         self.assertFalse(self.env['dcasa.conocimiento'].search([('titulo', '=', 'Zzotra')]))
 
@@ -61,9 +63,11 @@ class TestConocimientoPorBrian(JuanCase):
         with self.assertRaises(AccessError):
             Herramientas._h_ver_conocimiento()
         with self.assertRaises(AccessError):
-            Herramientas._h_agregar_conocimiento('Zzotra', 'Texto')
+            Herramientas._h_ensenar_a_caleb('Zzotra', 'Texto')
         with self.assertRaises(AccessError):
             Herramientas._h_cambiar_conocimiento(str(entrada.id), activo=False)
+        with self.assertRaises(AccessError):
+            Herramientas._h_borrar_conocimiento(str(entrada.id))
         self.assertTrue(entrada.activo)
 
     # ------------------------------------------------------------------
@@ -73,7 +77,7 @@ class TestConocimientoPorBrian(JuanCase):
     def test_ver_sin_conocimiento_dice_como_empezar(self):
         datos = self.ok(self.brian('ver_conocimiento'))
         self.assertEqual((datos['total'], datos['entradas']), (0, []))
-        self.assertIn('agregar_conocimiento', datos['nota'])
+        self.assertIn('ensenar_a_caleb', datos['nota'])
 
     def test_ver_lista_y_busca(self):
         envios = self.entrada(titulo='Zzhorario de envíos', etiquetas='envío, delivery',
@@ -135,53 +139,121 @@ class TestConocimientoPorBrian(JuanCase):
         self.assertIn('no se escribe a mano', fila['se_arma_sola'])
 
     # ------------------------------------------------------------------
-    # agregar_conocimiento
+    # ensenar_a_caleb
     # ------------------------------------------------------------------
 
-    def test_agregar_crea_una_entrada_manual_activa_con_nota(self):
-        datos = self.ok(self.brian('agregar_conocimiento', {
-            'titulo': '  Zzcambios  de talla ', 'contenido': 'Se cambia la caja cerrada dentro de la semana.',
-            'etiquetas': ['cambio', ' talla ', 'Cambio', 'devolución, cambiar']}))
-        self.assertTrue(datos['creada'])
+    def test_ensenar_crea_una_entrada_manual_activa_con_nota(self):
+        datos = self.ok(self.brian('ensenar_a_caleb', {
+            'tema': '  Zzcambios  de talla ', 'respuesta': 'Se cambia la caja cerrada dentro de la semana.',
+            'como_preguntan': ['cambio', ' talla ', 'Cambio', 'devolución, cambiar']}))
+        self.assertEqual(datos['accion'], 'creada')
+        self.assertIn('Caleb', datos['mensaje'], 'el nombre sale de Ajustes de Juan')
         entrada = self.env['dcasa.conocimiento'].browse(datos['entrada']['id'])
         self.assertEqual((entrada.titulo, entrada.fuente, entrada.activo), ('Zzcambios de talla', 'manual', True))
+        self.assertEqual(entrada.contenido, 'Se cambia la caja cerrada dentro de la semana.')
         self.assertEqual(entrada.etiquetas, 'cambio, talla, devolución, cambiar', 'sin vacías ni repetidas')
         self.assertEqual((entrada.create_uid, entrada.autor_id), (self.gerente, self.gerente), 'como quien pide')
         (nota,) = self.notas_de_brian(entrada)
         self.assertIn('Gerente Prueba', nota.body)
         self.assertEqual(nota.author_id, self.gerente.partner_id)
         self.assertEqual(datos['abrir']['res_id'], entrada.id)
-        # El asistente ya la encuentra.
+        # Caleb ya la encuentra, sin despliegue: la consulta lee la base al momento.
         self.assertEqual(self.env['dcasa.conocimiento']._buscar('¿puedo cambiar la talla?', 3)[0][0], entrada)
-        accion = self.env['brian.accion'].sudo().search([('herramienta', '=', 'agregar_conocimiento')], limit=1)
+        accion = self.env['brian.accion'].sudo().search([('herramienta', '=', 'ensenar_a_caleb')], limit=1)
         self.assertEqual((accion.estado, accion.canal), ('hecha', 'mcp'))
 
-    def test_agregar_no_duplica_una_activa_con_el_mismo_titulo(self):
-        existente = self.entrada(titulo='Zzhorario de Envíos')
+    def test_ensenar_el_mismo_tema_actualiza_en_vez_de_duplicar(self):
+        existente = self.entrada(titulo='Zzhorario de Envíos', contenido='Antes de la 1.', etiquetas='envío hoy')
         Conocimiento = self.env['dcasa.conocimiento']
         antes = Conocimiento.search_count([])
-        error = self.error(self.brian('agregar_conocimiento', {'titulo': 'zzHORARIO de envios', 'contenido': 'Otro'}))
-        self.assertIn('cambiar_conocimiento', error)
-        self.assertIn(str(existente.id), error)
-        self.assertEqual(Conocimiento.search_count([]), antes)
-        # Si la que existe está apagada, sí se crea (y lo avisa).
+        datos = self.ok(self.brian('ensenar_a_caleb', {
+            'tema': 'zzHORARIO de envios', 'respuesta': 'Lo que se paga temprano sale el mismo día.',
+            'como_preguntan': 'delivery, ENVÍO HOY'}))
+        self.assertEqual((datos['accion'], datos['entrada']['id']), ('actualizada', existente.id))
+        self.assertIn('actualicé', datos['mensaje'])
+        self.assertEqual(Conocimiento.search_count([]), antes, 'no crea otra')
+        self.assertEqual(existente.titulo, 'Zzhorario de Envíos', 'el tema se queda como estaba escrito')
+        self.assertEqual(existente.contenido, 'Lo que se paga temprano sale el mismo día.', 'la respuesta reemplaza')
+        self.assertEqual(existente.etiquetas, 'envío hoy, delivery', 'las formas de preguntar se suman sin repetir')
+        self.assertIn('el contenido', self.notas_de_brian(existente).body)
+        # Una apagada del mismo tema también se actualiza, y se enciende.
         existente.activo = False
-        datos = self.ok(self.brian('agregar_conocimiento', {'titulo': 'zzHORARIO de envios', 'contenido': 'Otro'}))
-        self.assertIn(str(existente.id), datos['aviso'])
-        self.assertEqual(Conocimiento.search_count([]), antes + 1)
+        datos = self.ok(self.brian('ensenar_a_caleb', {'tema': 'Zzhorario de envíos', 'respuesta': 'Otra vez.'}))
+        self.assertEqual((datos['accion'], existente.activo, existente.contenido), ('actualizada', True, 'Otra vez.'))
+        self.assertIn('la encendió', ' '.join(self.notas_de_brian(existente).mapped('body')))
+        self.assertEqual(Conocimiento.search_count([]), antes)
+        # Lo mismo otra vez: lo dice sin escribir.
+        mensajes = len(existente.message_ids)
+        datos = self.ok(self.brian('ensenar_a_caleb', {'tema': 'ZZHORARIO DE ENVIOS', 'respuesta': ' Otra vez. ',
+                                                       'como_preguntan': 'Delivery'}))
+        self.assertEqual(datos['accion'], 'sin_cambios')
+        self.assertIn('no cambié nada', datos['mensaje'])
+        self.assertEqual(len(existente.message_ids), mensajes)
 
-    def test_agregar_respeta_las_validaciones(self):
+    def test_ensenar_con_varias_del_mismo_tema_usa_la_activa_o_pide_el_id(self):
+        activa = self.entrada(titulo='Zzdoble')
+        apagada = self.entrada(titulo='zzdoble', activo=False)
+        datos = self.ok(self.brian('ensenar_a_caleb', {'tema': 'Zzdoble', 'respuesta': 'Nueva.'}))
+        self.assertEqual(datos['entrada']['id'], activa.id)
+        self.assertEqual(apagada.contenido, 'Texto de prueba')
+        activa.activo = False
+        error = self.error(self.brian('ensenar_a_caleb', {'tema': 'Zzdoble', 'respuesta': 'Otra.'}))
+        self.assertIn(str(activa.id), error)
+        self.assertIn(str(apagada.id), error)
+        self.assertIn('cambiar_conocimiento', error)
+
+    def test_ensenar_no_pisa_las_automaticas(self):
+        tienda = self.env['dcasa.conocimiento'].create({'titulo': 'Zzdónde estamos', 'fuente': 'tienda'})
+        error = self.error(self.brian('ensenar_a_caleb', {'tema': 'ZZDONDE ESTAMOS', 'respuesta': 'Texto inventado'}))
+        self.assertIn('se arma sola', error)
+        self.assertFalse(tienda.contenido)
+        self.assertEqual(self.env['dcasa.conocimiento'].search_count([('titulo', 'ilike', 'zzdónde')]), 1)
+
+    def test_ensenar_respeta_las_validaciones(self):
         Conocimiento = self.env['dcasa.conocimiento']
         antes = Conocimiento.search_count([])
-        self.assertIn('Falta el contenido', self.error(self.brian('agregar_conocimiento', {
-            'titulo': 'Zzvacía', 'contenido': '   \n '})))
-        self.assertIn(str(MAX_CONTENIDO), self.error(self.brian('agregar_conocimiento', {
-            'titulo': 'Zzlarga', 'contenido': 'x' * (MAX_CONTENIDO + 1)})))
-        self.assertIn('titulo', self.error(self.brian('agregar_conocimiento', {'contenido': 'Sin título'})))
-        self.assertIn('comas', self.error(self.brian('agregar_conocimiento', {
-            'titulo': 'Zzrara', 'contenido': 'x', 'etiquetas': {'a': 1}})))
+        self.assertIn('Falta el contenido', self.error(self.brian('ensenar_a_caleb', {
+            'tema': 'Zzvacía', 'respuesta': '   \n '})))
+        self.assertIn(str(MAX_CONTENIDO), self.error(self.brian('ensenar_a_caleb', {
+            'tema': 'Zzlarga', 'respuesta': 'x' * (MAX_CONTENIDO + 1)})))
+        self.assertIn('tema', self.error(self.brian('ensenar_a_caleb', {'respuesta': 'Sin tema'})))
+        self.assertIn('comas', self.error(self.brian('ensenar_a_caleb', {
+            'tema': 'Zzrara', 'respuesta': 'x', 'como_preguntan': {'a': 1}})))
         self.assertEqual(Conocimiento.search_count([]), antes)
-        self.ok(self.brian('agregar_conocimiento', {'titulo': 'Zzjusta', 'contenido': 'x' * MAX_CONTENIDO}))
+        self.ok(self.brian('ensenar_a_caleb', {'tema': 'Zzjusta', 'respuesta': 'x' * MAX_CONTENIDO}))
+
+    # ------------------------------------------------------------------
+    # borrar_conocimiento
+    # ------------------------------------------------------------------
+
+    def test_borrar_solo_apaga_y_se_puede_volver_a_encender(self):
+        entrada = self.entrada(titulo='Zzpromoción vieja', contenido='Zzpromo de dos por uno.', etiquetas='zzpromo')
+        Conocimiento = self.env['dcasa.conocimiento']
+        antes = Conocimiento.search_count([])
+        datos = self.ok(self.brian('borrar_conocimiento', {'entrada': 'ZZPROMOCION VIEJA'}))
+        self.assertTrue(datos['quitada'])
+        self.assertIn(f'cambiar_conocimiento(entrada={entrada.id}, activo=true)', datos['mensaje'])
+        self.assertTrue(entrada.exists(), 'no se borra de la base')
+        self.assertEqual(Conocimiento.search_count([]), antes)
+        self.assertFalse(entrada.activo)
+        self.assertFalse(Conocimiento._buscar('zzpromo', 3), 'Caleb deja de usarla al instante')
+        (nota,) = self.notas_de_brian(entrada)
+        self.assertIn('quedó apagada', nota.body)
+        self.assertEqual(nota.author_id, self.gerente.partner_id)
+        # Otra vez: ya estaba quitada, no escribe.
+        mensajes = len(entrada.message_ids)
+        otra = self.ok(self.brian('borrar_conocimiento', {'entrada': str(entrada.id)}))
+        self.assertFalse(otra['quitada'])
+        self.assertEqual(len(entrada.message_ids), mensajes)
+        # Reversible.
+        self.ok(self.brian('cambiar_conocimiento', {'entrada': str(entrada.id), 'activo': True}))
+        self.assertEqual(Conocimiento._buscar('zzpromo', 3)[0][0], entrada)
+
+    def test_borrar_una_automatica_la_apaga(self):
+        socios = self.env['dcasa.conocimiento'].create({'titulo': 'Zzprograma socios', 'fuente': 'socios'})
+        self.assertTrue(self.ok(self.brian('borrar_conocimiento', {'entrada': socios.id}))['quitada'])
+        self.assertFalse(socios.activo)
+        self.assertIn('No encontré', self.error(self.brian('borrar_conocimiento', {'entrada': 'Zzno existe'})))
 
     # ------------------------------------------------------------------
     # cambiar_conocimiento

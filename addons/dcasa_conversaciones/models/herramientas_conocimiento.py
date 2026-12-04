@@ -5,11 +5,16 @@ cargaba desde la pantalla (``docs/BABY_CALEB.md``, «Conocimiento por MCP», 202
 
 * ``ver_conocimiento`` (lectura): lista o busca entradas con el contenido que usa el asistente (``contenido_vigente``),
   recortado en la lista; con un id o un título exacto, la entrada entera.
-* ``agregar_conocimiento`` (construcción): una entrada nueva escrita a mano (``fuente='manual'``), activa. Si ya hay
-  una ACTIVA con el mismo título (sin mirar mayúsculas ni acentos) no la duplica: que la cambie con
-  ``cambiar_conocimiento``.
+* ``ensenar_a_caleb`` (construcción): enseña un tema (``tema`` = título, ``como_preguntan`` = etiquetas, ``respuesta`` =
+  contenido). Si ya hay una entrada de ese tema (mismo título sin mirar mayúsculas ni acentos, activa o apagada) la
+  actualiza y la enciende; si no, crea una ``manual`` activa. Las automáticas no se pisan.
 * ``cambiar_conocimiento`` (construcción): título, contenido, etiquetas o encenderla/apagarla. Las automáticas
   (``socios`` y ``tienda``) se arman solas con datos vivos: su contenido no se escribe, pero se apagan y se encienden.
+* ``borrar_conocimiento`` (construcción): quita una entrada APAGÁNDOLA (``activo=False``): reversible con
+  ``cambiar_conocimiento``; nunca se borra un registro de la base.
+
+El asistente consulta la base al momento (``dcasa.conocimiento._buscar``): lo que se enseña o se quita vale desde ya,
+sin despliegue.
 
 Solo Gerencia de ventas (los mismos que ven la pantalla), como quien pide (sin sudo): el acceso lo revisa Odoo con
 ``check_access``. Cada escritura deja una nota en el historial de la entrada («por Brian») y queda en el registro de
@@ -68,7 +73,7 @@ def leer_etiquetas(valor):
 def leer_titulo(valor):
     titulo = ' '.join(str(valor or '').split())
     if not titulo:
-        raise BrianError('Falta el título: cómo se llama el tema, p. ej. «Horario de envíos».')
+        raise BrianError('Falta el título (el tema): cómo se llama, p. ej. «Horario de envíos».')
     if len(titulo) > MAX_TITULO:
         raise BrianError(f'El título admite hasta {MAX_TITULO} letras: lo largo va en el contenido.')
     return titulo
@@ -77,7 +82,7 @@ def leer_titulo(valor):
 def leer_contenido(valor, titulo):
     contenido = str(valor or '').strip()
     if not contenido:
-        raise BrianError(f'Falta el contenido: qué debe decir el asistente sobre «{titulo}».')
+        raise BrianError(f'Falta el contenido (la respuesta): qué debe decir el asistente sobre «{titulo}».')
     if len(contenido) > MAX_CONTENIDO:
         raise BrianError(f'El contenido admite hasta {MAX_CONTENIDO} letras (trae {len(contenido)}): parte el tema '
                          'en dos entradas.')
@@ -247,8 +252,7 @@ class BrianHerramientasConocimiento(models.AbstractModel):
         }
         notas = []
         if not todas:
-            notas.append('El asistente todavía no tiene conocimiento: agrega la primera entrada con '
-                         'agregar_conocimiento.')
+            notas.append('El asistente todavía no tiene conocimiento: enséñale el primer tema con ensenar_a_caleb.')
         elif not candidatas:
             notas.append('Ninguna entrada coincide' + ('' if incluir_apagadas else ' entre las activas') + '.')
         if len(candidatas) > MAX_ENTRADAS:
@@ -283,50 +287,121 @@ class BrianHerramientasConocimiento(models.AbstractModel):
         return entradas.browse([fila[-1] for fila in puntuadas])
 
     # ------------------------------------------------------------------
-    # agregar_conocimiento
+    # ensenar_a_caleb
     # ------------------------------------------------------------------
 
     @herramienta(
-        nombre='agregar_conocimiento',
-        descripcion='Le enseña algo nuevo al asistente de clientes: crea una entrada activa en Conocimiento del bot '
-                    '(título, contenido y etiquetas). Si ya hay una activa con ese título, usa cambiar_conocimiento.',
+        nombre='ensenar_a_caleb',
+        descripcion='Le enseña un tema a Caleb, el asistente de clientes: si ya hay una entrada de ese tema en '
+                    'Conocimiento del bot (activa o apagada), la actualiza y la enciende; si no, la crea. Caleb la usa '
+                    'al instante.',
         parametros={
-            'titulo': {'type': 'string', 'description': 'Cómo se llama el tema, p. ej. «Horario de envíos».'},
-            'contenido': {'type': 'string', 'description': f'Lo que el asistente puede decir, tal cual lo dio '
-                                                           f'Gerencia (hasta {MAX_CONTENIDO} letras).'},
-            'etiquetas': {'type': 'string', 'description': 'Palabras con las que lo preguntan, separadas por comas: '
-                                                           '«envío, delivery, entrega».'},
+            'tema': {'type': 'string', 'description': 'El tema, que es el título de la entrada: «Horario de envíos».'},
+            'como_preguntan': {'type': 'string', 'description': 'Cómo lo preguntan las clientas, separado por comas '
+                                                                '(se suma a lo que ya tenía): «envío hoy, delivery».'},
+            'respuesta': {'type': 'string', 'description': f'Lo que Caleb debe contestar, tal cual lo dio Gerencia '
+                                                           f'(hasta {MAX_CONTENIDO} letras). Reemplaza la de antes.'},
         },
-        requeridos=['titulo', 'contenido'],
+        requeridos=['tema', 'respuesta'],
         nivel='construccion', categoria='ventas', grupos=GERENCIA,
-        ejemplos=['enséñale al bot que los envíos salen de lunes a sábado → agregar_conocimiento(titulo=…, '
-                  'contenido=…, etiquetas=…)'],
+        ejemplos=['enséñale a Caleb que los envíos salen de lunes a sábado → ensenar_a_caleb(tema="Días de envío", '
+                  'como_preguntan="qué días envían, envían sábado", respuesta=…)'],
     )
-    def _h_agregar_conocimiento(self, titulo, contenido, etiquetas=None):
-        Conocimiento = self._conocimiento_modelo('create')
-        titulo = leer_titulo(titulo)
-        contenido = leer_contenido(contenido, titulo)
-        etiquetas = leer_etiquetas(etiquetas) if etiquetas is not None else ''
-        igual = self._conocimiento_activa_con_titulo(Conocimiento, titulo)
-        if igual:
-            raise BrianError(f'Ya hay una entrada activa con ese título: «{igual.titulo}» (id {igual.id}). Para '
-                             f'cambiarla usa cambiar_conocimiento(entrada={igual.id}, …); para otro tema, ponle otro '
-                             'título.')
-        entrada = Conocimiento.create({
-            'titulo': titulo, 'contenido': contenido, 'etiquetas': etiquetas or False,
-            'fuente': 'manual', 'activo': True,
-        })
+    def _h_ensenar_a_caleb(self, tema, respuesta, como_preguntan=None):
+        Conocimiento = self._conocimiento_modelo('write')
+        Conocimiento.check_access('create')
+        tema = leer_titulo(tema)
+        respuesta = leer_contenido(respuesta, tema)
+        nuevas = leer_etiquetas(como_preguntan) if como_preguntan is not None else ''
+        asistente = self._conocimiento_asistente()
+        entrada = self._conocimiento_del_tema(Conocimiento, tema)
+        if not entrada:
+            entrada = Conocimiento.create({
+                'titulo': tema, 'contenido': respuesta, 'etiquetas': nuevas or False,
+                'fuente': 'manual', 'activo': True,
+            })
+            self._conocimiento_nota(entrada, self.env._(
+                '📚 %(quien)s le enseñó este tema al asistente (por Brian).', quien=self.env.user.name))
+            return {'accion': 'creada', 'entrada': self._conocimiento_fila(entrada, completo=True),
+                    'mensaje': f'Listo: creé el tema «{entrada.titulo}» y {asistente} lo usa desde ya.',
+                    'abrir': self._conocimiento_abrir(entrada)}
+        entrada.check_access('write')
+        # Las formas de preguntar se SUMAN a las que ya tenía (sin repetir); quitar alguna es cambiar_conocimiento.
+        etiquetas = None
+        tenia = {clave_titulo(e) for e in (entrada.etiquetas or '').split(',') if e.strip()}
+        if any(clave_titulo(n) not in tenia for n in nuevas.split(',') if n.strip()):
+            etiquetas = leer_etiquetas(', '.join(p for p in (entrada.etiquetas or '', nuevas) if p))
+        valores, cambios = self._conocimiento_cambios(entrada, None, respuesta, etiquetas, True)
+        if not valores:
+            return {'accion': 'sin_cambios', 'entrada': self._conocimiento_fila(entrada),
+                    'mensaje': f'{asistente[:1].upper()}{asistente[1:]} ya lo sabía así: no cambié nada.'}
+        entrada.write(valores)
         self._conocimiento_nota(entrada, self.env._(
-            '📚 %(quien)s agregó esta entrada (por Brian).', quien=self.env.user.name))
-        datos = {'creada': True, 'entrada': self._conocimiento_fila(entrada, completo=True),
-                 'mensaje': 'Listo: desde ya el asistente la usa para contestar.',
-                 'abrir': self._conocimiento_abrir(entrada)}
-        apagada = Conocimiento.search([('activo', '=', False)]).filtered(
-            lambda e: clave_titulo(e.titulo) == clave_titulo(titulo))[:1]
-        if apagada:
-            datos['aviso'] = (f'Ya había una entrada apagada con el mismo título (id {apagada.id}); el asistente solo '
-                              'usa la nueva. Si era el mismo tema, la vieja puede quedarse apagada.')
-        return datos
+            '📚 %(quien)s actualizó lo que sabe el asistente de este tema (por Brian): %(que)s.',
+            quien=self.env.user.name, que=', '.join(cambios)))
+        return {'accion': 'actualizada', 'cambios': cambios, 'entrada': self._conocimiento_fila(entrada, completo=True),
+                'mensaje': f'Listo: ya había una entrada de «{entrada.titulo}» (id {entrada.id}) y la actualicé; '
+                           f'{asistente} contesta con lo nuevo desde ya.',
+                'abrir': self._conocimiento_abrir(entrada)}
+
+    @api.model
+    def _conocimiento_del_tema(self, Conocimiento, tema):
+        """La entrada que ya trata el tema (mismo título sin mirar mayúsculas ni acentos, activa o apagada), o vacío.
+        Con varias, la única activa; si no se sabe cuál, o si es automática, el error dice qué hacer."""
+        clave = clave_titulo(tema)
+        iguales = Conocimiento.search([]).filtered(lambda e: clave_titulo(e.titulo) == clave)
+        if len(iguales) > 1:
+            activas = iguales.filtered('activo')
+            iguales = activas if len(activas) == 1 else iguales
+        if len(iguales) > 1:
+            cuales = ', '.join(f'id {e.id}' for e in iguales[:10])
+            raise BrianError(f'Hay varias entradas del tema «{tema[:80]}» ({cuales}): corrige la que va con '
+                             'cambiar_conocimiento(entrada=<id>, …) y quita las demás con borrar_conocimiento.')
+        if iguales.fuente in AUTOMATICAS:
+            raise BrianError(f'«{iguales.titulo}» (id {iguales.id}) se arma sola con {AUTOMATICAS[iguales.fuente]}: '
+                             'no se pisa. Si es otro tema, ponle otro nombre; para que la encuentren con otras '
+                             'palabras, cámbiale las etiquetas con cambiar_conocimiento.')
+        return iguales
+
+    @api.model
+    def _conocimiento_asistente(self):
+        """Cómo se llama el asistente de clientes (Ajustes de Juan › Nombre del asistente), nunca escrito a mano."""
+        nombre = (self.env['dcasa.juan.ajustes'].obtener().nombre_asistente or '').strip()
+        return nombre or 'el asistente'
+
+    # ------------------------------------------------------------------
+    # borrar_conocimiento
+    # ------------------------------------------------------------------
+
+    @herramienta(
+        nombre='borrar_conocimiento',
+        descripcion='Quita una entrada de Conocimiento del bot (por id o título exacto): Caleb deja de usarla al '
+                    'instante. No se pierde: queda apagada y se vuelve a encender con cambiar_conocimiento.',
+        parametros={
+            'entrada': {'type': 'string', 'description': 'El id de la entrada (p. ej. 12) o su título exacto.'},
+        },
+        requeridos=['entrada'],
+        nivel='construccion', categoria='ventas', grupos=GERENCIA,
+        ejemplos=['que Caleb ya no hable de la promoción vieja → borrar_conocimiento(entrada="Promoción vieja")'],
+    )
+    def _h_borrar_conocimiento(self, entrada):
+        Conocimiento = self._conocimiento_modelo('write')
+        registro = self._conocimiento_entrada(Conocimiento, entrada)
+        registro.check_access('write')
+        asistente = self._conocimiento_asistente()
+        volver = f'cambiar_conocimiento(entrada={registro.id}, activo=true)'
+        if not registro.activo:
+            return {'quitada': False, 'entrada': self._conocimiento_fila(registro),
+                    'mensaje': f'Ya estaba quitada (apagada): {asistente} no la usa. Se vuelve a encender con '
+                               f'{volver}.'}
+        registro.write({'activo': False})
+        self._conocimiento_nota(registro, self.env._(
+            '📚 %(quien)s quitó esta entrada del conocimiento del asistente (por Brian). No se borró: quedó apagada '
+            'y se puede volver a encender.', quien=self.env.user.name))
+        return {'quitada': True, 'entrada': self._conocimiento_fila(registro),
+                'mensaje': f'Listo: {asistente} ya no la usa. No se borró: quedó apagada y se vuelve a encender con '
+                           f'{volver}.',
+                'abrir': self._conocimiento_abrir(registro)}
 
     # ------------------------------------------------------------------
     # cambiar_conocimiento
