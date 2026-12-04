@@ -2875,20 +2875,24 @@
    "id": "juan-enlace-pago",
    "categoria": "tienda",
    "grupo": "Conversaciones",
-   "titulo": "Poner el enlace de pago de Yappy que da el asistente",
-   "logras": "Pegas en Ajustes de Juan, en «Enlace de pago (Yappy comercial)», el enlace de cobro de su Yappy comercial. Cuando una clienta quiere comprar, el asistente le da el total de su cotización y ese enlace, y le pide la captura del comprobante.",
+   "titulo": "Poner el enlace de pago de Yappy y la cuenta para transferencia que da el asistente",
+   "logras": "Pegas en Ajustes de Juan, en «Enlace de pago (Yappy comercial)», el enlace de cobro de su Yappy comercial. Cuando una clienta quiere comprar, el asistente le da el total de su cotización y ese enlace, y le pide la captura del comprobante. Si no puede o no quiere pagar con Yappy, o pide transferencia, le da lo que escribas en «Datos para transferencia» (banco, tipo de cuenta, número y titular), tal cual y con el mismo total.",
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
    },
-   "nota": "Solo acepta enlaces de Yappy (https://link.yappy.com.pa/…) y solo Gerencia lo cambia; cada cambio queda en el historial. Vacío, el cobro lo hace una vendedora. Un pago lo valida siempre una persona: el asistente nunca lo da por hecho. Si la clienta no manda el comprobante, el asistente le recuerda el pago UNA vez con el mismo total y el mismo enlace; se apaga o se cambian los minutos en «Recordarle el pago una vez», ahí mismo.",
-   "brian": "¿Qué enlace de pago está dando el bot?",
+   "nota": "Solo acepta enlaces de Yappy (https://link.yappy.com.pa/…) y solo Gerencia lo cambia; cada cambio queda en el historial. Vacío, el cobro lo hace una vendedora. Un pago lo valida siempre una persona: el asistente nunca lo da por hecho. Si la clienta no manda el comprobante, el asistente le recuerda el pago UNA vez con el mismo total y el mismo enlace; se apaga o se cambian los minutos en «Recordarle el pago una vez», ahí mismo. Los datos para transferencia también los cambia solo Gerencia: no aceptan enlaces y tienen que llevar el número de cuenta. Revisa que la cuenta sea de la tienda: las clientas le pagan a quien sea su dueño. Vacíos, la transferencia la coordina una vendedora. El asistente nunca escribe otro número de cuenta, y a quien pide transferencia no le manda el recordatorio de Yappy.",
+   "brian": "¿Qué enlace de pago y qué cuenta para transferir está dando el bot?",
    "palabras": [
     "enlace de pago",
     "yappy",
     "cobrar",
     "link de pago",
     "pagar por el chat",
-    "recordatorio de pago"
+    "recordatorio de pago",
+    "transferencia",
+    "cuenta bancaria",
+    "datos de la cuenta",
+    "ach"
    ]
   },
   {

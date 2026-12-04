@@ -446,6 +446,7 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   palabra_prohibida: "una palabra que la marca no usa",
   niega_producto: "decir que no manejamos algo que sí se trabaja aunque no esté en la tienda en línea (di que sí y ofrece WhatsApp)",
   enlace_de_pago: "un enlace de pago (en la web se paga en el carrito)",
+  cuenta_bancaria: "un número de cuenta (en la web se paga en el carrito; la transferencia, por WhatsApp)",
 };
 
 function notaDeCorreccion(graves: readonly TipoProblema[]): string {

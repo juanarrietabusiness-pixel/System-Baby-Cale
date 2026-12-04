@@ -7,7 +7,8 @@
  *   · La guardia de salida deja salir ese enlace (ningún otro de pago) y el total solo si es el de la herramienta.
  *   · La captura de un pago: un mensaje y el traspaso en el mismo turno, que nada frena (tampoco «recién devuelta»).
  *   · El mismo día: «si el pago entra antes de …, sale hoy» solo con la condición y la hora que trae la base de conocimiento.
- *   · El prompt: el cierre, solo Yappy (tarjeta → la tienda en línea o una vendedora), los comprobantes.
+ *   · El prompt: el cierre, Yappy primero (transferencia → datos_de_transferencia, 2026-12-04; tarjeta → la tienda en línea o una
+ *     vendedora), los comprobantes.
  */
 import { describe, expect, it } from "vitest";
 import { CONFIG_POR_DEFECTO, enlaceDeYappy, normalizarConfig } from "../../src/config";
@@ -108,7 +109,7 @@ describe("enlace_de_pago en el chat", () => {
     const p = promptEstable(CONFIG_POR_DEFECTO);
     expect(p).toContain("8. enlace_de_pago: el enlace de pago de Yappy de la tienda y el total exacto a pagar");
     expect(p).toMatch(/Cerrar la venta .*\(1\) confirma los productos, la talla y la cantidad; \(2\) confirma a dónde se entrega .*\(3\) arma la cotización con cotizar y suma el envío con cotizar_envio y agregar_envio; \(4\) dile el total exactamente como lo da la herramienta; \(5\) llama a enlace_de_pago/);
-    expect(p).toMatch(/Formas de pago: por defecto, solo Yappy con el enlace de enlace_de_pago; no le enumeres otras\. Si pide pagar con tarjeta o de otra forma, ofrécele comprar en la tienda en línea con el enlace del producto \(el url que devuelven buscar_productos o ver_producto\) o que le atienda una vendedora/);
+    expect(p).toMatch(/Formas de pago: por defecto, solo Yappy con el enlace de enlace_de_pago; no le enumeres otras\. Solo si no puede o no quiere pagar con Yappy, o pide otra forma: para transferir, llama a datos_de_transferencia[^\n]*si pide pagar con tarjeta, ofrécele comprar en la tienda en línea con el enlace del producto \(el url que devuelven buscar_productos o ver_producto\) o que le atienda una vendedora/);
     expect(p).not.toContain("No cierras ventas ni cobras");
     expect(p).toContain("No confirmas pagos ni despachas pedidos");
     expect(p).toMatch(/Cuando el cliente quiere comprar, cierras tú la venta/);

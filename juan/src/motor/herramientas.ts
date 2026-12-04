@@ -20,6 +20,9 @@
 //     modelo recibe que la atienda él (`TRASPASO_FRENADO`). Un comprobante de pago siempre pasa (el pago lo valida una persona).
 //   · `enlace_de_pago` (2026-12-02, cerrar la venta con Yappy): el enlace que devuelve Odoo tiene que ser el de la configuración
 //     (`OpcionesHerramientas.enlacePago`); si no, no llega al modelo y el cobro lo hace una vendedora. El total lo calcula Odoo.
+//   · `datos_de_transferencia` (2026-12-04, solo si no puede o no quiere Yappy, o pide transferencia): igual, los datos que devuelve Odoo
+//     tienen que ser los de la configuración (`OpcionesHerramientas.datosTransferencia`); si no, no llegan al modelo. Con el pedido cambiado
+//     después de cotizar, tampoco va hasta volver a cotizar (como el enlace: el total sería el de antes).
 //   · `buscar_conocimiento` que trae el horario del mismo día (`RegistroDelTurno.mismoDia`): solo entonces la guardia deja decir «si el
 //     pago entra antes de …, sale hoy», con la condición y la hora de la herramienta.
 
@@ -159,10 +162,30 @@ export const VOLVER_A_COTIZAR = {
     "El cliente cambió el pedido después de la última cotización: ese total ya no sirve. No des ningún total ni enlace todavía. Confírmale lo que lleva ahora, vuelve a armar la cotización con cotizar (y suma el envío con agregar_envio si ya lo había elegido) y después llama otra vez a enlace_de_pago.",
 } as const;
 
+/** Lo mismo para `datos_de_transferencia`: con el pedido cambiado, ni total ni datos hasta volver a cotizar. */
+export const VOLVER_A_COTIZAR_TRANSFERENCIA = {
+  ...VOLVER_A_COTIZAR,
+  instruccion:
+    "El cliente cambió el pedido después de la última cotización: ese total ya no sirve. No des ningún total ni datos de cuenta todavía. Confírmale lo que lleva ahora, vuelve a armar la cotización con cotizar (y suma el envío con agregar_envio si ya lo había elegido) y después llama otra vez a datos_de_transferencia.",
+} as const;
+
+/** Las herramientas que dan el total a pagar: con el pedido cambiado después de cotizar, no van hasta volver a cotizar en el turno. */
+type VolverACotizar = { readonly ok: false; readonly estado: "volver_a_cotizar"; readonly instruccion: string };
+const DAN_EL_TOTAL: ReadonlyMap<string, VolverACotizar> = new Map<string, VolverACotizar>([
+  ["enlace_de_pago", VOLVER_A_COTIZAR],
+  ["datos_de_transferencia", VOLVER_A_COTIZAR_TRANSFERENCIA],
+]);
+
 const SIN_ENLACE_DE_PAGO = {
   estado: "sin_enlace",
   instruccion:
-    "No hay un enlace de pago que se pueda dar ahora: no des ningún enlace ni datos de cuenta. El cobro lo hace una vendedora: llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.",
+    "No hay un enlace de pago que se pueda dar ahora: no des ningún enlace de pago. Si pide pagar por transferencia, llama a datos_de_transferencia; si no, el cobro lo hace una vendedora: llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.",
+};
+
+const SIN_DATOS_DE_TRANSFERENCIA = {
+  estado: "sin_datos",
+  instruccion:
+    "No hay datos para transferencia que se puedan dar ahora: no des ningún número de cuenta ni dato bancario. La transferencia la coordina una vendedora: llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.",
 };
 
 /**
@@ -173,6 +196,16 @@ const SIN_ENLACE_DE_PAGO = {
 export function conElEnlaceDePago(resultado: unknown, configurado: string | undefined): unknown {
   if (!esObjeto(resultado) || !("enlace" in resultado)) return resultado;
   return configurado && resultado.enlace === configurado ? resultado : { ...SIN_ENLACE_DE_PAGO };
+}
+
+/**
+ * `datos_de_transferencia`: los datos que devuelve Odoo tienen que ser exactamente los de la configuración (Ajustes de Juan, ya validados:
+ * `config.datosDeTransferencia`). Si no coinciden (o el Worker no tiene ninguno), al modelo no le llegan ni los datos ni la frase: la
+ * transferencia la coordina una vendedora. Así una cuenta cambiada en un solo lado nunca sale.
+ */
+export function conLosDatosDeTransferencia(resultado: unknown, configurados: string | undefined): unknown {
+  if (!esObjeto(resultado) || !("datos" in resultado)) return resultado;
+  return configurados && resultado.datos === configurados ? resultado : { ...SIN_DATOS_DE_TRANSFERENCIA };
 }
 
 /** Lo que el Worker sabe del turno cuando una persona acaba de devolverle la conversación al asistente (ver `recienDevuelta`). */
@@ -433,9 +466,11 @@ export interface OpcionesHerramientas {
   recienDevuelta?: () => TurnoTrasDevolucion | null;
   /** El enlace de cobro de Yappy de la configuración (`Config.enlace_pago_yappy`): el único que `enlace_de_pago` puede dar. */
   enlacePago?: string;
+  /** Los datos para transferencia de la configuración (`Config.datos_transferencia`): los únicos que `datos_de_transferencia` puede dar. */
+  datosTransferencia?: string;
   /**
    * Lo que escribió el cliente después de la última cotización de esta conversación (vacío si no hubo una en la memoria del Worker): si
-   * ahí cambió el pedido, `enlace_de_pago` no va hasta volver a cotizar en este turno (`VOLVER_A_COTIZAR`).
+   * ahí cambió el pedido, `enlace_de_pago` (y `datos_de_transferencia`) no va hasta volver a cotizar en este turno (`VOLVER_A_COTIZAR`).
    */
   textoDespuesDeCotizar?: () => string;
   /**
@@ -667,11 +702,12 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         const noEstaAhi = sinLugar && !!op.textoDeEsteTurno && diceQueNoEstaAhi(op.textoDeEsteTurno());
         if (def.nombre === "cotizar_envio" && (noEstaAhi || !declara(def, PARAMETRO_CONFIRMADA))) delete argumentos[PARAMETRO_CONFIRMADA];
         // Un total viejo nunca sale: si cambió el pedido después de la última cotización, primero se vuelve a cotizar en este turno.
-        if (def.nombre === "enlace_de_pago" && !registro.llamadas.some((l) => l.ok && (l.nombre === "cotizar" || l.nombre === "agregar_envio"))) {
+        const volverACotizar = DAN_EL_TOTAL.get(def.nombre);
+        if (volverACotizar && !registro.llamadas.some((l) => l.ok && (l.nombre === "cotizar" || l.nombre === "agregar_envio"))) {
           const despues = op.textoDespuesDeCotizar?.() ?? "";
           if (despues && cambiaElPedido(despues)) {
             registro.llamadas.push({ nombre: def.nombre, ok: true });
-            return { ok: true, resultado: { ...VOLVER_A_COTIZAR } };
+            return { ok: true, resultado: { ...volverACotizar } };
           }
         }
         // Recién devuelta por una persona: sin un motivo, no se vuelve a pasar (el camino de «persona» no pasa por aquí: va directo).
@@ -743,6 +779,7 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         if (def.nombre === "enlace_de_ubicacion") resultado = tomarBotonDeUbicacion(resultado, registro, otraCasa);
         if (noEstaAhi) resultado = sinLaUbicacionDeAntes(resultado);
         if (def.nombre === "enlace_de_pago") resultado = conElEnlaceDePago(resultado, op.enlacePago);
+        if (def.nombre === "datos_de_transferencia") resultado = conLosDatosDeTransferencia(resultado, op.datosTransferencia);
         return { ok: true, resultado: acotar(anotarConsulta(def.nombre, resultado, registro, op.sitio)) };
       }),
     });

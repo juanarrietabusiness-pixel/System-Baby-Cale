@@ -2227,6 +2227,7 @@ export class MotorConversacion {
       textoDelCliente: () => this.mensajes.textosDelCliente(8).join("\n"),
       textoDeEsteTurno: () => textoReciente,
       enlacePago: cfg.enlace_pago_yappy,
+      datosTransferencia: cfg.datos_transferencia,
       textoDespuesDeCotizar: () => this.textoDespuesDeCotizar(),
       recienDevuelta: () => (this.recienDevuelta(this.deps.ahora()) ? this.turnoTrasDevolucion(pend, ids, textoReciente) : null),
       sinArchivos: op.sinArchivos,
@@ -2311,6 +2312,7 @@ export class MotorConversacion {
       marca: marcaDe(cfg.nombre_publico),
       frasesDeLaTienda: registro.frases,
       enlacePago: cfg.enlace_pago_yappy,
+      datosTransferencia: cfg.datos_transferencia,
       mismoDia: registro.mismoDia,
       hayParecidos: registro.hayParecidos,
     });

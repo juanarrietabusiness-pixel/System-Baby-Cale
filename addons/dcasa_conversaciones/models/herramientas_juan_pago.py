@@ -1,15 +1,21 @@
 """Cerrar la venta por el chat (decisión del dueño, 2026-12-02): el 95 % de las clientas paga con Yappy y casi todas
 las ventas se cierran por WhatsApp. No se le ofrecen todas las formas de pago: el total de su cotización y el enlace de
 cobro del Yappy comercial; ella manda la captura del comprobante y una persona valida el pago y coordina el despacho.
+Solo si no puede o no quiere pagar con Yappy, o pide transferencia (decisión del dueño, 2026-12-04: «¿Caleb puede dar
+los datos de la cuenta? → Sí puede»), los datos para transferencia de Ajustes de Juan (o, con tarjeta, la tienda en
+línea).
 
 * ``enlace_de_pago`` (Juan): el enlace de Ajustes de Juan (``enlace_pago_yappy``, solo ``https://link.yappy.com.pa/…``)
   y el TOTAL de la cotización abierta de ESTA conversación, calculado por Odoo (con la línea del envío si se sumó). El
   modelo de IA nunca calcula nada. Sin cotización: que confirme productos, talla, cantidad y ubicación y la arme. Sin
   enlace configurado: cobra una vendedora, como antes.
-* ``ver_enlace_de_pago`` (con el recordatorio de pago), ``cambiar_enlace_de_pago`` y ``cambiar_recordatorio_de_pago``
-  (Brian y MCP, solo Gerencia). Cambiar un enlace de pago es lo
-  primero que intenta un estafador: es una herramienta **sensible** (se confirma con un clic en el panel o en Telegram),
-  queda en la auditoría de Brian y en el historial de Ajustes de Juan.
+* ``datos_de_transferencia`` (Juan): los datos de Ajustes de Juan (``datos_transferencia``) tal cual y, si hay una
+  cotización abierta, su TOTAL calculado por Odoo. Sin datos configurados: ningún dato de cuenta, a una vendedora. No
+  programa un recordatorio y cancela el del enlace de Yappy que estuviera pendiente (``_juan_datos_de_transferencia``).
+* ``ver_enlace_de_pago`` (con los datos para transferencia y el recordatorio de pago), ``cambiar_enlace_de_pago``,
+  ``cambiar_datos_de_transferencia`` y ``cambiar_recordatorio_de_pago`` (Brian y MCP, solo Gerencia). Cambiar un enlace
+  de pago o una cuenta es lo primero que intenta un estafador: son herramientas **sensibles** (se confirman con un clic
+  en el panel o en Telegram), quedan en la auditoría de Brian y en el historial de Ajustes de Juan.
 """
 from markupsafe import Markup, escape
 
@@ -17,7 +23,13 @@ from odoo import api, models
 from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
 from odoo.addons.dcasa_envios.motor.texto import dinero
 
-from .ajustes import RECORDATORIO_PAGO_MAXIMO, RECORDATORIO_PAGO_MINIMO, enlace_yappy_valido
+from .ajustes import (
+    RECORDATORIO_PAGO_MAXIMO,
+    RECORDATORIO_PAGO_MINIMO,
+    enlace_yappy_valido,
+    limpiar_datos_transferencia,
+    problema_datos_transferencia,
+)
 from .herramientas_juan import GRUPOS, PREFIJO
 from .herramientas_juan_envios import A_VENDEDORA, MAX_COTIZACIONES
 
@@ -26,6 +38,12 @@ INSTRUCCION_PAGO = ('Dele el total exacto y el enlace; dígale que abra el enlac
                     'terminar le envíe la captura del comprobante por aquí.')
 NUNCA_CONFIRMES = (' El pago lo valida siempre una persona: nunca le digas que está pagado ni que ya quedó; cuando '
                    'mande la captura, sigue lo de los comprobantes.')
+# Yappy primero (decisión del dueño, 2026-12-02); lo demás solo si no puede o no quiere Yappy, o lo pide (2026-12-04).
+OTRAS_FORMAS = (' No le ofrezcas otras formas de pago: solo si no puede o no quiere pagar con Yappy, o pide '
+                'transferencia, llama a datos_de_transferencia (con tarjeta, la tienda en línea).')
+INSTRUCCION_TRANSFERENCIA = ('Dele el total exacto y los datos de la cuenta tal cual, sin cambiar ni un dígito; dígale '
+                             'que transfiera ese monto exacto y al terminar le envíe la captura del comprobante por '
+                             'aquí. Puedes acortar la frase, sin cambiar el total ni los datos.')
 
 
 class BrianHerramientasJuanPago(models.AbstractModel):
@@ -53,8 +71,9 @@ class BrianHerramientasJuanPago(models.AbstractModel):
         if not enlace:
             return {
                 'estado': 'sin_enlace',
-                'instruccion': 'Todavía no hay un enlace de pago configurado: el cobro lo hace una vendedora. No des '
-                               'ningún enlace ni datos de cuenta. ' + A_VENDEDORA,
+                'instruccion': 'Todavía no hay un enlace de pago configurado: no des ningún enlace de pago. Si pide '
+                               'pagar por transferencia, llama a datos_de_transferencia; si no, el cobro lo hace una '
+                               'vendedora. ' + A_VENDEDORA,
             }
         abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1)
         if not abiertas:
@@ -86,8 +105,8 @@ class BrianHerramientasJuanPago(models.AbstractModel):
             'frase_para_el_cliente': (f'El total de su pedido ({orden.name}) es {total_texto}. Para pagar con Yappy, '
                                       f'abra este enlace: {enlace}, ponga exactamente {total_texto} y, al terminar, '
                                       'envíenos por aquí la captura del comprobante.'),
-            'instruccion': INSTRUCCION_PAGO + ' Puedes acortar la frase, sin cambiar el total ni el enlace. No '
-                           'ofrezcas otras formas de pago.' + NUNCA_CONFIRMES,
+            'instruccion': INSTRUCCION_PAGO + ' Puedes acortar la frase, sin cambiar el total ni el enlace.'
+                           + OTRAS_FORMAS + NUNCA_CONFIRMES,
         }
         if not con_envio:
             datos['instruccion'] += (' Ojo: este total no lleva el envío. Si es a domicilio y todavía no le sumaste el '
@@ -100,8 +119,10 @@ class BrianHerramientasJuanPago(models.AbstractModel):
         return datos
 
     @api.model
-    def _j_pago_cotizacion_elegida(self, abiertas, cotizacion):
-        """``(orden, None)`` con la cotización que va a pagar o ``(vacía, respuesta)`` si hay varias y no dijo cuál."""
+    def _j_pago_cotizacion_elegida(self, abiertas, cotizacion, herramienta='enlace_de_pago', que='enlace'):
+        """``(orden, None)`` con la cotización que va a pagar o ``(vacía, respuesta)`` si hay varias y no dijo cuál.
+        ``herramienta`` y ``que`` (lo que no se da todavía): las de ``enlace_de_pago`` o las de
+        ``datos_de_transferencia``."""
         numero = ' '.join(str(cotizacion or '').split()).upper()
         if not numero and len(abiertas) == 1:
             return abiertas, None
@@ -110,16 +131,101 @@ class BrianHerramientasJuanPago(models.AbstractModel):
             return orden, None
         cuales = self._j_cotizaciones_para_preguntar(abiertas[:MAX_COTIZACIONES])
         if numero:
-            mensaje = (f'«{numero[:20]}» no es una de sus cotizaciones abiertas: no des ningún enlace ni total. '
+            mensaje = (f'«{numero[:20]}» no es una de sus cotizaciones abiertas: no des ningún {que} ni total. '
                        'Pregúntale cuál va a pagar (con su número y su total, de «cotizaciones») y vuelve a llamar.')
             return abiertas.browse(), {'estado': 'cotizacion_no_encontrada', 'cotizaciones': cuales,
                                        'instruccion': mensaje}
         return abiertas.browse(), {
             'estado': 'cual_cotizacion', 'cotizaciones': cuales,
-            'instruccion': 'Tiene más de una cotización abierta: no des ningún enlace ni total todavía. Pregúntale '
+            'instruccion': f'Tiene más de una cotización abierta: no des ningún {que} ni total todavía. Pregúntale '
                            'cuál va a pagar (con su número y su total, de «cotizaciones») y vuelve a llamar a '
-                           'enlace_de_pago con cotizacion=<el número que elija>.',
+                           f'{herramienta} con cotizacion=<el número que elija>.',
         }
+
+    # ------------------------------------------------------------------
+    # Juan: datos_de_transferencia (decisión del dueño, 2026-12-04)
+    # ------------------------------------------------------------------
+
+    @herramienta(
+        nombre=PREFIJO + 'datos_de_transferencia',
+        descripcion='Solo si el cliente no puede o no quiere pagar con Yappy, o pide transferencia: los datos de la '
+                    'cuenta de la tienda (banco, tipo, número y titular) y el total de su cotización. Ningún otro '
+                    'número de cuenta sirve: solo salen de aquí.',
+        parametros={
+            'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número de '
+                                                            'la que va a pagar (p. ej. S00042).'},
+        },
+        nivel='construccion', categoria='ventas', grupos=GRUPOS,
+        ejemplos=['«no tengo Yappy, ¿le puedo transferir?» (con su cotización armada) → datos_de_transferencia()'],
+    )
+    def _juan_datos_de_transferencia(self, cotizacion=None):
+        """Los datos para transferencia tal cual y el total de la cotización abierta (si la hay), calculado por Odoo.
+
+        No programa un recordatorio de pago: la decisión del dueño (2026-12-02) es UN recordatorio con el mismo total
+        y el mismo ENLACE de Yappy, y su texto fijo habla de ese enlace. Si se pide la transferencia es porque no puede
+        o no quiere pagar con Yappy: el recordatorio del enlace que estuviera pendiente se cancela (con su nota), para
+        no recordarle un pago por Yappy a quien dijo que no lo usa. El seguimiento de las 5 h sigue sus reglas."""
+        conv = self._j_conversacion()
+        datos = self.env['dcasa.juan.ajustes'].obtener()._datos_transferencia()
+        if not datos:
+            return {
+                'estado': 'sin_datos',
+                'instruccion': 'Todavía no hay datos para transferencia configurados: no des ningún número de cuenta '
+                               'ni dato bancario; la transferencia la coordina una vendedora. ' + A_VENDEDORA,
+            }
+        abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1)
+        if not abiertas:
+            if self._j_cotizacion_de_la_conversacion(conv, estados=('sale',)):
+                return {
+                    'estado': 'ya_confirmada',
+                    'instruccion': 'Su compra ya está confirmada: el cobro lo coordina una vendedora. No des ningún '
+                                   'dato de cuenta ni total. ' + A_VENDEDORA,
+                }
+            self._j_transferencia_sin_recordatorio(conv)
+            conv._aviso(self.env._('🏦 El asistente le dio los datos para transferencia (todavía sin cotización).'))
+            return {
+                'estado': 'sin_cotizacion',
+                'datos': datos,
+                'frase_para_el_cliente': (f'Estos son los datos para transferencia:\n{datos}\nAntes de transferir, '
+                                          'confirmemos su pedido para darle el total exacto.'),
+                'instruccion': 'Todavía no hay una cotización abierta: dale los datos tal cual, sin cambiar ni un '
+                               'dígito, pero ningún total. Si ya quiere comprar, confirma los productos, la talla, la '
+                               'cantidad y a dónde se entrega, arma la cotización con cotizar, suma el envío '
+                               '(cotizar_envio y agregar_envio) y vuelve a llamar a datos_de_transferencia para '
+                               'darle el total.' + NUNCA_CONFIRMES,
+            }
+        orden, no = self._j_pago_cotizacion_elegida(abiertas, cotizacion, herramienta='datos_de_transferencia',
+                                                    que='dato de cuenta')
+        if no:
+            return no
+        con_envio = bool(orden.order_line.filtered(lambda linea: not linea.display_type and linea._dcasa_es_envio()))
+        total_texto = dinero(orden.amount_total)
+        respuesta = {
+            'estado': 'listo',
+            'datos': datos,
+            'cotizacion': orden.name,
+            'total': round(orden.amount_total, 2),
+            'total_texto': total_texto,
+            'envio_incluido': con_envio,
+            'frase_para_el_cliente': (f'El total de su pedido ({orden.name}) es {total_texto}. Puede transferirlo a '
+                                      f'esta cuenta:\n{datos}\nPor favor, transfiera exactamente {total_texto} y, al '
+                                      'terminar, envíenos por aquí la captura del comprobante.'),
+            'instruccion': INSTRUCCION_TRANSFERENCIA + NUNCA_CONFIRMES,
+        }
+        if not con_envio:
+            respuesta['instruccion'] += (' Ojo: este total no lleva el envío. Si es a domicilio y todavía no le '
+                                         'sumaste el envío, primero confirma su ubicación y súmalo (cotizar_envio y '
+                                         'agregar_envio) y vuelve a llamar a datos_de_transferencia.')
+        self._j_transferencia_sin_recordatorio(conv)
+        conv._aviso(self.env._('🏦 El asistente le dio los datos para transferencia por %(total)s (cotización %(n)s). '
+                               'Falta la captura del comprobante.', total=total_texto, n=orden.name))
+        return respuesta
+
+    @api.model
+    def _j_transferencia_sin_recordatorio(self, conv):
+        """Cancela el recordatorio del enlace de Yappy que estuviera pendiente (pidió transferencia: no usa Yappy)."""
+        conv._recordatorio_pago_cancelar(
+            self.env._('se le dieron los datos para transferencia (no puede o no quiere pagar con Yappy)'))
 
     # ------------------------------------------------------------------
     # Brian y MCP (solo Gerencia)
@@ -127,10 +233,12 @@ class BrianHerramientasJuanPago(models.AbstractModel):
 
     @herramienta(
         nombre='ver_enlace_de_pago',
-        descripcion='El enlace de pago de Yappy que el asistente les da a las clientas para pagar y su recordatorio de '
-                    'pago (encendido y a cuántos minutos), de Ajustes de Juan.',
+        descripcion='Cómo cobra el asistente (Ajustes de Juan): el enlace de pago de Yappy que les da a las clientas, '
+                    'los datos de la cuenta para transferencia y el recordatorio de pago (encendido y a cuántos '
+                    'minutos).',
         nivel='lectura', categoria='ventas', grupos=GERENCIA,
-        ejemplos=['¿qué enlace de pago está dando el bot?', '¿el bot les recuerda el pago a las clientas?'],
+        ejemplos=['¿qué enlace de pago está dando el bot?', '¿qué cuenta les da el bot para transferir?',
+                  '¿el bot les recuerda el pago a las clientas?'],
     )
     def _h_ver_enlace_de_pago(self):
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
@@ -142,7 +250,21 @@ class BrianHerramientasJuanPago(models.AbstractModel):
                      'valida siempre una persona.' if enlace else
                      'No hay enlace: el asistente pasa la conversación a una vendedora para cobrar.'),
             'como_cambiarlo': 'Con cambiar_enlace_de_pago (pide confirmación) o en Ajustes de Juan.',
+            'transferencia': self._pago_transferencia(ajustes),
             'recordatorio': self._pago_recordatorio(ajustes),
+        }
+
+    @api.model
+    def _pago_transferencia(self, ajustes):
+        datos = ajustes._datos_transferencia()
+        return {
+            'datos': datos or None,
+            'configurados': bool(datos),
+            'nota': ('El asistente ofrece primero el enlace de Yappy; estos datos los da tal cual solo si la clienta '
+                     'no puede o no quiere pagar con Yappy, o pide transferencia, con el total de su cotización. No '
+                     'puede escribir ningún otro número de cuenta; un pago lo valida siempre una persona.' if datos else
+                     'Sin datos: si la clienta pide transferencia, el asistente pasa la conversación a una vendedora.'),
+            'como_cambiarlos': 'Con cambiar_datos_de_transferencia (pide confirmación) o en Ajustes de Juan.',
         }
 
     @api.model
@@ -229,6 +351,44 @@ class BrianHerramientasJuanPago(models.AbstractModel):
                 'mensaje': 'Listo: desde ya el asistente da este enlace.' if nuevo
                 else 'Listo: el asistente ya no da enlace; el cobro lo hace una vendedora.'}
 
+    @herramienta(
+        nombre='cambiar_datos_de_transferencia',
+        descripcion='Cambia (o quita) los datos de la cuenta que el asistente da para pagar por transferencia: banco, '
+                    'tipo, número y titular. Pide confirmación y queda en el historial.',
+        parametros={
+            'datos': {'type': 'string', 'description': 'Los datos nuevos tal cual los verá la clienta: banco, tipo de '
+                                                       'cuenta, número y titular (pueden ir en varias líneas).'},
+            'quitar': {'type': 'boolean', 'description': 'true para quitarlos (la transferencia la coordina una '
+                                                         'vendedora).'},
+        },
+        nivel='sensible', categoria='ventas', grupos=GERENCIA,
+        ejemplos=['pon en el bot la cuenta de ahorros del banco …, número …, a nombre de … → '
+                  'cambiar_datos_de_transferencia(datos=…)',
+                  'quita los datos de transferencia del bot → cambiar_datos_de_transferencia(quitar=true)'],
+    )
+    def _h_cambiar_datos_de_transferencia(self, datos=None, quitar=False):
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        nuevo = '' if quitar is True else limpiar_datos_transferencia(datos if isinstance(datos, str) else '')
+        if quitar is not True and not nuevo:
+            raise BrianError('Dime los datos nuevos (banco, tipo de cuenta, número y titular) o quitar=true para '
+                             'quitarlos.')
+        problema = nuevo and problema_datos_transferencia(nuevo)
+        if problema:
+            raise BrianError(ajustes._texto_problema_datos_transferencia(problema))
+        # Como quien pide (sin sudo): solo quien puede editar Ajustes de Juan.
+        ajustes.with_env(self.env).check_access('write')
+        antes = ajustes._datos_transferencia()
+        if antes == nuevo:
+            return {'cambiado': False, 'datos': nuevo or None,
+                    'mensaje': 'Esos ya son los datos para transferencia: no cambié nada.'}
+        ajustes.write({'datos_transferencia': nuevo})
+        nota = self.env._('🏦 %(quien)s cambió los datos para transferencia que da el asistente (por Brian).',
+                          quien=self.env.user.name)
+        ajustes.message_post(body=Markup('<p>%s</p>') % escape(nota), subtype_xmlid='mail.mt_note')
+        return {'cambiado': True, 'antes': antes or None, 'datos': nuevo or None,
+                'mensaje': 'Listo: desde ya el asistente da estos datos a quien pida transferencia.' if nuevo
+                else 'Listo: el asistente ya no da datos de cuenta; la transferencia la coordina una vendedora.'}
+
 
 class BrianPoliticaPago(models.AbstractModel):
     _inherit = 'brian.politica'
@@ -248,3 +408,26 @@ class BrianPoliticaPago(models.AbstractModel):
         return ('Cambiar el enlace de pago de Yappy que el asistente les da a las clientas.\n'
                 f'• Ahora: {antes}\n• Nuevo: {nuevo}\n'
                 'Revisa que sea el de la tienda: con este enlace las clientas le pagan a quien sea su dueño.')
+
+    def _verificar_cambiar_datos_de_transferencia(self, argumentos):
+        """Unos datos que no sirven (sin número de cuenta, con un enlace, muy largos) no llegan ni a la tarjeta."""
+        if argumentos.get('quitar') is True:
+            return
+        datos = argumentos.get('datos')
+        nuevo = limpiar_datos_transferencia(datos if isinstance(datos, str) else '')
+        if not nuevo:
+            raise BrianError('Dime los datos nuevos (banco, tipo de cuenta, número y titular) o quitar=true para '
+                             'quitarlos.')
+        problema = problema_datos_transferencia(nuevo)
+        if problema:
+            raise BrianError(self.env['dcasa.juan.ajustes'].obtener()._texto_problema_datos_transferencia(problema))
+
+    def _resumir_cambiar_datos_de_transferencia(self, argumentos):
+        """La tarjeta «¿Lo hago?»: los datos de ahora y los nuevos, completos (que la cuenta sea de la tienda)."""
+        antes = self.env['dcasa.juan.ajustes'].obtener()._datos_transferencia() or 'ninguno'
+        datos = argumentos.get('datos')
+        nuevo = 'ninguno (la transferencia la coordina una vendedora)' if argumentos.get('quitar') is True \
+            else limpiar_datos_transferencia(datos if isinstance(datos, str) else '') or '—'
+        return ('Cambiar los datos de la cuenta que el asistente les da a las clientas para pagar por transferencia.\n'
+                f'• Ahora:\n{antes}\n• Nuevos:\n{nuevo}\n'
+                'Revisa que la cuenta sea de la tienda: con estos datos las clientas le pagan a quien sea su dueño.')

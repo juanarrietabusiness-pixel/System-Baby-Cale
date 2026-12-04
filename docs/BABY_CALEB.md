@@ -71,6 +71,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-02 | Un recordatorio de pago | Si la clienta recibió el enlace de pago y no mandó el comprobante, Caleb le escribe **UNA vez** a los **75 minutos** (*Ajustes de Juan › Recordarle el pago una vez*: se apaga o se cambian los minutos, de 15 a 240; también por Brian/MCP, solo Gerencia) con el **mismo total y el mismo enlace**, de usted y sin presión. Una vez por cotización y solo en horario laboral: si toca fuera, no se manda ni se pasa para después. Nunca si la atiende una persona, si ya mandó el comprobante o un archivo, si se la pasó a una vendedora, con «No contactar», si cambió la cotización o fuera de la ventana de 24 h del canal. El seguimiento de las 5 h y el de los 5 días siguen sus reglas y no repiten el total ni el enlace |
 | 2026-12-02 | «Se cotiza aparte» sigue con una vendedora | Los lugares cuyo envío «se cotiza aparte» siguen pasando a una vendedora, como hasta ahora |
 | 2026-12-02 | Los mensajes del teléfono | El dueño apaga las respuestas automáticas de WhatsApp Business; igual, un mensaje del teléfono solo calla a Caleb si contesta al cliente entre 10 s y 30 min después de su último mensaje (ver la bitácora) |
+| 2026-12-04 | Transferencia: Caleb da los datos de la cuenta | «Transferencia: ¿Caleb puede dar los datos de la cuenta? → **Sí puede**». **Primero el enlace de Yappy**, como siempre (sin ofrecer todas las formas de pago). **Solo si la clienta no puede o no quiere pagar con Yappy, o pide transferencia**: los datos de *Ajustes de Juan › Datos para transferencia* (banco, tipo de cuenta, número y titular; vacíos de fábrica, los pone Gerencia; solo Gerencia los cambia y queda en el historial), tal cual y con el total de su cotización; o la tarjeta en la tienda en línea. Ningún otro número de cuenta sale (lo vigila la guardia del Worker). El pago lo valida siempre una persona; con la captura del comprobante, lo de siempre. Sin datos configurados, la transferencia la coordina una vendedora. La tarjeta en la web ya estaba encendida |
 
 ## Estado
 
@@ -306,8 +307,22 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   (`_dcasa_puede_escribir_ya`, `_dcasa_escribir_como_asistente`) pasaron de `dcasa_ubicacion` a `dcasa_conversaciones`.
   Falta subir la versión de `dcasa_conversaciones` (campos nuevos en Ajustes, en la conversación y en la cotización) y
   desplegar Odoo y el Worker de Juan.
+- **Transferencia: Caleb da los datos de la cuenta (2026-12-04).** Decisión del dueño (ver la tabla). Nuevo en *Ajustes de
+  Juan*: «Datos para transferencia» (texto de hasta 400 letras, sin enlaces y con el número de cuenta; vacío de fábrica, lo
+  pone Gerencia). Herramientas: `datos_de_transferencia` (Caleb: los datos tal cual y el total de la cotización que calcula
+  Odoo; sin datos, a una vendedora), `ver_enlace_de_pago` (ahora también los muestra) y `cambiar_datos_de_transferencia`
+  (Brian/MCP, solo Gerencia, **sensible**: la tarjeta «¿Lo hago?» enseña los de ahora y los nuevos, completos). El prompt:
+  Yappy primero; transferencia o tarjeta solo si no puede o no quiere Yappy, o lo pide. La guardia del Worker no deja salir
+  otro número de cuenta ni uno con un dígito cambiado, sin tocar celulares, cotizaciones, totales, cédulas ni fechas
+  (`docs/JUAN.md`). **El recordatorio de pago no aplica a la transferencia** (es uno, con el enlace de Yappy): si había uno
+  pendiente, se cancela con su nota. Falta subir la versión de `dcasa_conversaciones` (un campo nuevo en Ajustes), que
+  Gerencia escriba los datos y desplegar Odoo y el Worker de Juan.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
+
+- **Recordatorio para quien paga por transferencia (pregunta para el dueño, 2026-12-04):** hoy no se le manda (el
+  recordatorio decidido el 2026-12-02 es uno, con el enlace de Yappy, y una transferencia tarda más). Si el dueño quiere uno
+  para la transferencia, hay que decidir el texto y a los cuántos minutos.
 
 - **Factura electrónica de la DGI (averiguado el 2026-11-24, con fuentes):**
   - El **Facturador Gratuito no se puede conectar**: la DGI dice que «no permite integración con otros sistemas»

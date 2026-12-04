@@ -18,6 +18,10 @@ Se intenta una sola vez: si en ese momento no toca, no se pasa para después. No
 * fuera de la ventana de 24 horas del canal (WhatsApp de la API oficial, Instagram, Messenger) o fuera del horario
   laboral.
 
+Si después del enlace se le dan los datos para transferencia (``datos_de_transferencia``, decisión del dueño
+2026-12-04: no puede o no quiere pagar con Yappy), el recordatorio pendiente se cancela en ese momento
+(``_recordatorio_pago_cancelar``): su texto habla del enlace de Yappy. La transferencia no programa otro.
+
 Lo que no se manda queda como nota en la conversación, con el motivo. No choca con el seguimiento de las 5 horas: ese
 lo redacta la IA sin precios ni enlaces (``promptSeguimiento``) y sigue sus reglas de siempre.
 """
@@ -70,6 +74,17 @@ class DcasaConversacionRecordatorioPago(models.Model):
         self.sudo().write({'pago_enlace_dado_el': ahora, 'pago_enlace_orden_id': orden.id,
                            'pago_enlace_total': total_texto, 'pago_enlace_url': enlace,
                            'recordatorio_pago_en': cuando})
+
+    def _recordatorio_pago_cancelar(self, motivo):
+        """Si tiene un recordatorio programado, ya no sale (queda la nota con el motivo). ``True`` si había uno."""
+        self.ensure_one()
+        conv = self.sudo()
+        if not conv.recordatorio_pago_en:
+            return False
+        conv.write({'recordatorio_pago_en': False})
+        conv.message_post(body=escape(self.env._('Recordatorio de pago no enviado: %(motivo)s.', motivo=motivo)),
+                          subtype_xmlid='mail.mt_note')
+        return True
 
     def _motivo_sin_recordatorio_pago(self, ahora, ajustes):
         """Por qué NO sale el recordatorio ahora (texto corto) o ``None`` si sale."""
