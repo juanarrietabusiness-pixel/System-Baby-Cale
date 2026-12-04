@@ -171,6 +171,7 @@ const QUE_SE_QUITO: Record<TipoProblema, string> = {
   palabra_prohibida: "una palabra que la marca no usa",
   niega_producto: "decir que no manejamos algo que sí se vende aunque no esté publicado en la tienda en línea",
   enlace_de_pago: "un enlace de pago que no es el de la tienda",
+  cuenta_bancaria: "un número de cuenta (los datos para transferencia están en Ajustes de Juan)",
 };
 
 /** Lo que dice la revisión de un borrador. */

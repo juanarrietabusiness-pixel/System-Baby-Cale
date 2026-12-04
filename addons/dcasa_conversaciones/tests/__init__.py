@@ -72,3 +72,4 @@ from . import test_importar_contactos
 from . import test_recompra
 from . import test_pago_yappy
 from . import test_conocimiento_brian
+from . import test_pago_transferencia

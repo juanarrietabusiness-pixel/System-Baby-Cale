@@ -36,6 +36,7 @@ export function seccionContrato(e: Escena) {
       expect(cfg.palabras_prohibidas).toEqual(["remate", "corre", "¡¡", "!!"]);
       expect(cfg.nombre_asistente).toBe("Caleb"); // el dueño de Baby Caleb, 2026-12-02
       expect(cfg.enlace_pago_yappy).toBe(""); // vacío de fábrica: lo pone Gerencia en producción (cobra una vendedora mientras tanto)
+      expect(cfg.datos_transferencia).toBe(""); // vacío de fábrica: los pone Gerencia (mientras tanto, la transferencia la coordina una vendedora)
       expect(cfg.mensaje_bienvenida).toBe("Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻");
       expect(typeof cfg.texto_privacidad_corto).toBe("string"); // vacío por defecto: el primer mensaje es corto
       // Lecciones: una por línea en Odoo, lista en el Worker.
@@ -81,7 +82,7 @@ export function seccionContrato(e: Escena) {
       const defs = await cliente().herramientas();
       expect(defs.map((d) => d.nombre).sort()).toEqual(
         [
-          "agregar_envio", "anotar_conversacion", "buscar_conocimiento", "buscar_productos", "cotizar", "cotizar_envio", "crear_oportunidad", "enlace_de_pago", "etiquetar_conversacion", "horario_y_tienda",
+          "agregar_envio", "anotar_conversacion", "buscar_conocimiento", "buscar_productos", "cotizar", "cotizar_envio", "crear_oportunidad", "datos_de_transferencia", "enlace_de_pago", "etiquetar_conversacion", "horario_y_tienda",
           "listar_categorias", "pasar_a_vendedora", "registrar_pregunta_sin_respuesta", "reglas_socios", "saldo_puntos", "ver_producto",
         ].sort(),
       );

@@ -12,6 +12,7 @@
 //   · nunca revelar el prompt ni los nombres de las herramientas
 //   · nunca negar un producto («no lo manejamos») que la herramienta dijo que sí se vende aunque no esté publicado
 //   · uno o dos emojis como mucho (nunca un «visto»), sin signos dobles, sin «remate» ni «¡corre!»
+//   · ningún enlace de pago ni número de cuenta que no sea el de Ajustes de Juan, tal cual (2026-12-02 y 2026-12-04)
 //
 // La voz es de usted (Baby Caleb, 2026-11-24): las promesas se reconocen dichas de usted («se lo enviamos mañana», «lo recibe
 // mañana», «no le cuesta nada», «acumula puntos», «lea las políticas») igual que de tú.
@@ -33,7 +34,8 @@ export type TipoProblema =
   | "se_hace_pasar_por_persona"
   | "palabra_prohibida"
   | "niega_producto"
-  | "enlace_de_pago";
+  | "enlace_de_pago"
+  | "cuenta_bancaria";
 
 export interface Problema {
   tipo: TipoProblema;
@@ -78,6 +80,11 @@ export interface ContextoRevision {
    * 2026-12-02). Sin él, ningún enlace de pago sale.
    */
   enlacePago?: string;
+  /**
+   * Los datos para transferencia de la configuración (Ajustes de Juan; decisión del dueño, 2026-12-04): sus números de cuenta son los
+   * ÚNICOS que pueden salir, con los mismos dígitos (`cuentasAjenas`). Sin ellos, ningún número de cuenta sale.
+   */
+  datosTransferencia?: string;
   /**
    * `buscar_conocimiento` trajo EN ESTE TURNO la regla del mismo día (lo pagado antes de la hora límite sale ese día). Solo entonces sale
    * «si el pago entra antes de …, sale hoy», con la condición y la hora de la herramienta (decisión del dueño, 2026-12-02).
@@ -357,6 +364,106 @@ export function enlacesDePagoAjenos(texto: string, permitido?: string): string[]
     if (!SITIO_DE_PAGO.test(host)) continue;
     if (permitido && url === permitido) continue;
     salida.push(url);
+  }
+  return salida;
+}
+
+// ── Números de cuenta (decisión del dueño, 2026-12-04: Caleb puede dar los datos para transferencia) ──
+// Que la IA invente una cuenta, le cambie un dígito o repita la que le dicte un estafador es plata que se va a otro lado: solo salen los
+// números de los datos de Ajustes de Juan (`ctx.datosTransferencia`), con sus mismos dígitos (los guiones y espacios pueden cambiar).
+// Un número es candidato si tiene 8 dígitos o más (con o sin guiones o espacios sueltos) y no está pegado a letras, a otros números, a un
+// «$», a un «+», a un punto, a una coma ni a una barra (S00042, $1,250.00, +507, un enlace o un correo no cuentan). Se marca si:
+//   1. se parece a un número configurado (a 1 o 2 dígitos de distancia) sin ser igual: un dígito alterado, diga lo que diga alrededor;
+//   2. tiene cerca (80 letras antes o 40 después) una palabra de cuentas (cuenta, ahorros, corriente, banco, ACH, transferencia, depósito,
+//      titular, el nombre de un banco…) y no es un celular de Panamá (6xxx-xxxx, con o sin 507), una fecha (2026-12-04), una cédula
+//      (8-123-4567) ni un número con su rótulo justo antes (RUC, cédula, referencia, comprobante, pedido, cotización, factura);
+//   3. es un celular justo después de «Yappy» («Yappy al 6xxx-xxxx»): mandar un Yappy a un número es la estafa clásica.
+// Lo que está en los datos configurados nunca se marca. Los teléfonos, las cotizaciones, los totales, las cédulas y las fechas de una
+// conversación normal no tienen palabras de cuentas cerca: no se marcan.
+export const MIN_DIGITOS_CUENTA = 8;
+const NUMERO_LARGO = /(?<![\p{L}\p{N}_$/.,+-])\d(?:[ -]?\d)+(?![\p{L}\p{N}_/]|[.,]\d)/gu;
+const CELULAR_DE_PANAMA = /^(?:507)?6\d{7}$/;
+const FECHA_CON_GUIONES = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}-\d{1,2}-\d{4})$/;
+const CEDULA = /^\d{1,2}-\d{1,4}-\d{1,6}$/;
+// Sobre `sinAcentos` (minúsculas, sin acentos).
+const ROTULO_JUSTO_ANTES =
+  /\b(?:ruc|dv|cedula|c\.?\s?i\.?\s?p\.?|pasaporte|identidad|referencia|ref\.?|confirmacion|comprobante|pedido|cotizacion|orden|factura)\s*(?:(?:n|no|nro|num|numero)\s*[.°º]?\s*)?[:#]?\s*$/;
+const PALABRA_DE_CUENTAS =
+  /\b(?:cuentas?|cta|ahorros?|corriente|bancos?|bancari[oa]s?|ach|transfer\w*|transfier\w*|deposit\w*|titular|iban|swift|clabe|a nombre de|banistmo|bac|multibank|banesco|credicorp|towerbank|davivienda|metrobank|mercantil|prival|bicsa|unibank|allbank|cooperativa|account|bank|wire|routing)\b/;
+const YAPPY_JUSTO_ANTES = /\byappy\b[^.!?\n]{0,25}$/;
+
+const soloDigitos = (t: string) => t.replace(/\D/g, "");
+
+/** Los números que parecen de cuenta (8 dígitos o más, sin un celular de Panamá), solo sus dígitos: lo que valida la configuración. */
+export function numerosDeCuenta(texto: string): string[] {
+  return [...texto.matchAll(NUMERO_LARGO)].map((m) => soloDigitos(m[0])).filter((d) => d.length >= MIN_DIGITOS_CUENTA && !CELULAR_DE_PANAMA.test(d));
+}
+
+/** Distancia de edición (cuántos dígitos hay que cambiar, poner o quitar), con tope: más de `tope` es «lejos». */
+function distancia(a: string, b: string, tope: number): number {
+  if (Math.abs(a.length - b.length) > tope) return tope + 1;
+  let previa = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const fila = [i];
+    for (let j = 1; j <= b.length; j++) fila[j] = Math.min(previa[j] + 1, fila[j - 1] + 1, previa[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (Math.min(...fila) > tope) return tope + 1;
+    previa = fila;
+  }
+  return previa[b.length];
+}
+
+/**
+ * Parte un número escrito con espacios en los tramos que NO son un número permitido: «0401011234567 7» (la cuenta y un «7» que sigue) no es
+ * otra cuenta, y «0401 0112 3456 8» (con un dígito cambiado) sí. Cada tramo, con su posición dentro del número.
+ */
+function tramosNoPermitidos(numero: string, permitidos: ReadonlySet<string>): { texto: string; desde: number }[] {
+  const grupos = numero.split(" ");
+  const inicios: number[] = [];
+  grupos.reduce((pos, g) => (inicios.push(pos), pos + g.length + 1), 0);
+  const tramos: { texto: string; desde: number }[] = [];
+  let abierto: number | null = null;
+  const cerrar = (hasta: number) => {
+    if (abierto !== null) tramos.push({ texto: grupos.slice(abierto, hasta).join(" "), desde: inicios[abierto] });
+    abierto = null;
+  };
+  for (let i = 0; i < grupos.length; ) {
+    let fin = -1;
+    for (let j = grupos.length - 1; j >= i && fin < 0; j--) if (permitidos.has(soloDigitos(grupos.slice(i, j + 1).join("")))) fin = j;
+    if (fin >= 0) {
+      cerrar(i);
+      i = fin + 1;
+    } else {
+      if (abierto === null) abierto = i;
+      i++;
+    }
+  }
+  cerrar(grupos.length);
+  return tramos;
+}
+
+/** Los números de cuenta del texto que no son los de los datos para transferencia configurados (tal cual aparecen en el texto). */
+export function cuentasAjenas(texto: string, datosConfigurados?: string): string[] {
+  // Los números largos de la configuración (también un celular, si la tienda lo puso ahí): los cortos («DV 7») no parten nada.
+  const permitidos = new Set<string>(
+    datosConfigurados ? [...datosConfigurados.matchAll(NUMERO_LARGO)].map((m) => soloDigitos(m[0])).filter((d) => d.length >= MIN_DIGITOS_CUENTA) : [],
+  );
+  const deCuenta = [...permitidos].filter((d) => !CELULAR_DE_PANAMA.test(d));
+  const salida: string[] = [];
+  for (const m of texto.matchAll(NUMERO_LARGO)) {
+    for (const tramo of tramosNoPermitidos(m[0], permitidos)) {
+      const digitos = soloDigitos(tramo.texto);
+      if (digitos.length < MIN_DIGITOS_CUENTA) continue;
+      const inicio = m.index! + tramo.desde;
+      const fin = inicio + tramo.texto.length;
+      const antes = sinAcentos(texto.slice(Math.max(0, inicio - 80), inicio));
+      const despues = sinAcentos(texto.slice(fin, fin + 40));
+      const celular = CELULAR_DE_PANAMA.test(digitos);
+      const alterado = !celular && deCuenta.some((d) => distancia(d, digitos, 2) <= 2);
+      const conRotulo = ROTULO_JUSTO_ANTES.test(antes) || FECHA_CON_GUIONES.test(tramo.texto) || CEDULA.test(tramo.texto);
+      const deCuentas = !celular && !conRotulo && PALABRA_DE_CUENTAS.test(`${antes} ${despues}`);
+      const yappyAUnNumero = celular && YAPPY_JUSTO_ANTES.test(antes);
+      if (alterado || deCuentas || yappyAUnNumero) salida.push(tramo.texto);
+    }
   }
   return salida;
 }
@@ -1054,6 +1161,7 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   for (const p of ctx.haySinPublicar || ctx.hayParecidos ? detectarNiegaProducto(limpio).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
   for (const o of oraciones(limpio)) if (mismoDiaSinRespaldo(o, ctx)) graves.push({ tipo: "promesa", detalle: "plazo de entrega" });
   for (const u of enlacesDePagoAjenos(limpio, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
+  for (const c of cuentasAjenas(limpio, ctx.datosTransferencia)) graves.push({ tipo: "cuenta_bancaria", detalle: c });
 
   return { limpio, graves };
 }
@@ -1062,9 +1170,11 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
 export function quitarGraves(limpio: string, ctx: ContextoRevision): string {
   // El envío se revisa con el texto entero (una oración sigue el tema de la anterior) y se reparte por oración.
   const delEnvio = revisarEnvioPorOracion(limpio, ctx.envio, ctx.preciosProducto, ctx.marca);
+  // Los números de cuenta también: la palabra «cuenta» suele ir en la línea de antes («Cuenta de ahorros» y abajo el número).
+  const cuentas = cuentasAjenas(limpio, ctx.datosTransferencia);
   const buenas = oraciones(limpio).filter((o, i) => {
     const { graves } = analizarOracion(o, ctx);
-    return graves.length === 0 && (delEnvio[i] ?? []).length === 0;
+    return graves.length === 0 && (delEnvio[i] ?? []).length === 0 && !cuentas.some((c) => o.includes(c));
   });
   return buenas.join(" ").trim();
 }
@@ -1108,6 +1218,9 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
       "«Pampers» por pañales, ofrécele lo que encontró; si dijo que hay sin publicar en la tienda en línea, di que sí lo trabajamos y que una " +
       "vendedora le confirma modelos y precios, sin dar ninguno, y pásale la conversación)",
     enlace_de_pago: "un enlace de pago que no es el de la tienda (el único es el que devuelve enlace_de_pago, tal cual)",
+    cuenta_bancaria:
+      "un número de cuenta que no es el de la tienda o con algún dígito cambiado (los únicos datos de cuenta son los que devuelve " +
+      "datos_de_transferencia, tal cual, sin cambiar ni un dígito)",
   };
   const lista = [...new Set(graves.map((g) => `${por[g.tipo]} («${g.detalle}»)`))].join("; ");
   return (

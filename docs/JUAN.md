@@ -621,7 +621,7 @@ Entrada: `env.DCASA.fetch("https://dcasa/dcasa/juan/v1/…")` por **service bind
  "precios": {"rapido": {"entrada": null, "salida": null, "cache": null}, "inteligente": {…}},
  "precios_ia": {"claude-haiku-4-5": {"entrada": 1.0, "salida": 5.0, "entrada_cache": 0.1}},
  "lecciones": ["una frase por elemento"], "mensaje_bienvenida": "…", "texto_privacidad_corto": "…",
- "palabras_prohibidas": ["remate", "corre", "¡¡", "!!"], "enlace_pago_yappy": ""}
+ "palabras_prohibidas": ["remate", "corre", "¡¡", "!!"], "enlace_pago_yappy": "", "datos_transferencia": ""}
 ```
 
 `horario.fin_domingo` («HH:MM») solo viene si en Ajustes de Juan el domingo cierra a otra hora («El domingo cierran a
@@ -641,6 +641,39 @@ Respuestas por `estado`: `listo` `{enlace, cotizacion, total, total_texto, envio
 con `cotizar` + `agregar_envio`); `cual_cotizacion` / `cotizacion_no_encontrada` (más de una abierta: que pregunte cuál);
 `sin_enlace` y `ya_confirmada` (cobra una vendedora: `pasar_a_vendedora`). Si el enlace que devuelve Odoo no es el de la
 configuración, el Worker no se lo pasa al modelo y lo trata como `sin_enlace`.
+
+`datos_transferencia` (Baby Caleb, decisión del dueño del 2026-12-04: «Transferencia: ¿Caleb puede dar los datos de la cuenta?
+→ Sí puede»): el texto de *Ajustes de Juan › Datos para transferencia* (banco, tipo de cuenta, número y titular), cada línea sin
+espacios de más y sin líneas vacías. Odoo y el Worker solo lo aceptan con 400 caracteres o menos, sin enlaces y con un número de
+cuenta (8 dígitos o más, con o sin guiones; un celular no cuenta); si no, llega o se lee como `""`, y con `""` la transferencia la
+coordina una vendedora. Lo cambia solo Gerencia (en la pantalla, con `tracking`, o por Brian/MCP con
+`cambiar_datos_de_transferencia`, **sensible**: la tarjeta «¿Lo hago?» muestra los datos de ahora y los nuevos completos y avisa
+que con esa cuenta las clientas le pagan a quien sea su dueño; deja una nota «por Brian» en el historial de los ajustes y permite
+quitarlos con `quitar=true`). `ver_enlace_de_pago` los muestra (`transferencia`).
+
+**`datos_de_transferencia`** (herramienta de Juan, parámetro opcional `cotizacion`): **primero va el enlace de Yappy**; esta
+solo si la clienta no puede o no quiere pagar con Yappy, o pide transferencia (con tarjeta: la tienda en línea). Devuelve los
+datos tal cual y, si hay una cotización abierta, su total calculado por Odoo. Por `estado`: `listo` `{datos, cotizacion, total,
+total_texto, envio_incluido, frase_para_el_cliente, instruccion}` (con un aviso 🏦 en el hilo para el equipo); `sin_cotizacion`
+`{datos, frase_para_el_cliente, instruccion}` (los datos, ningún total: que arme la cotización y vuelva a llamar);
+`cual_cotizacion` / `cotizacion_no_encontrada`; `sin_datos` y `ya_confirmada` (ningún dato de cuenta: `pasar_a_vendedora`). Si
+los datos que devuelve Odoo no son los de la configuración, el Worker no se los pasa al modelo y lo trata como `sin_datos`; con el
+pedido cambiado después de cotizar, primero vuelve a cotizar (`VOLVER_A_COTIZAR_TRANSFERENCIA`). Con la captura del
+comprobante, lo de siempre: gracias, nunca se da por confirmado, el correo si falta y a una vendedora.
+**No programa recordatorio**: el de 2026-12-02 es UNO con el mismo enlace de Yappy y su texto fijo habla de ese enlace; si había
+uno pendiente del enlace, se cancela con su nota («se le dieron los datos para transferencia»). El seguimiento de las 5 h no
+escribe datos de cuentas (la guardia los quita).
+
+**Guardia de los números de cuenta** (`cuentasAjenas`, `juan/src/dcasa/salvaguardas.ts`): un número de 8 dígitos o más (con
+guiones o espacios sueltos), no pegado a letras, a otros números, a `$`, `+`, punto, coma o barra, se marca si (1) se parece a un
+número configurado a 1 o 2 dígitos de distancia sin ser igual (un dígito cambiado), diga lo que diga alrededor; (2) tiene cerca
+(80 letras antes o 40 después) una palabra de cuentas (cuenta, ahorros, corriente, banco, ACH, transferencia, depósito,
+titular, nombres de bancos…) y no es un celular de Panamá (`6xxx-xxxx`, con o sin 507), una fecha, una cédula (`8-123-4567`) ni
+un número con su rótulo justo antes (RUC, cédula, referencia, comprobante, pedido, cotización, factura); o (3) es un celular
+justo después de «Yappy» («Yappy al 6xxx-xxxx»). Los números de los datos configurados nunca se marcan (los separadores pueden
+cambiar, los dígitos no). Las cotizaciones (`S00042`), los totales (`$52.75`), los teléfonos, las cédulas y las fechas de una
+conversación normal no se marcan. En el chat de la web (Andrés) y en el seguimiento no hay datos configurados: ningún número de
+cuenta sale.
 
 **Recordatorio de pago** (decisión del dueño del 2026-12-02; todo en Odoo, `models/recordatorio_pago.py`): con `listo`, Odoo
 guarda lo que se le dio (cotización, `total_texto` y enlace) y programa **UN** recordatorio a los
@@ -1046,8 +1079,9 @@ Precios, existencias, medidas, combos, horario, dirección, cifras de Socios, po
 las herramientas de Odoo. El prompt no tiene ni un precio ni una cifra. Las herramientas son las 9
 del contrato más la base de conocimiento, las etiquetas y las cotizaciones: `buscar_productos`, `ver_producto`, `listar_categorias`,
 `reglas_socios`, `horario_y_tienda`, `saldo_puntos`, `crear_oportunidad`, `anotar_conversacion`, `pasar_a_vendedora`,
-`buscar_conocimiento`, `registrar_pregunta_sin_respuesta`, `etiquetar_conversacion`, `cotizar`, `cotizar_envio` y
-`agregar_envio`; más una local, `enviar_foto_producto`
+`buscar_conocimiento`, `registrar_pregunta_sin_respuesta`, `etiquetar_conversacion`, `cotizar`, `cotizar_envio`,
+`agregar_envio`, `enlace_de_pago` y `datos_de_transferencia` (el total a pagar y el enlace de Yappy o los datos de la cuenta salen
+solo de ahí: ver «Contrato verificado»); más una local, `enviar_foto_producto`
 (`adicionales=true` = más fotos de la galería, sin repetir).
 
 `cotizar` es la única herramienta cuyo resultado trae un archivo: el PDF llega como `documento` (URL firmada de Odoo, de vida corta).

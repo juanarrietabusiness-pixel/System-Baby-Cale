@@ -3,6 +3,7 @@
 // de abajo (los mismos del contrato, docs/JUAN.md). El bot nunca se queda mudo por esto.
 
 import type { CanalId, Entrante } from "./canales/tipos";
+import { numerosDeCuenta } from "./dcasa/salvaguardas";
 
 /** Quién pone la IA. Se elige en Odoo (`proveedor_ia`); cambiar de uno a otro no toca código. */
 export type ProveedorIa = "anthropic" | "meta" | "openai";
@@ -86,6 +87,13 @@ export interface Config {
    * enlace y ningún otro de pago.
    */
   enlace_pago_yappy: string;
+  /**
+   * Los datos para transferencia (Ajustes de Juan › Datos para transferencia; decisión del dueño, 2026-12-04): banco, tipo de cuenta,
+   * número y titular, en texto. Se dan solo si la clienta no puede o no quiere pagar con Yappy, o pide transferencia (`datos_de_transferencia`).
+   * Hasta 400 letras, sin enlaces y con un número de cuenta (`datosDeTransferencia`); vacío = la coordina una vendedora. La guardia de
+   * salida deja salir solo sus números de cuenta, con sus mismos dígitos (`cuentasAjenas`).
+   */
+  datos_transferencia: string;
   texto_privacidad_corto: string;
   palabras_prohibidas: string[];
   pausa_por_defecto_minutos: number;
@@ -214,6 +222,7 @@ export const CONFIG_POR_DEFECTO: Config = {
   lecciones: [],
   mensaje_bienvenida: "",
   enlace_pago_yappy: "",
+  datos_transferencia: "",
   texto_privacidad_corto: "",
   palabras_prohibidas: [],
   pausa_por_defecto_minutos: 120,
@@ -349,6 +358,24 @@ export function enlaceDeYappy(v: unknown): string {
   }
   return t;
 }
+/** El largo máximo de los datos para transferencia (lo mismo valida Odoo: `MAX_DATOS_TRANSFERENCIA`). */
+export const MAX_DATOS_TRANSFERENCIA = 400;
+const ENLACE_EN_DATOS = /https?:|www\.|:\/\/|\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\//i;
+
+/**
+ * Los datos para transferencia, cada línea sin espacios de más y sin líneas vacías, solo si traen un número de cuenta (8 dígitos o más; un
+ * celular no cuenta), no llevan enlaces y caben en 400 letras. Lo demás se descarta (vacío: la transferencia la coordina una vendedora).
+ */
+export function datosDeTransferencia(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const t = v
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+  if (!t || t.length > MAX_DATOS_TRANSFERENCIA || ENLACE_EN_DATOS.test(t) || numerosDeCuenta(t).length === 0) return "";
+  return t;
+}
 const numero = (v: unknown, defecto: number, min: number, max: number) => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : defecto;
@@ -453,6 +480,7 @@ export function normalizarConfig(crudo: unknown): Config {
     lecciones: normalizarLecciones(c.lecciones),
     mensaje_bienvenida: typeof c.mensaje_bienvenida === "string" ? c.mensaje_bienvenida.trim() : "",
     enlace_pago_yappy: enlaceDeYappy(c.enlace_pago_yappy),
+    datos_transferencia: datosDeTransferencia(c.datos_transferencia),
     texto_privacidad_corto: typeof c.texto_privacidad_corto === "string" ? c.texto_privacidad_corto.trim() : "",
     palabras_prohibidas: Array.isArray(c.palabras_prohibidas)
       ? c.palabras_prohibidas.filter((p): p is string => typeof p === "string" && p.trim().length > 0).map((p) => p.trim())

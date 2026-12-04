@@ -74,6 +74,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-04 | Lo que Caleb sabe (respuestas del dueño a las 13 preguntas del CRM viejo) | **Tallas solo por peso** (si dan la edad, Caleb pregunta el peso) y las tallas **no son iguales entre marcas**. **Sí se entrega en puntos públicos** (estación del metro, trabajo), con el envío calculado igual, por lugar. **Transferencia: Caleb sí puede dar los datos** (tal cual estén en *Ajustes de Juan*; el campo está en camino). **Tarjeta en la tienda en línea: sí, encendida.** **Dónde se consiguen:** solo con Baby Caleb (único proveedor). Lo responde la dueña (Caleb lo pasa): cuándo llega un agotado, detalles del interior, detalles de las toallitas, video del fular, donaciones, proveedores y ferias, promociones que no estén en el conocimiento |
 | 2026-12-04 | Orden de trabajo | **Primero el conocimiento** (herramientas por MCP y cargar lo aprobado); **después, el pedido del jefe completo en un solo despliegue**, probado de punta a punta antes (cada despliegue toma unas 3 h). Todo debe quedar simple para la esposa del dueño, que lleva el día a día |
 | 2026-12-04 | Conocimiento por MCP | Por la regla del dueño de que **todo lo que se hace en el panel se pueda hacer también por MCP**, el Conocimiento del bot se lee y se mantiene con Brian/MCP, solo Gerencia (especificación del dueño del mismo día): `ver_conocimiento`; `ensenar_a_caleb` (tema, cómo lo preguntan y la respuesta: si el tema ya existe, activo o apagado, lo **actualiza** y lo enciende en vez de duplicarlo); `cambiar_conocimiento` (corregir título, contenido, etiquetas o apagar/encender) y `borrar_conocimiento`, que **solo apaga** la entrada (reversible; nunca se borra un registro). Las automáticas (Socios, tienda) no se escriben, solo se apagan o encienden; cada cambio deja una nota «por Brian» en el historial de la entrada y Caleb lo usa al instante, sin despliegue (`docs/BRIAN.md`) |
+| 2026-12-04 | Transferencia: Caleb da los datos de la cuenta | «Transferencia: ¿Caleb puede dar los datos de la cuenta? → **Sí puede**». **Primero el enlace de Yappy**, como siempre (sin ofrecer todas las formas de pago). **Solo si la clienta no puede o no quiere pagar con Yappy, o pide transferencia**: los datos de *Ajustes de Juan › Datos para transferencia* (banco, tipo de cuenta, número y titular; vacíos de fábrica, los pone Gerencia; solo Gerencia los cambia y queda en el historial), tal cual y con el total de su cotización; o la tarjeta en la tienda en línea. Ningún otro número de cuenta sale (lo vigila la guardia del Worker). El pago lo valida siempre una persona; con la captura del comprobante, lo de siempre. Sin datos configurados, la transferencia la coordina una vendedora. La tarjeta en la web ya estaba encendida |
 
 ## Estado
 
@@ -317,6 +318,16 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   fuera del repositorio) y archivar las 3 fichas de prueba «Juan Arrieta» con `archivar_cliente`: la sesión que desplegó
   no veía las herramientas nuevas del MCP (las lee al empezar), así que va en una sesión nueva o tras reconectar el
   conector.
+- **Transferencia: Caleb da los datos de la cuenta (2026-12-04).** Decisión del dueño (ver la tabla). Nuevo en *Ajustes de
+  Juan*: «Datos para transferencia» (texto de hasta 400 letras, sin enlaces y con el número de cuenta; vacío de fábrica, lo
+  pone Gerencia). Herramientas: `datos_de_transferencia` (Caleb: los datos tal cual y el total de la cotización que calcula
+  Odoo; sin datos, a una vendedora), `ver_enlace_de_pago` (ahora también los muestra) y `cambiar_datos_de_transferencia`
+  (Brian/MCP, solo Gerencia, **sensible**: la tarjeta «¿Lo hago?» enseña los de ahora y los nuevos, completos). El prompt:
+  Yappy primero; transferencia o tarjeta solo si no puede o no quiere Yappy, o lo pide. La guardia del Worker no deja salir
+  otro número de cuenta ni uno con un dígito cambiado, sin tocar celulares, cotizaciones, totales, cédulas ni fechas
+  (`docs/JUAN.md`). **El recordatorio de pago no aplica a la transferencia** (es uno, con el enlace de Yappy): si había uno
+  pendiente, se cancela con su nota. Falta subir la versión de `dcasa_conversaciones` (un campo nuevo en Ajustes), que
+  Gerencia escriba los datos y desplegar Odoo y el Worker de Juan.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
@@ -386,6 +397,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
    respuestas automáticas de WhatsApp Business.
 
 ### Lo demás pendiente
+
+- **Recordatorio para quien paga por transferencia (pregunta para el dueño, 2026-12-04):** hoy no se le manda (el
+  recordatorio decidido el 2026-12-02 es uno, con el enlace de Yappy, y una transferencia tarda más). Si el dueño quiere uno
+  para la transferencia, hay que decidir el texto y a los cuántos minutos.
 
 - **Factura electrónica de la DGI (averiguado el 2026-11-24, con fuentes):**
   - El **Facturador Gratuito no se puede conectar**: la DGI dice que «no permite integración con otros sistemas»

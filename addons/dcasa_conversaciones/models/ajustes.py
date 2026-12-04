@@ -31,6 +31,16 @@ MAX_ENLACE_PAGO = 300
 RECORDATORIO_PAGO_MINUTOS = 75
 RECORDATORIO_PAGO_MINIMO = 15
 RECORDATORIO_PAGO_MAXIMO = 240
+# Los datos para transferencia (decisión del dueño, 2026-12-04: «Transferencia: ¿Caleb puede dar los datos de la
+# cuenta? → Sí puede»). Banco, tipo de cuenta, número y titular, en texto; el Worker los deja salir solo tal cual
+# (juan/src/dcasa/salvaguardas.ts, ``cuentasAjenas``), así que aquí no entra un enlace ni un texto sin número de cuenta.
+MAX_DATOS_TRANSFERENCIA = 400
+MIN_DIGITOS_CUENTA = 8
+# Una secuencia de dígitos con guiones o espacios sueltos («04-01-01-123456-7», «0401 0112 3456»), que no esté pegada a
+# letras, a otros números, a un «$» ni a un «+» (S00042, $52.75 y +507 no cuentan). La misma forma que usa el Worker.
+RE_NUMERO_LARGO = re.compile(r'(?<![\w$/.,+-])\d(?:[ -]?\d)+(?![\w/]|[.,]\d)')
+RE_CELULAR_PANAMA = re.compile(r'(?:507)?6\d{7}')
+RE_ENLACE = re.compile(r'https?:|www\.|://|\b[a-z0-9-]+(?:\.[a-z0-9-]+)+/', re.IGNORECASE)
 
 
 def enlace_yappy_valido(texto):
@@ -46,6 +56,37 @@ def enlace_yappy_valido(texto):
         return False
     return (partes.scheme == 'https' and partes.netloc.lower() == HOST_YAPPY and puerto is None
             and partes.path not in ('', '/'))
+
+
+def limpiar_datos_transferencia(texto):
+    """Los datos para transferencia como se guardan y se dan: cada línea sin espacios de más y sin líneas vacías."""
+    lineas = (' '.join(linea.split()) for linea in (texto or '').splitlines())
+    return '\n'.join(linea for linea in lineas if linea)
+
+
+def numeros_de_cuenta(texto):
+    """Los números que parecen de cuenta: 8 dígitos o más (con o sin guiones o espacios), sin contar un celular de
+    Panamá. Solo los dígitos."""
+    salida = []
+    for encontrado in RE_NUMERO_LARGO.finditer(texto or ''):
+        digitos = re.sub(r'\D', '', encontrado.group())
+        if len(digitos) >= MIN_DIGITOS_CUENTA and not RE_CELULAR_PANAMA.fullmatch(digitos):
+            salida.append(digitos)
+    return salida
+
+
+def problema_datos_transferencia(texto):
+    """``None`` si los datos para transferencia sirven; si no, qué les pasa: ``'largo'``, ``'enlace'`` o
+    ``'sin_cuenta'`` (el texto para la persona lo pone ``_texto_problema_datos_transferencia``)."""
+    datos = limpiar_datos_transferencia(texto)
+    if len(datos) > MAX_DATOS_TRANSFERENCIA:
+        return 'largo'
+    if RE_ENLACE.search(datos):
+        return 'enlace'
+    if not numeros_de_cuenta(datos):
+        return 'sin_cuenta'
+    return None
+
 
 CANALES = [
     ('whatsapp_qr', 'WhatsApp (QR)'),
@@ -431,6 +472,14 @@ class JuanAjustes(models.Model):
         'Recordatorio de pago a los (minutos)', default=RECORDATORIO_PAGO_MINUTOS, tracking=True,
         help=f'Minutos después de darle el enlace de pago (de {RECORDATORIO_PAGO_MINIMO} a '
              f'{RECORDATORIO_PAGO_MAXIMO}).')
+    datos_transferencia = fields.Text(
+        'Datos para transferencia', default='', tracking=True, copy=False,
+        help='Banco, tipo de cuenta, número y titular de la cuenta de la tienda (decisión del dueño, 2026-12-04). El '
+             'asistente ofrece primero el enlace de Yappy; solo si la clienta no puede o no quiere pagar con Yappy, o '
+             'pide transferencia, le da estos datos tal cual, con el total de su cotización, y le pide la captura del '
+             'comprobante (un pago lo valida siempre una persona). El asistente no puede escribir ningún otro número '
+             f'de cuenta. Hasta {MAX_DATOS_TRANSFERENCIA} caracteres, sin enlaces. Vacío: la transferencia la '
+             'coordina una vendedora. Solo Gerencia lo cambia y cada cambio queda en el historial.')
     guardar_foto_perfil = fields.Boolean(
         'Guardar la foto de perfil del cliente', default=True, tracking=True,
         help='El asistente trae la foto de perfil de quien escribe (Telegram, WhatsApp, Messenger, Instagram) y la '
@@ -585,6 +634,32 @@ class JuanAjustes(models.Model):
         self.ensure_one()
         enlace = (self.sudo().enlace_pago_yappy or '').strip()
         return enlace if enlace_yappy_valido(enlace) else ''
+
+    @api.constrains('datos_transferencia')
+    def _check_datos_transferencia(self):
+        for registro in self:
+            problema = registro.datos_transferencia and problema_datos_transferencia(registro.datos_transferencia)
+            if problema:
+                raise ValidationError(registro._texto_problema_datos_transferencia(problema))
+
+    def _texto_problema_datos_transferencia(self, problema):
+        """Lo que se le dice a la persona cuando los datos para transferencia no sirven (``problema_datos_…``)."""
+        return {
+            'largo': self.env._('Los datos para transferencia son muy largos: el máximo es %(maximo)s caracteres.',
+                                maximo=MAX_DATOS_TRANSFERENCIA),
+            'enlace': self.env._('Los datos para transferencia no pueden llevar enlaces: el único enlace de pago es el '
+                                 'de Yappy, que va en «Enlace de pago (Yappy comercial)».'),
+            'sin_cuenta': self.env._('A los datos para transferencia les falta el número de cuenta (de %(minimo)s '
+                                     'dígitos o más; un celular no cuenta). Escriba el banco, el tipo de cuenta, el '
+                                     'número y el titular, o déjelo vacío para que la transferencia la coordine una '
+                                     'vendedora.', minimo=MIN_DIGITOS_CUENTA),
+        }[problema]
+
+    def _datos_transferencia(self):
+        """Los datos para transferencia, limpios, o ``''`` si no hay o no sirven."""
+        self.ensure_one()
+        datos = limpiar_datos_transferencia(self.sudo().datos_transferencia)
+        return datos if datos and not problema_datos_transferencia(datos) else ''
 
     @api.constrains('cotizacion_dias_abierta')
     def _check_cotizacion_dias_abierta(self):
@@ -831,6 +906,8 @@ class JuanAjustes(models.Model):
             'mensaje_bienvenida': self.mensaje_bienvenida or '',
             # El cobro por el chat (2026-12-02): solo un enlace de link.yappy.com.pa; si no, vacío (cobra una persona).
             'enlace_pago_yappy': self._enlace_pago_yappy(),
+            # Los datos para transferencia (2026-12-04): la guardia del Worker deja salir solo estos números de cuenta.
+            'datos_transferencia': self._datos_transferencia(),
             'texto_privacidad_corto': self.texto_privacidad_corto or '',
             'palabras_prohibidas': self.lista_palabras_prohibidas(),
             'pausa_por_defecto_minutos': self.pausa_por_defecto_minutos,

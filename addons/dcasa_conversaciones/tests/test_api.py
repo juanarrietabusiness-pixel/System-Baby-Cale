@@ -21,7 +21,7 @@ RAIZ = '/dcasa/juan/v1'
 PUBLICAS = {'buscar_productos', 'ver_producto', 'listar_categorias', 'reglas_socios', 'horario_y_tienda',
             'saldo_puntos', 'crear_oportunidad', 'anotar_conversacion', 'pasar_a_vendedora',
             'buscar_conocimiento', 'registrar_pregunta_sin_respuesta', 'etiquetar_conversacion', 'cotizar',
-            'cotizar_envio', 'agregar_envio', 'enlace_de_pago'}
+            'cotizar_envio', 'agregar_envio', 'enlace_de_pago', 'datos_de_transferencia'}
 # Las que agregan otros módulos cuando están instalados (dcasa_camila: el correo del cliente y el «no» a las novedades;
 # dcasa_ubicacion: el enlace de un solo uso para marcar la ubicación).
 DE_OTROS_MODULOS = {'guardar_correo', 'no_quiere_novedades', 'enlace_de_ubicacion', 'guardar_indicaciones',
@@ -411,7 +411,8 @@ class TestEstadoYConfig(ApiCase):
             'texto_privacidad_corto', 'palabras_prohibidas', 'pausa_por_defecto_minutos', 'guardar_foto_perfil',
             'telegram_chats', 'telegram_abierto', 'comentarios',
             'cobra_itbms',    # Baby Caleb (2026-11-24): si el negocio cobra ITBMS (interruptor DCASA_COBRA_ITBMS)
-            'enlace_pago_yappy'})   # Baby Caleb (2026-12-02): el enlace de cobro de Yappy (vacío: cobra una vendedora)
+            'enlace_pago_yappy',   # Baby Caleb (2026-12-02): el enlace de cobro de Yappy (vacío: cobra una vendedora)
+            'datos_transferencia'})   # Baby Caleb (2026-12-04): los datos para transferencia (vacío: una vendedora)
         # Lo que dice la base (que puede tenerlo encendido); que venga apagado de fábrica lo prueba test_comentarios.
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         self.assertEqual(cuerpo['comentarios']['activo'], bool(ajustes.comentarios_activo))
