@@ -2518,3 +2518,21 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   se planean para una sesión nueva (o tras reconectar el conector en claude.ai), no para el final de la que despliega.
 - **El puente necesita «Reiniciar» para tomar la imagen nueva** (`desplegar-puente.yml` lo recuerda en su resumen): se
   hace desde *Conexiones › Reiniciar* en Odoo (Gerencia) y no pide QR.
+
+## Lo que enseñó el lote del jefe que se quedó sin límite (2026-12-04 al 2026-12-07)
+
+- **Cuatro ayudantes a la vez agotaron el límite de uso de cinco horas y después el de la semana**: el trabajo quedó
+  parado tres días y los cuatro murieron a medio camino (lo hecho quedó en sus carpetas de trabajo, sin unir). Regla: dos
+  ayudantes como mucho, en orden, cada uno con su base de datos y su puerto, y una sola suite de Odoo corriendo a la vez.
+  D'CASA llegó a lo mismo («pocos y en orden»).
+- **Una carga grande por MCP no se manda desde la conversación.** Cada llamada la escribe el modelo palabra por palabra:
+  850 mil caracteres de historial serían cientos de miles de palabras de salida. Para cargas masivas: un programa en el
+  contenedor que llama a `POST /brian/mcp` con una clave de API temporal (vence en un día) que la persona guarda por el
+  formulario seguro de credenciales, nunca pegada en el chat. Los datos se quedan fuera del repositorio.
+- **El conocimiento puede chocar con el código.** El 2026-12-07 el dueño escribió en el conocimiento «la cotización
+  lleva solo los productos, nunca el delivery», mientras las instrucciones de Caleb en `juan/src/dcasa/prompt.ts` le
+  mandan ofrecer sumar el envío a la cotización: Caleb recibe dos órdenes contrarias y contesta mal. Cuando el dueño
+  corrige el conocimiento, se busca en el prompt y en las herramientas lo que diga lo contrario.
+- **Los ayudantes pueden nacer en la carpeta de otro repositorio.** Las carpetas de trabajo de esta sesión se crearon
+  dentro de `D_Casa_new_word` (el directorio de trabajo de ese momento) aunque el código era de Baby Caleb. No se sube
+  nada desde ahí: se traen los commits con `git fetch <carpeta> <rama>` al repositorio de Baby Caleb y se borra la carpeta.

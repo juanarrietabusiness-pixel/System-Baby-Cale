@@ -75,6 +75,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-04 | Orden de trabajo | **Primero el conocimiento** (herramientas por MCP y cargar lo aprobado); **después, el pedido del jefe completo en un solo despliegue**, probado de punta a punta antes (cada despliegue toma unas 3 h). Todo debe quedar simple para la esposa del dueño, que lleva el día a día |
 | 2026-12-04 | Conocimiento por MCP | Por la regla del dueño de que **todo lo que se hace en el panel se pueda hacer también por MCP**, el Conocimiento del bot se lee y se mantiene con Brian/MCP, solo Gerencia (especificación del dueño del mismo día): `ver_conocimiento`; `ensenar_a_caleb` (tema, cómo lo preguntan y la respuesta: si el tema ya existe, activo o apagado, lo **actualiza** y lo enciende en vez de duplicarlo); `cambiar_conocimiento` (corregir título, contenido, etiquetas o apagar/encender) y `borrar_conocimiento`, que **solo apaga** la entrada (reversible; nunca se borra un registro). Las automáticas (Socios, tienda) no se escriben, solo se apagan o encienden; cada cambio deja una nota «por Brian» en el historial de la entrada y Caleb lo usa al instante, sin despliegue (`docs/BRIAN.md`) |
 | 2026-12-04 | Transferencia: Caleb da los datos de la cuenta | «Transferencia: ¿Caleb puede dar los datos de la cuenta? → **Sí puede**». **Primero el enlace de Yappy**, como siempre (sin ofrecer todas las formas de pago). **Solo si la clienta no puede o no quiere pagar con Yappy, o pide transferencia**: los datos de *Ajustes de Juan › Datos para transferencia* (banco, tipo de cuenta, número y titular; vacíos de fábrica, los pone Gerencia; solo Gerencia los cambia y queda en el historial), tal cual y con el total de su cotización; o la tarjeta en la tienda en línea. Ningún otro número de cuenta sale (lo vigila la guardia del Worker). El pago lo valida siempre una persona; con la captura del comprobante, lo de siempre. Sin datos configurados, la transferencia la coordina una vendedora. La tarjeta en la web ya estaba encendida |
+| 2026-12-07 | Agentes autónomos (Grok Bot, Muse, Claude) | Se copia de D'CASA **solo la capa de agentes de IA**, tal cual la tienen (no un sistema nuevo): pantalla *Agentes de IA* con sus claves, botón rojo para pausarlos a todos, lo que un agente nunca hace (confirmar un pago, dar un descuento sobre el tope, escribirle a quien no se debe, borrar o editar el historial), las herramientas de conversaciones por MCP y el control del gasto de IA. **Sin la Zona de Ataque** |
+| 2026-12-07 | Del sistema viejo, solo el historial en la ficha | De la exportación del CRM viejo (2-dic) se trae a la ficha de cada clienta un resumen de lo que habló, preguntó y compró, para que Caleb y los agentes tengan contexto. Los datos de clientas no pasan por GitHub: se cargan por MCP desde fuera del repositorio. Precios, pagos y existencias de entonces no valen: el resumen va sin montos y lo dice |
+| 2026-12-07 | Orden y ritmo | Agentes primero; después el historial y el pedido del jefe. **Pocos ayudantes a la vez**: con cuatro en paralelo se agotó el límite de uso de la semana y el trabajo quedó parado |
+| 2026-12-07 | El dueño corrigió el conocimiento | «Formas de pago» (13): Yappy Comercial primero; se acepta transferencia con comprobante, pero **el número de cuenta no lo da el chat** (si lo piden, a una persona); el pago en la web se anuncia cuando esté encendido; **la cotización lleva solo los productos**: el delivery se da aparte con la calculadora y se paga junto con los productos al Yappy; confirmado el pago, se factura la misma cotización. «Delivery nunca se suma a la cotización» (24): si el lugar no está en la calculadora, se pasa a una persona **una sola vez** para saber el costo y se sigue cerrando. También corrigió «Envíos y delivery» (16) y «Tallas Nateen cierre» (4). **Choca con el código en producción** (Caleb ofrece sumar el envío a la cotización y la tarjeta en la web) y con la transferencia del 2026-12-04 (con el campo vacío, Caleb pasa a una persona, como pide la 13): se resuelve en el lote del jefe |
 
 ## Estado
 
@@ -331,14 +335,15 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
-### Prioridades vigentes (puestas el 2026-12-04; mandan sobre lo de abajo)
+### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-07; mandan sobre lo de abajo)
 
-1. **Conocimiento por MCP (en curso).** Herramientas de Brian/MCP, solo Gerencia: `ver_conocimiento`, `ensenar_a_caleb`
-   (tema, cómo lo preguntan y respuesta; si el tema ya existe, lo actualiza), `cambiar_conocimiento` y
-   `borrar_conocimiento` (la apaga; se puede volver a encender). Caleb lo usa al instante, sin desplegar. Luego: subirlas
-   a producción (solo Odoo) y cargar las 5 entradas aprobadas el 2026-12-04 (talla por peso, dónde se consiguen, lo que
-   responde la dueña, entregas en un punto público) y **reemplazar «Formas de pago»**, que está vieja.
-2. **El pedido del jefe (2026-12-04), todo junto en UN solo despliegue**, con pruebas de punta a punta mostradas antes:
+1. **Hecho:** conocimiento por MCP en producción (a988355) y cargadas el 2026-12-07 las 4 entradas aprobadas («Formas
+   de pago» la reescribió el dueño ese día).
+2. **Agentes de IA de D'CASA (en curso, 2026-12-07):** solo la capa de agentes (ver «Decisiones», 2026-12-07).
+3. **Historial del sistema viejo en la ficha (en curso):** campo en la ficha, Caleb lo ve como dato, `ver_cliente` lo
+   muestra y la herramienta `importar_historial` (Gerencia) lo carga. Armado fuera del repositorio: 1,264 clientas con algo
+   útil (sin la base de la dueña sin respuesta ni los que no son clientas).
+4. **El pedido del jefe (2026-12-04), todo junto en UN solo despliegue**, con pruebas de punta a punta mostradas antes:
    - **Parte 1, facturar en un toque:**
      - 1.1 Resumen corto en vez del PDF de la cotización, y una sola cotización por pedido (se actualiza la abierta).
      - 1.2 Botones «✅ Pago correcto» y «❌ No llegó» en el aviso «Comprobante recibido» (Telegram y panel).
@@ -388,11 +393,16 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      está bien» por Telegram, cambio de pedido que actualiza la misma cotización, cancelación automática y quincena que
      no se cancela, enseñar en la conversación 21, pregunta desconocida → lista → enseñada → contestada, y cada punto de
      la parte 3) y un informe final: qué se hizo, qué no y por qué.
-   - **Choques con decisiones anteriores, para que decida el dueño:** 3.5 contra «se cotiza aparte sigue con una
+   - **Lo del dueño del 2026-12-07 manda aquí:** la cotización lleva solo productos; el envío se da aparte y el total
+     a pagar (productos más envío) lo da la herramienta, nunca Caleb a ojo; sin la pregunta «¿Desea que se lo sume a la
+     cotización?»; fuera de la calculadora, una sola pasada a persona. Esto cambia 1.3 (el envío no se factura: ya
+     coincide) y 3.5 (no se suma al pedido).
+   - **Choques con decisiones anteriores, para que decida el dueño:** la tarjeta en la tienda en línea (el 2026-12-04
+     dijo «encendida»; la entrada 13 del 2026-12-07 dice que se anuncia cuando esté encendida); 3.5 contra «se cotiza aparte sigue con una
      vendedora» (2026-12-02) y contra «detalles del interior: la dueña» (2026-12-04); 2.5 contra «lo responde la dueña,
      Caleb lo pasa» (2026-12-04): se puede cumplir anotándolo en 2.4 y avisando a la dueña sin quitarle la conversación
      a Caleb.
-3. **Lo que falta del lado del dueño:** reiniciar el puente (*Conexiones › Reiniciar*, sin QR), pegar el enlace de
+5. **Lo que falta del lado del dueño:** reiniciar el puente (*Conexiones › Reiniciar*, sin QR), pegar el enlace de
    Yappy en *Ajustes de Juan › Enlace de pago*, pegar los datos de transferencia cuando exista el campo y apagar las
    respuestas automáticas de WhatsApp Business.
 
