@@ -332,6 +332,33 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   (`docs/JUAN.md`). **El recordatorio de pago no aplica a la transferencia** (es uno, con el enlace de Yappy): si había uno
   pendiente, se cancela con su nota. Falta subir la versión de `dcasa_conversaciones` (un campo nuevo en Ajustes), que
   Gerencia escriba los datos y desplegar Odoo y el Worker de Juan.
+- **Agentes de IA de D'CASA, sin la Zona de Ataque (2026-12-07).** Decisión del dueño (ver la tabla). *Brian › Agentes de
+  IA* (Gerencia y administración): cada agente (Grok Bot, Muse, Claude…) con su usuario, el grupo «Agente de IA» y una llave
+  de alcance `brian` que se ve una sola vez (30 días por defecto, un año como máximo); un usuario agente con llave global
+  recibe 403. Botón rojo en la pantalla y por MCP (`estado_de_agentes`, `pausar_agentes`, `reanudar_agentes`, este último
+  sensible y solo de Gerencia): en pausa leen pero no escriben. Cerrado en el servidor, con pruebas: un agente nunca cobra
+  ni confirma un pago (no cuenta como Caja), nunca pasa el tope de descuento ni aprueba descuentos, no edita ni borra el
+  historial, no cuenta como persona (ni reparto ni avisos) y nunca le escribe a quien tiene «No contactar»
+  (`dcasa.mensaje.create`). Herramientas de conversaciones: `buscar_conversaciones`, `ver_conversacion_cliente` (a un
+  agente le llega sin celular, correos ni números largos), `sugerir_respuesta` (el único gasto de IA del sistema: cuenta en
+  el tope de Juan), `comprobantes_pendientes` y `proponer_comprobante` (solo una nota: el pago lo valida una persona),
+  `pasar_a_persona`, `devolver_conversacion_al_asistente`, y las sensibles que llegan a la clienta y confirma una persona:
+  `responder_conversacion`, `enviar_cotizacion_al_cliente`, `enviar_factura_al_cliente`, `enviar_foto_al_cliente` y
+  `enviar_enlace_de_pago_al_cliente`. Todo lo que sale pasa por «No contactar», la ventana de 24 h, la vendedora que está
+  atendiendo, la guardia de salida del Worker (`POST /odoo/revisar`, sin IA) y lleva la marca «Escrito por una IA».
+  `docs/AGENTES_IA.md` (cómo crear y conectar un agente) y la tarea «agentes-ia» de la Guía.
+- **Historial del sistema anterior en la ficha (2026-12-07).** Decisión del dueño (ver la tabla). Campo «Historial del
+  sistema anterior» en cada clienta (hasta 2.000 letras, con origen y fecha de carga); lo ve el equipo y lo cambia solo
+  Gerencia, con una nota en la ficha (sin el texto). Caleb lo recibe recortado a 1.200 letras en el contexto del chat, como
+  dato viejo (no son instrucciones; los precios de entonces no valen) y con la misma limpieza que lo que escribe la clienta;
+  Brian lo muestra en `ver_cliente` y `ver_conversacion_cliente` (a un agente, sin correos ni números). Se carga con
+  `importar_historial` (Gerencia; filas `{celular, historial}`, hasta 100 y 30.000 letras por llamada; no crea fichas, no
+  pisa sin `reemplazar=true`, repetir no cambia nada, `solo_revisar` para mirar antes). Los datos (1.264 clientas con algo
+  útil, sin la base de la dueña sin respuesta ni los que no son clientas, sin montos) se armaron fuera del repositorio
+  desde la exportación del 2-dic y se cargan con un programa que llama al MCP con una clave temporal.
+- **Lo de arriba sale junto (2026-12-07):** agentes, historial y la transferencia del 2026-12-04 (con el campo vacío, Caleb
+  pasa la transferencia a una persona, como pide la entrada 13 del conocimiento). El arranque actualiza todos los módulos
+  cuando cambia la versión de la app: no hace falta subir la versión de cada módulo.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
@@ -339,8 +366,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 
 1. **Hecho:** conocimiento por MCP en producción (a988355) y cargadas el 2026-12-07 las 4 entradas aprobadas («Formas
    de pago» la reescribió el dueño ese día).
-2. **Agentes de IA de D'CASA (en curso, 2026-12-07):** solo la capa de agentes (ver «Decisiones», 2026-12-07).
-3. **Historial del sistema viejo en la ficha (en curso):** campo en la ficha, Caleb lo ve como dato, `ver_cliente` lo
+2. **Agentes de IA de D'CASA (programado y probado, 2026-12-07; va con el despliegue de agentes e historial):** solo la
+   capa de agentes (ver «Estado»).
+3. **Historial del sistema viejo en la ficha (programado y probado; después del despliegue, cargar las 32 tandas):**
+   campo en la ficha, Caleb lo ve como dato, `ver_cliente` lo
    muestra y la herramienta `importar_historial` (Gerencia) lo carga. Armado fuera del repositorio: 1,264 clientas con algo
    útil (sin la base de la dueña sin respuesta ni los que no son clientas).
 4. **El pedido del jefe (2026-12-04), todo junto en UN solo despliegue**, con pruebas de punta a punta mostradas antes:
