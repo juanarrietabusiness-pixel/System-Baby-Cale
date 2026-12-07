@@ -655,6 +655,45 @@ logo en base64 no cabe) y no tiene adjuntos. Por MCP sí se ven y se cambian los
 una imagen que ya se le mandó a Brian en el chat del panel o en Telegram (se nombra en `adjunto`), o se sube en
 *Ajustes › Marca del panel*. `abrir_pantalla(pantalla=marca_del_panel)` abre esa pantalla.
 
+## Agentes de IA: Grok Bot, Muse, Claude u otros (2026-12-07, ver `docs/AGENTES_IA.md`)
+
+Un agente de IA trabaja por el MCP con **su propio usuario y su propia llave** (de alcance `brian`, creada solo en
+**Brian › Agentes de IA**; una llave global en un usuario agente se rechaza con 403). Solo Gerencia y administración
+entran a la pantalla: crean, ven y quitan agentes, ven su última actividad y lo que espera permiso.
+
+* Solo usa las herramientas marcadas `agentes=True`; todo lo que hace queda en esta bitácora a su nombre
+  (`brian.accion.agente`).
+* Lo sensible de un agente lo permite o lo rechaza **una persona** de Gerencia o administración
+  (`confirmar_de_agente`, en el panel o en Telegram) y queda «confirmado por»; un agente nunca confirma lo suyo.
+* **Nunca**, aunque sus grupos se lo darían: confirmar pagos, dar descuentos por encima del tope, borrar o editar el
+  historial, contar como persona (vendedora, Caja; `res.users._brian_es_agente()`) ni escribirle a quien pidió
+  «No contactar».
+* **Botón rojo**: `estado_de_agentes`, `pausar_agentes` (Gerencia y administración) y `reanudar_agentes` (solo
+  Gerencia, sensible). En pausa los agentes leen, pero no escriben.
+
+Las conversaciones con clientes por el MCP (`dcasa_conversaciones`, `brian_conversaciones.py`), para Gerencia y
+administración (personas o agentes):
+
+| Herramienta | Qué hace | Nivel |
+|---|---|---|
+| `buscar_conversaciones(cliente?, canal?, estado?, palabra?, limite?)` | Busca conversaciones; el celular sale enmascarado (`****1234`) y nunca comprobantes | lectura |
+| `ver_conversacion_cliente(conversacion)` | La de siempre, abierta a los agentes: a ellos, sin celular, correos ni números largos en los textos | lectura |
+| `sugerir_respuesta(conversacion)` | El borrador del botón «Sugerir» (Worker `/odoo/sugerir`): no envía; cuenta en el tope de IA de Juan | lectura |
+| `comprobantes_pendientes(limite?)` | A quién se le dio el enlace de pago y mandó después un archivo: cuánto y cuándo, sin la imagen | lectura |
+| `proponer_comprobante(conversacion, cuadra, nota?)` | Una nota interna con la opinión; **no valida ni registra el pago** | construcción |
+| `pasar_a_persona(conversacion, motivo)` | A una persona, con el reparto y los avisos de siempre; no le quita el cliente a quien ya lo atiende | construcción |
+| `devolver_conversacion_al_asistente(conversacion, nota?)` | La de siempre, abierta a los agentes (no hay otra) | construcción |
+| `responder_conversacion(conversacion, texto)` | Le escribe por su canal, con la marca «Escrito por una IA» | sensible |
+| `enviar_cotizacion_al_cliente(conversacion, cotizacion?, texto?)` | Su cotización abierta en PDF; pasa a «Enviada» | sensible |
+| `enviar_factura_al_cliente(conversacion, factura, texto?)` | Su factura publicada en PDF, titulada por su papel («Comprobante de pago» si está pagada) | sensible |
+| `enviar_foto_al_cliente(conversacion, producto_id, texto?)` | La foto de un producto publicado con su pie | sensible |
+| `enviar_enlace_de_pago_al_cliente(conversacion, cotizacion?)` | El enlace de Yappy de Ajustes de Juan con el total de Odoo y el recordatorio de siempre | sensible |
+
+Lo que sale al cliente pasa, al pedirlo, al confirmarlo y al enviarlo, por «No contactar», la ventana de 24 h (WhatsApp
+oficial, Instagram, Messenger), la vendedora que está trabajando y la **guardia de salida** del Worker
+(`POST /odoo/revisar`, sin IA): si quita algo o no contesta, no sale nada. La tarjeta «¿Lo hago?» muestra el texto
+exacto. La bitácora (privada) guarda la conversación, no lo que se le dijo al cliente.
+
 ## Para cada función nueva
 
 Toda función nueva de la plataforma debe poder usarla Brian (ver la plantilla de PR):
@@ -671,7 +710,8 @@ JSON-RPC por petición: los lotes se rechazan (la 2025-06-18 los eliminó).
 1. **Crear la clave de API en Odoo** (con el usuario que va a usar Brian; todo corre con sus
    permisos): avatar → *Mis preferencias* → pestaña *Seguridad* → *Nueva clave de API* →
    nombre (p. ej. «Claude Desktop de Ana») y vencimiento. Copiarla: Odoo no la vuelve a mostrar.
-   Sirve una clave global o una con alcance `brian`.
+   Sirve una clave global o una con alcance `brian`. Un **agente de IA** entra solo con la llave que se crea en
+   *Brian › Agentes de IA* (alcance `brian`): con una global, 403 (`docs/AGENTES_IA.md`).
 2. **Configurar el cliente** con la URL y el encabezado `Authorization: Bearer <clave>`.
    Ejemplo (cliente con soporte HTTP remoto):
 
