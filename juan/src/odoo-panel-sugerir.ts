@@ -159,7 +159,7 @@ export function transcripcion(p: PeticionSugerir): string {
   return `<conversacion>\n${lineas.join("\n")}\n</conversacion>\n\nRedacta ahora el borrador del próximo mensaje de la vendedora.`;
 }
 
-const QUE_SE_QUITO: Record<TipoProblema, string> = {
+export const QUE_SE_QUITO: Record<TipoProblema, string> = {
   precio_inventado: "una cifra de dinero que no salió del catálogo",
   cifra_inventada: "una cifra (plazo, porcentaje o cuotas) que no salió de una herramienta",
   existencias: "un número de existencias",

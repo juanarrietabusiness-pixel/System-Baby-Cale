@@ -33,6 +33,8 @@ from . import recompra, herramientas_recompra
 from . import herramientas_conocimiento
 # Lo que un agente de IA nunca hace en las conversaciones: escribirle a quien pidió «No contactar» (2026-12-07).
 from . import agentes_ia
+# Los agentes de IA leen, contestan y gestionan las conversaciones por el MCP, con la guardia de salida (2026-12-07).
+from . import cliente_worker_revisar, brian_conversaciones
 # El horario de la tienda en el sitio (Visítanos y el pie), de estos mismos ajustes (2026-11-13).
 from . import horario_sitio
 # Solo para el entorno de prueba.

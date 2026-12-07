@@ -58,6 +58,7 @@ const conToken = { authorization: `Bearer ${TOKEN_WORKER}` };
 const RUTAS: [string, string][] = [
   ["POST", "/odoo/sugerir"],
   ["POST", "/odoo/embeber"],
+  ["POST", "/odoo/revisar"],
   ["GET", "/odoo/costos"],
   ["GET", "/odoo/qr"],
   ["GET", "/odoo/whatsapp-estado"],

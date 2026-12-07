@@ -351,8 +351,9 @@ class BrianHerramientasConversaciones(models.AbstractModel):
         parametros={'conversacion': PARAM_CONVERSACION},
         requeridos=['conversacion'],
         # Trae lo que escribió el cliente (texto_externo) y, en la auditoría, que no se borra, sin su nombre ni sus
-        # mensajes (privado): queda solo el número.
-        nivel='lectura', categoria='ventas', grupos=VENTAS, texto_externo=True, privado=True,
+        # mensajes (privado): queda solo el número. Abierta a los agentes de IA (docs/AGENTES_IA.md): a ellos, con el
+        # celular enmascarado y sin correos ni números largos en los textos (``_ver_para_un_agente``).
+        nivel='lectura', categoria='ventas', grupos=VENTAS, texto_externo=True, privado=True, agentes=True,
         ejemplos=['¿qué quiere el cliente del aviso? → el número del aviso', '¿cómo sabes que vive allá?',
                   'muéstrame la conversación 42'],
     )
@@ -398,6 +399,8 @@ class BrianHerramientasConversaciones(models.AbstractModel):
             datos['nota_para_el_asistente'] = {'texto': _recortar(conv.nota_para_el_bot)}
         if conv.resumen_ia:
             datos['resumen_con_ia'] = {'texto': _recortar(conv.resumen_ia, 1500), 'hecho': cuando(conv.resumen_ia_en)}
+        if self.env.user._brian_es_agente():
+            return self._ver_para_un_agente(conv, datos)   # brian_conversaciones.py
         return datos
 
     @herramienta(
@@ -410,7 +413,8 @@ class BrianHerramientasConversaciones(models.AbstractModel):
                      'description': 'Opcional: una indicación corta para el asistente (la lee en sus respuestas).'},
         },
         requeridos=['conversacion'],
-        nivel='construccion', categoria='ventas', grupos=VENTAS, privado=True,
+        # Abierta a los agentes de IA (docs/AGENTES_IA.md): es su «devolver al asistente», sin duplicarla.
+        nivel='construccion', categoria='ventas', grupos=VENTAS, privado=True, agentes=True,
         ejemplos=['véndele tú → el número del aviso', 'que siga el bot con ese cliente', 'que lo atienda el asistente',
                   'devuélvele la conversación 42 al asistente'],
     )
