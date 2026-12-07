@@ -18,7 +18,7 @@ import { VIDA_DE_UN_COMENTARIO_MS } from "../canales/metaComentarios";
 import { EnvioParcialError, enlaceDeMedio, partirPorLargo, sinNegritas } from "../canales/tipos";
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { noQuiereSeguimiento, pideUnaPersona } from "../dcasa/intencion";
-import { contextoDelChat, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
+import { contextoDelChat, historialParaElModelo, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { analizar, detectarSerHumano, notaDeCorreccion, quitarGraves, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
 import { sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
@@ -568,6 +568,8 @@ export class MotorConversacion {
     // Las novedades por correo: igual, manda cada respuesta (solo los valores que conoce el prompt).
     const permiso = r.permiso_correo === "activo" || r.permiso_correo === "sin_correo" || r.permiso_correo === "sin_permiso" ? r.permiso_correo : null;
     this.kv.poner("permiso_correo", permiso);
+    // El historial del sistema anterior (2026-12-07): igual, manda cada respuesta (sin él, se olvida). Se guarda ya limpio y recortado.
+    this.kv.poner("historial_previo", typeof r.historial_previo === "string" ? historialParaElModelo(r.historial_previo) || null : null);
   }
 
   /** La pausa que pusimos nosotros (una persona acaba de escribir o Odoo acaba de avisar): es exacta, vale por su hora. */
@@ -2258,6 +2260,7 @@ export class MotorConversacion {
         notaDeLaVendedora: this.kv.texto("nota_vendedora") ?? undefined,
         campanaDeCorreo: this.kv.texto("campana_correo") ?? undefined,
         permisoDeCorreo: this.kv.texto("permiso_correo") ?? undefined,
+        historialPrevio: this.kv.texto("historial_previo") ?? undefined,
         recienDevuelta: this.recienDevuelta(ahora),
       }) + bloqueDeUbicacion + (op.extraDinamico ?? "") + extra;
     const mensajes = this.mensajesParaElModelo(ids);
