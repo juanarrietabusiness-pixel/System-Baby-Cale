@@ -2510,6 +2510,25 @@
    ]
   },
   {
+   "id": "cliente-historial-anterior",
+   "categoria": "clientes",
+   "grupo": "Clientes",
+   "titulo": "Ver lo que una clienta habló y compró en el sistema anterior",
+   "logras": "En Contactos abres su ficha y, en la pestaña «Historial anterior», lees lo que habló, preguntó y compró antes de este sistema. El asistente de las clientas y Brian también lo leen, para atenderla sabiendo qué le interesa.",
+   "nota": "Solo Gerencia lo escribe o lo cambia: en la ficha o, para muchas a la vez, pidiéndoselo a Brian (importar_historial, que busca a cada una por su celular y no crea fichas). La vendedora lo ve de solo lectura. Es un dato viejo: los precios y las promociones de ahí ya no valen.",
+   "destino": {
+    "menu": "contacts.res_partner_menu_contacts"
+   },
+   "palabras": [
+    "historial anterior",
+    "sistema anterior",
+    "crm viejo",
+    "lo que compro antes",
+    "historial de la clienta",
+    "importar historial"
+   ]
+  },
+  {
    "id": "cliente-no-tiene-correo",
    "categoria": "clientes",
    "grupo": "Clientes",

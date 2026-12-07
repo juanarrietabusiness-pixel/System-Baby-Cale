@@ -131,7 +131,7 @@ export const CATALOGO = [
   { codigo: "MESA-C-003", nombre: "Mesa de centro Nórdica", precio: 129, mas_itbms: true, disponibilidad: "agotado", medidas: "100 x 60 cm", url: "/shop/mesa-nordica", foto: "/web/image/product.template/3/image_1024" },
 ];
 
-/** Odoo siempre manda `nota_para_el_bot` en /mensaje y /estado (`null` si no hay); `campana_correo` solo si el cliente llegó por un correo. */
+/** Odoo siempre manda `nota_para_el_bot` en /mensaje y /estado (`null` si no hay); `campana_correo` solo si el cliente llegó por un correo; `historial_previo` solo si su ficha tiene. */
 export const ESTADO_INICIAL = {
   estado: "bot",
   bot_activo: true,
@@ -140,6 +140,8 @@ export const ESTADO_INICIAL = {
   nota_para_el_bot: null as string | null,
   campana_correo: undefined as string | null | undefined,
   permiso_correo: undefined as string | null | undefined,
+  /** El historial del sistema anterior de la ficha (2026-12-07): solo si la clienta tiene. */
+  historial_previo: undefined as string | null | undefined,
 };
 
 type Manejador = (args: Record<string, unknown>, odoo: OdooFalso) => unknown;

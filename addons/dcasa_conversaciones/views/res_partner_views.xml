@@ -27,4 +27,42 @@
             </notebook>
         </field>
     </record>
+
+    <!-- El historial del sistema anterior (2026-12-07): Gerencia lo escribe; la vendedora lo ve de solo lectura (el
+         servidor lo vuelve a revisar). Caleb y Brian lo leen recortado, como un dato viejo. -->
+    <record id="view_partner_form_dcasa_historial_previo" model="ir.ui.view">
+        <field name="name">res.partner.form.dcasa.historial.previo</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <notebook position="inside">
+                <page string="Historial anterior" name="dcasa_historial_previo"
+                      groups="sales_team.group_sale_manager,base.group_system" invisible="parent_id">
+                    <group>
+                        <field name="dcasa_historial_previo_origen" invisible="not dcasa_historial_previo_origen"/>
+                        <field name="dcasa_historial_previo_fecha" invisible="not dcasa_historial_previo_fecha"/>
+                    </group>
+                    <field name="dcasa_historial_previo" nolabel="1"
+                           placeholder="Qué compró, qué preguntó y qué le interesa, según el sistema anterior (hasta 2.000 letras)."/>
+                    <div class="text-muted">
+                        El asistente lo lee para saber qué compró y qué le interesa, sin repetírselo a la clienta. Los
+                        precios y las políticas de entonces no valen: mandan el catálogo y el conocimiento de hoy. Se
+                        carga también por Brian o MCP (importar_historial).
+                    </div>
+                </page>
+                <page string="Historial anterior" name="dcasa_historial_previo_lectura"
+                      groups="sales_team.group_sale_salesman,!sales_team.group_sale_manager,!base.group_system"
+                      invisible="parent_id or not dcasa_historial_previo">
+                    <group>
+                        <field name="dcasa_historial_previo_origen" invisible="not dcasa_historial_previo_origen"/>
+                        <field name="dcasa_historial_previo_fecha" invisible="not dcasa_historial_previo_fecha"/>
+                    </group>
+                    <field name="dcasa_historial_previo" nolabel="1" readonly="1"/>
+                    <div class="text-muted">
+                        Lo que la clienta habló, preguntó y compró en el sistema anterior. Solo Gerencia lo cambia.
+                    </div>
+                </page>
+            </notebook>
+        </field>
+    </record>
 </odoo>

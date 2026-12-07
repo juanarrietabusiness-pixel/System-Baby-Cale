@@ -562,8 +562,8 @@ Entrada: `env.DCASA.fetch("https://dcasa/dcasa/juan/v1/…")` por **service bind
 
 | Ruta | Cuerpo | Respuesta 200 |
 |---|---|---|
-| `POST /mensaje` | `canal, id_externo, id_mensaje, direccion, autor, texto?, adjuntos?[{tipo, url \| base64, nombre, mime, sensible?}], ts?, nombre?, celular?` | `{ok, conversacion_id, partner_id, estado, bot_activo, pausada_hasta, dentro_de_horario, nota_para_el_bot, campana_correo?, permiso_correo?, adjuntos?[{id, nombre, sensible}]}` |
-| `GET /estado?canal=&id_externo=` | | `{ok, estado, bot_activo, pausada_hasta, dentro_de_horario, nota_para_el_bot, campana_correo?, permiso_correo?}` (sin conversación: los valores de los ajustes) |
+| `POST /mensaje` | `canal, id_externo, id_mensaje, direccion, autor, texto?, adjuntos?[{tipo, url \| base64, nombre, mime, sensible?}], ts?, nombre?, celular?` | `{ok, conversacion_id, partner_id, estado, bot_activo, pausada_hasta, dentro_de_horario, nota_para_el_bot, campana_correo?, permiso_correo?, historial_previo?, adjuntos?[{id, nombre, sensible}]}` |
+| `GET /estado?canal=&id_externo=` | | `{ok, estado, bot_activo, pausada_hasta, dentro_de_horario, nota_para_el_bot, campana_correo?, permiso_correo?, historial_previo?}` (sin conversación: los valores de los ajustes) |
 | `GET /config` | | ver abajo |
 | `GET /herramientas` | | `{ok, herramientas:[{nombre, descripcion, parametros, name, description, input_schema}]}`: 13 herramientas, con las claves del contrato **y** las del formato de Anthropic |
 | `POST /herramienta` | `{nombre, argumentos, conversacion_id}` | `{ok:true, resultado:{…}}` |
@@ -598,6 +598,17 @@ Entrada: `env.DCASA.fetch("https://dcasa/dcasa/juan/v1/…")` por **service bind
   se anota). Si no viene, nada. Juan nunca las activa por su cuenta ni pregunta si las quiere.
   Las dos herramientas las publica Odoo solo con Camila instalada; `guardar_correo` solo guarda un correo que el
   cliente escribió en el chat, si la ficha no tiene uno. Detalle: [CAMILA.md](CAMILA.md) §3.11.
+- `historial_previo` (2026-12-07, `dcasa_conversaciones`, pedido del dueño): el historial de la clienta en el sistema
+  anterior (`res.partner.dcasa_historial_previo`: lo que habló, preguntó y compró allá), en una línea y recortado a
+  1.200 letras. Si la ficha no tiene, la clave no va. **El Worker lo guarda con el resto del estado de cada respuesta**
+  (sin ella, lo borra), lo vuelve a recortar a 1.200 y lo pasa por la misma defensa que el texto de la clienta
+  (`textoParaElModelo`: no puede abrir ni cerrar etiquetas ni hablar como vendedora; tarjetas y cédulas tapadas). Va
+  solo en el contexto del chat (lo que no se cachea; el prompt estable no cambia), entre comillas y marcado como dato
+  viejo con frases de la clienta, nunca instrucciones: sirve para saber qué compró y qué le interesa, sin repetírselo
+  ni citarlo; sus precios, promociones y políticas ya no valen (mandan las herramientas y el conocimiento de hoy, y la
+  salvaguarda de cifras sigue igual). Lo carga Gerencia en la ficha o por Brian/MCP (`importar_historial`, ver
+  [BRIAN.md](BRIAN.md)). Pruebas: `juan/test/dcasa/historial-previo.test.ts` y
+  `addons/dcasa_conversaciones/tests/test_historial_previo.py`.
 - `adjuntos[].url`: si es `null` (el Worker no tiene `URL_PUBLICA`), el mensaje **se guarda igual** y el adjunto cuenta como
   «no se pudo traer» (`adjuntos_fallidos`); antes se rechazaba todo el mensaje con 400.
 - `POST /herramienta` con `pasar_a_vendedora` devuelve `{texto_para_el_cliente, dentro_de_horario, urgente}`: **el texto que el bot

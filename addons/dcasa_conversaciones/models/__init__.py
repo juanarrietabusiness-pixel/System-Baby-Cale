@@ -31,6 +31,8 @@ from . import herramientas_importar_contactos
 from . import recompra, herramientas_recompra
 # Brian/MCP lee y mantiene el Conocimiento del bot, como la pantalla (solo Gerencia, 2026-12-04).
 from . import herramientas_conocimiento
+# El historial del sistema anterior en la ficha: Caleb y Brian lo leen; se carga por Brian/MCP (2026-12-07).
+from . import historial_previo, herramientas_importar_historial
 # El horario de la tienda en el sitio (Visítanos y el pie), de estos mismos ajustes (2026-11-13).
 from . import horario_sitio
 # Solo para el entorno de prueba.

@@ -61,6 +61,22 @@ def tapado(tipo, valor, crudo=''):
     return f'••{digitos[-2:]}' if digitos else '(sin celular)'
 
 
+def celular_de_la_fila(crudo):
+    """El celular de una fila como ``(tipo, valor)`` (``celulares.interpretar``: Panamá con o sin 507; otro país
+    completo, también con «00» delante), o ``(None, '')`` si no se entiende. Lo usa también ``importar_historial``."""
+    if isinstance(crudo, bool) or not isinstance(crudo, (str, int)):
+        return None, ''
+    digitos = re.sub(r'\D', '', str(crudo))
+    return celulares.interpretar(digitos[2:] if digitos.startswith('00') else str(crudo))
+
+
+def es_del_equipo(env, ficha):
+    """¿La ficha es de alguien del equipo (usuario, empleado o la empresa)? Esas no se tocan al importar."""
+    propias = env['res.company'].sudo().search([]).partner_id
+    ficha = ficha.sudo().with_context(active_test=True)
+    return bool(ficha.user_ids or ficha in propias or ('employee_ids' in ficha._fields and ficha.employee_ids))
+
+
 def _comparable(texto):
     return ' '.join(str(texto or '').lower().split())
 
@@ -173,11 +189,7 @@ class BrianHerramientasImportarContactos(models.AbstractModel):
         desconocidos = sorted(set(map(str, fila)) - set(CAMPOS_DE_LA_FILA))
         if desconocidos:
             raise _Omitida(f'campos que no existen: {", ".join(desconocidos)[:120]}')
-        crudo = fila.get('celular')
-        if isinstance(crudo, bool) or not isinstance(crudo, (str, int)):
-            raise _Omitida('celular inválido')
-        digitos = re.sub(r'\D', '', str(crudo))
-        tipo, valor = celulares.interpretar(digitos[2:] if digitos.startswith('00') else str(crudo))
+        tipo, valor = celular_de_la_fila(fila.get('celular'))
         if not tipo:
             raise _Omitida('celular inválido')
         datos = {'tipo': tipo, 'valor': valor}
@@ -202,9 +214,7 @@ class BrianHerramientasImportarContactos(models.AbstractModel):
         if not ficha:
             return {'ficha': None, 'nombre': '', 'etiquetas': set(), 'no_contactar': False, 'notas': ''}
         ficha = ficha.sudo().with_context(active_test=False)
-        propias = self.env['res.company'].sudo().search([]).partner_id
-        del_equipo = bool(ficha.with_context(active_test=True).user_ids or ficha in propias
-                          or ('employee_ids' in ficha._fields and ficha.with_context(active_test=True).employee_ids))
+        del_equipo = es_del_equipo(self.env, ficha)
         subtipo = self.env.ref('mail.mt_note')
         notas = self.env['mail.message'].sudo().search([
             ('model', '=', 'res.partner'), ('res_id', '=', ficha.id), ('message_type', '=', 'comment'),

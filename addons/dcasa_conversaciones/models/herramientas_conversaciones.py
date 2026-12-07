@@ -398,6 +398,9 @@ class BrianHerramientasConversaciones(models.AbstractModel):
             datos['nota_para_el_asistente'] = {'texto': _recortar(conv.nota_para_el_bot)}
         if conv.resumen_ia:
             datos['resumen_con_ia'] = {'texto': _recortar(conv.resumen_ia, 1500), 'hecho': cuando(conv.resumen_ia_en)}
+        # El historial del sistema anterior de su ficha (2026-12-07), recortado: un dato viejo, como sus mensajes.
+        if historial := conv.partner_id._dcasa_historial_para_brian():
+            datos['historial_previo'] = historial
         return datos
 
     @herramienta(
