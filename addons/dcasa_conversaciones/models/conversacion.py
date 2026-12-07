@@ -1116,8 +1116,10 @@ class DcasaConversacion(models.Model):
 
     def _usuarios_del_panel(self):
         grupo = self.env.ref(GRUPO_VENDEDORA)
-        # all_group_ids: la gerencia también es de ventas por herencia de grupos, aunque no lo tenga marcado.
-        return self.env['res.users'].sudo().search([('all_group_ids', 'in', grupo.ids), ('share', '=', False)])
+        # all_group_ids: la gerencia también es de ventas por herencia de grupos, aunque no lo tenga marcado. Solo
+        # personas: un agente de IA no es del equipo del panel (no recibe avisos ni turnos, no se le pasa nada).
+        return self.env['res.users'].sudo().search(
+            [('all_group_ids', 'in', grupo.ids), ('share', '=', False)])._dcasa_solo_personas()
 
     def _notificar_panel(self, evento, mensaje=None, activo=None):
         """Avisa por el bus de Odoo a las pantallas abiertas que algo cambió (mensaje nuevo, estado, etiquetas…).

@@ -51,6 +51,7 @@ class BrianHerramientasGenerales(models.AbstractModel):
                              'description': 'Opcional: general, ventas, catalogo, clientes, contabilidad o usuarios.'}},
         nivel='lectura',
         categoria='general',
+        agentes=True,
         ejemplos=['¿qué puedes hacer?', 'ayuda con contabilidad'],
     )
     def _h_ayuda(self, area=None):

@@ -2,6 +2,7 @@
 // `Authorization: Bearer <JUAN_WORKER_TOKEN>`; rutas.ts ya comprobó el token antes de llegar aquí.
 //
 //   POST /odoo/sugerir     → un borrador de respuesta para la vendedora (odoo-panel-sugerir.ts)
+//   POST /odoo/revisar     → la guardia de salida sobre un texto de un agente de IA o una persona, antes de enviarlo (odoo-panel-revisar.ts)
 //   POST /odoo/resumir     → el resumen de una conversación larga para la vendedora (odoo-panel-resumir.ts)
 //   POST /odoo/embeber     → la huella de significado de unos textos, para la búsqueda en el conocimiento (odoo-panel-embeber.ts)
 //   POST /odoo/buscar-foto → «Busca con una foto» de la tienda: solo el registro cerrado de la foto (odoo-panel-buscar-foto.ts)
@@ -18,6 +19,7 @@ import { manejarConexiones } from "./odoo-panel-conexiones";
 import { manejarCostos } from "./odoo-panel-costos";
 import { manejarEmbeber } from "./odoo-panel-embeber";
 import { manejarResumir } from "./odoo-panel-resumir";
+import { manejarRevisar } from "./odoo-panel-revisar";
 import { manejarSugerir } from "./odoo-panel-sugerir";
 import { manejarVozPanel } from "./odoo-panel-voz";
 import type { DepsRutas } from "./rutas";
@@ -27,6 +29,8 @@ export async function rutasDelPanel(ruta: string, req: Request, env: Env, d: Dep
   switch (ruta) {
     case "/odoo/sugerir":
       return manejarSugerir(req, env, d);
+    case "/odoo/revisar":
+      return manejarRevisar(req, d);
     case "/odoo/resumir":
       return manejarResumir(req, env, d);
     case "/odoo/embeber":

@@ -220,13 +220,15 @@ class SaleOrder(models.Model):
     @api.model
     def _dcasa_atienden_lo_sin_vendedora(self):
         """Quién recibe el aviso de un apartado sin vendedora: Caja (sin contar Gerencia); si nadie tiene Caja,
-        Gerencia. Solo usuarios internos activos."""
+        Gerencia. Solo usuarios internos activos y personas (un agente de IA no recibe avisos)."""
         caja = self.env.ref('dcasa_base.group_caja', raise_if_not_found=False)
         gerencia = self.env.ref('dcasa_base.group_gerencia', raise_if_not_found=False)
         Usuarios = self.env['res.users'].sudo()
         internos = [('share', '=', False), ('active', '=', True)]
         en_caja = Usuarios.search(internos + [('all_group_ids', 'in', caja.ids)]) if caja else Usuarios
+        en_caja = en_caja._dcasa_solo_personas()
         if gerencia:
             solo_caja = en_caja.filtered(lambda u: gerencia not in u.all_group_ids)
-            return solo_caja or Usuarios.search(internos + [('all_group_ids', 'in', gerencia.ids)])
+            return solo_caja or Usuarios.search(
+                internos + [('all_group_ids', 'in', gerencia.ids)])._dcasa_solo_personas()
         return en_caja

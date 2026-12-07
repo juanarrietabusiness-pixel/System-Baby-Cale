@@ -23,6 +23,7 @@ class BrianHerramientasGuia(models.AbstractModel):
         requeridos=['consulta'],
         nivel='lectura',
         categoria='general',
+        agentes=True,
         ejemplos=['¿por dónde empiezo para la declaración de renta?', '¿dónde cierro el mes?',
                   '¿cómo pago la planilla?', 'no sé qué hacer con el ITBMS', '¿dónde veo quién me debe?'],
     )

@@ -154,6 +154,13 @@ Meta). El par es único.
      → `{ok, texto, avisos, modelo}`: de 3 a 6 viñetas de lo que pasó, para quien recibe la conversación. Solo mensajes que viajaron por el
      canal (**nunca notas internas**), tarjetas y cédulas tapadas, modelo económico, sin herramientas; una cifra de dinero que no esté en
      la conversación se quita. **No envía ni escribe nada.** El gasto cuenta para el tope del mes.
+   * `POST /odoo/revisar` (2026-12-07, docs/AGENTES_IA.md) — `{texto, canal, precios_ok:[string], autor:"agente"|"persona"}`
+     → `{ok:true, texto, quitado:[string], avisos:[string]}`: la **guardia de salida** de Juan (`analizar` + `quitarGraves`) sobre lo
+     que un agente de IA le va a escribir a un cliente por el MCP. Quita cifras de dinero que no estén en `precios_ok` (los montos
+     que calculó Odoo), promesas, que diga que es una persona (con `autor:"agente"`), enlaces de pago y cuentas que no sean los de
+     Ajustes de Juan y las palabras prohibidas; arregla la forma. **No usa IA** (no gasta ni cuenta para el tope). Si no puede
+     revisar: `{ok:false, causa:"no_se_pudo_revisar"}` (400 · 405 · 413 · 500). Odoo **falla cerrado**: si la guardia quitó algo o
+     no contestó, no se envía nada (`juan/src/odoo-panel-revisar.ts`, `dcasa.juan.cliente.revisar_texto`).
    * `POST /odoo/embeber` — `{textos:[string]}` (1 a 8, ≤ 2000 letras) → `{ok, vectores:[[1024 números a 4 decimales]], dimensiones, modelo}`: la «huella de
      significado» que usa la búsqueda opcional en el conocimiento (`@cf/baai/bge-m3`). Sin binding `AI`: 503 `{ok:false, faltan:["AI"]}`. No envía ni escribe nada.
    * `GET /odoo/costos` — `{ok, mes, gasto_usd, turnos, tope_usd, por_modelo:[{modelo,usd,turnos,estimado}], modelos_sin_precio,
@@ -714,6 +721,7 @@ Base: ajuste `dcasa_conversaciones.juan_url` o variable `JUAN_URL` (https; `http
 |---|---|---|
 | `POST /odoo/enviar` | `{canal, id_externo, autor:"vendedora"\|"bot", texto?, adjuntos?[{tipo, url, nombre, mime}], id_envio?, responde_a?}` (`"bot"`: Odoo a nombre del asistente, no lo calla) | `200 {ok, id_mensaje, repetido?:true, partes?:[{id_canal, tipo, texto?}]}` |
 | `POST /odoo/estado` | `{canal, id_externo, estado:"humano"\|"bot", pausada_hasta?, nota_para_el_bot?}` | `200 {ok}` |
+| `POST /odoo/revisar` | `{texto, canal, precios_ok:[string], autor:"agente"\|"persona"}` (lo que un agente de IA va a mandar por el MCP) | `200 {ok:true, texto, quitado, avisos}` · `400/405/413/500 {ok:false, causa:"no_se_pudo_revisar"}`. Sin IA. Odoo no envía nada si `quitado` no viene vacío o si no hubo respuesta |
 | `POST /odoo/seguimiento` | `{conversacion_id, canal, id_externo, numero:1\|2, contexto:{interes, ultimo_mensaje_ts}}` | `200 {ok:true, resultado:"enviado"\|"descartado"\|"pospuesto", motivo?}` · `502 {ok:false, error}` |
 | `GET /odoo/salud` | | `200 {ok, mensaje, version, entorno, secretos_faltantes, ia, canales:{<canal>:{activo, configurado, faltan, conectado, detalle?}}, gasto_ia_mes_usd, mes, tope_usd, tope_alcanzado, problemas, avisos}`. `mes` = «AAAA-MM» (hora de Panamá) del acumulado; `gasto_ia_mes_usd` es `null` (con un aviso) si el Worker no pudo leer su contador, nunca un 0 inventado (2026-11-12) |
 
@@ -950,7 +958,7 @@ Un despliegue nuevo **nunca borra** lo que pegaste en el panel (secretos ni vari
 La versión con más detalle (con staging, tope, estado de la IA y avisos) está en
 `GET /odoo/salud`, que pide `Authorization: Bearer <JUAN_WORKER_TOKEN>`.
 
-La pantalla de Odoo usa además `POST /odoo/sugerir`, `POST /odoo/resumir`, `POST /odoo/embeber` (huellas de significado, con Workers AI; sin el binding `AI` contesta 503), `POST /odoo/buscar-foto` («Busca con una foto» de la tienda), `GET /odoo/costos`, `GET /odoo/qr`, `POST /odoo/reiniciar` y
+La pantalla de Odoo usa además `POST /odoo/sugerir`, `POST /odoo/resumir`, `POST /odoo/revisar` (la guardia de salida para los agentes de IA, sin IA), `POST /odoo/embeber` (huellas de significado, con Workers AI; sin el binding `AI` contesta 503), `POST /odoo/buscar-foto` («Busca con una foto» de la tienda), `GET /odoo/costos`, `GET /odoo/qr`, `POST /odoo/reiniciar` y
 `POST /odoo/desvincular` (`juan/src/odoo-panel*.ts`), con el mismo token. Ninguna imprime el QR ni una clave en los logs, y los errores
 llegan a Odoo con un texto genérico (sin detalles internos).
 

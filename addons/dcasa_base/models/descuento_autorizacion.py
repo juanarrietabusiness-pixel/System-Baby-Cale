@@ -96,10 +96,11 @@ class DcasaDescuentoAutorizacion(models.Model):
 
     @api.model
     def _aprobadores(self):
-        """Quienes autorizan: los usuarios internos activos sin tope (Gerencia o Ventas administrador)."""
+        """Quienes autorizan: los usuarios internos activos sin tope (Gerencia o Ventas administrador) que son personas
+        (a un agente de IA no se le manda clave)."""
         grupo = self.env.ref(GRUPO_APRUEBA)
         return self.env['res.users'].sudo().search([
-            ('share', '=', False), ('active', '=', True), ('all_group_ids', 'in', grupo.ids)])
+            ('share', '=', False), ('active', '=', True), ('all_group_ids', 'in', grupo.ids)])._dcasa_solo_personas()
 
     @api.model
     def _hash(self, autorizacion_id, usuario_id, codigo):
@@ -301,7 +302,11 @@ class DcasaDescuentoAutorizacion(models.Model):
     # ------------------------------------------------------------------
 
     def _dcasa_exigir_gerencia(self):
-        if not (self.env.su or self.env.user.has_group(GRUPO_APRUEBA) or self.env.user.has_group('base.group_system')):
+        usuario = self.env.user
+        # Un agente de IA nunca aprueba ni rechaza un descuento, ni en sudo: lo decide una persona.
+        persona = bool(usuario._dcasa_solo_personas())
+        aprueba = self.env.su or usuario.has_group(GRUPO_APRUEBA) or usuario.has_group('base.group_system')
+        if not persona or not aprueba:
             raise AccessError(self.env._('Aprobar o rechazar un descuento lo hace solo Gerencia.'))
 
     def action_aprobar(self):

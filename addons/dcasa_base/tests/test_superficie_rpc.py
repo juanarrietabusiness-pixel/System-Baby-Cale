@@ -79,6 +79,11 @@ COMISION_WEB_BLOQUEO = ('Solo BLOQUEA: lo guardado en la comisión web (versione
 COMISION_WEB_ACCION = ('Solo devuelve una acción de ventana con lo que rige hoy ya escrito; no lee ni escribe datos '
                        'delicados: abrirla sin el permiso del modelo no muestra nada (ACL de «Administra la nómina»).')
 
+AGENTES_IA = ('Pantalla «Agentes de IA» (Brian): exige Gerencia o administración y nunca un agente (_exigir_jefe, '
+              'AccessError) en el servidor ANTES de tocar nada; el sudo solo escribe el usuario técnico del agente, su '
+              'llave de alcance «brian» y el libro de movimientos (que nadie edita ni borra); la llave se muestra una '
+              'sola vez y no se guarda en ningún campo, mensaje ni registro.')
+
 # (módulo, modelo, método): motivo por el que puede llamarse por RPC.
 LISTA_BLANCA = {
     # --- dcasa_base -------------------------------------------------------------------------
@@ -919,6 +924,13 @@ LISTA_BLANCA = {
     ('dcasa_brian', 'brian.accion', 'write'): 'Bloquea: la auditoría no se edita.',
     ('dcasa_brian', 'brian.accion', 'unlink'): 'Bloquea: la auditoría no se borra.',
     ('dcasa_brian', 'brian.accion', 'argumentos_dict'): SIN_SUDO,
+    ('dcasa_brian', 'brian.accion', 'action_permitir_de_agente'):
+        'Botón del registro (agentes de IA): check_access("read") (regla: Gerencia ve las acciones de los agentes) y '
+        'luego confirmar_de_agente, que exige a una persona de Gerencia o un administrador, nunca al propio agente ni '
+        'a otro agente, ANTES de correr la acción con los permisos del agente.',
+    ('dcasa_brian', 'brian.accion', 'action_rechazar_de_agente'):
+        'Botón del registro (agentes de IA): check_access("read") y luego rechazar_de_agente, con las mismas '
+        'comprobaciones que permitir; solo cierra la acción, no hace nada más.',
     ('dcasa_brian', 'res.config.settings', 'set_values'): OVERRIDE + ' res.config.settings es solo de administradores.',
     ('dcasa_brian', 'res.config.settings', 'action_dcasa_brian_probar'): 'Exige base.group_system (gasta la clave).',
     ('dcasa_brian', 'brian.telegram.enlace', 'action_vincular'): 'Genera el código del propio usuario interno.',
@@ -929,6 +941,27 @@ LISTA_BLANCA = {
     ('dcasa_brian', 'res.users', 'write'):
         OVERRIDE + ' Después del write estándar (que ya exige permisos), si se archiva al usuario apaga sus chats de '
                    'Telegram; no devuelve datos.',
+    # Pantalla «Agentes de IA» (2026-12-07): crear, ver y quitar agentes y sus llaves, y el botón rojo.
+    ('dcasa_brian', 'brian.agente.ia', 'action_ver'): AGENTES_IA + ' Solo abre la ficha para mirarla.',
+    ('dcasa_brian', 'brian.agente.ia', 'action_renovar_llave'):
+        AGENTES_IA + ' Solo abre el asistente de la fecha: no cambia nada.',
+    ('dcasa_brian', 'brian.agente.ia', 'action_quitar_llaves'): AGENTES_IA + ' Quita todas las llaves del agente.',
+    ('dcasa_brian', 'brian.agente.ia', 'action_desactivar'):
+        AGENTES_IA + ' Archiva al usuario y quita sus llaves; no borra nada.',
+    ('dcasa_brian', 'brian.agente.ia.evento', 'create'):
+        'Bloquea: el libro de los agentes solo lo escribe el sistema (ACL solo lectura).',
+    ('dcasa_brian', 'brian.agente.ia.evento', 'write'): 'Bloquea: el libro de los agentes no se edita.',
+    ('dcasa_brian', 'brian.agente.ia.evento', 'unlink'): 'Bloquea: el libro de los agentes no se borra.',
+    ('dcasa_brian', 'brian.agente.ia.panel', 'action_abrir'):
+        AGENTES_IA + ' Crea la ficha de los usuarios agente que falten y abre la pantalla.',
+    ('dcasa_brian', 'brian.agente.ia.panel', 'action_crear_agente'):
+        AGENTES_IA + ' Solo abre el asistente de crear agente.',
+    ('dcasa_brian', 'brian.agente.ia.panel', 'action_pausar'): AGENTES_IA + ' Pausar es de Gerencia y administración.',
+    ('dcasa_brian', 'brian.agente.ia.panel', 'action_reanudar'): AGENTES_IA + ' Reanudar es solo de Gerencia.',
+    ('dcasa_brian', 'brian.agente.ia.crear', 'action_crear'):
+        ASISTENTE + ' ' + AGENTES_IA + ' Crea el usuario y UNA llave de alcance «brian».',
+    ('dcasa_brian', 'brian.agente.ia.renovar', 'action_renovar'):
+        ASISTENTE + ' ' + AGENTES_IA + ' Crea la llave nueva y quita las anteriores.',
     # --- dcasa_conversaciones (Juan, el asistente de clientes) ---------------------------------
     # Todo lo que escribe con sudo() (registrar mensajes, estado, seguimiento, tokens) es privado (_ o @api.private)
     # y solo lo llama la API /dcasa/juan/v1 (con token) o el propio módulo. Lo público de abajo:
@@ -1020,6 +1053,8 @@ LISTA_BLANCA = {
         'Bloquea: un pago de la IA no se edita (solo su anulación, por el panel con sudo); el ACL no da escritura.',
     ('dcasa_conversaciones', 'dcasa.juan.pago.ia', 'unlink'):
         'Bloquea: un pago de la IA no se borra, se anula con motivo.',
+    ('dcasa_conversaciones', 'dcasa.mensaje', 'create'):
+        OVERRIDE + ' Solo FRENA: un agente de IA no le escribe a quien pidió «No contactar»; sin sudo() al crear.',
     ('dcasa_conversaciones', 'dcasa.mensaje', 'write'): 'Bloquea: el historial de la conversación no se edita.',
     ('dcasa_conversaciones', 'dcasa.mensaje', 'unlink'):
         OVERRIDE + ' Tras el unlink estándar (ACL y reglas de registro) borra con sudo la copia del mensaje en la '
@@ -1472,7 +1507,7 @@ LISTA_BLANCA = {
 }
 
 # Modelos abstractos sin ACL: por RPC no se puede llamar NINGÚN método suyo (S-09).
-SIN_SUPERFICIE = ('brian.herramientas', 'brian.proveedores', 'brian.politica', 'dcasa.mantenimiento',
+SIN_SUPERFICIE = ('brian.herramientas', 'brian.proveedores', 'brian.politica', 'brian.agentes', 'dcasa.mantenimiento',
                   'dcasa.fe.pac', 'dcasa.fe.pac.simulado', 'dcasa.correo', 'dcasa.existencias.alertas')
 
 

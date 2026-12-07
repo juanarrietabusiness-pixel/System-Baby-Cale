@@ -1,0 +1,41 @@
+// Pantalla «Agentes de IA» — la NOCHE de ``scss/agentes.scss`` con la marca de Baby Caleb de noche: navy profundo de
+// fondo (poco saturado), letra crema, el naranja de acento (letra naranja clara y el relleno del botón principal, con
+// letra navy encima) y el verde salvia para lo secundario. Los mismos valores que ``tokens.dark.scss`` del panel. Plano:
+// sin degradados ni sombras. Solo entra en el paquete oscuro (``web.assets_web_dark``, ver el manifiesto) y va DESPUÉS de
+// la hoja clara, para pisar sus variables; vive en esta carpeta aparte para que el comodín de la hoja clara no la
+// alcance. Cada par letra/fondo pasa el contraste AA (4.5:1): ``test_agentes_marca.py`` lo mide.
+.o_dcasa_agentes,
+.modal:has(.o_dcasa_agentes) {
+    --ag-azul: #F1A86E;            // letra naranja clara sobre el oscuro
+    --ag-azul-fuerte: #F9F6ED;
+    --ag-marino: #F2EFE5;
+    --ag-azul-borde: #6A9376;
+    --ag-azul-100: #2C3F3F;
+    --ag-azul-suave: #1E2B36;
+    --ag-relleno: #EE924A;         // el naranja de relleno (letra navy encima)
+    --ag-relleno-2: #F1A86E;
+    --ag-en-relleno: #1B3246;
+
+    --ag-fondo: #0F161C;
+    --ag-superficie: #162129;
+    --ag-nieve: #1E2B36;
+    --ag-perla: #1E2B36;
+    --ag-linea: #313E49;
+    --ag-linea-fuerte: #7C8790;
+
+    --ag-tinta: #F2EFE5;
+    --ag-tinta-2: #C6C6BF;
+    --ag-tinta-3: #A7A9A5;
+
+    --ag-bien: #91C9A2;
+    --ag-bien-fondo: #1F3A31;
+    --ag-bien-linea: #2F5A49;
+    --ag-mal: #FF9D96;
+    --ag-mal-fondo: #3A2430;
+    --ag-mal-linea: #6B3A44;
+    --ag-falta: #E6B866;
+    --ag-falta-fondo: #3D3322;
+    --ag-falta-linea: #6B5730;
+
+    --ag-foco: #F9F6ED;
+}

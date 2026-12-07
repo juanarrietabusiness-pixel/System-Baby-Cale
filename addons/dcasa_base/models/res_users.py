@@ -48,6 +48,12 @@ class ResUsers(models.Model):
             return False
         return not any(usuario.has_group(grupo) for grupo in VEN_TODO)
 
+    def _dcasa_solo_personas(self):
+        """De estos usuarios, las PERSONAS: las que reciben avisos, actividades y claves, cuentan como Caja, Gerencia o
+        vendedora, aprueban descuentos y cobran. De fábrica, todos; ``dcasa_brian`` quita a los agentes de IA (un
+        agente nunca cuenta como Caja ni como persona: docs/AGENTES_IA.md)."""
+        return self
+
     # ------------------------------------------------------------------
     # El interruptor «Cada vendedora ve solo sus documentos»
     # ------------------------------------------------------------------
@@ -137,7 +143,7 @@ class ResUsers(models.Model):
         gerencia = self.env.ref('dcasa_base.group_gerencia', raise_if_not_found=False)
         if not caja:
             return False
-        con_caja = self.sudo().search([('share', '=', False), ('all_group_ids', 'in', caja.ids)])
+        con_caja = self.sudo().search([('share', '=', False), ('all_group_ids', 'in', caja.ids)])._dcasa_solo_personas()
         if gerencia:
             con_caja = con_caja.filtered(lambda u: gerencia not in u.all_group_ids)
         if con_caja:

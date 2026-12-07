@@ -26,6 +26,7 @@
 | Los canales de Juan: WhatsApp por la API oficial, Telegram, conectar Messenger e Instagram | [JUAN_CANALES.md](JUAN_CANALES.md) |
 | Usar a Sofía, la asistente del CRM (propone a quién escribirle; una persona aprueba) | [SOFIA.md](SOFIA.md) |
 | Usar Brian, el asistente del panel | [BRIAN.md](BRIAN.md) |
+| Poner a trabajar agentes de IA (Grok Bot, Muse, Claude…) por el MCP, con su llave y el botón rojo | [AGENTES_IA.md](AGENTES_IA.md) |
 | Poner el logo, el ícono y los colores de la empresa en el panel (Ajustes › Marca del panel; la web no cambia) | [MARCA_DEL_PANEL.md](MARCA_DEL_PANEL.md) |
 | La puerta del equipo `/master` (cómo comprobarla y cuándo encenderla) | [PUERTA_MASTER.md](PUERTA_MASTER.md) |
 | Activar el doble factor y entender la puerta del equipo | [SEGURIDAD_ACCESO.md](SEGURIDAD_ACCESO.md) |
@@ -71,7 +72,7 @@
 | `dcasa_equipo` | [EQUIPO.md](EQUIPO.md) |
 | `dcasa_migracion` | [MIGRACION.md](MIGRACION.md) |
 | `dcasa_fe_pa` (factura electrónica, apagado y sin instalar) | [FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md) |
-| `dcasa_brian` | [BRIAN.md](BRIAN.md) |
+| `dcasa_brian` | [BRIAN.md](BRIAN.md) · [AGENTES_IA.md](AGENTES_IA.md) (agentes de IA) |
 | `dcasa_correo` (correo a clientes por Resend; encendido en producción desde el 2026-10-27) | [CORREO.md](CORREO.md) |
 | `dcasa_meta_catalogo` (catálogo para Meta por URL, apagado de fábrica) | [META_CATALOGO.md](META_CATALOGO.md) |
 | `dcasa_buscar_foto` («Busca con una foto» en la tienda, encendido de fábrica) | [CATALOGO.md › Busca con una foto](CATALOGO.md#busca-con-una-foto) |

@@ -22,6 +22,20 @@ Solo si un administrador activa el parámetro ``dcasa_brian.mcp_permite_confirma
 defecto apagado), MCP publica además la herramienta ``confirmar_accion`` (marcada
 ``destructiveHint``), para clientes que piden aprobación humana en cada llamada. La
 herramienta ``rechazar_accion`` está siempre: descartar nunca hace daño.
+
+Agentes de IA (docs/AGENTES_IA.md)
+----------------------------------
+Una llave de un **usuario agente** (miembro de un grupo marcado como agente, ``agentes.py``) solo ve y corre las
+herramientas con ``agentes=True``: ``tools/list`` ya las trae filtradas. Un agente NUNCA confirma lo suyo: a él
+``confirmar_accion`` no se le ofrece aunque el parámetro esté encendido, y las acciones sensibles que propone las
+confirma una persona (de Gerencia o un administrador) en el panel o por Telegram; queda ``confirmado_por``.
+Con ``dcasa_brian.agentes_pausados`` encendido, lo que escribe un agente se rechaza (las lecturas siguen). La llave de
+un agente tiene que ser con alcance ``brian``: una global se rechaza (403), salvo ``dcasa_brian.agentes_llave_global``.
+
+Cada ``tools/call`` lleva el estado del turno (``brian_turno_estado``: ``canal='mcp'``, ``agente`` y ``texto_externo``)
+para que la defensa contra instrucciones escondidas en lo que escribe un cliente funcione también por MCP: después de
+leer texto de clientes (una herramienta ``texto_externo``), por unos minutos lo de construcción pide visto bueno
+(``estado_de_turno_mcp``).
 """
 import json
 import logging
@@ -201,9 +215,27 @@ class BrianMCP(http.Controller):
             _logger.info('Brian/MCP: clave de API rechazada desde %s', ip)
             raise _Rechazo(401, -32001, 'Clave de API inválida o vencida.',
                            encabezados={'WWW-Authenticate': desafio + ', error="invalid_token"'})
+        self._exigir_llave_con_alcance(env, usuario, clave)
         request.update_env(user=usuario.id)
         request.update_context(lang=usuario.lang, tz=usuario.tz)
         return request.env.user
+
+    def _exigir_llave_con_alcance(self, env, usuario, clave):
+        """La llave de un agente de IA tiene que ser con alcance ``brian``. Una llave global (sin alcance) sirve en toda
+        la API de Odoo (``/json/2``, ``/web/dataset/call_kw``…) con los permisos del usuario: el agente se saltaría la
+        lista de herramientas permitidas y lo que está bloqueado siempre. Una llave global pasa por cualquier alcance, y
+        una con alcance ``brian`` no: así se distingue. ``dcasa_brian.agentes_llave_global`` en verdadero lo permite
+        (no se recomienda; apagado de fábrica)."""
+        if not usuario._brian_es_agente():
+            return
+        if str2bool(env['ir.config_parameter'].get_param('dcasa_brian.agentes_llave_global') or 'False',
+                    default=False):
+            return
+        if env['res.users.apikeys']._check_credentials(scope='brian_solo_las_globales', key=clave):
+            _logger.warning('Brian/MCP: llave global de un agente de IA rechazada (usuario %s).', usuario.login)
+            raise _Rechazo(403, -32001, 'La llave de un agente de IA tiene que ser con alcance «brian»: una llave '
+                                        'global abriría toda la API de Odoo con los permisos del agente. Pídele a un '
+                                        'administrador que la cree con alcance «brian».')
 
     def _leer(self):
         largo = request.httprequest.content_length
@@ -242,7 +274,8 @@ class BrianMCP(http.Controller):
 
     def _extras(self):
         extras = [HERRAMIENTAS_MCP['rechazar_accion']]
-        if self._permite_confirmar():
+        # Un agente de IA nunca confirma: ni lo suyo ni lo de otro (lo confirma una persona).
+        if self._permite_confirmar() and not request.env.user._brian_es_agente():
             extras.append(HERRAMIENTAS_MCP['confirmar_accion'])
         return extras
 
@@ -289,18 +322,27 @@ class BrianMCP(http.Controller):
         if nombre not in {h['name'] for h in Herramientas.catalogo()}:
             raise _Rechazo(200, -32602, f'Herramienta desconocida: {nombre}.')
 
+        # El estado del turno: sin él, ``texto_externo`` (lo que escribe un cliente podría traer instrucciones) no
+        # hacía nada por MCP. Lo llena ``ejecutar``; ``estado_de_turno_mcp`` arrastra lo leído en los últimos minutos.
+        Herramientas = Herramientas.with_context(brian_canal='mcp',
+                                                 brian_turno_estado=Herramientas.estado_de_turno_mcp())
         resultado = Herramientas.ejecutar(nombre, argumentos, canal='mcp')
         if resultado.get('ok'):
             return self._resultado(resultado.get('datos') or {})
         if resultado.get('requiere_confirmacion'):
             aviso = self._avisar_telegram(resultado)
-            donde = 'en Telegram (te llegó el aviso) o en el panel' if aviso else 'en el panel de Odoo'
+            if request.env.user._brian_es_agente():
+                donde = 'en el panel de Odoo' + (' (ya le avisamos por Telegram a quien confirma)' if aviso else '')
+                quien = 'Una persona de Gerencia o un administrador (tú no puedes)'
+            else:
+                donde = 'en Telegram (te llegó el aviso) o en el panel' if aviso else 'en el panel de Odoo'
+                quien = 'Una persona'
             return self._resultado({
                 'ok': False,
                 'requiere_confirmacion': True,
                 'accion_id': resultado['accion_id'],
                 'resumen': resultado.get('resumen'),
-                'mensaje': (f'Acción sensible: no se ejecutó. Una persona debe confirmarla {donde}. '
+                'mensaje': (f'Acción sensible: no se ejecutó. {quien} debe confirmarla {donde}. '
                             f'Resumen: {resultado.get("resumen")}'),
             }, True)
         return self._resultado({'ok': False, 'error': resultado.get('error')}, True)
@@ -308,7 +350,12 @@ class BrianMCP(http.Controller):
     def _avisar_telegram(self, resultado):
         try:
             with request.env.cr.savepoint():
-                return request.env['brian.telegram.enlace'].notificar_confirmacion(
+                enlaces = request.env['brian.telegram.enlace']
+                if request.env.user._brian_es_agente():
+                    # El agente no tiene a quién pedirle permiso por Telegram: se le avisa a las personas que confirman.
+                    return enlaces.notificar_confirmacion_de_agente(
+                        request.env.user, resultado['accion_id'], resultado.get('resumen') or '')
+                return enlaces.notificar_confirmacion(
                     request.env.user, resultado['accion_id'], resultado.get('resumen') or '')
         except Exception:  # noqa: BLE001 — el aviso es opcional
             _logger.exception('Brian/MCP: no se pudo avisar por Telegram')
