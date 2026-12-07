@@ -177,7 +177,14 @@ class BrianHerramientasClientes(models.AbstractModel):
             ficha['socio'] = {'codigo': partner.dcasa_socio_codigo, 'puntos': partner.dcasa_saldo,
                               'estado': dict(partner._fields['dcasa_socio_estado'].selection).get(
                                   partner.dcasa_socio_estado, '')}
+        ficha.update(self._b_ver_cliente_extra(partner))
         return ficha
+
+    @api.model
+    def _b_ver_cliente_extra(self, partner):
+        """Lo que otros módulos suman a ``ver_cliente`` (p. ej. el historial del sistema anterior, en
+        ``dcasa_conversaciones``). Aquí, nada."""
+        return {}
 
     @herramienta(
         nombre='clientes_que_deben',

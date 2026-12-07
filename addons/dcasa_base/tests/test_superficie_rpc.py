@@ -1076,6 +1076,14 @@ LISTA_BLANCA = {
     ('dcasa_conversaciones', 'res.partner', 'action_dcasa_ver_conversaciones'):
         'Devuelve la acción que abre el chat del contacto; busca su conversación con los permisos de quien llama y '
         'no escribe nada.',
+    # El historial del sistema anterior (2026-12-07): lo lee el equipo; solo Gerencia o un administrador lo cambia.
+    ('dcasa_conversaciones', 'res.partner', 'create'):
+        OVERRIDE + ' IMPIDE crear una ficha con historial del sistema anterior a quien no es Gerencia ni administrador '
+                   '(AccessError antes de escribir); sin sudo para escribir (solo para la nota de la ficha).',
+    ('dcasa_conversaciones', 'res.partner', 'write'):
+        OVERRIDE + ' IMPIDE cambiar el historial del sistema anterior a quien no es Gerencia ni administrador '
+                   '(AccessError antes de escribir; reenviar el mismo texto no es un cambio); sin sudo para escribir '
+                   '(solo para leer el de antes y dejar la nota de la ficha).',
     ('dcasa_conversaciones', 'crm.lead', 'action_dcasa_abrir_chat'):
         'Devuelve la acción que abre el chat de la oportunidad; la conversación se busca con los permisos de quien '
         'llama y no escribe nada.',
