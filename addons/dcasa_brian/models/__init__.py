@@ -1,5 +1,5 @@
 # Núcleo: registro de herramientas, política, auditoría, proveedores de IA y conversación.
-from . import registro, politica, accion, uso, proveedores, conversacion, ajustes, telegram, importacion, voz
+from . import registro, agentes, politica, accion, uso, proveedores, conversacion, ajustes, telegram, importacion, voz
 # Herramientas por área (cada archivo agrega métodos @herramienta a brian.herramientas).
 from . import herramientas_generales, herramientas_ventas, herramientas_catalogo, \
     herramientas_contabilidad, herramientas_clientes, herramientas_usuarios, herramientas_importacion, \
@@ -13,3 +13,9 @@ from . import herramientas_pantallas, herramientas_asistentes, herramientas_meta
 from . import herramientas_marca
 # Archivar y unir fichas de clientes, con confirmación (2026-12-02).
 from . import herramientas_fichas
+# Agentes de IA por el MCP: pausar y reanudar (ver docs/AGENTES_IA.md).
+from . import herramientas_agentes
+# Pantalla «Agentes de IA»: crear, ver y quitar agentes y sus llaves (2026-12-06).
+from . import agente_ia, agente_ia_asistentes
+# Las llaves de API de un agente de IA: solo con alcance «brian» (no sirven en /json/2, xmlrpc ni call_kw).
+from . import apikeys

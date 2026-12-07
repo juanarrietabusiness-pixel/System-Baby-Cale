@@ -61,6 +61,14 @@ class BrianAccion(models.Model):
     con_adjuntos = fields.Boolean(
         'Turno con adjuntos', readonly=True,
         help='Se pidió en un mensaje que traía archivos o fotos (contenido de terceros).')
+    agente = fields.Boolean(
+        'De un agente de IA', readonly=True, index='btree_not_null',
+        help='La pidió un usuario agente (un agente de IA por el MCP): sus acciones sensibles las confirma una '
+             'persona.')
+    confirmado_por = fields.Many2one(
+        'res.users', 'Permitida por', readonly=True, copy=False, ondelete='set null',
+        help='La persona (de Gerencia o un administrador) que permitió la acción sensible de '
+             'un agente. Solo la escribe el sistema, al confirmar.')
 
     # ------------------------------------------------------------------
     # API del sistema (usada por registro.py). Privada: escribe con sudo, así que por RPC
@@ -83,14 +91,17 @@ class BrianAccion(models.Model):
             'conversacion_id': conversacion or False,
             'con_adjuntos': bool(self.env.context.get('brian_turno_con_adjuntos')),
             'privado': bool(spec.get('privado')),
+            'agente': bool(self.env.user._brian_es_agente()),
         }
         # sudo conserva el uid: create_uid queda como el usuario que conversa.
         return self.sudo().with_context(**{_CLAVE_SISTEMA: True}).create(valores).sudo(False)
 
     @api.private
-    def marcar(self, estado, error=None, resultado=None, resumen=None, duracion_ms=None):
+    def marcar(self, estado, error=None, resultado=None, resumen=None, duracion_ms=None, confirmado_por=None):
         """Cambia el estado de la acción (solo el sistema)."""
         valores = {'estado': estado}
+        if confirmado_por is not None:
+            valores['confirmado_por'] = confirmado_por
         if duracion_ms is not None:
             valores['duracion_ms'] = duracion_ms
         if error is not None:
@@ -160,3 +171,31 @@ class BrianAccion(models.Model):
             return json.loads(self.argumentos or '{}')
         except ValueError:
             return {}
+
+    # ------------------------------------------------------------------
+    # Las acciones sensibles de un agente las decide una persona (botones del registro)
+    # ------------------------------------------------------------------
+
+    def action_permitir_de_agente(self):
+        """«Permitir» la acción sensible que propuso un agente de IA: la corre como el agente y queda
+        ``confirmado_por``. Lo comprueba el servidor (``confirmar_de_agente``): solo una persona de Gerencia o un
+        administrador, y nunca el propio agente."""
+        self.ensure_one()
+        self.check_access('read')
+        resultado = self.env['brian.herramientas'].confirmar_de_agente(self.id)
+        return self._aviso_de_decision(resultado, self.env._('Listo: la acción se hizo.'))
+
+    def action_rechazar_de_agente(self):
+        """«Rechazar» la acción sensible de un agente: no se hace nada y queda dicho quién la rechazó."""
+        self.ensure_one()
+        self.check_access('read')
+        resultado = self.env['brian.herramientas'].rechazar_de_agente(self.id)
+        return self._aviso_de_decision(resultado, self.env._('Listo: la acción se rechazó, no se hizo nada.'))
+
+    def _aviso_de_decision(self, resultado, bien):
+        ok = bool(resultado.get('ok'))
+        return {'type': 'ir.actions.client', 'tag': 'display_notification', 'params': {
+            'title': self.env._('Acción de un agente'),
+            'message': bien if ok else (resultado.get('error') or self.env._('No se pudo.')),
+            'type': 'success' if ok else 'warning', 'sticky': not ok,
+            'next': {'type': 'ir.actions.client', 'tag': 'reload'}}}

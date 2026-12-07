@@ -8,3 +8,15 @@ access_brian_accion_usuario,brian.accion usuario,model_brian_accion,base.group_u
 access_brian_importacion_vendedora,brian.importacion vendedora,model_brian_importacion,sales_team.group_sale_salesman,1,0,0,0
 access_brian_importacion_linea_vendedora,brian.importacion.linea vendedora,model_brian_importacion_linea,sales_team.group_sale_salesman,1,0,0,0
 access_brian_uso_admin,brian.uso admin,model_brian_uso,base.group_system,1,0,0,0
+access_brian_agente_ia_gerencia,brian.agente.ia gerencia,model_brian_agente_ia,sales_team.group_sale_manager,1,0,0,0
+access_brian_agente_ia_admin,brian.agente.ia admin,model_brian_agente_ia,base.group_system,1,0,0,0
+access_brian_agente_ia_evento_gerencia,brian.agente.ia.evento gerencia,model_brian_agente_ia_evento,sales_team.group_sale_manager,1,0,0,0
+access_brian_agente_ia_evento_admin,brian.agente.ia.evento admin,model_brian_agente_ia_evento,base.group_system,1,0,0,0
+access_brian_agente_ia_panel_gerencia,brian.agente.ia.panel gerencia,model_brian_agente_ia_panel,sales_team.group_sale_manager,1,1,1,1
+access_brian_agente_ia_panel_admin,brian.agente.ia.panel admin,model_brian_agente_ia_panel,base.group_system,1,1,1,1
+access_brian_agente_ia_crear_gerencia,brian.agente.ia.crear gerencia,model_brian_agente_ia_crear,sales_team.group_sale_manager,1,1,1,1
+access_brian_agente_ia_crear_admin,brian.agente.ia.crear admin,model_brian_agente_ia_crear,base.group_system,1,1,1,1
+access_brian_agente_ia_renovar_gerencia,brian.agente.ia.renovar gerencia,model_brian_agente_ia_renovar,sales_team.group_sale_manager,1,1,1,1
+access_brian_agente_ia_renovar_admin,brian.agente.ia.renovar admin,model_brian_agente_ia_renovar,base.group_system,1,1,1,1
+access_brian_agente_ia_llave_gerencia,brian.agente.ia.llave gerencia,model_brian_agente_ia_llave,sales_team.group_sale_manager,1,0,1,0
+access_brian_agente_ia_llave_admin,brian.agente.ia.llave admin,model_brian_agente_ia_llave,base.group_system,1,0,1,0

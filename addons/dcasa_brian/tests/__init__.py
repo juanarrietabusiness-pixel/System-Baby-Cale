@@ -34,3 +34,7 @@ from . import test_promo_par
 from . import test_existencias_variante_brian
 from . import test_telegram_avisos
 from . import test_fichas_brian
+from . import test_agentes_mcp
+from . import test_agentes_pantalla
+from . import test_herramientas_que_confirman
+from . import test_agentes_marca

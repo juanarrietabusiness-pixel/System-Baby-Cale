@@ -21,9 +21,13 @@ from datetime import timedelta
 
 from odoo import api, fields, models
 
+from .agentes import MENSAJE_PAUSA
 from .registro import BrianError, normalizar
 
 LIMITE_POR_MINUTO = 30
+# Cómo empieza la pregunta que una herramienta arma COMPLETA en voz del agente («🤖 El agente «Grok Bot» te pide permiso
+# para…»): Telegram la manda tal cual, sin el encabezado de siempre ni el «Detalle exacto» con los datos crudos.
+PREGUNTA_DE_AGENTE = '🤖 El agente «'
 
 # Nunca se borran (se corrigen con asientos contrarios, por una persona).
 MODELOS_NO_BORRABLES = {
@@ -72,6 +76,7 @@ class BrianPolitica(models.AbstractModel):
         """Lanza ``BrianError`` si la acción no se puede hacer. No devuelve nada útil."""
         argumentos = argumentos or {}
         self.limite_por_minuto()
+        self.verificar_agente(spec, argumentos)
         modelo = argumentos.get('modelo') or argumentos.get('model')
         if isinstance(modelo, str) and modelo in MODELOS_TECNICOS:
             raise BrianError(self.env._('No trabajo con «%s»: es configuración técnica del sistema.', modelo))
@@ -83,6 +88,52 @@ class BrianPolitica(models.AbstractModel):
         if propia:
             propia(argumentos)
         return True
+
+    @api.private
+    @api.model
+    def verificar_agente(self, spec, argumentos=None):
+        """Las reglas de los agentes de IA (``agentes.py``); no hacen nada para un usuario normal.
+
+        En este orden: lo bloqueado SIEMPRE (confirmar pagos, descuentos por encima del tope, borrar o editar el
+        historial: aunque la herramienta diga ``agentes=True``), la lista permitida (``agentes=True``) y la pausa de
+        los agentes (``dcasa_brian.agentes_pausados``): corta lo que ESCRIBE (construcción y sensibles); las lecturas
+        siguen.
+        Quien llega aquí ya quedó en la bitácora, así que un rechazo queda como «bloqueada» con su mensaje."""
+        usuario = self.env.user
+        if not usuario._brian_es_agente():
+            return True
+        agentes = self.env['brian.agentes']
+        motivo = agentes.motivo_bloqueo(spec, argumentos)
+        if motivo:
+            raise BrianError(motivo)
+        if not (spec.get('agentes') or spec.get('nombre') in agentes.nombres_para_agentes()):
+            raise BrianError(self.env._('Esa herramienta no está abierta a los agentes de IA.'))
+        if spec.get('nivel') != 'lectura' and agentes.pausados():
+            raise BrianError(MENSAJE_PAUSA)
+        return True
+
+    @api.private
+    @api.model
+    def exige_persona(self, spec, argumentos):
+        """PUNTO DE EXTENSIÓN. ¿Esta llamada de un AGENTE de IA la decide siempre una persona (queda por confirmar
+        aunque el agente no haya leído nada de un cliente)? De fábrica ninguna; otro módulo puede decir que sí."""
+        return False
+
+    @api.private
+    @api.model
+    def armar_pregunta(self, spec, argumentos, resumen, por_adjuntos=False):
+        """Lo que se muestra cuando una acción de construcción espera el visto bueno de una persona: el ``resumen`` de
+        la acción y el porqué de la pregunta. Con un archivo en el mensaje, o texto de clientes leído hace un momento.
+        Cuando la pide un agente de IA va en su voz (no en la de Brian: «acabo de leer»); una herramienta que arma su
+        propio texto completo sobrescribe esto."""
+        if por_adjuntos:
+            return resumen + ('\n(Te lo pregunto porque en este mensaje hay un archivo o una foto: lo que sale de un '
+                              'adjunto no se aplica sin tu visto bueno.)')
+        if self.env.user._brian_es_agente():
+            return resumen + ('\n(Te lo pregunto porque el agente acaba de leer mensajes de clientes y, después de '
+                              'eso, nada se hace sin tu visto bueno.)')
+        return resumen + ('\n(Te lo pregunto porque acabo de leer textos que escribieron clientes: lo que sale de ahí '
+                          'no se aplica sin tu visto bueno.)')
 
     @api.private
     @api.model

@@ -1,0 +1,435 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ============================================================
+         Brian › Agentes de IA (pedido del dueño, 2026-12-07): crear, ver y quitar agentes y sus llaves, y el botón
+         rojo. Solo Gerencia y administración. El servidor lo comprueba otra vez en cada botón. Ver docs/AGENTES_IA.md.
+         ============================================================ -->
+
+    <!-- ===================== La tarjeta de cada agente (se reusa en «Agentes» y en «Desactivados») ===================== -->
+    <record id="vista_agente_ia_kanban" model="ir.ui.view">
+        <field name="name">brian.agente.ia.kanban</field>
+        <field name="model">brian.agente.ia</field>
+        <field name="arch" type="xml">
+            <kanban create="false" delete="false" records_draggable="false" class="o_dcasa_agentes_kanban"
+                    action="action_ver" type="object">
+                <field name="user_activo"/>
+                <field name="estado_llave"/>
+                <field name="llave_vence_dia"/>
+                <field name="ultima_accion"/>
+                <field name="esperan_confirmacion"/>
+                <templates>
+                    <t t-name="card">
+                        <main>
+                            <div class="o_dcasa_agente_nombre">
+                                <field name="name" class="o_ag_nombre"/>
+                                <field name="login" class="o_ag_login"/>
+                            </div>
+                            <div class="o_dcasa_agente_insignias">
+                                <field name="tipo" class="o_ag_chip o_ag_chip_tipo"/>
+                                <span t-if="!record.user_activo.raw_value" class="o_ag_chip o_ag_chip_mal">Desactivado</span>
+                                <span t-elif="record.estado_llave.raw_value == 'vigente'" class="o_ag_chip o_ag_chip_bien">
+                                    <i class="fa fa-key" title="Llave"/>Con llave
+                                </span>
+                                <span t-elif="record.estado_llave.raw_value == 'global'" class="o_ag_chip o_ag_chip_mal">
+                                    Solo una llave global: no sirve
+                                </span>
+                                <span t-else="" class="o_ag_chip o_ag_chip_neutro">Sin llave</span>
+                                <span t-if="record.user_activo.raw_value and record.llave_vence_dia.raw_value"
+                                      class="o_ag_vence">vence <field name="llave_vence_dia"/></span>
+                            </div>
+                            <div class="o_ag_cifras">
+                                <div class="o_ag_cifra_caja">
+                                    <span class="o_ag_cifra"><field name="acciones_hoy"/></span>
+                                    <span class="o_ag_cifra_etiqueta">acciones hoy</span>
+                                </div>
+                                <div t-attf-class="o_ag_cifra_caja #{record.esperan_confirmacion.raw_value ? 'o_ag_esperan' : ''}">
+                                    <span class="o_ag_cifra"><field name="esperan_confirmacion"/></span>
+                                    <span class="o_ag_cifra_etiqueta">esperan permiso</span>
+                                </div>
+                            </div>
+                            <div class="o_ag_ultima">
+                                <span t-if="record.ultima_accion.raw_value">Última acción: <field name="ultima_accion"/></span>
+                                <span t-else="">Todavía no ha hecho nada.</span>
+                            </div>
+                            <footer t-if="record.user_activo.raw_value" class="o_dcasa_agente_botones">
+                                <button name="action_renovar_llave" type="object" class="btn o_ag_btn o_ag_btn_primario">
+                                    <i class="fa fa-refresh" title="Renovar"/>Renovar llave
+                                </button>
+                                <button name="action_quitar_llaves" type="object" class="btn o_ag_btn"
+                                        confirm="¿Quitar la llave? El agente deja de poder entrar en este instante.">
+                                    Quitar llave
+                                </button>
+                                <button name="action_desactivar" type="object" class="btn o_ag_btn o_ag_btn_peligro"
+                                        confirm="¿Desactivar este agente? Se archiva su usuario y se quitan sus llaves. Lo que hizo se queda en el registro.">
+                                    Desactivar
+                                </button>
+                            </footer>
+                        </main>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <!-- ===================== La ficha de un agente (al tocar su tarjeta) ===================== -->
+    <record id="vista_agente_ia_form" model="ir.ui.view">
+        <field name="name">brian.agente.ia.form</field>
+        <field name="model">brian.agente.ia</field>
+        <field name="arch" type="xml">
+            <form string="Agente de IA" create="false" edit="false" delete="false" duplicate="false"
+                  class="o_dcasa_agentes o_ag_ficha">
+                <header>
+                    <button name="action_renovar_llave" type="object" string="Renovar llave"
+                            class="btn o_ag_btn o_ag_btn_primario" invisible="not user_activo"/>
+                    <button name="action_quitar_llaves" type="object" string="Quitar llave" class="btn o_ag_btn"
+                            invisible="not user_activo"
+                            confirm="¿Quitar la llave? El agente deja de poder entrar en este instante."/>
+                    <button name="action_desactivar" type="object" string="Desactivar agente"
+                            class="btn o_ag_btn o_ag_btn_peligro" invisible="not user_activo"
+                            confirm="¿Desactivar este agente? Se archiva su usuario y se quitan sus llaves. Lo que hizo se queda en el registro."/>
+                </header>
+                <div class="o_ag_pagina">
+                    <div class="o_ag_cabeza_ficha">
+                        <span class="o_ag_marca"/>
+                        <h1><field name="name"/></h1>
+                        <p class="o_ag_lema"><field name="login"/></p>
+                        <span class="o_ag_chip o_ag_chip_mal" invisible="user_activo">Desactivado</span>
+                    </div>
+                    <group>
+                        <group string="Cómo está">
+                            <field name="tipo"/>
+                            <field name="user_activo"/>
+                            <field name="estado_llave"/>
+                            <field name="llave_vence_dia"/>
+                            <field name="llaves_globales" invisible="llaves_globales == 0"/>
+                        </group>
+                        <group string="Lo que ha hecho">
+                            <field name="ultima_accion"/>
+                            <field name="acciones_hoy"/>
+                            <field name="esperan_confirmacion"/>
+                        </group>
+                    </group>
+                    <h2 class="o_ag_seccion">Movimientos de este agente</h2>
+                    <field name="evento_ids" nolabel="1" readonly="1" class="o_ag_movimientos">
+                        <list create="0" edit="0" delete="0" default_order="id desc">
+                            <field name="create_date" string="Cuándo"/>
+                            <field name="create_uid" string="Quién"/>
+                            <field name="tipo"/>
+                            <field name="detalle"/>
+                        </list>
+                    </field>
+                </div>
+                <footer>
+                    <button special="cancel" string="Cerrar" class="btn-secondary" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- ===================== El libro de movimientos (solo lectura) ===================== -->
+    <record id="vista_agente_ia_evento_list" model="ir.ui.view">
+        <field name="name">brian.agente.ia.evento.list</field>
+        <field name="model">brian.agente.ia.evento</field>
+        <field name="arch" type="xml">
+            <list string="Movimientos de los agentes" create="0" edit="0" delete="0" default_order="id desc">
+                <field name="create_date" string="Cuándo"/>
+                <field name="create_uid" string="Quién"/>
+                <field name="tipo"/>
+                <field name="agente_nombre"/>
+                <field name="detalle"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="vista_agente_ia_evento_kanban" model="ir.ui.view">
+        <field name="name">brian.agente.ia.evento.kanban</field>
+        <field name="model">brian.agente.ia.evento</field>
+        <field name="arch" type="xml">
+            <kanban create="false" delete="false" records_draggable="false" class="o_dcasa_movimientos_kanban">
+                <templates>
+                    <t t-name="card">
+                        <main>
+                            <div class="o_ag_mov_cabeza">
+                                <field name="tipo" class="o_ag_mov_tipo"/>
+                                <field name="create_date" widget="datetime" class="o_ag_mov_cuando"/>
+                            </div>
+                            <div t-if="record.agente_nombre.raw_value" class="o_ag_mov_agente">
+                                <field name="agente_nombre"/>
+                            </div>
+                            <div class="o_ag_mov_detalle"><field name="detalle"/></div>
+                            <div class="o_ag_mov_detalle">Quién: <field name="create_uid"/></div>
+                        </main>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="vista_agente_ia_evento_search" model="ir.ui.view">
+        <field name="name">brian.agente.ia.evento.search</field>
+        <field name="model">brian.agente.ia.evento</field>
+        <field name="arch" type="xml">
+            <search string="Buscar movimientos">
+                <field name="agente_nombre"/>
+                <field name="create_uid" string="Quién"/>
+                <field name="detalle"/>
+                <filter name="llaves" string="Llaves" domain="[('tipo', 'in', ('creado', 'renovada', 'quitada'))]"/>
+                <filter name="desactivaciones" string="Desactivaciones" domain="[('tipo', '=', 'desactivado')]"/>
+                <filter name="pausas" string="Pausas" domain="[('tipo', 'in', ('pausa', 'reanudacion'))]"/>
+                <group>
+                    <filter name="por_agente" string="Agente" context="{'group_by': 'agente_nombre'}"/>
+                    <filter name="por_persona" string="Quién" context="{'group_by': 'create_uid'}"/>
+                    <filter name="por_tipo" string="Qué pasó" context="{'group_by': 'tipo'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="accion_agentes_ia_movimientos" model="ir.actions.act_window">
+        <field name="name">Movimientos de los agentes de IA</field>
+        <field name="res_model">brian.agente.ia.evento</field>
+        <field name="view_mode">list,kanban</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Todavía no se ha movido nada</p>
+            <p>Aquí queda quién creó un agente, quién le renovó o quitó la llave y quién los pausó. Nadie lo edita ni lo
+               borra, y nunca trae una llave.</p>
+        </field>
+    </record>
+
+    <!-- ===================== La pantalla ===================== -->
+    <record id="vista_agente_ia_panel_form" model="ir.ui.view">
+        <field name="name">brian.agente.ia.panel.form</field>
+        <field name="model">brian.agente.ia.panel</field>
+        <field name="arch" type="xml">
+            <form string="Agentes de IA" create="false" edit="false" delete="false" duplicate="false"
+                  class="o_dcasa_agentes o_dcasa_agentes_panel">
+                <div class="o_ag_pagina">
+                    <field name="pausados" invisible="1"/>
+                    <field name="hay_agentes" invisible="1"/>
+                    <field name="hay_desactivados" invisible="1"/>
+                    <div class="o_ag_cabeza">
+                        <div class="o_ag_titulo">
+                            <span class="o_ag_marca"/>
+                            <h1>Agentes de IA</h1>
+                            <p class="o_ag_lema">Aquí creas a cada agente (Grok Bot, Muse, Claude…) con su llave,
+                                ves qué han hecho hoy y los frenas cuando haga falta. Solo Gerencia y administración
+                                entran aquí.</p>
+                        </div>
+                        <button name="action_crear_agente" type="object" string="Crear agente"
+                                class="btn o_ag_btn o_ag_btn_primario" icon="fa-plus"/>
+                    </div>
+
+                    <div class="o_dcasa_estado o_dcasa_estado_pausa" role="alert" invisible="not pausados">
+                        <div class="o_dcasa_estado_texto">
+                            <strong>Los agentes están pausados.</strong> No pueden escribir ni cambiar nada: solo
+                            consultar. Solo Gerencia los reanuda.
+                        </div>
+                        <button name="action_reanudar" type="object" string="Reanudar agentes" class="btn o_ag_btn"
+                                icon="fa-play" groups="sales_team.group_sale_manager"
+                                confirm="¿Reanudar a los agentes? Vuelven a poder escribir y cambiar cosas, con la lista de herramientas de siempre."/>
+                    </div>
+                    <div class="o_dcasa_estado o_dcasa_estado_ok" role="status" invisible="pausados">
+                        <div class="o_dcasa_estado_texto">
+                            <strong>Los agentes están trabajando.</strong> Si algo se ve raro, «Pausar agentes» los
+                            frena al instante; las consultas siguen.
+                        </div>
+                        <button name="action_pausar" type="object" string="Pausar agentes"
+                                class="btn o_ag_btn o_ag_btn_peligro" icon="fa-pause"/>
+                    </div>
+
+                    <h2 class="o_ag_seccion">Tus agentes</h2>
+                    <div class="o_ag_vacio" invisible="hay_agentes">
+                        Todavía no tienes agentes. Toca «Crear agente» para hacer el primero.
+                    </div>
+                    <field name="agente_ids" nolabel="1" mode="kanban" readonly="1" invisible="not hay_agentes"
+                           context="{'kanban_view_ref': 'dcasa_brian.vista_agente_ia_kanban', 'form_view_ref': 'dcasa_brian.vista_agente_ia_form'}"/>
+
+                    <h2 class="o_ag_seccion" invisible="not hay_desactivados">Desactivados</h2>
+                    <field name="desactivado_ids" nolabel="1" mode="kanban" readonly="1" invisible="not hay_desactivados"
+                           context="{'kanban_view_ref': 'dcasa_brian.vista_agente_ia_kanban', 'form_view_ref': 'dcasa_brian.vista_agente_ia_form'}"/>
+
+                    <div class="o_ag_tarjeta o_dcasa_agentes_ayuda">
+                        <h2 class="o_ag_seccion">Cómo conectar un agente</h2>
+                        <p class="o_ag_suave">Sirve para Grok Bot, Muse, Claude, ChatGPT o el programa que uses.</p>
+                        <ol class="o_ag_pasos">
+                            <li>
+                                <span class="o_ag_num">1</span>
+                                <div>
+                                    <h3>Crea el agente y guarda su llave</h3>
+                                    <p>Toca «Crear agente». La llave sale <strong>una sola vez</strong>: cópiala y
+                                        guárdala en un lugar seguro. Si la pierdes, usa «Renovar llave» y listo.</p>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="o_ag_num">2</span>
+                                <div>
+                                    <h3>Pon esta dirección en el programa del agente</h3>
+                                    <p>Busca donde se agregan herramientas o conectores (le dicen «MCP», «servidor MCP»
+                                        o «conector personalizado») y pon esta dirección:</p>
+                                    <div class="o_dcasa_copiar"><field name="url_mcp" widget="CopyClipboardChar" readonly="1"/></div>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="o_ag_num">3</span>
+                                <div>
+                                    <h3>Pega la llave</h3>
+                                    <p>Cuando el programa pida una clave, un token o un encabezado, pega la llave tal
+                                        cual. El encabezado completo es <code>Authorization: Bearer</code>, un espacio y
+                                        la llave. Si el programa solo te deja poner una dirección y ninguna clave, ese
+                                        programa no sirve para conectar un agente.</p>
+                                    <p class="o_ag_suave">Si el programa lee un archivo de configuración, este es el
+                                        ejemplo (cambia <code>PEGA_AQUI_LA_LLAVE</code> por la llave):</p>
+                                    <div class="o_dcasa_codigo"><field name="ejemplo_json" readonly="1" nolabel="1"/></div>
+                                    <p class="o_ag_suave">En Claude Code basta un comando:</p>
+                                    <div class="o_dcasa_copiar"><field name="comando_claude" widget="CopyClipboardChar" readonly="1"/></div>
+                                </div>
+                            </li>
+                        </ol>
+                        <div class="o_ag_aviso o_ag_aviso_mal" role="alert">
+                            <i class="fa fa-ban" title="Cuidado"/>
+                            <div>
+                                <strong>Una llave global NO sirve.</strong> Si alguien crea la llave en «Mis preferencias ›
+                                Seguridad › Nueva clave de API» (sin alcance «brian»), el MCP la rechaza y el agente no
+                                entra. Usa solo las llaves que crea esta pantalla.
+                            </div>
+                        </div>
+                        <p class="o_ag_suave">Un agente nunca confirma pagos, nunca da descuentos por encima del tope,
+                            nunca borra ni edita el historial (facturas, conversaciones, libros) y nunca le escribe a
+                            quien pidió «No contactar»: eso está cerrado siempre. Lo delicado que propone lo permite una
+                            persona, en el Registro de acciones de Brian.</p>
+                    </div>
+
+                    <div class="o_ag_tarjeta o_ag_movimientos_tarjeta">
+                        <h2 class="o_ag_seccion">Últimos movimientos</h2>
+                        <field name="evento_ids" nolabel="1" readonly="1" class="o_ag_movimientos"/>
+                    </div>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="accion_agentes_ia" model="ir.actions.server">
+        <field name="name">Agentes de IA</field>
+        <field name="model_id" ref="model_brian_agente_ia_panel"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_abrir()</field>
+    </record>
+
+    <!-- ===================== Crear un agente ===================== -->
+    <record id="vista_agente_ia_crear_form" model="ir.ui.view">
+        <field name="name">brian.agente.ia.crear.form</field>
+        <field name="model">brian.agente.ia.crear</field>
+        <field name="arch" type="xml">
+            <form string="Crear agente" class="o_dcasa_agentes o_ag_asistente">
+                <div class="o_ag_pagina">
+                    <p class="o_ag_lema">Un agente es un programa de IA (Grok Bot, Muse, Claude…) que trabaja por Brian.
+                        Aquí le creas su usuario y su llave.</p>
+                    <group>
+                        <field name="nombre" placeholder="Por ejemplo: Grok Bot"/>
+                        <field name="tipo" widget="radio"/>
+                        <field name="vence"/>
+                    </group>
+                    <div class="o_ag_nota" role="note" invisible="tipo != 'gerencia'">
+                        <strong>Agente de gerencia o administración.</strong> Tiene los permisos de Gerencia, pero solo
+                        puede usar la lista de herramientas de los agentes.
+                    </div>
+                    <p class="o_ag_suave">Nunca confirma pagos, ni da descuentos por encima del tope, ni borra o edita
+                        el historial, ni le escribe a quien pidió «No contactar». La llave se te muestra
+                        <strong>una sola vez</strong> y vale como máximo un año.</p>
+                </div>
+                <footer>
+                    <button name="action_crear" type="object" string="Crear agente y su llave" class="btn-primary"
+                            data-hotkey="q"/>
+                    <button special="cancel" string="Cancelar" class="btn-secondary" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- ===================== Renovar una llave ===================== -->
+    <record id="vista_agente_ia_renovar_form" model="ir.ui.view">
+        <field name="name">brian.agente.ia.renovar.form</field>
+        <field name="model">brian.agente.ia.renovar</field>
+        <field name="arch" type="xml">
+            <form string="Renovar llave" class="o_dcasa_agentes o_ag_asistente">
+                <div class="o_ag_pagina">
+                    <p class="o_ag_lema">Se crea una llave nueva y <strong>la de ahora deja de servir en seguida</strong>:
+                        el agente tiene que usar la nueva.</p>
+                    <group>
+                        <field name="agente_id" options="{'no_open': True}"/>
+                        <field name="vence"/>
+                    </group>
+                    <p class="o_ag_suave">La llave nueva se te muestra <strong>una sola vez</strong>. Vale como máximo un año.</p>
+                </div>
+                <footer>
+                    <button name="action_renovar" type="object" string="Renovar llave" class="btn-primary"
+                            data-hotkey="q"/>
+                    <button special="cancel" string="Cancelar" class="btn-secondary" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- ===================== La llave, una sola vez ===================== -->
+    <record id="vista_agente_ia_llave_form" model="ir.ui.view">
+        <field name="name">brian.agente.ia.llave.form</field>
+        <field name="model">brian.agente.ia.llave</field>
+        <field name="arch" type="xml">
+            <form string="Llave del agente" class="o_dcasa_agentes o_ag_llave_form">
+                <div class="o_ag_pagina">
+                    <span class="o_ag_marca"/>
+                    <p class="o_ag_etiqueta">Llave nueva</p>
+                    <h2 class="o_ag_titulo_llave">La llave de <field name="agente" class="oe_inline"/></h2>
+                    <div class="o_ag_aviso o_ag_aviso_falta" role="alert">
+                        <i class="fa fa-exclamation-circle" title="Ojo"/>
+                        <div>
+                            <strong>Guárdala ahora; no se vuelve a mostrar.</strong> Cuando cierres esta ventana nadie
+                            podrá verla otra vez, ni tú ni Gerencia ni quien programa. Si la pierdes, renueva la llave
+                            del agente.
+                        </div>
+                    </div>
+                    <div class="o_dcasa_llave"><field name="llave" readonly="1" nolabel="1"/></div>
+                    <div class="o_dcasa_llave_copiar">
+                        <field name="llave" widget="CopyClipboardButton" string="Copiar la llave" readonly="1" nolabel="1"
+                               options="{'btn_class': 'primary'}"/>
+                    </div>
+                    <p class="o_ag_despues">Vale hasta el <strong><field name="vence_texto" class="oe_inline"/></strong>.
+                        Pégala en el programa del agente junto con la dirección del MCP:</p>
+                    <div class="o_dcasa_copiar"><field name="url" widget="CopyClipboardChar" readonly="1" nolabel="1"/></div>
+                    <p class="o_ag_suave">Es una llave solo para el MCP de Brian. Cualquiera que la tenga puede actuar
+                        como este agente: no la mandes por chat ni por correo.</p>
+                </div>
+                <footer>
+                    <button special="cancel" string="Ya la guardé" class="btn-secondary" data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- ===================== Ajustes › Brian: el acceso a la pantalla ===================== -->
+    <record id="res_config_settings_view_form_brian_agentes" model="ir.ui.view">
+        <field name="name">res.config.settings.form.brian.agentes</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="res_config_settings_view_form_brian"/>
+        <field name="arch" type="xml">
+            <xpath expr="//app[@name='dcasa_brian']" position="inside">
+                <block title="Agentes de IA" name="brian_agentes">
+                    <setting id="brian_agentes_pantalla" string="Agentes de IA (Grok Bot, Muse, Claude…)"
+                             help="Crea el usuario y la llave de cada agente, mira qué han hecho y páusalos con un botón. Una llave global no sirve: el MCP la rechaza.">
+                        <div class="mt8">
+                            <button name="%(accion_agentes_ia)d" type="action" string="Abrir Agentes de IA"
+                                    class="btn-secondary" icon="fa-key"/>
+                        </div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ===================== Menú ===================== -->
+    <menuitem id="menu_brian_agentes" name="Agentes de IA" parent="menu_brian_raiz" action="accion_agentes_ia"
+              sequence="85" groups="sales_team.group_sale_manager,base.group_system"/>
+    <menuitem id="menu_brian_agentes_movimientos" name="Movimientos de los agentes" parent="menu_brian_raiz"
+              action="accion_agentes_ia_movimientos" sequence="86"
+              groups="sales_team.group_sale_manager,base.group_system"/>
+</odoo>

@@ -9,6 +9,26 @@
         <field name="key">dcasa_brian.mensajes_por_minuto</field>
         <field name="value">20</field>
     </record>
+    <!-- Agentes de IA (docs/AGENTES_IA.md). «Pausados»: en verdadero, todo lo que ESCRIBE un agente se
+         rechaza (las lecturas siguen); pausan Gerencia y administración, reanuda solo Gerencia (herramientas
+         «pausar_agentes» y «reanudar_agentes», o el botón rojo de la pantalla Agentes de IA).
+         «Turno»: minutos que dura, por MCP, la defensa contra instrucciones escondidas en lo que escribe un cliente
+         después de leerlo. Otros: «dcasa_brian.grupos_agente», «dcasa_brian.grupos_persona» y
+         «dcasa_brian.herramientas_agentes» (ids externos o nombres separados por coma; vacíos de fábrica). -->
+    <record id="parametro_agentes_pausados" model="ir.config_parameter">
+        <field name="key">dcasa_brian.agentes_pausados</field>
+        <field name="value">False</field>
+    </record>
+    <!-- La llave de un agente de IA tiene que ser con alcance «brian»; en verdadero se acepta también una global (NO se
+         recomienda: una llave global le abre al agente toda la API de Odoo con sus permisos). -->
+    <record id="parametro_agentes_llave_global" model="ir.config_parameter">
+        <field name="key">dcasa_brian.agentes_llave_global</field>
+        <field name="value">False</field>
+    </record>
+    <record id="parametro_mcp_turno_minutos" model="ir.config_parameter">
+        <field name="key">dcasa_brian.mcp_turno_minutos</field>
+        <field name="value">10</field>
+    </record>
     <!-- Retención: días sin actividad tras los que se borra una conversación (0 = nunca). -->
     <record id="parametro_retencion_dias" model="ir.config_parameter">
         <field name="key">dcasa_brian.retencion_dias</field>

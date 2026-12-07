@@ -3529,6 +3529,38 @@
    ]
   },
   {
+   "id": "agentes-ia",
+   "categoria": "administrar",
+   "grupo": "Brian",
+   "titulo": "Crear, ver y quitar los agentes de IA y sus llaves",
+   "logras": "En Brian › Agentes de IA creas a cada agente (Grok Bot, Muse, Claude u otro) con su propia llave, ve cuáles están activos, cuándo hicieron algo por última vez, cuántas acciones llevan hoy y cuáles esperan tu permiso. Con el botón rojo «Pausar agentes» los frenas a todos de una vez: mientras están pausados pueden mirar, pero no cambiar nada. La misma pantalla trae la dirección del MCP y cómo pegar la llave en el programa del agente.",
+   "nota": "Solo Gerencia y administración entran aquí; pausar lo hacen las dos, pero reanudar a los agentes es solo de Gerencia. La llave se muestra una sola vez: cópiala y guárdala, porque no se vuelve a ver (si se pierde, «Renovar llave»). Una llave creada en «Mis preferencias» no sirve: el MCP la rechaza. Un agente nunca confirma pagos, nunca da descuentos por encima del tope, nunca borra ni cambia el historial y nunca le escribe a quien pidió «No contactar». Lo que pide permiso te llega para que tú lo permitas o lo rechaces. «Desactivar» apaga al agente y quita sus llaves, pero lo que hizo se conserva.",
+   "destino": {
+    "menu": "dcasa_brian.menu_brian_agentes"
+   },
+   "brian": "¿Los agentes de IA están pausados?",
+   "palabras": [
+    "agentes de ia",
+    "agente",
+    "agentes",
+    "grok",
+    "grok bot",
+    "muse",
+    "claude",
+    "chatgpt",
+    "llave",
+    "llave de api",
+    "mcp",
+    "pausar agentes",
+    "reanudar agentes",
+    "botón rojo",
+    "crear agente",
+    "quitar llave",
+    "renovar llave",
+    "conectar un agente"
+   ]
+  },
+  {
    "id": "brian-notas-de-voz",
    "categoria": "administrar",
    "grupo": "Brian",

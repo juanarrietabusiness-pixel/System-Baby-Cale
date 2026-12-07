@@ -39,6 +39,8 @@ import requests
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
+from .politica import PREGUNTA_DE_AGENTE
+
 _logger = logging.getLogger(__name__)
 
 API_TELEGRAM = 'https://api.telegram.org'
@@ -357,6 +359,22 @@ class BrianTelegramEnlace(models.Model):
                          botones=self._botones(accion_id))
         return bool(enlaces)
 
+    @api.private
+    @api.model
+    def notificar_confirmacion_de_agente(self, agente, accion_id, resumen):
+        """La acción sensible de un agente de IA espera a una PERSONA: se le manda, con los botones Permitir /
+        Rechazar, a cada chat vinculado de quien puede confirmarla (``_brian_puede_confirmar_agentes``: Gerencia,
+        administradores), nunca a otro agente ni al propio agente. Devuelve si salió a alguien."""
+        enlaces = self.sudo().search([('activo', '=', True), ('user_id', '!=', agente.id)]).filtered(
+            lambda e: e.user_id.active and e.user_id._brian_puede_confirmar_agentes())
+        propio = resumen.startswith(PREGUNTA_DE_AGENTE)   # la herramienta ya armó el texto entero, en voz del agente
+        detalle = self._texto_detalle(self._detalle_de_accion(accion_id)) if enlaces and not propio else ''
+        for enlace in enlaces:
+            texto = resumen if propio else (f'El agente de IA «{agente.name}» quiere hacer algo que necesita su '
+                                            f'permiso:\n\n{resumen}{detalle}')
+            self._enviar(enlace.chat_id, texto, botones=self._botones(accion_id))
+        return bool(enlaces)
+
     # ------------------------------------------------------------------
     # Webhook
     # ------------------------------------------------------------------
@@ -611,6 +629,8 @@ class BrianTelegramEnlace(models.Model):
         confirmar, accion_id = coincide.group(1) == 'c', int(coincide.group(2))
         yo = enlace._como_usuario()
         accion = yo.env['brian.accion'].sudo().browse(accion_id).exists()
+        if accion and accion.create_uid != enlace.user_id and accion.create_uid._brian_es_agente():
+            return self._decidir_de_agente(yo, chat_id, accion, confirmar)
         if not accion or accion.create_uid != enlace.user_id:
             return self._enviar(chat_id, 'Esa acción ya no está pendiente de confirmación.')
         conversacion = accion.conversacion_id if 'conversacion_id' in accion._fields else False
@@ -635,6 +655,19 @@ class BrianTelegramEnlace(models.Model):
         resultado = Herramientas.confirmar(accion_id)
         if resultado.get('ok'):
             return self._enviar(chat_id, 'Listo, hecho.')
+        return self._enviar(chat_id, f'No se pudo: {resultado.get("error")}')
+
+    def _decidir_de_agente(self, yo, chat_id, accion, confirmar):
+        """Una persona (ya vinculada a este chat) permite o rechaza la acción sensible de un agente de IA. Las reglas
+        (quién puede, que no sea el propio agente, que siga pendiente) las pone ``confirmar_de_agente``."""
+        Herramientas = yo.env['brian.herramientas']
+        if not confirmar:
+            resultado = Herramientas.rechazar_de_agente(accion.id)
+            return self._enviar(chat_id, 'Cancelado: no se hizo nada.' if resultado.get('ok')
+                                else resultado.get('error') or 'No se pudo.')
+        resultado = Herramientas.confirmar_de_agente(accion.id)
+        if resultado.get('ok'):
+            return self._enviar(chat_id, 'Listo, hecho. Quedó anotado que usted lo permitió.')
         return self._enviar(chat_id, f'No se pudo: {resultado.get("error")}')
 
 

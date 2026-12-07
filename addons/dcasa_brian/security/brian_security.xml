@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Agentes de IA (Grok Bot, Muse, Claude u otros) que entran por el MCP. Un usuario de este grupo es un «usuario
+         agente»: solo ve y corre las herramientas marcadas «agentes» (con lo de siempre cerrado: confirmar pagos,
+         descuentos por encima del tope, borrar o editar el historial), y lo sensible lo confirma una persona. Se le
+         da, junto con los grupos de siempre (Gerencia), al usuario de un agente; no a una persona. Ver
+         docs/AGENTES_IA.md. -->
+    <record id="group_agente_ia" model="res.groups">
+        <field name="name">Agente de IA (solo herramientas permitidas)</field>
+        <field name="comment">Usuario de un agente de IA que entra por el MCP de Brian. Solo ve y corre las herramientas abiertas a los agentes; sus acciones sensibles las confirma una persona; confirmar pagos, dar descuentos por encima del tope, borrar o editar el historial y escribirle a quien pidió «No contactar» están cerrados siempre. Gerencia puede pausarlos a todos.</field>
+    </record>
+
     <!-- Núcleo de Brian: cada quien ve solo lo suyo. -->
     <record id="regla_brian_conversacion_propia" model="ir.rule">
         <field name="name">Brian: cada usuario ve solo sus conversaciones</field>
@@ -27,6 +37,14 @@
         <field name="model_id" ref="model_brian_accion"/>
         <field name="domain_force">[(1, '=', 1)]</field>
         <field name="groups" eval="[(4, ref('base.group_system'))]"/>
+    </record>
+
+    <!-- Gerencia ve las acciones de los agentes de IA (para permitirlas o rechazarlas); las de las personas, no. -->
+    <record id="regla_brian_accion_de_agentes_gerencia" model="ir.rule">
+        <field name="name">Brian: Gerencia ve las acciones de los agentes de IA</field>
+        <field name="model_id" ref="model_brian_accion"/>
+        <field name="domain_force">[('agente', '=', True)]</field>
+        <field name="groups" eval="[(4, ref('dcasa_base.group_gerencia'))]"/>
     </record>
 
     <!-- Importaciones de productos: cada quien ve las que propuso; Gerencia, todas.

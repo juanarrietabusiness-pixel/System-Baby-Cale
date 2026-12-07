@@ -24,6 +24,8 @@
                 <field name="resumen" optional="show"/>
                 <field name="error" optional="hide"/>
                 <field name="con_adjuntos" optional="hide"/>
+                <field name="agente" optional="hide"/>
+                <field name="confirmado_por" optional="hide"/>
                 <field name="duracion_ms" optional="hide"/>
             </list>
         </field>
@@ -35,6 +37,11 @@
         <field name="arch" type="xml">
             <form string="Acción de Brian" create="0" edit="0" delete="0">
                 <header>
+                    <button name="action_permitir_de_agente" type="object" string="Permitir" class="btn-primary"
+                            invisible="estado != 'por_confirmar' or not agente"
+                            confirm="¿Permites que el agente haga esto? Se hace ahora, con sus permisos."/>
+                    <button name="action_rechazar_de_agente" type="object" string="Rechazar"
+                            invisible="estado != 'por_confirmar' or not agente"/>
                     <field name="estado" widget="statusbar"/>
                 </header>
                 <sheet>
@@ -46,6 +53,8 @@
                             <field name="usuario_id"/>
                             <field name="canal"/>
                             <field name="conversacion_id"/>
+                            <field name="agente"/>
+                            <field name="confirmado_por" invisible="not confirmado_por"/>
                         </group>
                         <group>
                             <field name="create_date" string="Fecha"/>
@@ -80,6 +89,7 @@
                 <field name="usuario_id"/>
                 <filter name="hechas" string="Hechas" domain="[('estado', '=', 'hecha')]"/>
                 <filter name="por_confirmar" string="Por confirmar" domain="[('estado', '=', 'por_confirmar')]"/>
+                <filter name="de_agentes" string="De agentes de IA" domain="[('agente', '=', True)]"/>
                 <filter name="problemas" string="Errores y bloqueos"
                         domain="[('estado', 'in', ('error', 'bloqueada'))]"/>
                 <separator/>
