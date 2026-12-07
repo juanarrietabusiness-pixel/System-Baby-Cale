@@ -146,6 +146,7 @@ class DcasaReparto(models.Model):
         mencionada): solo decide a quién se le pasan conversaciones."""
         Usuarios = self.env['res.users'].sudo()
         ventas = Usuarios.search([('all_group_ids', 'in', self.env.ref(GRUPO_VENDEDORA).ids), ('share', '=', False)])
+        ventas = ventas._dcasa_solo_personas()     # a un agente de IA el reparto nunca le pasa un cliente
         grupos = [self.env.ref(xmlid).id for xmlid in GRUPOS_QUE_NO_RECIBEN]
         return ventas - Usuarios.search([('all_group_ids', 'in', grupos)])
 
@@ -555,7 +556,8 @@ class DcasaReparto(models.Model):
         """Gerencia de ventas (no las administradoras del sistema): a quién se le cuenta que un cliente pasó a otra
         vendedora porque nadie le contestó."""
         return self.env['res.users'].sudo().search([
-            ('all_group_ids', 'in', self.env.ref('sales_team.group_sale_manager').ids), ('share', '=', False)])
+            ('all_group_ids', 'in', self.env.ref('sales_team.group_sale_manager').ids),
+            ('share', '=', False)])._dcasa_solo_personas()
 
     # ------------------------------------------------------------------
     # «No disponible» se reinicia cada mañana

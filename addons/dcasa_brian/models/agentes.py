@@ -25,8 +25,11 @@ Qué cambia para un usuario agente (los demás usuarios no cambian):
    lecturas siguen. Pausar: Gerencia o un administrador; reanudar: solo Gerencia (``poner_pausa`` y las herramientas
    ``pausar_agentes``/``reanudar_agentes``).
 5. **No cuenta como persona**: un agente con el rol Gerencia tiene también Caja y Vendedora (los roles se implican),
-   pero no es Caja ni una vendedora de verdad: no recibe conversaciones del reparto ni avisos de cobro, y nunca
-   confirma un pago (``_brian_es_agente``).
+   pero no es Caja ni una vendedora de verdad (``res.users._dcasa_solo_personas``, que ``dcasa_base`` consulta): no
+   recibe conversaciones del reparto, ni avisos, ni claves de descuento; no cobra (``_dcasa_puede_cobrar``); no
+   aprueba descuentos; y siempre pasa por el tope de descuento, aunque corra en sudo (``_dcasa_sin_tope``).
+6. **«No contactar»**: nunca le escribe a quien lo pidió, por ningún canal (``dcasa_conversaciones``, en
+   ``dcasa.mensaje.create``).
 """
 import re
 
@@ -187,6 +190,12 @@ class ResUsers(models.Model):
         self.ensure_one()
         usuario = self.sudo()
         return any(usuario.has_group(xmlid) for xmlid in self.env['brian.agentes'].grupos_agente())
+
+    def _dcasa_solo_personas(self):
+        """Un agente de IA no es una persona (punto 5 de arriba): no cuenta como Caja, Gerencia ni vendedora, no recibe
+        avisos, actividades ni claves de descuento, no cobra, no aprueba descuentos y siempre pasa por el tope
+        (``dcasa_base`` pregunta aquí en cada uno de esos lugares)."""
+        return super()._dcasa_solo_personas().filtered(lambda usuario: not usuario._brian_es_agente())
 
     def _brian_puede_confirmar_agentes(self):
         """¿Puede permitir o rechazar lo que propone un agente? Una persona de Gerencia, un administrador o de un

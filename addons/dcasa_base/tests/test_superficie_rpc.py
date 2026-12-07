@@ -1053,6 +1053,8 @@ LISTA_BLANCA = {
         'Bloquea: un pago de la IA no se edita (solo su anulación, por el panel con sudo); el ACL no da escritura.',
     ('dcasa_conversaciones', 'dcasa.juan.pago.ia', 'unlink'):
         'Bloquea: un pago de la IA no se borra, se anula con motivo.',
+    ('dcasa_conversaciones', 'dcasa.mensaje', 'create'):
+        OVERRIDE + ' Solo FRENA: un agente de IA no le escribe a quien pidió «No contactar»; sin sudo() en lo que crea.',
     ('dcasa_conversaciones', 'dcasa.mensaje', 'write'): 'Bloquea: el historial de la conversación no se edita.',
     ('dcasa_conversaciones', 'dcasa.mensaje', 'unlink'):
         OVERRIDE + ' Tras el unlink estándar (ACL y reglas de registro) borra con sudo la copia del mensaje en la '

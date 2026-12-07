@@ -73,3 +73,4 @@ from . import test_recompra
 from . import test_pago_yappy
 from . import test_conocimiento_brian
 from . import test_pago_transferencia
+from . import test_agentes_ia

@@ -31,6 +31,8 @@ from . import herramientas_importar_contactos
 from . import recompra, herramientas_recompra
 # Brian/MCP lee y mantiene el Conocimiento del bot, como la pantalla (solo Gerencia, 2026-12-04).
 from . import herramientas_conocimiento
+# Lo que un agente de IA nunca hace en las conversaciones: escribirle a quien pidió «No contactar» (2026-12-07).
+from . import agentes_ia
 # El horario de la tienda en el sitio (Visítanos y el pie), de estos mismos ajustes (2026-11-13).
 from . import horario_sitio
 # Solo para el entorno de prueba.

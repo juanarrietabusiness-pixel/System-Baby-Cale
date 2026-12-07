@@ -131,9 +131,12 @@ class ResUsers(models.Model):
     _inherit = 'res.users'
 
     def _dcasa_puede_cobrar(self):
-        """¿Registra cobros de clientes? Caja, Gerencia, contabilidad y administradores. Sin registro, quien mira."""
+        """¿Registra cobros de clientes? Caja, Gerencia, contabilidad y administradores, si son personas (un agente de
+        IA nunca cobra, aunque sus grupos lo dejarían: ``_dcasa_solo_personas``). Sin registro, quien mira."""
         usuario = self[:1] or self.env.user
-        return usuario._is_superuser() or any(usuario.has_group(grupo) for grupo in COBRAN)
+        if usuario._is_superuser():
+            return True
+        return any(usuario.has_group(grupo) for grupo in COBRAN) and bool(usuario._dcasa_solo_personas())
 
     def _dcasa_es_gerencia(self):
         """¿Es Gerencia (o administrador)? Anula, pasa a borrador, hace notas de crédito y devuelve dinero."""

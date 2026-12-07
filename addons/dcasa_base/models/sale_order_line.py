@@ -121,8 +121,11 @@ class SaleOrderLine(models.Model):
     @api.model
     def _dcasa_sin_tope(self):
         """Quien no pasa por el tope: Gerencia, administradores, procesos del sistema (tienda en línea) y quien no es
-        del equipo."""
+        del equipo. Un agente de IA pasa SIEMPRE por el tope, aunque tenga Gerencia y aunque corra en sudo: no es una
+        persona (``_dcasa_solo_personas``); un descuento mayor lo pide a Gerencia."""
         usuario = self.env.user
+        if not usuario._dcasa_solo_personas():
+            return False
         return bool(self.env.su or not usuario._is_internal()
                     or usuario.has_group(GRUPO_SIN_TOPE) or usuario.has_group('base.group_system'))
 
