@@ -113,6 +113,8 @@ class DocumentosDePrueba(TransactionCase):
             'dcasa_factura_garantia': 'Garantía de prueba.', 'dcasa_factura_cambios': 'Cambios de prueba.',
             'dcasa_factura_terminos': 'Términos de prueba.',
             'dcasa_mostrar_qr_documentos': False, 'dcasa_mostrar_codigo_publico': False,
+            # Lo aprobado se pintó sin Yappy: la línea «Pague con Yappy Comercial» la prueba test_yappy_en_el_pie.
+            'dcasa_yappy_comercial': False,
         })
         # Lo que depende de la base de datos (el sitio web, el idioma instalado) se fija para que el HTML sea el mismo:
         # todo se pinta en inglés de Odoo con los formatos de fecha de una base nueva.

@@ -46,14 +46,41 @@ class TestRecordatorioDeAbono(CorreoCase):
         self.assertEqual(envio.estado, 'enviado')
         self.assertEqual(envio.correo, 'ana@example.com')
         mensaje = envio.message_id
-        self.assertIn('Tu abono vence el', mensaje.subject)
+        self.assertIn('Su abono vence el', mensaje.subject)
         self.assertIn('$100.00', mensaje.body)
-        self.assertIn('Te falta', mensaje.body)
+        self.assertIn('Le falta', mensaje.body)
+        # Se vende solo en línea (lote del jefe, 3.1 y 1.9): nunca «pasar por la tienda»; de usted.
+        self.assertNotIn('pasar por la tienda', mensaje.body)
+        self.assertIn('Escríbanos por WhatsApp', mensaje.body)
         self.assertIn('Enviado el', factura.dcasa_recordatorio)
         # Si el vencimiento cambia (otro plazo), es otro recordatorio.
         self.ICP.set_param('dcasa_invoice.abono_dias', '31')
         self.env['account.move']._dcasa_recalcular_vencimientos()
         self.assertEqual(len(self._encolar()), 1)
+
+    def test_yappy_de_la_empresa_y_de_usted(self):
+        """Lote del jefe (1.9 y 3.1, 2026-12-04): el recordatorio nombra el Yappy Comercial de la ficha de la empresa
+        (un solo dueño) y, sin él, solo WhatsApp; nunca «pasar por la tienda». El de abono, igual."""
+        self.encender()
+        empresa = self.env.company
+        for yappy in ('@pagosdeprueba', False):
+            with self.subTest(yappy=yappy):
+                empresa.dcasa_yappy_comercial = yappy
+                factura = self._abono()
+                self._encolar()
+                self.procesar()
+                (envio,) = self.envios(tipo='recordatorio', move_id=factura.id)
+                cuerpo = envio.message_id.body
+                self.assertNotIn('tienda', cuerpo)
+                self.assertIn('Escríbanos por WhatsApp', cuerpo)
+                self.assertIn('Si ya pagó, no haga caso a este correo.', cuerpo)
+                if yappy:
+                    self.assertIn('pague con Yappy Comercial (<strong>@pagosdeprueba</strong>)', cuerpo)
+                else:
+                    self.assertNotIn('Yappy', cuerpo)
+                valores = factura._dcasa_correo_valores()
+                self.assertEqual(valores['yappy'], yappy or '')
+                self.assertTrue(valores['con_saldo'])
 
     def test_apagado_no_sale_nada(self):
         factura = self._abono()

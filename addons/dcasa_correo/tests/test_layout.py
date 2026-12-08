@@ -127,5 +127,5 @@ class TestLayout(CorreoCase):
         self.pagar(factura, contexto={'dcasa_sin_correo_auto': True})
         (titular,) = html.fromstring(self.cuerpo(factura, 'dcasa_correo.plantilla_factura', 'factura')).iter('h1')
         texto = titular.text_content().strip()
-        self.assertEqual(texto, '¡Tu compra está pagada!')
+        self.assertEqual(texto, '¡Su compra está pagada!')
         self.assertNotEqual(texto, texto.upper())

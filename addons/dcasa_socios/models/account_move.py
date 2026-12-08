@@ -199,10 +199,12 @@ class AccountMove(models.Model):
         ficha = self.sudo().commercial_partner_id
         if ficha._is_public():
             return None
-        # Sin las cifras del programa (PENDIENTE en puntos.json) la factura no promete puntos: a quien ya tiene código
-        # solo se le imprime el código (con él entra a Mi cuenta a ver sus compras); a quien no, nada.
+        # Sin las cifras del programa (PENDIENTE en puntos.json) la factura no dice nada del programa, ni siquiera el
+        # código de quien ya lo tiene (lote del jefe, 1.9, 2026-12-04: antes se imprimía «Socios … · Tu código de socio»
+        # aunque el programa no estuviera activo). El código sigue en Mi cuenta; vuelve a la factura cuando el dueño
+        # ponga las cifras.
         disponible = R.programa_disponible(R.cargar_reglas())
-        if not disponible and not ficha.dcasa_socio_codigo:
+        if not disponible:
             return None
         compra = self.sudo().dcasa_compra_ids.filtered(lambda c: not c.anulada_en)[:1]
         canjes = self.sudo().invoice_line_ids.sale_line_ids.dcasa_canje_id

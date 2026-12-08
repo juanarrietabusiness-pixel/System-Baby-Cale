@@ -4,7 +4,8 @@
          programa delante sin abrir nada, y el código es lo que le permite reclamarlos.
          Todo sale del libro (dcasa.movimiento) y de las reglas (puntos.json): nada a ojo.
          Si el cliente no es socio, una línea de invitación (con el código de quien lo invitó
-         si el pedido lo trae). -->
+         si el pedido lo trae). Con el programa sin cifras (no activo: PENDIENTE en puntos.json) no sale nada, ni el
+         código de socio (lote del jefe, 1.9, 2026-12-04; account_move.py › _dcasa_socios_factura). -->
     <template id="report_invoice_document_dcasa_socios" inherit_id="account.report_invoice_document">
         <xpath expr="//div[@id='payment_term']" position="before">
             <t t-if="o.move_type == 'out_invoice' and o.state == 'posted'">

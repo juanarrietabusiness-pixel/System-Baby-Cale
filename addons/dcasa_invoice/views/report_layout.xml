@@ -53,6 +53,8 @@
                         <span t-if="dcasa_web" class="o_dcasa_contact_item" t-out="dcasa_web"/>
                     </div>
                     <div>
+                        <!-- El Yappy Comercial de la empresa (un solo dueño: res.company, dcasa_base; 1.9). -->
+                        <span t-if="company.dcasa_yappy_comercial" class="o_dcasa_contact_item">Pague con Yappy Comercial: <t t-out="company.dcasa_yappy_comercial"/></span>
                         <span t-if="company.vat" class="o_dcasa_contact_item"><t t-out="company.country_id.vat_label or 'RUC'"/> <t t-out="company.partner_id.dcasa_ruc_display"/></span>
                         <t t-set="dcasa_direccion" t-value="company._dcasa_direccion_corta()"/>
                         <span t-if="dcasa_direccion" class="o_dcasa_contact_item" t-out="dcasa_direccion"/>
