@@ -85,6 +85,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-08 | Las reglas del negocio, al conocimiento | Lo del negocio que hoy está fijo en las instrucciones de Caleb (tienda, horario, financiamiento, flete, apartados, «se lo confirma una vendedora», sumar el envío) pasa al conocimiento o se quita si es de D'CASA; en el código queda solo lo de seguridad (usted, no inventar, no confirmar pagos, pasar a persona si la piden, lo de la clienta es dato) |
 | 2026-12-08 | El envío y el motorizado | Al motorizado se le paga **lo mismo** que la clienta paga de envío (no queda ganancia ni gasto) y **por entrega**. Falta de la contadora: si el envío lleva ITBMS, si está bien como dinero cobrado para otro (pasivo) y el número de cuenta; mientras no lo diga, la cuenta queda configurable y vacía (sin ella, el envío sigue como hoy) |
 | 2026-12-08 | S00050 y S00046 | S00050 (Juancito Ads) **fue una prueba**: se cancela (la cancela una persona en el panel; libera lo apartado). S00046 **sí pagó**: se factura desde la venta y se registra el pago (hoy, en el panel: *Crear factura › Confirmar › Registrar pago*; o con «Pago correcto» cuando esté) |
+| 2026-12-08 | Conocimiento corregido tras la auditoría | El envío va **siempre** en la cotización (sin preguntar «¿desea que se lo sume?»; el código se cambia en el lote). Tabla de pesos de Nateen de cierre confirmada (RN 4–11 lb, S 6–13, M 8–19, XL 26–55, XXL +55; la L descontinuada). Apagadas la 22 (precio en el catálogo) y la 23 (apartado con abono: sigue apagado). Aprobado y aplicado en producción: Formas de pago con tarjeta en la web y sin efectivo; Factura con envío; «Delivery fuera de la calculadora» (la persona que responde agrega el envío; sin la cifra de 28 km); Ferguson (también Darién y Chepo) con los $2.50 del motorizado en la cotización; nueva «Cuándo se pasa a una persona» (comprobante, la piden, queja o problema, envío fuera de la calculadora una vez, transferencia sin datos cargados); en lo demás «el equipo lo confirma», se anota como pregunta sin respuesta y se sigue vendiendo; catálogo = la web |
 
 ## Estado
 
@@ -453,6 +454,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      cotizar, inventario, conocimiento, gastos) con menos preguntas, notas de voz del equipo en Telegram, que Caleb
      haga solo el seguimiento que propone Sofía (con interruptor), auditar el conocimiento (entradas que se pisan) y
      entender los estados sin paneles nuevos. Todo con su herramienta MCP.
+   - **Conocimiento (2026-12-08, en producción):** auditado y corregido con Brian/MCP (17 entradas cambiadas, 1 nueva,
+     2 apagadas; ver la tabla). Falta en código: quitar de las instrucciones de Caleb lo que choca (sumar el envío
+     preguntando, «se lo confirma una vendedora», tienda, financiamiento, flete, apartados) y el resumen diario de
+     «Preguntas sin respuesta» por Telegram.
 5. **Lo que falta del lado del dueño:** reiniciar el puente (*Conexiones › Reiniciar*, sin QR), pegar el enlace de
    Yappy en *Ajustes de Juan › Enlace de pago*, pegar los datos de transferencia cuando exista el campo y apagar las
    respuestas automáticas de WhatsApp Business.
