@@ -278,8 +278,9 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
    Mientras una entrada de conocimiento esté inactiva (hoy, «Apartados», hasta que lo revise el abogado), el bot no la ve.
    **Costo del envío (la dueña, 2026-11-12: «tienes mi sí»):** con la tarifa de envíos **aprobada** por Gerencia y el
    interruptor «Cotizar envíos» encendido (Ajustes de Juan), Juan da el precio con `cotizar_envio` (la misma calculadora de
-   `dcasa_envios`) y pregunta «¿Quieres que te lo sume a la cotización?»; con el sí, `agregar_envio` lo suma a la cotización
-   de esa conversación y manda el PDF nuevo. Si hay promoción de envío vigente, la frase dice el precio normal, lo que D'CASA
+   `dcasa_envios`) y, en el mismo turno, `agregar_envio` lo suma a la cotización de esa conversación **sin preguntarle**
+   (Baby Caleb, decisión del dueño del 2026-12-08: la cotización lleva siempre el envío; ver «Cerrar la venta» más abajo).
+   Si hay promoción de envío vigente, la frase dice el precio normal, lo que D'CASA
    regala o abona (siempre como ahorro), las condiciones y hasta cuándo vale («…después, el envío vuelve a su precio
    normal»). Un lugar «Por revisar», uno cotizado aparte o la tarifa sin aprobar → «te lo confirma una vendedora». La
    guardia del Worker solo deja pasar una cifra o un «gratis» del envío que respalde `cotizar_envio`/`agregar_envio` **en
@@ -653,10 +654,12 @@ cambia solo Gerencia (en la pantalla, o por Brian/MCP con `cambiar_enlace_de_pag
 queda en la auditoría y en el historial de los ajustes; `ver_enlace_de_pago` lo muestra).
 
 **`enlace_de_pago`** (herramienta de Juan, `POST /herramienta`, parámetro opcional `cotizacion`): el enlace y el **total de la
-cotización abierta de la conversación**, calculado por Odoo (con la línea del envío si se sumó; el modelo nunca suma nada).
-Respuestas por `estado`: `listo` `{enlace, cotizacion, total, total_texto, envio_incluido, frase_para_el_cliente, instruccion}`
-(y un aviso en el hilo para el equipo); `sin_cotizacion` (que confirme productos, talla, cantidad y ubicación y arme la cotización
-con `cotizar` + `agregar_envio`); `cual_cotizacion` / `cotizacion_no_encontrada` (más de una abierta: que pregunte cuál);
+cotización abierta de la conversación**, calculado por Odoo: **siempre productos más envío** (2026-12-08; el modelo nunca suma
+nada). Respuestas por `estado`: `listo` `{enlace, cotizacion, total, total_texto, envio_incluido, frase_para_el_cliente,
+instruccion}` (y un aviso en el hilo para el equipo; si el envío ya elegido se acaba de sumar, también
+`resumen_para_el_cliente` y `respaldo_envio`); `sin_envio` (la cotización no lleva el envío y no se sabe a dónde va: ningún
+enlace ni total; que pregunte la barriada o, al interior, la ciudad); `sin_cotizacion` (que confirme productos, talla, cantidad
+y a dónde se entrega y arme la cotización con `cotizar`); `cual_cotizacion` / `cotizacion_no_encontrada` (más de una abierta: que pregunte cuál);
 `sin_enlace` y `ya_confirmada` (cobra una vendedora: `pasar_a_vendedora`). Si el enlace que devuelve Odoo no es el de la
 configuración, el Worker no se lo pasa al modelo y lo trata como `sin_enlace`.
 
@@ -673,7 +676,8 @@ quitarlos con `quitar=true`). `ver_enlace_de_pago` los muestra (`transferencia`)
 solo si la clienta no puede o no quiere pagar con Yappy, o pide transferencia (con tarjeta: la tienda en línea). Devuelve los
 datos tal cual y, si hay una cotización abierta, su total calculado por Odoo. Por `estado`: `listo` `{datos, cotizacion, total,
 total_texto, envio_incluido, frase_para_el_cliente, instruccion}` (con un aviso 🏦 en el hilo para el equipo); `sin_cotizacion`
-`{datos, frase_para_el_cliente, instruccion}` (los datos, ningún total: que arme la cotización y vuelva a llamar);
+`{datos, frase_para_el_cliente, instruccion}` (los datos, ningún total: que arme la cotización y vuelva a llamar); `sin_envio`
+`{datos, frase_para_el_cliente, instruccion}` (igual: los datos sí, el total no hasta que la cotización lleve el envío);
 `cual_cotizacion` / `cotizacion_no_encontrada`; `sin_datos` y `ya_confirmada` (ningún dato de cuenta: `pasar_a_vendedora`). Si
 los datos que devuelve Odoo no son los de la configuración, el Worker no se los pasa al modelo y lo trata como `sin_datos`; con el
 pedido cambiado después de cotizar, primero vuelve a cotizar (`VOLVER_A_COTIZAR_TRANSFERENCIA`). Con la captura del
@@ -706,6 +710,56 @@ del canal o fuera del horario laboral. El seguimiento de las 5 h sigue sus regla
 precios ni enlaces y la guardia los quita. Brian/MCP (solo Gerencia): `ver_enlace_de_pago` lo muestra (`recordatorio`) y
 `cambiar_recordatorio_de_pago` lo enciende, lo apaga o cambia los minutos (queda en la auditoría de Brian y en el historial
 de los ajustes).
+
+**Cerrar la venta** (Baby Caleb: pedido del jefe del 2026-12-04, puntos 1.1, 1.7, 1.8, 3.3 a 3.6, con las decisiones del dueño
+del 2026-12-08; `cierre_cotizacion.py`, `herramientas_cierre.py` y `herramientas_cierre_envio.py`). Caleb cierra la venta él
+mismo; pasar a una persona es lo último.
+
+* **El resumen, no el PDF (1.1).** `cotizar` devuelve `resumen_para_el_cliente` (cada producto, el envío, el ITBMS y el total
+  que calcula Odoo) y, con el envío, la frase de `pago` (enlace de Yappy y total) para el mismo mensaje. El PDF, solo con
+  `con_pdf=true` (si la clienta lo pide). Una cotización por pedido: si cambia lo que lleva se actualiza la misma, con su
+  envío; la que ajustó una persona, o la que ya recibió los datos de pago y después un archivo, no se toca. La promoción
+  por pares la sigue calculando Odoo.
+* **El envío va siempre en la cotización.** A dónde va lo decide lo último de ESTA conversación en la auditoría de
+  herramientas: el último `cotizar_envio` con precio o el último `envio_por_agencia`. `cotizar`, `enlace_de_pago`,
+  `datos_de_transferencia`, `pagar_con_tarjeta`, `anotar_fecha_de_pago` y el último aviso lo suman solos si falta
+  (`_j_asegurar_envio`, con un aviso 🚚 en el hilo) y traen `respaldo_envio` para la guardia (el Worker lo toma de
+  cualquier herramienta). Si no se sabe a dónde va, ninguna da un total (`sin_envio`). Ya no se pregunta «¿se lo sumo?».
+  Un lugar que no está en la calculadora (o que se cotiza aparte) pasa a una persona **una sola vez**, y la persona pone
+  el envío en Ventas (una línea «Flete / envío a domicilio») o con Brian/MCP (`poner_envio_en_cotizacion`, sensible):
+  queda como envío de la persona y el asistente no lo cambia.
+* **Al interior, por agencia (3.5)**: `envio_por_agencia(destino, cotizacion?)`. Lo que cobra el motorizado por llevarlo a
+  la agencia (*Ajustes de Juan › Agencia para el interior* y su monto; de fábrica, lo que dice el conocimiento «Envíos y
+  delivery») va en la cotización como el envío (una línea de envío marcada con la agencia, sin promoción); la tarifa de
+  la agencia la paga la clienta al retirar. Sin cotización queda anotado (`anotado`) y `cotizar` lo suma. Apagado (sin
+  nombre o en 0) → a una persona. No pasa a persona por esto. Brian/MCP: `ver_envio_por_agencia` (Ventas) y
+  `cambiar_envio_por_agencia` (Gerencia, sensible).
+* **«Sí», «dale», «¿cómo pago?» (3.3)**: en el mismo mensaje, el total y el enlace. Contra entrega no se trabaja: se paga
+  antes, por Yappy. La transferencia, como siempre.
+* **Tarjeta**: `pagar_con_tarjeta(cotizacion?)`. Yappy va primero. Si la clienta quiere tarjeta y hay una pasarela de
+  tarjeta activa y publicada (Tilopay, con sus reglas), el enlace del portal de SU cotización con su llave
+  (`access_token`), para pagarla entera (sin firma ni abono) y con el envío; sin pasarela, `sin_tarjeta`: la invita a la
+  tienda en línea. El Worker solo le pasa al modelo un enlace https con `access_token` (`conElEnlaceDelPortal`) y la
+  guardia de salida quita cualquier enlace del portal (`/my/orders`, `/payment/pay`… o con `access_token`) que no sea el
+  de ese turno (`enlacesDelPortalAjenos`, grave). Si paga ahí, la pasarela lo registra en la venta.
+* **Para la quincena (3.6)**: `anotar_fecha_de_pago(fecha, cotizacion?)`. Le ofrece pagar ya o ese día; la fecha se anota
+  (desde mañana y hasta 31 días), no le llega el recordatorio de pago (el de los 75 minutos), ese día le escribe con el total y
+  el enlace, y no se cancela hasta `cotizacion_dias_tras_fecha_pago` días después (2 de fábrica). Sin apartado ni abono.
+  La de una persona solo queda anotada en el hilo. Brian/MCP: `ver_fecha_de_pago` y `cambiar_fecha_de_pago` (Ventas).
+* **Cancelación sola (1.8)** a los `cotizacion_dias_abierta` días (5 de fábrica). Su último día sale UN último aviso, de
+  usted y sin presión, con el total y el enlace (solo si lleva el envío; antes se le suma el que ya se eligió). Nunca se
+  cancela sola una cotización con un pago en curso, con un comprobante por validar (suyo o de su conversación) o retenida
+  porque la clienta mandó un archivo después de los datos de pago. Brian/MCP: `cambiar_dias_de_cotizacion` (Gerencia,
+  sensible) y `cotizaciones_que_vencen`.
+* **El correo (1.7)** se pide después del comprobante; es opcional y no frena nada. Si llega después, `dcasa_correo` le
+  manda la factura de ese pago, una sola vez.
+* **Sin mensajes repetidos (3.4)**, en el Worker. (a) La clienta escribe mientras el asistente piensa: lo pendiente se junta
+  y una respuesta que repite lo último que ya dijo no sale (`repiteLoUltimoDelBot`). (b) Un envío **dudoso** (el puente QR
+  contesta 502 «el contenedor no contestó» o la petición se cae sin respuesta: quizás sí salió) ya **no se reintenta**
+  (`EnvioDudosoError`): pasa a una persona con el motivo «No se sabe si la respuesta del asistente le llegó al cliente…».
+  Un fallo seguro (el canal dijo que no) sí se reintenta una vez. (c) Un reintento de Odoo con el mismo `id_envio` después
+  de un envío dudoso no vuelve a salir: Odoo recibe un 502 «No se sabe si este mensaje le llegó al cliente…». (d) Un
+  seguimiento que repetiría lo último del asistente se descarta.
 
 `precios_ia` es **por nombre de modelo** (lo que lee el Worker) y solo trae los modelos con precio de entrada **y** de salida; `precios` es
 lo mismo por nivel (con `null` donde no hay precio). Odoo **no** publica los modelos del proveedor de respaldo
@@ -741,6 +795,10 @@ Base: ajuste `dcasa_conversaciones.juan_url` o variable `JUAN_URL` (https; `http
   después. Si un canal se corta a la mitad (salió la burbuja 1 de 3), el Worker reintenta solo lo que faltaba y, si no puede, Odoo
   sigue donde quedó. Sin `id_envio` (un Odoo viejo) todo funciona como antes, sin esa protección. Solo si el Worker mismo se cae
   justo mientras manda puede repetirse algo (lo que se mandaba en ese instante).
+  **Envío dudoso** (Baby Caleb, 3.4 del 2026-12-08): si el canal no contestó a tiempo (el puente QR devuelve 502 «el
+  contenedor no contestó» o la petición se cae sin respuesta), quizás sí salió. El Worker lo recuerda como «dudoso» y a ese
+  envío y a sus reintentos con el mismo `id_envio` les contesta `502` «No se sabe si este mensaje le llegó al cliente…»: no
+  lo manda otra vez; la vendedora revisa el chat y, si no le llegó, escribe de nuevo.
 - `/odoo/enviar` con `responde_a` (2026-11-07, «Responder» en la pantalla): el id en el canal del mensaje del cliente que se cita.
   WhatsApp oficial lo manda como `context.message_id` y Telegram como `reply_parameters`, solo en el primer mensaje que sale; si
   WhatsApp rechaza la cita (4xx), sale sin ella. `partes` en la respuesta: el id del canal de cada burbuja o archivo, para las
