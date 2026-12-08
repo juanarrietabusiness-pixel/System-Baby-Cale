@@ -350,6 +350,23 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
     Mientras tanto, ¿le ayudo con algo más?»), que ya no ofrece pasarla (antes, un «sí» de la clienta la pasaba), y
     el Worker anota la pregunta él mismo si el modelo no lo hizo (`anotarParaElEquipo` en `motor/conversacion.ts`,
     una vez por turno). Pruebas: `juan/test/dcasa/aprende.test.ts`.
+15. **Venta solo en línea y textos sin D'CASA (lote del jefe, 2026-12-04 y 2026-12-08).**
+    - Sin tienda física (el interruptor de la web), Odoo manda `venta_solo_en_linea` con la frase oficial.
+      `reglaVentaEnLinea` la pone en las instrucciones: se dice tal cual y la venta sigue. Nunca se ofrece visitar,
+      retirar ni «cómo llegar».
+    - La guardia de salida quita lo que contradiga eso (`detectarTiendaFisica`). El seguimiento tampoco ofrece una
+      vendedora (`detectarOfreceVendedora`; retoma la compra).
+    - Las instrucciones fijas de Caleb ya no hablan de tienda, «cómo llegar», financiamiento ni crédito, flete,
+      apartados, el programa Socios ni muebles: lo del negocio vive en el Conocimiento del bot. En el código queda la
+      seguridad (no confirmar pagos, no prometer, no inventar cifras). Los puntos solo si la clienta pregunta, con
+      `reglas_socios`.
+    - Donde decía «te lo confirma una vendedora», ahora dice «el equipo se lo confirma». Esto vale para la fecha de
+      entrega, un descuento, un código que no aparece y la nota de `buscar_conocimiento`. Lo anota con
+      `registrar_pregunta_sin_respuesta` y sigue atendiendo.
+    - La cotización lleva siempre el envío cuando ya hay un lugar cotizado: se suma con `agregar_envio` en ese mismo
+      turno, sin preguntar «¿se lo sumo?».
+    - Pruebas: `juan/test/dcasa/venta-en-linea.test.ts`, `prompt.test.ts`, `envios.test.ts` y
+      `dcasa_conversaciones/tests/test_venta_en_linea.py`.
 
 ## Secretos (solo nombres; los valores los pega la dueña en Cloudflare, nunca en el chat)
 
@@ -754,7 +771,7 @@ mismo; pasar a una persona es lo último.
   guardia de salida quita cualquier enlace del portal (`/my/orders`, `/payment/pay`… o con `access_token`) que no sea el
   de ese turno (`enlacesDelPortalAjenos`, grave). Si paga ahí, la pasarela lo registra en la venta.
 * **Para la quincena (3.6)**: `anotar_fecha_de_pago(fecha, cotizacion?)`. Le ofrece pagar ya o ese día; la fecha se anota
-  (desde mañana y hasta 31 días), no le llega el recordatorio de pago (el de los 75 minutos), ese día le escribe con el total y
+  (desde mañana y hasta 31 días), no le llega el recordatorio de pago (el de los minutos de Ajustes), ese día le escribe con el total y
   el enlace, y no se cancela hasta `cotizacion_dias_tras_fecha_pago` días después (2 de fábrica). Sin apartado ni abono.
   La de una persona solo queda anotada en el hilo. Brian/MCP: `ver_fecha_de_pago` y `cambiar_fecha_de_pago` (Ventas).
 * **Cancelación sola (1.8)** a los `cotizacion_dias_abierta` días (5 de fábrica). Su último día sale UN último aviso, de
@@ -1239,6 +1256,9 @@ Workers AI, dentro de la misma cuenta de Cloudflare, y el texto entra a la conve
   proveedor que contesta).
 * Un audio vacío o de más de 8 MB no se procesa. Si Whisper no entiende nada o falla, Juan pide que lo
   escriban; nunca inventa lo que dijo.
+  * Desde el 2026-12-04, `transcripcionLegible` (`motor/transcribir.ts`) también tira lo que no se entiende: letras de
+    otros alfabetos, letras raras del ruido o solo una frase de relleno de Whisper («Subtítulos realizados por la
+    comunidad de Amara.org»). Eso no llega al modelo ni pasa la conversación: se le pide que lo escriba.
 * **Anti-spam (issue #24):** sin tope propio de notas de voz (decisión de la dueña, 2026-11-07); no se transcribe con la
   conversación en descanso por spam ni pasado el tope diario general de mensajes por persona. Lo que dice la nota cuenta como escrito: «quiero hablar con
   una persona» pasa a una vendedora y «no me escriban» apaga los seguimientos.
