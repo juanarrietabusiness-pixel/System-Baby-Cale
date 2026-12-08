@@ -87,6 +87,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-08 | S00050 y S00046 | S00050 (Juancito Ads) **fue una prueba**: se cancela (la cancela una persona en el panel; libera lo apartado). S00046 **sí pagó**: se factura desde la venta y se registra el pago (hoy, en el panel: *Crear factura › Confirmar › Registrar pago*; o con «Pago correcto» cuando esté) |
 | 2026-12-08 | Conocimiento corregido tras la auditoría | El envío va **siempre** en la cotización (sin preguntar «¿desea que se lo sume?»; el código se cambia en el lote). Tabla de pesos de Nateen de cierre confirmada (RN 4–11 lb, S 6–13, M 8–19, XL 26–55, XXL +55; la L descontinuada). Apagadas la 22 (precio en el catálogo) y la 23 (apartado con abono: sigue apagado). Aprobado y aplicado en producción: Formas de pago con tarjeta en la web y sin efectivo; Factura con envío; «Delivery fuera de la calculadora» (la persona que responde agrega el envío; sin la cifra de 28 km); Ferguson (también Darién y Chepo) con los $2.50 del motorizado en la cotización; nueva «Cuándo se pasa a una persona» (comprobante, la piden, queja o problema, envío fuera de la calculadora una vez, transferencia sin datos cargados); en lo demás «el equipo lo confirma», se anota como pregunta sin respuesta y se sigue vendiendo; catálogo = la web |
 | 2026-12-08 | Subir el lote sin esperar otro «sí» | «Tan pronto tengas todo esto listo, súbelo a staging. Si algo falla, corrígelo y vuelve y súbelo. La meta es llevar esto a producción. Tienes mi sí absoluto y rotundo para que, si todo está sano, lo subas a producción lo antes posible.» Vale para el lote del jefe con lo del 2026-12-08 (código). Los cambios de datos en producción que piden mostrar antes (Ajustes de Juan antes/después, borrar restos de D'CASA con ventas, lo contable) se siguen mostrando |
+| 2026-12-08 | Los tres cuidados del conocimiento, también aquí | «Sí, pásalo también a Baby Caleb y súbelo», tras subirlos en D'CASA (`31f767f7`). Vale solo para ese cambio (código): no toca datos de producción |
 
 ## Estado
 
@@ -404,13 +405,22 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   - **Falta después de subir:** poner el Yappy Comercial; las herramientas nuevas del MCP se ven en una sesión nueva o
     tras reconectar el conector. Lo de producción que se muestra antes (*Ajustes de Juan* antes/después, restos de
     D'CASA con ventas, lo contable) no se tocó: el informe de solo lectura está fuera del repositorio.
+- **Los tres cuidados del conocimiento por MCP, en producción el 2026-12-08 (`9492d35`)**, traídos de D'CASA con el
+  «sí» del dueño de ese día. `ensenar_a_caleb` y `cambiar_conocimiento`: **no guardan más de 2,000 letras** por entrada
+  (lo que Caleb lee de cada una; antes dejaban 5,000 y el resto se perdía sin aviso) y **no aceptan cifras de puntos ni
+  de Socios** (eso solo sale del programa; «punto de entrega» y los teléfonos no cuentan). Al cambiar una entrada
+  devuelven **el texto anterior** para volver atrás, y avisan si su nota dice PENDIENTE. **Un agente de IA solo lee el
+  conocimiento:** no lo enseña, no lo cambia ni lo borra (se lo propone a Gerencia). CI con staging en verde, `main`
+  avanzó sin unir y subió solo Odoo (Juan no cambió). El conocimiento vivo se revisó antes: ninguna entrada choca con
+  la regla nueva.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
 ### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-08; mandan sobre lo de abajo)
 
 1. **Hecho:** conocimiento por MCP en producción (a988355) y cargadas el 2026-12-07 las 4 entradas aprobadas («Formas
-   de pago» la reescribió el dueño ese día).
+   de pago» la reescribió el dueño ese día); los tres cuidados de D'CASA (2,000 letras, sin cifras de Socios, los agentes
+   solo leen) en producción el 2026-12-08 (`9492d35`).
 2. **Hecho (en producción el 2026-12-08):** agentes de IA de D'CASA, solo la capa de agentes (ver «Estado»).
 3. **Historial del sistema viejo en la ficha (en producción el 2026-12-08; falta cargar las 32 tandas, sin clave por
    ahora):**
