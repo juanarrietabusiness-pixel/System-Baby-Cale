@@ -63,7 +63,9 @@ class ResPartnerCorreoTardio(models.Model):
         return resultado
 
     def _dcasa_correo_de_pagos_validados(self):
-        """Nunca falla: guardar la ficha es lo que importa."""
+        """Nunca falla por lo suyo: guardar la ficha es lo que importa. Lo pendiente de quien llama se escribe AFUERA
+        del try (``cr.flush()``, que corre también los precommit): un error suyo no se traga (como en Camila)."""
+        self.env.cr.flush()
         try:
             with self.env.cr.savepoint():
                 if not self.env['dcasa.correo'].sudo()._activo_para_clientes():

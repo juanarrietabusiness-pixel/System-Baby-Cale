@@ -159,11 +159,13 @@ class TestDestinoConSuZona(CotizarComoJuan):
             'order_line': [(0, 0, {'product_id': self.env['product.product'].sudo().create(
                 {'name': 'ZZUB Pañales', 'list_price': 20.0, 'sale_ok': True}).id, 'product_uom_qty': 1})]})
         resultado = self.env['brian.herramientas'].with_user(self.juan).with_context(
-            juan_conversacion_id=self.conv.id).ejecutar('juan_agregar_envio', {'lugar_id': hospital.id}, canal='juan')
+            juan_conversacion_id=self.conv.id).ejecutar(
+                'juan_agregar_envio', {'lugar_id': hospital.id, 'con_pdf': True}, canal='juan')
         self.assertTrue(resultado.get('ok'), resultado)
         datos = resultado['datos']
         self.assertTrue(datos['sumado'], datos)
-        self.assertTrue(datos['documento'], 'el PDF se vuelve a armar con el envío')
+        self.assertTrue(datos['resumen_para_el_cliente'], 'el resumen corto va siempre (1.1)')
+        self.assertTrue(datos['documento'], 'si lo pide (con_pdf), el PDF se vuelve a armar con el envío')
         self.assertIn(orden.name, datos['frase_para_el_cliente'])
         self.assertIn(SU_ZONA, datos['frase_para_el_cliente'])
         self.assertNotIn('Hospital', datos['frase_para_el_cliente'])

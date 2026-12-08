@@ -66,3 +66,30 @@ class TestPagoCorrectoConCorreo(CorreoCase):
         self.assertFalse(self.facturas_por_correo(validacion.factura_id))
         self.ana.email = 'ana.nueva@example.com'
         self.assertFalse(self.facturas_por_correo(validacion.factura_id), 'apagado, tampoco después')
+
+    def test_un_error_de_quien_llama_al_guardar_el_correo_no_se_traga(self):
+        """El correo tardío nunca hace fallar el guardado por lo suyo, pero un precommit pendiente de quien llama que la
+        base rechaza (como el seguimiento de una venta) sale tal cual: no se lo traga su ``except``."""
+        import psycopg2
+
+        from odoo.tools import mute_logger
+
+        self.encender()
+        moneda = self.env.company.currency_id.id
+        self.env.flush_all()
+        self.env.cr.precommit.run()
+        self.env.cr.precommit.add(
+            lambda: self.env.cr.execute('UPDATE res_currency SET rounding = 0 WHERE id = %s', [moneda]))
+        afuera = self.env.cr.savepoint(flush=False)
+        salio = None
+        try:
+            with mute_logger('odoo.addons.dcasa_correo.models.pago_validacion', 'odoo.sql_db'):
+                try:   # sin assertRaises: su savepoint correría el precommit antes de guardar el correo
+                    self.sin_correo.email = 'carla.inventada@example.com'
+                except psycopg2.Error as error:
+                    salio = type(error).__name__
+        finally:
+            afuera.close(rollback=True)
+            self.env.cr.precommit.clear()
+            self.env.invalidate_all()
+        self.assertEqual(salio, 'CheckViolation')
