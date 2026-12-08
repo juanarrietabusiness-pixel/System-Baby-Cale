@@ -2759,11 +2759,11 @@
    "categoria": "tienda",
    "grupo": "Conversaciones",
    "titulo": "Validar el pago de un comprobante y facturar en un toque",
-   "logras": "Cuando una clienta manda su comprobante, el aviso trae dos botones, en Telegram y en la conversación. «✅ Pago correcto» confirma la venta, la factura sin el envío, registra el pago por Yappy y le manda el comprobante de pago por el mismo chat. «❌ No llegó» le pide con amabilidad que revise el pago o reenvíe el comprobante, sin facturar nada. El mismo aviso te dice qué se hizo.",
+   "logras": "Cuando una clienta manda su comprobante, el aviso trae dos botones, en Telegram y en la conversación. «✅ Pago correcto» confirma la venta, la factura con los productos y el envío, registra el pago por Yappy y le manda el comprobante de pago por el mismo chat. La mercancía queda apartada: Bodega la despacha después. «❌ No llegó» le pide con amabilidad que revise el pago o reenvíe el comprobante, sin facturar nada. El mismo aviso te dice qué se hizo.",
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_panel_conversaciones"
    },
-   "nota": "Solo lo hacen Caja, Gerencia o quien lleva la contabilidad: tocar el botón ya es la confirmación. Si el pago fue en efectivo o por otro banco, o la clienta no tiene conversación, díselo a Brian: «el pago de S00026 está bien, fue en efectivo». Si mandó varios comprobantes del mismo pedido, queda un solo aviso. El correo es opcional: si su ficha no tiene, se le manda cuando lo dé.",
+   "nota": "Solo lo hacen Caja, Gerencia o quien lleva la contabilidad: tocar el botón ya es la confirmación. Si el pago fue en efectivo o por otro banco, o la clienta no tiene conversación, díselo a Brian: «el pago de S00026 está bien, fue en efectivo». Si mandó varios comprobantes del mismo pedido, queda un solo aviso. El correo es opcional: si su ficha no tiene, se le manda cuando lo dé. Las ventas del asistente solo se confirman así: «Confirmar venta» no confirma una cotización del asistente que todavía no tiene pago.",
    "palabras": [
     "comprobante",
     "pago correcto",
@@ -4103,6 +4103,52 @@
     "peaje",
     "cargar archivo de envios",
     "precio por kilometro"
+   ]
+  },
+  {
+   "id": "envio-pagar-motorizado",
+   "categoria": "facturar",
+   "tambien": [
+    "vender"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Pagarle al motorizado el envío de una venta",
+   "logras": "Ves lo que se le debe al motorizado, venta por venta: cada vez que Bodega despacha una venta con envío, aparece aquí. Con «Pagar al motorizado» se hacen solas la factura del proveedor y su pago. Si tienes Telegram vinculado, el aviso te llega al despachar con «Permitir» y «Rechazar».",
+   "nota": "Solo Gerencia y contabilidad. Cada venta se paga una sola vez: si ya se pagó, no se repite. Antes hay que poner los ajustes del motorizado. También se lo puedes pedir a Brian.",
+   "destino": {
+    "menu": "dcasa_envios.menu_envios_motorizado"
+   },
+   "brian": "¿Cuánto le debemos al motorizado?",
+   "palabras": [
+    "motorizado",
+    "pagar al motorizado",
+    "pagar envio",
+    "envios por pagar",
+    "repartidor",
+    "delivery por pagar",
+    "cuanto le debemos al motorizado"
+   ]
+  },
+  {
+   "id": "envio-ajustes-motorizado",
+   "categoria": "facturar",
+   "tambien": [
+    "vender"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Ajustes del motorizado: a qué cuenta va el envío y con qué se le paga",
+   "logras": "Escoges la cuenta de los envíos por pagar al motorizado (una cuenta de pasivo), el contacto del motorizado y el banco o la caja con que se le paga. Con la cuenta puesta, el envío que paga la clienta ya no cuenta como venta: va a esa cuenta, porque es del motorizado.",
+   "nota": "Solo Gerencia y contabilidad. Vienen vacíos: el número de la cuenta lo escoge la contadora. Mientras la cuenta esté vacía, el envío se factura como venta, como siempre. Cada cambio queda anotado con quién lo hizo.",
+   "destino": {
+    "menu": "dcasa_envios.menu_envios_motorizado_ajustes"
+   },
+   "palabras": [
+    "cuenta del motorizado",
+    "envio no es venta",
+    "cuenta de envios",
+    "ajustes del motorizado",
+    "contacto del motorizado",
+    "diario del motorizado"
    ]
   },
   {
