@@ -53,8 +53,9 @@ TIPOS = {
     'factura': 'Factura de cliente', 'nota': 'Nota de crédito', 'cobro': 'Recibo de cobro o abono',
     'compra': 'Factura o nota de proveedor', 'pago': 'Pago a proveedor', 'gasto': 'Gasto',
 }
-LEEME = """COMPROBANTES DE D'CASA
-=====================
+# El título lleva el nombre de la empresa (lote del jefe, 3.12, 2026-12-04: decía «COMPROBANTES DE D'CASA»).
+LEEME = """COMPROBANTES DE {empresa}
+{raya}
 
 Periodo: {periodo}
 Preparado el {fecha} por {quien}.
@@ -336,7 +337,9 @@ class DcasaComprobantesPaquete(models.Model):
             with zipfile.ZipFile(ruta, 'a', compression=zipfile.ZIP_DEFLATED) as zip_:
                 zip_.writestr('INDICE.csv', self._indice_csv())
                 desde, hasta = self._limites()
+                empresa = (self.company_id or self.env.company).name or ''
                 zip_.writestr('LEEME.txt', LEEME.format(
+                    empresa=empresa.upper(), raya='=' * len(f'COMPROBANTES DE {empresa}'),
                     periodo=f'{desde.strftime("%d/%m/%Y")} al {hasta.strftime("%d/%m/%Y")}',
                     fecha=fields.Date.context_today(self).strftime('%d/%m/%Y'),
                     quien=self.create_uid.name or ''))

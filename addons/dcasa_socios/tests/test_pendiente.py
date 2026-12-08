@@ -183,14 +183,15 @@ class TestVentasConTodoPendiente(SociosCommon):
 
     def test_la_factura_impresa_no_promete_puntos(self):
         factura = self.factura()
-        datos = factura._dcasa_socios_factura()
-        self.assertFalse(datos['disponible'])
-        self.assertFalse(datos['compra'])
-        self.assertEqual(datos['por_ganar'], 0)
+        codigo = self.cliente.commercial_partner_id.dcasa_socio_codigo
+        self.assertTrue(codigo, 'tiene código de socio')
+        # Lote del jefe (1.9, 2026-12-04): con el programa sin cifras, ni el bloque ni el código (antes sí salía).
+        self.assertIsNone(factura._dcasa_socios_factura(), 'programa no activo: la factura no dice nada del programa')
         html = unescape(self.env['ir.actions.report']._render_qweb_html(
             'account.report_invoice', factura.ids)[0].decode())
-        self.assertIn(self.cliente.commercial_partner_id.dcasa_socio_codigo, html, 'el código sí: entra a Mi cuenta')
-        for promesa in ('Puntos de esta compra', 'Suma puntos', 'Revísalos y canjéalos', 'Tu saldo'):
+        self.assertNotIn(codigo, html, 'ni el código de socio')
+        for promesa in ('Puntos de esta compra', 'Suma puntos', 'Revísalos y canjéalos', 'Tu saldo',
+                        'Tu código de socio', 'o_dcasa_socios_factura'):
             self.assertNotIn(promesa, html)
         sin_codigo = self.env['res.partner'].create({'name': 'Sin Código', 'phone': '6000-0051'})
         borrador = self.factura(partner=sin_codigo, pagar=False)

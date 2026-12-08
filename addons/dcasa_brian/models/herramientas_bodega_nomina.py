@@ -196,7 +196,7 @@ class BrianHerramientasBodegaNomina(models.AbstractModel):
     @herramienta(
         nombre='enviar_comprobantes_de_pago',
         descripcion='Manda por correo a cada colaborador su comprobante de pago (PDF) de una planilla confirmada. '
-                    'Si los correos de D\'CASA están apagados, no sale nada y lo dice.',
+                    'Si los correos de la empresa están apagados, no sale nada y lo dice.',
         parametros={'planilla': {'type': 'string', 'description': 'La planilla, p. ej. «Quincena del 01/11/2026 al '
                                                                   '15/11/2026» o «la última».'}},
         requeridos=['planilla'],

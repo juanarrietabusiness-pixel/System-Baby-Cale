@@ -728,6 +728,17 @@ logo en base64 no cabe) y no tiene adjuntos. Por MCP sí se ven y se cambian los
 una imagen que ya se le mandó a Brian en el chat del panel o en Telegram (se nombra en `adjunto`), o se sube en
 *Ajustes › Marca del panel*. `abrir_pantalla(pantalla=marca_del_panel)` abre esa pantalla.
 
+## El Yappy Comercial de la empresa (2026-12-08, `dcasa_brian/models/herramientas_yappy.py`)
+
+Un dato, un solo dueño: `res.company.dcasa_yappy_comercial` (`dcasa_base`). Lo imprime el pie de la factura, del
+comprobante de pago y de la cotización («Pague con Yappy Comercial: @…») y lo nombran los correos de pago. Vacío: no
+sale en ningún lado. Se cambia en *Ajustes › Empresas › (la empresa) › Documentos › Cómo pagar* o con Brian:
+
+| Herramienta | Qué hace | Nivel y quién |
+|---|---|---|
+| `ver_yappy_comercial()` | El de ahora, dónde sale y dónde se cambia | lectura; Gerencia de ventas |
+| `cambiar_yappy_comercial(yappy)` | Lo cambia («minegocio» se guarda «@minegocio»; vacío lo quita). Un nombre que no sirve se rechaza antes de la tarjeta, que muestra el de ahora y el nuevo; deja una nota en la ficha de la empresa | **sensible** (es a dónde se le dice a la clienta que pague): lo aprueba una persona y por MCP nunca corre solo; solo administración (quien edita la empresa) |
+
 ## Agentes de IA: Grok Bot, Muse, Claude u otros (2026-12-07, ver `docs/AGENTES_IA.md`)
 
 Un agente de IA trabaja por el MCP con **su propio usuario y su propia llave** (de alcance `brian`, creada solo en

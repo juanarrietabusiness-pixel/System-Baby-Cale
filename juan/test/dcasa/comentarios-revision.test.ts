@@ -199,18 +199,18 @@ describe("D. lo público: nunca lleva nada que escriba quien comenta (ni su nomb
   });
 
   it("el Worker tampoco usa un texto de Ajustes con direcciones web sin esquema: va el de fábrica", () => {
-    expect(textoPublico("Mira dcasapty.com/ofertas o bit.ly/xyz, {nombre}")).toBe("¡Hola! Te escribimos por mensaje directo con los detalles.");
+    expect(textoPublico("Mira dcasapty.com/ofertas o bit.ly/xyz, {nombre}")).toBe("¡Hola! Le escribimos por mensaje directo con los detalles.");
   });
 
   it("en el motor: la respuesta pública va sin nombre en Instagram y en Facebook, se llame como se llame", async () => {
     const m = mundoComentarios();
     m.guion([PREGUNTA, { texto: "¿Cuál te interesa?" }]);
     await comentar(m, comentario(m, "¿Precio?", { usuario: "dcasa.estafa" }, { nombre: "@dcasa.estafa" }));
-    expect(m.canal.publicas.map((p) => p.texto)).toEqual(["¡Hola! Te escribimos por mensaje directo con los detalles."]);
+    expect(m.canal.publicas.map((p) => p.texto)).toEqual(["¡Hola! Le escribimos por mensaje directo con los detalles."]);
     const fb = mundoComentarios({ canal: "messenger" });
     fb.guion([PREGUNTA, { texto: "¿Cuál te interesa?" }]);
     await comentar(fb, comentario(fb, "¿Precio?", {}, { nombre: "Timadores Vendehumo" }));
-    expect(fb.canal.publicas.map((p) => p.texto)).toEqual(["¡Hola! Te escribimos por mensaje directo con los detalles."]);
+    expect(fb.canal.publicas.map((p) => p.texto)).toEqual(["¡Hola! Le escribimos por mensaje directo con los detalles."]);
   });
 });
 

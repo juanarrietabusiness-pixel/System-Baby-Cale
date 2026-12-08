@@ -70,7 +70,11 @@ class TestComprobantesZip(ContabilidadCommon):
             self.assertEqual(carpetas, {'01 Facturas de clientes', '02 Notas de credito',
                                         '03 Recibos de cobros y abonos', '04 Compras', '05 Pagos a proveedores'})
             self.assertIn('INDICE.csv', nombres)
-            self.assertIn('5 años', zip_.read('LEEME.txt').decode())
+            leeme = zip_.read('LEEME.txt').decode()
+            self.assertIn('5 años', leeme)
+            # Con el nombre de la empresa, nunca el de la plantilla de origen (lote del jefe, 3.12).
+            self.assertTrue(leeme.startswith(f'COMPROBANTES DE {paquete.company_id.name.upper()}\n'), leeme[:80])
+            self.assertNotIn("D'CASA", leeme)
             indice = list(csv.DictReader(io.StringIO(zip_.read('INDICE.csv').decode('utf-8-sig'))))
             self.assertIn(b'%PDF-1.4 prueba', [zip_.read(n) for n in nombres if n.startswith('05 ')])
         numeros = {fila['Número'] for fila in indice}

@@ -27,7 +27,7 @@ describe("el bot no promete entregas, flete, financiamiento, apartados ni descue
     const texto = m.canal.textos.join("\n");
     expect(detectarPromesas(texto)).toEqual([]);
     expect(texto).toContain("te la confirma una vendedora");
-    expect(g.prompts()[1]).toContain("promesa de entrega, flete, financiamiento, apartado o descuento");
+    expect(g.prompts()[1]).toContain("una promesa de entrega, de un plazo o de un descuento");
   });
 
   it.each(preguntas)("%s → si el modelo insiste, esa oración no sale", async (pregunta, promesa) => {

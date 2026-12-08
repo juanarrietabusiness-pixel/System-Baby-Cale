@@ -88,7 +88,10 @@ describe("el prompt de Brian de la tienda", () => {
     expect(bc).toContain("(«Soy el asistente virtual de Baby Caleb»)");
     expect(bc).toContain("Tú (whatsapp=true): Soy el asistente virtual de Baby Caleb. Si prefiere, una persona del equipo le atiende por WhatsApp.");
     expect(bc).toContain("Todo lo que sabes de Baby Caleb te lo dice una herramienta.");
-    expect(bc).toContain("4. reglas_socios: el programa Socios y sus cifras.");
+    // Lote del jefe (2026-12-08): sin el programa Socios, apartados, financiamiento ni flete de D'CASA.
+    expect(bc).toContain("4. reglas_socios: el programa de puntos y sus cifras, solo si el cliente pregunta por puntos.");
+    expect(bc).not.toMatch(/apartados|financiamiento|créditos|flete|programa Socios y/);
+    expect(bc).toContain("Tú no das descuentos ni fijas entregas: eso se lo confirma el equipo por WhatsApp.");
     for (const x of [p, bc]) expect(x).not.toMatch(/D['’]CASA|dcasa/i);
     // Sin nombre en Odoo, el de respaldo es neutro.
     expect(p).toContain("Eres el asistente de la tienda en línea de «la tienda»");

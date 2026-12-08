@@ -17,6 +17,10 @@
                  (nunca texto). Las bases ya instaladas los reciben por migrations/19.0.1.10.0. -->
             <field name="primary_color">#1B3246</field>
             <field name="secondary_color">#EE924A</field>
+            <!-- El Yappy Comercial del dueño (conocimiento «Pagos»: «La vía principal es el Yappy Comercial
+                 @babycalebpanama»; lote del jefe 1.9, 2026-12-04): sale en el pie de los PDF y en los correos de pago.
+                 noupdate: una base ya instalada no lo recibe sola; se pone en Ajustes › Empresas o por MCP. -->
+            <field name="dcasa_yappy_comercial">@babycalebpanama</field>
         </record>
     </data>
 </odoo>

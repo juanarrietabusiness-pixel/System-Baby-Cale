@@ -1,8 +1,9 @@
 """Ajustes de Juan: un solo registro (singleton) que edita la dueña.
 
 Los valores por defecto son las decisiones de la dueña (docs/JUAN.md y
-docs/auditoria/ronda7/crm-whatsapp.md, «Decisiones de la dueña»): atiende 24/7, nombre público
-«el equipo de D'CASA», seguimiento a las 5 h y a los 5 días (máximo 2, solo en horario laboral),
+docs/auditoria/ronda7/crm-whatsapp.md, «Decisiones de la dueña»; en esta copia, las de Baby Caleb en
+docs/BABY_CALEB.md): atiende 24/7, nombre público «Baby Caleb Panamá», seguimiento a las 5 h y a los 5 días
+(máximo 2, solo en horario laboral),
 horario laboral de 8:00 a 17:00 todos los días (hora de Panamá), tope de IA de 30 USD al mes.
 
 Los SECRETOS (``JUAN_ODOO_TOKEN``, ``JUAN_WORKER_TOKEN``) no se guardan aquí: viven en variables
@@ -19,6 +20,7 @@ from odoo.addons.dcasa_base import sin_itbms
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from . import horario as H
+from .tienda import frase_solo_en_linea
 
 _logger = logging.getLogger(__name__)
 
@@ -158,12 +160,14 @@ RE_NOMBRE_ASISTENTE = re.compile(r"^[^\W\d_][^\W\d_ '’-]*(?:[ '’-]+[^\W\d_]+
 # Comentarios de Instagram y Facebook (2026-11-12, la dueña: «Corto y lo demás por privado»). Lo público nunca lleva
 # nada que escriba quien comenta, ni su nombre (decisión del coordinador, 2.ª vuelta de la revisión, 2026-11-13): sin
 # {nombre}.
-TEXTO_PUBLICO_COMENTARIOS = '¡Hola! Te escribimos por mensaje directo con los detalles.'
+# De usted, como habla Caleb (lote del jefe, 3.11, 2026-12-04; antes «Te escribimos»). Solo la fábrica: el texto
+# guardado en producción no cambia solo.
+TEXTO_PUBLICO_COMENTARIOS = '¡Hola! Le escribimos por mensaje directo con los detalles.'
 MAX_TEXTO_PUBLICO_COMENTARIOS = 300
 MAX_TOPE_COMENTARIOS_HORA = 200
 # Por persona y por 24 horas (revisión del 2026-11-13): 1 respuesta pública y 3 privadas, en comentarios distintos.
 MAX_COMENTARIOS_POR_PERSONA = 10
-# Una dirección web, con esquema o sin él («https://…», «www.…», «bit.ly/x», «dcasapty.com/ofertas», un correo): algo
+# Una dirección web, con esquema o sin él («https://…», «www.…», «bit.ly/x», «tienda.com/ofertas», un correo): algo
 # con forma de dominio que no esté pegado a otra letra. Igual que el Worker (juan/src/config.ts → DIRECCION_WEB).
 RE_DIRECCION_WEB = re.compile(
     r'https?://|www\.|(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,24}(?![\w-])', re.IGNORECASE)
@@ -204,11 +208,12 @@ class JuanAjustes(models.Model):
 
     nombre_publico = fields.Char(
         'Nombre público', required=True, default='Baby Caleb Panamá', tracking=True,
-        help="El nombre de la tienda con que habla el asistente («somos …»). «Juan» es solo el nombre interno.")
+        help="El nombre del negocio con que habla el asistente («somos …»). «Juan» es solo el nombre interno.")
     nombre_asistente = fields.Char(
         'Nombre del asistente', default=NOMBRE_ASISTENTE, tracking=True,
         help="Cómo se llama el asistente ante los clientes, por WhatsApp, redes y el chat de la web (p. ej. «Caleb»). "
-             "Vacío: no tiene nombre propio y habla solo como la tienda. «Juan» y «Andrés» son solo los nombres "
+             "Vacío: no tiene nombre propio y habla solo como el negocio (el nombre público). «Juan» y «Andrés» son "
+             "solo los nombres "
              "internos.")
 
     # --- Encendido -----------------------------------------------------------------------------
@@ -236,7 +241,7 @@ class JuanAjustes(models.Model):
     # Decisiones de la dueña: «Solo los que preguntan», «Corto y lo demás por privado», «Apagado hasta que lo pruebes».
     comentarios_activo = fields.Boolean(
         'Responder comentarios', default=False, tracking=True,
-        help='Juan contesta los comentarios de las publicaciones que preguntan algo (precio, medidas, colores, si hay, '
+        help='Juan contesta los comentarios de las publicaciones que preguntan algo (precio, talla, si hay, '
              'envío o ganas de comprar): en público, con la frase corta de abajo, y por mensaje privado con la '
              'respuesta completa. No contesta etiquetas de amigos, emojis sueltos, saludos ni elogios. Las quejas no '
              'las contesta: avisa a Gerencia por Telegram y lo deja en la conversación. Si lo apagas, Juan para '
@@ -269,7 +274,7 @@ class JuanAjustes(models.Model):
              f'distintos); lo de más queda anotado en su conversación sin responder. De 1 a '
              f'{MAX_COMENTARIOS_POR_PERSONA}.')
 
-    # --- Horario laboral (hora de Panamá) -------------------------------------------------------
+    # --- Horario del equipo (hora de Panamá): avisos, seguimientos y despacho; no es el horario de un local ----------
     horario_inicio = fields.Float('Desde', default=8.0, tracking=True, help='Hora a la que empieza el horario laboral.')
     horario_fin = fields.Float('Hasta', default=17.0, tracking=True, help='Hora a la que termina el horario laboral.')
     horario_fin_domingo = fields.Float(
@@ -366,8 +371,8 @@ class JuanAjustes(models.Model):
              'conversación. Viene apagado: esas fotos se ven en el chat, sin aviso (pedido de la dueña, 2026-11-13).')
     cotizacion_automatica = fields.Boolean(
         'Juan envía las cotizaciones solo', default=True, tracking=True,
-        help='Cuando el cliente pide una cotización o el total de varios productos, Juan la arma con productos de la '
-             'tienda (precios de lista + ITBMS, sin descuentos) y se la manda en PDF sin esperar a una vendedora. '
+        help='Cuando el cliente pide una cotización o el total de varios productos, Juan la arma con productos del '
+             'catálogo, a precio de lista y sin descuentos, y le manda el resumen sin esperar a una vendedora. '
              'Queda un borrador en Ventas y un aviso en la conversación, y nunca confirma una venta. Si lo apagas, '
              'Juan le dice al cliente que una vendedora se la prepara y le pasa la conversación; ellas la mandan a '
              'mano con el botón «Cotización» de la pantalla de Conversaciones, que funciona igual con esto '
@@ -379,7 +384,7 @@ class JuanAjustes(models.Model):
              'lo suma a su cotización: la cotización lleva siempre el envío (decisión del dueño, 2026-12-08). Si hay '
              'varios lugares parecidos pregunta cuál; si no lo '
              'encuentra o se cotiza aparte, pasa la conversación a una vendedora. La fecha de entrega la confirma '
-             'siempre una vendedora. Mientras Gerencia no apruebe la tarifa de envíos, Juan no da precios y pasa a '
+             'siempre el equipo. Mientras Gerencia no apruebe la tarifa de envíos, Juan no da precios y pasa a '
              'una vendedora. Si lo apagas, Juan pasa a una vendedora cada vez que le pregunten por el costo del envío. '
              '(La dueña dio su «sí», 2026-11-12.)')
     cotizacion_dias_abierta = fields.Integer(
@@ -445,7 +450,7 @@ class JuanAjustes(models.Model):
              'responsable por defecto y se avisa a todo el equipo, como siempre.')
     reparto_nadie_de_noche = fields.Boolean(
         'De noche nadie recibe clientes', default=True, tracking=True,
-        help='Fuera del horario de la tienda Juan atiende y anota; nadie recibe clientes ni avisos. Al abrir, los que '
+        help='Fuera del horario laboral Juan atiende y anota; nadie recibe clientes ni avisos. Al abrir, los que '
              'esperan se reparten parejo entre las que van llegando, y a cada una le llega un solo aviso con su lista. '
              'El cliente que ya era de una vendedora sigue siendo suyo. Las menciones en una nota y los avisos a '
              'Gerencia llegan a cualquier hora. Apagado, de noche todo es como de día.')
@@ -489,7 +494,7 @@ class JuanAjustes(models.Model):
     # --- Cobro (decisión del dueño, 2026-12-02) -------------------------------------------------
     enlace_pago_yappy = fields.Char(
         'Enlace de pago (Yappy comercial)', default='', tracking=True, copy=False,
-        help='El enlace de cobro del Yappy comercial de la tienda (https://link.yappy.com.pa/…). Cuando la clienta ya '
+        help='El enlace de cobro del Yappy Comercial del negocio (https://link.yappy.com.pa/…). Cuando la clienta ya '
              'confirmó lo que lleva y quiere pagar, el asistente le da el total exacto de su cotización y este enlace, '
              'y le pide la captura del comprobante (un pago lo valida siempre una persona). Vacío: el asistente pasa '
              'la conversación a una vendedora para cobrar. Solo Gerencia lo cambia y cada cambio queda en el '
@@ -506,7 +511,7 @@ class JuanAjustes(models.Model):
              f'{RECORDATORIO_PAGO_MAXIMO}).')
     datos_transferencia = fields.Text(
         'Datos para transferencia', default='', tracking=True, copy=False,
-        help='Banco, tipo de cuenta, número y titular de la cuenta de la tienda (decisión del dueño, 2026-12-04). El '
+        help='Banco, tipo de cuenta, número y titular de la cuenta del negocio (decisión del dueño, 2026-12-04). El '
              'asistente ofrece primero el enlace de Yappy; solo si la clienta no puede o no quiere pagar con Yappy, o '
              'pide transferencia, le da estos datos tal cual, con el total de su cotización, y le pide la captura del '
              'comprobante (un pago lo valida siempre una persona). El asistente no puede escribir ningún otro número '
@@ -633,8 +638,8 @@ class JuanAjustes(models.Model):
             if nombre and not (2 <= len(nombre) <= 30 and RE_NOMBRE_ASISTENTE.match(nombre)):
                 raise ValidationError(self.env._(
                     'El nombre del asistente tiene que ser un nombre: solo letras (puede llevar espacio, apóstrofo o '
-                    'guion), de 2 a 30 caracteres. Por ejemplo, «Caleb». Déjalo vacío para que hable solo como la '
-                    'tienda.'))
+                    'guion), de 2 a 30 caracteres. Por ejemplo, «Caleb». Déjalo vacío para que hable solo como el '
+                    'negocio.'))
 
     @api.constrains('recompra_dias')
     def _check_recompra_dias(self):
@@ -965,6 +970,10 @@ class JuanAjustes(models.Model):
             'enlace_pago_yappy': self._enlace_pago_yappy(),
             # Los datos para transferencia (2026-12-04): la guardia del Worker deja salir solo estos números de cuenta.
             'datos_transferencia': self._datos_transferencia(),
+            # Sin tienda física (el interruptor de la web, 2026-12-04): la frase oficial que el asistente dice tal
+            # cual; vacía si hay tienda. Con ella, la guardia del Worker no deja ofrecer un local, una visita ni «cómo
+            # llegar».
+            'venta_solo_en_linea': frase_solo_en_linea(self.env),
             'texto_privacidad_corto': self.texto_privacidad_corto or '',
             'palabras_prohibidas': self.lista_palabras_prohibidas(),
             'pausa_por_defecto_minutos': self.pausa_por_defecto_minutos,

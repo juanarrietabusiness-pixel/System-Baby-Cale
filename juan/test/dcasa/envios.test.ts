@@ -392,7 +392,7 @@ describe("Juan cotiza el envío con la herramienta y lo dice tal cual", () => {
     const texto = m.canal.textos.join("\n");
     expect(texto).not.toContain("$15");
     expect(texto).not.toMatch(/envío es gratis/);
-    expect(g.prompts()[1]).toContain("promesa de entrega, flete, financiamiento, apartado o descuento");
+    expect(g.prompts()[1]).toContain("una promesa de entrega, de un plazo o de un descuento");
   });
 
   it("una cifra del envío inventada por el modelo no pasa aunque la herramienta haya dado otra", async () => {
@@ -498,20 +498,24 @@ describe("el prompt: la regla de envíos", () => {
     expect(como).toMatch(/si buscar_conocimiento dice que ese destino va por agencia, llama a envio_por_agencia[^.]*; eso no se pasa a una vendedora/);
     expect(como).toContain("pasa a una vendedora una sola vez para que ponga el envío, y no des un total sin él");
     expect(como).toMatch(/La promoción de envío NUNCA la calculas tú/);
-    // El día y la hora de llegada siguen con una vendedora; lo único: la condición del mismo día (decisión del dueño, 2026-12-02).
-    expect(como).toMatch(/El día y la hora en que le llega los confirma siempre una vendedora; lo único que puedes decir es la condición del mismo día, tal cual la trae buscar_conocimiento/);
+    // El día y la hora de llegada los confirma el equipo (lote del jefe, 2026-12-08); lo único: la condición del mismo día (2026-12-02).
+    expect(como).toMatch(/El día y la hora en que le llega los confirma siempre el equipo; lo único que puedes decir es la condición del mismo día, tal cual la trae buscar_conocimiento/);
+    // Con la ubicación ya guardada tampoco se pregunta si se suma: va siempre.
+    expect(como).not.toMatch(/quiere sumarlo a la cotización|lo de sumarlo a la cotización espera/);
+    expect(como).toMatch(/la cotización lleva siempre el envío: si hay cotización y no lo tiene, súmalo en ese mismo turno con agregar_envio, sin preguntarle/);
     // Revisión adversarial: la condición junto al beneficio, lo abonado como ahorro y, con varias cotizaciones, preguntar a cuál.
     expect(como).toContain("el mínimo va en la misma oración que el beneficio");
     expect(como).toContain("lo que la tienda abona o regala dilo siempre como ahorro");
     expect(como).toMatch(/más de una cotización abierta, pregúntale a cuál \(número y total\) y pásala en cotizacion/);
   });
 
-  it("la regla 3 sigue mandando la fecha, el financiamiento, los apartados y los descuentos a una vendedora", () => {
+  it("la regla 3: la fecha y los descuentos los confirma el equipo (sin flete, financiamiento ni apartados de D'CASA)", () => {
     const reglas = prompt.split("<reglas>")[1]!.split("</reglas>")[0]!;
     const tres = reglas.split("\n").find((l) => l.startsWith("3. "))!;
     expect(tres).toContain("cuánto cuesta el envío a un lugar: eso lo dice cotizar_envio");
     expect(tres).toContain("qué día le llega");
-    expect(tres).toMatch(/no haces apartados, ni apruebas créditos, ni das descuentos, ni fijas entregas/);
+    expect(tres).toMatch(/Tú no das descuentos ni fijas entregas/);
+    expect(tres).not.toMatch(/flete|financiamiento|apartados|crédito/);
     expect(prompt).toMatch(/el costo del envío y su promoción solo como los dio cotizar_envio \(o envio_por_agencia\), sin calcular nada/);
   });
 });

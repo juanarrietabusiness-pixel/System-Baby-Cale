@@ -88,7 +88,7 @@ class TestCotizarEnvio(EnviosJuanCase):
         self.assertEqual(self.papeles(datos), ((COSTA, 45.0, 0.0, 45.0, True, True, 200.0, None), None))
         self.assertEqual(datos['respaldo_envio']['lugares'][0]['lleva_itbms'], False)
         self.assertIn('cotizar', datos['instruccion'])
-        self.assertIn('vendedora', datos['instruccion'], 'la fecha de entrega la confirma una vendedora')
+        self.assertIn('se los confirma el equipo', datos['instruccion'], 'la fecha de entrega la confirma el equipo')
         self.assertNotIn('precio', json.dumps(list(datos)), 'ninguna clave dice «precio» (el Worker pondría + ITBMS)')
 
     def test_en_colon_el_abono_y_sin_promocion_el_precio_normal(self):
@@ -266,7 +266,7 @@ class TestCotizarEnvio(EnviosJuanCase):
                 datos = self.envio(**argumentos)
                 self.assertEqual(datos['estado'], 'aparte')
                 self.assertEqual(datos['frase_para_el_cliente'],
-                                 'El costo del envío a Residencial Inventado H20 te lo confirma una vendedora.')
+                                 'El costo del envío a Residencial Inventado H20 se lo confirma una vendedora.')
                 self.assertIn('pasar_a_vendedora', datos['instruccion'])
                 self.assertNotIn('$', json.dumps(datos))
         self.cotizar({'codigo': 'ZZ-SOFA'})
@@ -488,7 +488,7 @@ class TestEnvioSinConversacion(EnviosJuanCase):
         self.assertIsNone(datos['cotizacion'])
         self.assertNotIn('cotizar', datos['instruccion'])
         self.assertNotIn('agregar_envio', datos['instruccion'])
-        self.assertIn('vendedora', datos['instruccion'], 'la fecha de entrega la confirma una vendedora')
+        self.assertIn('se los confirma el equipo', datos['instruccion'], 'la fecha de entrega la confirma el equipo')
         self.assertNotIn('por_ubicacion', datos)
 
     def test_el_lugar_mas_cercano_a_unas_coordenadas(self):

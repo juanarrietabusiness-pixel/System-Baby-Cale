@@ -126,6 +126,15 @@ class TestReglasDeSofia(BaseCase):
             with self.subTest(texto=texto):
                 self.assertIsNone(R.nombre_en(texto, despues_de_pedirlo=True))
 
+    def test_lo_que_vende_baby_caleb_no_es_un_nombre(self):
+        """Lote del jefe (3.12): contestando a quien pidió sus datos, «Pañales talla M» no es un nombre y apellido."""
+        for texto in ('Pañales talla M', 'Toallitas Natural', 'Caja Grande', 'Fular Gris', 'Recién nacido',
+                      'Paquete bebé'):
+            with self.subTest(texto=texto):
+                self.assertIsNone(R.nombre_en(texto, despues_de_pedirlo=True))
+        self.assertEqual(R.nombre_en('Marisol Pérez', despues_de_pedirlo=True), 'Marisol Pérez',
+                         'lo normal sigue igual')
+
     def test_mejora_el_nombre_solo_si_el_de_la_ficha_no_sirve(self):
         self.assertTrue(R.mejora_el_nombre('🙏', 'Ana Pérez'))
         self.assertTrue(R.mejora_el_nombre('🙏', 'Ana'), 'un nombre solo es mejor que un emoji')

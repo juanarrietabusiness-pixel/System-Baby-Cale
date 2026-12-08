@@ -19,3 +19,5 @@ from . import herramientas_agentes
 from . import agente_ia, agente_ia_asistentes
 # Las llaves de API de un agente de IA: solo con alcance «brian» (no sirven en /json/2, xmlrpc ni call_kw).
 from . import apikeys
+# El Yappy Comercial de la empresa en los PDF y los correos de pago (lote del jefe, 1.9, 2026-12-04).
+from . import herramientas_yappy

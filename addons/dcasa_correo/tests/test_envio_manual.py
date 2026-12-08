@@ -57,9 +57,9 @@ class TestFacturaManual(CorreoCase):
         self.assertIn("'X-Dcasa-Correo': 'factura'", correo.headers)
         self.assertIn('Escríbenos por WhatsApp', correo.body_html)
         # Baby Caleb (2026-11-24): no dice «factura», porque no es la fiscal de la DGI.
-        self.assertIn('Tu comprobante de compra', correo.body_html)
+        self.assertIn('Su comprobante de compra', correo.body_html)
         self.assertNotIn('factura', correo.body_html.lower().split('<body', 1)[-1].replace('x-dcasa-correo', ''))
-        self.assertEqual(correo.subject, f'Tu comprobante de compra {factura.name} de {factura.company_id.name}')
+        self.assertEqual(correo.subject, f'Su comprobante de compra {factura.name} de {factura.company_id.name}')
         self.assertFalse(factura.access_token, 'Sin access_token: el enlace no da acceso a nadie')
 
     def test_reenviar_despues_de_un_abono_arma_un_pdf_nuevo_sin_borrar_el_anterior(self):

@@ -395,6 +395,7 @@ class TestJuanYLasNovedades(JuanCorreoComun):
         respuesta = self.herramientas()._juan_guardar_correo('dora.zzcm@example.com')
         self.assertTrue(respuesta['guardado'] and respuesta['novedades'])
         self.assertIn('si no las quiere te lo diga cuando quiera', respuesta['nota'])
+        self.assertNotIn("D'CASA", respuesta['nota'], 'sin la marca de la plantilla de origen (2026-12-08)')
         self.assertEqual(self.dora.email, 'dora.zzcm@example.com')
         self.assertEqual(self.estado(self.dora), ('si', 'al_agregar_correo'))
         self.assertEqual(self.dora.dcasa_promos_usuario_id, self.juan, 'Lo agregó Juan')

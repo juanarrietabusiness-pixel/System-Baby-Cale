@@ -80,16 +80,17 @@ class AccountMove(models.Model):
         numero = move.name or ''
         con_saldo = moneda.compare_amounts(estado['saldo'], 0) > 0 and moneda.compare_amounts(estado['pagado'], 0) > 0
         pagada = move._dcasa_is_paid() and not con_saldo
+        # De usted, como habla Caleb (lote del jefe, 1.9, 2026-12-04; antes de tú): solo los correos de pago.
         if con_saldo:
-            asunto = self.env._('Recibimos tu abono · Comprobante %s', numero)
-            titular = self.env._('Recibimos tu abono')
+            asunto = self.env._('Recibimos su abono · Comprobante %s', numero)
+            titular = self.env._('Recibimos su abono')
         elif pagada:
-            asunto = self.env._('Tu comprobante de pago %s', numero)
-            titular = self.env._('¡Tu compra está pagada!')
+            asunto = self.env._('Su comprobante de pago %s', numero)
+            titular = self.env._('¡Su compra está pagada!')
         else:
-            asunto = self.env._('Tu comprobante de compra %(numero)s de %(empresa)s',
+            asunto = self.env._('Su comprobante de compra %(numero)s de %(empresa)s',
                                 numero=numero, empresa=move.company_id.name)
-            titular = self.env._('Tu comprobante de compra')
+            titular = self.env._('Su comprobante de compra')
         puntos_compra = sum(move.dcasa_compra_ids.filtered(lambda c: not c.anulada_en).mapped('puntos'))
         enlaces = correo._enlaces()
         return {
@@ -107,6 +108,8 @@ class AccountMove(models.Model):
             # Los puntos que dio esta compra, del libro de Socios (solo cuando quedó pagada).
             'puntos_compra': correo._puntos(puntos_compra) if puntos_compra > 0 else '',
             'enlaces': enlaces,
+            # El Yappy Comercial de la empresa (un solo dueño: res.company, 1.9); vacío, el correo no lo nombra.
+            'yappy': move.company_id.dcasa_yappy_comercial or '',
             # Pagada por completo: la invitación a opinar en Mi cuenta (lote 2 de la web), solo si de esta factura le
             # queda algo por opinar (comprado, pagado, a la vista en la tienda y sin opinión). Nunca con saldo.
             'opinar': self._dcasa_correo_opinar(enlaces) if pagada else '',

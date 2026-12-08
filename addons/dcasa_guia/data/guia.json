@@ -4816,6 +4816,26 @@
    ]
   },
   {
+   "id": "yappy-comercial-documentos",
+   "categoria": "facturar",
+   "grupo": "Documentos",
+   "titulo": "Poner el Yappy Comercial en la factura, la cotización y los correos de pago",
+   "logras": "El pie de la factura, del comprobante de pago y de la cotización dice «Pague con Yappy Comercial: @…», y los correos de pago lo nombran, para que la clienta sepa a dónde pagar.",
+   "destino": null,
+   "nota": "Ajustes › Empresas › Baby Caleb, pestaña «Documentos Baby Caleb», sección «Cómo pagar»: escribe el Yappy Comercial como sale en el directorio de Yappy, con su «@». Vacío: no se imprime ni se nombra. También puedes preguntarle a Brian «¿qué Yappy sale en las facturas?»; cambiarlo con Brian pide que alguien de administración lo permita.",
+   "brian": "¿Qué Yappy Comercial sale en las facturas?",
+   "palabras": [
+    "yappy",
+    "yappy comercial",
+    "pagar",
+    "como pagar",
+    "factura",
+    "cotizacion",
+    "correo de pago",
+    "pie de pagina"
+   ]
+  },
+  {
    "id": "nota-entrega-facil",
    "categoria": "facturar",
    "grupo": "Documentos",

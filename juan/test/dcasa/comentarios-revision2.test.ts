@@ -24,7 +24,7 @@ import { crearSqlNode } from "../helpers/sqlNode";
 
 const QUIEN = "17841400000000777";
 const PREGUNTA = { texto: '{"result":"pregunta"}' };
-const FABRICA = "¡Hola! Te escribimos por mensaje directo con los detalles.";
+const FABRICA = "¡Hola! Le escribimos por mensaje directo con los detalles.";
 
 function mundoComentarios(op: { canal?: "instagram" | "messenger"; comentarios?: Record<string, unknown>; config?: Record<string, unknown>; vecinos?: Map<string, MotorConversacion>; id?: string; global?: AlmacenGlobal } = {}): Mundo {
   const canal = op.canal ?? "instagram";
@@ -260,7 +260,7 @@ describe("4. reintentos (siguen bien)", () => {
 describe("5. lo público nunca lleva el nombre (tampoco en Facebook)", () => {
   it("la frase de fábrica no tiene nombre; las de antes con «{nombre}» no quedan rotas", () => {
     expect(textoPublico(FABRICA)).toBe(FABRICA);
-    expect(textoPublico("¡Hola, {nombre}! Te escribimos por mensaje directo con los detalles.")).toBe(FABRICA);
+    expect(textoPublico("¡Hola, {nombre}! Te escribimos por mensaje directo con los detalles.")).toBe("¡Hola! Te escribimos por mensaje directo con los detalles.");
     expect(textoPublico("{nombre}: te escribimos por mensaje directo.")).toBe("Te escribimos por mensaje directo.");
     expect(textoPublico("¡{nombre}! Te escribimos por mensaje directo.")).toBe("Te escribimos por mensaje directo.");
     expect(textoPublico("¡{nombre}, gracias! Te escribimos por privado.")).toBe("¡Gracias! Te escribimos por privado.");

@@ -447,6 +447,8 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   niega_producto: "decir que no manejamos algo que sí se trabaja aunque no esté en la tienda en línea (di que sí y ofrece WhatsApp)",
   enlace_de_pago: "un enlace de pago (en la web se paga en el carrito)",
   cuenta_bancaria: "un número de cuenta (en la web se paga en el carrito; la transferencia, por WhatsApp)",
+  tienda_fisica: "ofrecer un local, una visita, pasar a buscar o «cómo llegar» (se vende solo en línea, con entrega a domicilio: di la frase tal cual)",
+  ofrece_vendedora: "ofrecer pasarle con una vendedora sin que lo pida",
 };
 
 function notaDeCorreccion(graves: readonly TipoProblema[]): string {
@@ -1047,6 +1049,7 @@ export class MotorTienda {
       hayParecidos: registro.hayParecidos,
       marca: marcaDe(cfg.nombre_publico),
       frasesDeLaTienda: registro.frases,
+      soloEnLinea: Boolean(cfg.venta_solo_en_linea),
     });
 
     let respuesta = salida.respuesta ?? leerRespuestaDelModelo({ texto: salida.texto });

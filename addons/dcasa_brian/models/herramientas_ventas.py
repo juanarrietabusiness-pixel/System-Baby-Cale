@@ -34,7 +34,7 @@ PARAM_VENDEDORA = {
 }
 SIN_VENDEDORA_TEXTOS = ('sin vendedora', 'sin vendedor', 'sin', 'nadie', 'ninguna', 'ninguno')
 PARAM_VENTA = {'type': 'string', 'description': 'Número de la cotización o venta («S00012») o nombre del cliente.'}
-PARAM_PRODUCTO = {'type': 'string', 'description': 'Nombre o código del producto, p. ej. «SOF-001» o «colchón queen».'}
+PARAM_PRODUCTO = {'type': 'string', 'description': 'Nombre o código del producto, p. ej. «NAT-M» o «pañal talla M».'}
 PARAM_CANTIDAD = {'type': 'number', 'description': 'Cantidad. Por defecto 1.'}
 PARAM_PRECIO = {'type': 'number',
                 'description': 'Precio unitario sin ITBMS (se suma el 7 %). Si no lo das, se usa el precio de lista.'}
@@ -535,7 +535,7 @@ class BrianHerramientasVentas(models.AbstractModel):
         parametros={'venta': PARAM_VENTA, 'producto': PARAM_PRODUCTO},
         requeridos=['venta', 'producto'],
         nivel='construccion', categoria='ventas', grupos=VENDEDOR,
-        ejemplos=['quita el sofá de la cotización S00012'],
+        ejemplos=['quita las toallitas de la cotización S00012'],
     )
     def _h_quitar_linea_cotizacion(self, venta, producto):
         orden = self._b_cotizacion_editable(venta)

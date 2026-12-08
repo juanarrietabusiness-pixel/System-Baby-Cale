@@ -1,4 +1,4 @@
-"""Las reglas de Socios D'CASA redactadas para un CLIENTE, a partir de ``puntos.json``.
+"""Las reglas de Socios (el programa de puntos de la empresa) redactadas para un CLIENTE, a partir de ``puntos.json``.
 
 Regla no negociable del programa (CLAUDE.md): **ninguna cifra fuera de ``puntos.json``**. Este módulo
 no escribe ni un número: cada cifra que sale en una frase viene de las reglas que se le pasan. Y un

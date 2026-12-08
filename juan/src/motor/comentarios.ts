@@ -183,7 +183,7 @@ export async function clasificarConIa(texto: string, intentos: IntentoDeClasific
 /**
  * La respuesta pública de Ajustes, tal cual: en lo que ve todo el mundo nunca va nada que escriba quien comenta, ni su nombre (decisión
  * del coordinador, 2026-11-13). Un `{nombre}` de antes se quita limpio; una frase con direcciones web, llaves o que no quede bien no sale:
- * va la de fábrica («¡Hola! Te escribimos por mensaje directo con los detalles.»).
+ * va la de fábrica («¡Hola! Le escribimos por mensaje directo con los detalles.»).
  */
 export function textoPublico(plantilla: string): string {
   const t = sinNegritas(quitarNombre(plantilla).replace(/\s+/g, " ").trim()).slice(0, 300);

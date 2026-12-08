@@ -69,11 +69,11 @@ class BrianHerramientasOperacion(models.AbstractModel):
         parametros={
             'dias_ventas': {'type': 'integer', 'description': 'Días de ventas a mirar. Por defecto 30.'},
             'dias_cobertura': {'type': 'integer', 'description': 'Para cuántos días alcanzar. Por defecto 30.'},
-            'categoria': {'type': 'string', 'description': 'Solo una categoría, p. ej. «Colchones». Opcional.'},
+            'categoria': {'type': 'string', 'description': 'Solo una categoría, p. ej. «Pañales». Opcional.'},
             'limite': c.PARAM_LIMITE,
         },
         nivel='lectura', categoria='catalogo', grupos=INVENTARIO,
-        ejemplos=['¿qué tengo que pedir?', 'reabastecimiento de colchones para 45 días → dias_cobertura=45'],
+        ejemplos=['¿qué tengo que pedir?', 'reabastecimiento de pañales para 45 días → dias_cobertura=45'],
     )
     def _h_sugerir_reabastecimiento(self, dias_ventas=30, dias_cobertura=30, categoria=None, limite=20):
         dias_ventas = max(1, min(int(dias_ventas or 30), 365))
@@ -137,7 +137,7 @@ class BrianHerramientasOperacion(models.AbstractModel):
         },
         requeridos=['proveedor', 'lineas'],
         nivel='construccion', categoria='catalogo', grupos=COMPRAS,
-        ejemplos=['pídele a Muebles XYZ 4 SOF-001 y 2 MES-003 → lineas=«SOF-001 x 4; MES-003 x 2»'],
+        ejemplos=['pídele a Distribuidora XYZ 4 PAN-T3 y 2 TOA-80 → lineas=«PAN-T3 x 4; TOA-80 x 2»'],
     )
     def _h_crear_pedido_compra(self, proveedor, lineas, referencia=None):
         partner = self._b_contacto(proveedor, 'proveedor')
@@ -188,7 +188,7 @@ class BrianHerramientasOperacion(models.AbstractModel):
             'limite': c.PARAM_LIMITE,
         },
         nivel='lectura', categoria='catalogo', grupos=COMPRAS,
-        ejemplos=['¿qué compras faltan por llegar? → estado=por_recibir', 'compras a Muebles XYZ'],
+        ejemplos=['¿qué compras faltan por llegar? → estado=por_recibir', 'compras a Distribuidora XYZ'],
     )
     def _h_buscar_compras(self, texto=None, estado='todos', limite=10):
         dominio = []
@@ -228,7 +228,7 @@ class BrianHerramientasOperacion(models.AbstractModel):
             'limite': c.PARAM_LIMITE,
         },
         nivel='lectura', categoria='catalogo', grupos=(GERENCIA_O_ADMIN,),
-        ejemplos=['¿qué le pido a Muebles XYZ? → proveedor=«Muebles XYZ»',
+        ejemplos=['¿qué le pido a Distribuidora XYZ? → proveedor=«Distribuidora XYZ»',
                   '¿qué tengo que pedir ya, mirando 6 meses y con 1 mes de reserva? → meses=6, reserva=1'],
     )
     def _h_que_reponer(self, proveedor=None, meses=None, reserva=None, limite=20):
@@ -277,7 +277,7 @@ class BrianHerramientasOperacion(models.AbstractModel):
         },
         requeridos=['proveedor'],
         nivel='construccion', categoria='catalogo', grupos=(GERENCIA_O_ADMIN,),
-        ejemplos=['lo de Muebles XYZ tarda 4 meses en llegar → proveedor=«Muebles XYZ», meses=4'],
+        ejemplos=['lo de Distribuidora XYZ tarda 4 meses en llegar → proveedor=«Distribuidora XYZ», meses=4'],
     )
     def _h_poner_tiempo_llegada(self, proveedor, dias=None, meses=None):
         if (dias in (None, '')) == (meses in (None, '')):
@@ -716,9 +716,9 @@ class BrianHerramientasOperacion(models.AbstractModel):
         },
         requeridos=['campo'],
         nivel='sensible', categoria='catalogo', grupos=GERENTE_VENTAS,
-        ejemplos=['sube 10 % la categoría Salas → campo=precio, categoria=Salas, porcentaje=10',
-                  'pon a 99.99 el SOF-001 y el SOF-002 → campo=precio, productos=«SOF-001; SOF-002», valor=99.99',
-                  'pasa estos productos a la categoría Colchones → campo=categoria, valor=Colchones'],
+        ejemplos=['sube 10 % la categoría Toallitas → campo=precio, categoria=Toallitas, porcentaje=10',
+                  'pon a 19.99 el PAN-T3 y el PAN-T4 → campo=precio, productos=«PAN-T3; PAN-T4», valor=19.99',
+                  'pasa estos productos a la categoría Pañales → campo=categoria, valor=Pañales'],
     )
     def _h_actualizar_productos_en_bloque(self, campo, productos=None, categoria=None, valor=None, porcentaje=None):
         plantillas = self._b_productos_bloque(productos, categoria)

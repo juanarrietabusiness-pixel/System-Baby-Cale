@@ -39,3 +39,4 @@ from . import test_agentes_pantalla
 from . import test_herramientas_que_confirman
 from . import test_agentes_marca
 from . import test_agentes_nunca
+from . import test_yappy_y_sin_dcasa

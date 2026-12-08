@@ -35,7 +35,9 @@ export type TipoProblema =
   | "palabra_prohibida"
   | "niega_producto"
   | "enlace_de_pago"
-  | "cuenta_bancaria";
+  | "cuenta_bancaria"
+  | "tienda_fisica"
+  | "ofrece_vendedora";
 
 export interface Problema {
   tipo: TipoProblema;
@@ -100,6 +102,16 @@ export interface ContextoRevision {
    * no lo manejamos es falso (como con `haySinPublicar`).
    */
   hayParecidos?: boolean;
+  /**
+   * El negocio no tiene tienda física (Ajustes: `venta_solo_en_linea`, el interruptor de la web; Baby Caleb, 2026-12-04): no sale una
+   * invitación a visitar o pasar a buscar a un local, «cómo llegar» ni la página «Visítanos» (`detectarTiendaFisica`).
+   */
+  soloEnLinea?: boolean;
+  /**
+   * El texto es un seguimiento (el sistema le escribe a quien no volvió): sigue atendiendo el asistente, así que no sale una oferta de pasarle
+   * con una vendedora o una persona («¿o prefiere que le atienda una vendedora?»; lote del jefe, 2026-12-04).
+   */
+  sinOfrecerPersona?: boolean;
 }
 
 /**
@@ -288,7 +300,7 @@ const PROMESAS: { r: RegExp; que: string }[] = [
   { r: new RegExp(`\\b(?:te|se|le)\\s+(?:lo|la|los|las)?\\s*(?:enviamos|mandamos|despachamos)\\s+(?:ma[nñ]ana|pasado ma[nñ]ana|en\\s+\\d+|el\\s+${DIA}|esta\\s+semana|ya)\\b`), que: "plazo de entrega" },
   { r: new RegExp(`\\b(?:llega|llegaria|llegara|lo recibes|la recibes|los recibes|las recibes|lo recibe|la recibe|los recibe|las recibe)\\s+(?:hoy|ma[nñ]ana|en\\s+\\d+|el\\s+${DIA}|esta\\s+semana)\\b`), que: "plazo de entrega" },
   { r: /\b(?:entregamos|enviamos|hacemos entregas?|llevamos)\s+(?:a|en)\s+(?:todo|toda|todas|todos|cualquier)\b/, que: "cobertura de entrega" },
-  // El plazo del envío lo confirma una vendedora (regla 3), aunque alguna nota de la tienda lo traiga.
+  // El plazo del envío lo confirma el equipo (regla 3), aunque alguna nota de la tienda lo traiga.
   { r: /\b(?:entrega|envio|despacho|delivery)\b[^.!?\n]{0,30}\b(?:tarda|toma|demora|llega|es)\s+(?:en\s+|de\s+)?(?:entre\s+)?\d+/, que: "plazo de entrega" },
   { r: /\b(?:te|se|le)\s+(?:lo|la|los|las)?\s*(?:apartamos|reservamos|guardamos|separamos)\b/, que: "apartado" },
   { r: /\b(?:queda|quedan|quedo|deje|dejo|dejamos)\s+(?:apartad[oa]s?|reservad[oa]s?|separad[oa]s?)\b/, que: "apartado" },
@@ -989,6 +1001,60 @@ export function detectarSerHumano(texto: string): string[] {
   return SER_HUMANO.map((re) => re.exec(t)?.[0]).filter((x): x is string => !!x);
 }
 
+/**
+ * Venta solo en línea (Baby Caleb, 2026-12-04: «vende únicamente por internet, con entrega a domicilio en Panamá. No tenemos local ni
+ * atención en persona»; caso real, la conversación 21). Sin tienda física, ninguna respuesta invita a visitar o pasar a buscar a un local,
+ * dice que lo hay, da «cómo llegar» ni manda a la página «Visítanos». «La tienda en línea» sí existe y pasa; lo que va negado («no
+ * tenemos local», «no es posible pasar a retirar») también. Sobre texto sin acentos y en minúsculas.
+ */
+const LUGAR_FISICO = String.raw`(?:tienda|local|sucursal|showroom)(?!\s+(?:en\s+linea|online|virtual|web|digital|por\s+internet))`;
+const TIENDA_FISICA = [
+  /\/?visitanos\b/,
+  /\bcomo llegar\b/,
+  new RegExp(String.raw`\b(?:tenemos|contamos con|hay)\s+(?:una?\s+|nuestra\s+)?${LUGAR_FISICO}`),
+  new RegExp(
+    String.raw`\b(?:pase|pasa|pasar|pasen|pasarse|venga|ven|vengan|venir|visite|visita|visitar|visitenos|visitarnos|esperamos|acerquese|acercarse|retire|retirar|recoger|recogerlo|recogerla)\b[^.!?\n]{0,40}?\b(?:la|el|nuestra|nuestro)\s+${LUGAR_FISICO}`,
+  ),
+  /\bpasar a (?:buscar|retirar|recoger)(?:lo|la|los|las)?\b/,
+  /\b(?:estamos ubicados|nuestra direccion es|nuestro local)\b/,
+];
+
+export function detectarTiendaFisica(texto: string): string[] {
+  const t = sinAcentos(texto).toLowerCase();
+  const hallados: string[] = [];
+  for (const re of TIENDA_FISICA) {
+    const g = new RegExp(re.source, "g");
+    for (let m = g.exec(t); m; m = g.exec(t)) {
+      // Lo negado es cierto: «no tenemos local», «no es posible pasar a retirar», «ni atención en persona».
+      const antes = t.slice(Math.max(0, m.index - 30), m.index);
+      if (/\b(?:no|ni|sin|tampoco|nunca)\b[^.!?\n]*$/.test(antes)) continue;
+      // La página o las redes de la tienda («visite la página de la tienda») y la agencia de envíos al interior («se retira en el local
+      // de la agencia») no son un local propio.
+      const cerca = t.slice(m.index, m.index + m[0].length + 30);
+      if (/\b(?:pagina|sitio|web|catalogo|enlace|link|instagram|facebook|redes|agencia|ferguson|uno express|courier)\b/.test(cerca)) continue;
+      hallados.push(m[0].trim());
+    }
+  }
+  return hallados;
+}
+
+/**
+ * Una oferta de pasarle con una persona («¿o prefiere que le atienda una vendedora?», «si gusta, le paso con alguien del equipo»). En un
+ * seguimiento no va (`sinOfrecerPersona`): el seguimiento retoma el siguiente paso de la compra, y la persona la tiene si la pide.
+ */
+const PERSONA_DEL_EQUIPO = String.raw`(?:vendedora|vendedor|asesora|asesor|una persona|otra persona|alguien del equipo|un humano|un agente|encargad[oa])`;
+const OFRECE_PERSONA = [
+  new RegExp(
+    String.raw`\b(?:atienda|atiende|atender|atenderle|pase|paso|pasarle|pasar|comunique|comunico|comunicarle|hable|hablar|contacte|contactar|escriba|escribir|llame|llamar|prefiere|prefieres|gusta|desea)\b[^.!?\n]{0,50}?${PERSONA_DEL_EQUIPO}`,
+  ),
+  new RegExp(String.raw`${PERSONA_DEL_EQUIPO}[^.!?\n]{0,30}?(?:le atienda|lo atienda|la atienda|le atiende|la atiende|le escriba|le escribe|le llame|le llama|le contacte|le ayude)`),
+];
+
+export function detectarOfreceVendedora(texto: string): string[] {
+  const t = sinAcentos(texto).toLowerCase();
+  return OFRECE_PERSONA.map((re) => re.exec(t)?.[0]).filter((x): x is string => !!x);
+}
+
 export function detectarMandaALeer(texto: string): string[] {
   const t = sinAcentos(texto).toLowerCase();
   return MANDA_A_LEER.filter((r) => r.test(t)).map(() => "mandar a leer políticas o términos");
@@ -1197,6 +1263,8 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   for (const u of enlacesDePagoAjenos(limpio, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const u of ctx.escribePersona ? [] : enlacesDelPortalAjenos(limpio, ctx.enlacesPortal)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const c of cuentasAjenas(limpio, ctx.datosTransferencia)) graves.push({ tipo: "cuenta_bancaria", detalle: c });
+  for (const p of ctx.soloEnLinea ? detectarTiendaFisica(limpio).slice(0, 1) : []) graves.push({ tipo: "tienda_fisica", detalle: p });
+  for (const p of ctx.sinOfrecerPersona ? detectarOfreceVendedora(limpio).slice(0, 1) : []) graves.push({ tipo: "ofrece_vendedora", detalle: p });
 
   return { limpio, graves };
 }
@@ -1234,6 +1302,8 @@ function analizarOracion(o: string, ctx: ContextoRevision): { graves: Problema[]
   if (mismoDiaSinRespaldo(o, ctx)) graves.push({ tipo: "promesa", detalle: "plazo de entrega" });
   for (const u of enlacesDePagoAjenos(o, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const u of ctx.escribePersona ? [] : enlacesDelPortalAjenos(o, ctx.enlacesPortal)) graves.push({ tipo: "enlace_de_pago", detalle: u });
+  for (const p of ctx.soloEnLinea ? detectarTiendaFisica(o).slice(0, 1) : []) graves.push({ tipo: "tienda_fisica", detalle: p });
+  for (const p of ctx.sinOfrecerPersona ? detectarOfreceVendedora(o).slice(0, 1) : []) graves.push({ tipo: "ofrece_vendedora", detalle: p });
   return { graves };
 }
 
@@ -1243,7 +1313,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     precio_inventado: "una cifra de dinero que no salió de una herramienta",
     cifra_inventada: "una cifra (plazo, porcentaje, cuotas) que no salió de una herramienta",
     existencias: "un número de existencias o inventario",
-    promesa: "una promesa de entrega, flete, financiamiento, apartado o descuento",
+    promesa: "una promesa de entrega, de un plazo o de un descuento",
     fuga: "información interna",
     secreto: "un dato que el cliente dio en confianza (como su PIN): jamás se repite",
     manda_a_leer: "mandar al cliente a leer políticas, términos o avisos (respóndele tú con lo que dice la herramienta)",
@@ -1259,6 +1329,10 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     cuenta_bancaria:
       "un número de cuenta que no es el de la tienda o con algún dígito cambiado (los únicos datos de cuenta son los que devuelve " +
       "datos_de_transferencia, tal cual, sin cambiar ni un dígito)",
+    tienda_fisica:
+      "ofrecer un local, una visita, pasar a buscar o «cómo llegar» (no hay tienda física: se vende únicamente por internet con entrega a " +
+      "domicilio; di la frase de la venta en línea tal cual y sigue con la entrega)",
+    ofrece_vendedora: "ofrecer pasarle con una vendedora o una persona (sigues atendiendo tú: retoma el siguiente paso de la compra)",
   };
   const lista = [...new Set(graves.map((g) => `${por[g.tipo]} («${g.detalle}»)`))].join("; ");
   return (
@@ -1266,7 +1340,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     "usa solo cifras que devolvieron las herramientas (los precios, tal cual los da precio_texto), nunca digas cuántas unidades hay, " +
     "el costo del envío solo tal cual lo dio cotizar_envio (o agregar_envio) en esta respuesta (lo que la tienda abona o regala, solo como ahorro; " +
     "si la promoción depende de la compra, con su condición en la misma oración), " +
-    "y lo demás de entregas (la fecha), flete, financiamiento, apartados y descuentos queda en «el equipo se lo confirma». " +
+    "y lo demás de entregas (la fecha) y descuentos queda en «el equipo se lo confirma». " +
     "De usted, siempre (nunca tutees), con uno o dos emojis como mucho, en 2 a 4 líneas."
   );
 }

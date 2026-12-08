@@ -18,6 +18,13 @@
                         <field name="dcasa_factura_cambios" placeholder="Por ejemplo: en qué plazo y en qué condiciones se cambia un producto."/>
                         <field name="dcasa_factura_terminos" placeholder="Por ejemplo: condiciones de apartado, entrega y pago."/>
                     </group>
+                    <group string="Cómo pagar">
+                        <div class="text-muted mb-2" colspan="2">
+                            Sale en el pie de la factura, el comprobante de pago y la cotización («Pague con Yappy
+                            Comercial: …») y en los correos de pago. Vacío: no se imprime.
+                        </div>
+                        <field name="dcasa_yappy_comercial" placeholder="@minegocio"/>
+                    </group>
                     <group string="Imprimir documentos">
                         <div class="text-muted mb-2" colspan="2">
                             El botón «Imprimir documentos» de la factura y del pedido junta en un solo PDF la

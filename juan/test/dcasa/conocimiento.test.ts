@@ -81,7 +81,9 @@ describe("para políticas, garantía, pagos y cómo comprar, PRIMERO la base de 
   it("el prompt lo manda y dice qué hacer si no hay respuesta", () => {
     const p = promptEstable(CONFIG_POR_DEFECTO);
     expect(p).toMatch(/PRIMERO llama a buscar_conocimiento/);
-    expect(p).toMatch(/políticas, zonas, entregas, apartados, financiamiento, descuentos, formas de pago, garantía, cambios, horario, cómo comprar o Socios/);
+    // Lote del jefe (2026-12-08): sin apartados, financiamiento ni Socios de D'CASA.
+    expect(p).toMatch(/políticas, zonas, entregas, descuentos, formas de pago, garantía, cambios, horario, cómo comprar o puntos/);
+    expect(p).not.toMatch(/financiamiento|apartados|programa Socios/);
     expect(p).toMatch(/NO la inventes/);
     expect(p).toContain("registrar_pregunta_sin_respuesta");
     expect(p).toContain("crear_oportunidad");

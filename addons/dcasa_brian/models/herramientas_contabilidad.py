@@ -464,7 +464,7 @@ class BrianHerramientasContabilidad(models.AbstractModel):
         },
         requeridos=['tipo', 'tercero', 'producto'],
         nivel='construccion', categoria='contabilidad', grupos=FACTURACION,
-        ejemplos=['factura de proveedor de Colchones S.A. por «Flete» $80'],
+        ejemplos=['factura de proveedor de Distribuidora XYZ por «Transporte» $80'],
     )
     def _h_crear_factura(self, tipo, tercero, producto, cantidad=1, precio=None):
         if tipo not in ('cliente', 'proveedor'):

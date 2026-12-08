@@ -45,8 +45,8 @@ TOPE_NUEVAS_POR_DIA = 5
 VIGENCIA_PARA_REUTILIZAR = timedelta(hours=2)
 NOTA_DE_COTIZACION = ('Es una cotización: no es una venta ni reserva nada. Las cifras son las de «cotizacion» (Odoo): '
                       'no calcules nada. La cotización lleva siempre el envío (se suma solo en cuanto se sabe a dónde '
-                      'va); su costo lo dices solo con lo que devuelvan las herramientas. La fecha de entrega, el '
-                      'financiamiento o un descuento de esta compra los confirma una vendedora.')
+                      'va); su costo lo dices solo con lo que devuelvan las herramientas. La fecha de entrega o un '
+                      'descuento de esta compra los confirma el equipo.')
 NOTA_DEL_PDF = ' El PDF sale junto con tu respuesta: no lo anuncies como enviado, di que va adjunto.'
 DI_EL_RESUMEN = ('Mándale a la clienta el resumen («resumen_para_el_cliente») tal cual: puedes darle formato, sin '
                  'cambiar ningún producto, cantidad ni cifra. No le mandes ni le prometas un PDF: solo si lo pide, '
@@ -428,7 +428,7 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
                 'items': {
                     'type': 'object', 'additionalProperties': False, 'required': ['codigo'],
                     'properties': {
-                        'codigo': {'type': 'string', 'description': 'Código del producto, p. ej. «SOF-001».'},
+                        'codigo': {'type': 'string', 'description': 'Código del producto, p. ej. «NAT-M».'},
                         'cantidad': {'type': 'integer', 'description': 'Cuántas unidades. Por defecto 1.'},
                         'opcion': {'type': 'string', 'description': 'Solo si el producto tiene varias opciones: el '
                                                                     'tamaño o el color que eligió el cliente.'},

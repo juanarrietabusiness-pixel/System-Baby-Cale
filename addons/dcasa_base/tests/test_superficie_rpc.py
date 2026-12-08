@@ -197,6 +197,12 @@ LISTA_BLANCA = {
                    'usuario, sin sudo().',
     ('dcasa_base', 'product.template', 'create'):
         OVERRIDE + ' Solo le pone al producto nuevo su código público (sorteado, único); sin sudo().',
+    ('dcasa_base', 'res.company', 'create'):
+        OVERRIDE + ' Solo le pone «@» al Yappy Comercial y quita espacios (lo valida su restricción); los permisos de '
+                   'la empresa son los de Odoo, sin sudo().',
+    ('dcasa_base', 'res.company', 'write'):
+        OVERRIDE + ' Solo le pone «@» al Yappy Comercial y quita espacios (lo valida su restricción); los permisos de '
+                   'la empresa son los de Odoo, sin sudo().',
     ('dcasa_base', 'product.product', 'name_search'):
         OVERRIDE + ' Solo suma al buscador de «Producto» el código público; busca con los permisos de la persona '
                    '(sin sudo) y no devuelve más que el nombre.',

@@ -414,6 +414,9 @@ class TestJuanSabeDelCorreo(Etapa2Comun, HttpCase):
         self.assertIn(self.campana_enviada.asunto, contexto)
         self.assertIn(self.campana_enviada.linea_ids[0].nombre, contexto)
         self.assertNotIn('$', contexto, 'Sin precios: si los pregunta, Juan los consulta')
+        # El nombre de la empresa sale de Ajustes, no escrito en el código (lote del jefe, 2026-12-08).
+        self.assertIn(f'correo de novedades de {self.env.company.name} «', contexto)
+        self.assertNotIn("D'CASA", contexto.replace(self.env.company.name, ''))
         conversacion = self.env['dcasa.conversacion'].sudo().browse(cuerpo['conversacion_id'])
         self.assertIn(self.env.ref('dcasa_camila.etiqueta_vino_del_correo'), conversacion.etiqueta_ids)
         self.assertEqual(conversacion._estado_para_worker().get('campana_correo'), contexto, 'También en /estado')

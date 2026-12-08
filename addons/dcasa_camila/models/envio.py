@@ -674,7 +674,9 @@ class DcasaCamila(models.AbstractModel):
         campana = llegada.campana_id
         productos = ', '.join(R.limpiar(nombre, 80) for nombre in campana.linea_ids.mapped('nombre')[:R.MAX_PRODUCTOS]
                               if nombre)
-        texto = self.env._('Llegó por el correo de novedades de D\'CASA «%(asunto)s», que le salió el %(fecha)s.',
+        # El nombre de la empresa sale de Ajustes (res.company), no escrito aquí (lote del jefe, 2026-12-08).
+        texto = self.env._('Llegó por el correo de novedades de %(empresa)s «%(asunto)s», que le salió el %(fecha)s.',
+                           empresa=(self.env.company.name or '').strip() or self.env._('la empresa'),
                            asunto=R.limpiar(campana.asunto, R.MAX_ASUNTO),
                            fecha=self._fecha_texto(self._dia_panama(campana.enviada_en)))
         if productos:

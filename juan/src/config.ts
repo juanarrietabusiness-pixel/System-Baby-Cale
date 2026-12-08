@@ -94,6 +94,12 @@ export interface Config {
    * salida deja salir solo sus números de cuenta, con sus mismos dígitos (`cuentasAjenas`).
    */
   datos_transferencia: string;
+  /**
+   * Negocio sin tienda física (el interruptor de la web `website_dcasa.sin_tienda_fisica`; Baby Caleb, 2026-12-04): la frase oficial
+   * («… vende únicamente por internet, con entrega a domicilio en Panamá. No tenemos local ni atención en persona.»), que el asistente dice
+   * tal cual. Vacía = hay tienda (D'CASA). Con ella, la guardia de salida no deja ofrecer un local, una visita ni «cómo llegar».
+   */
+  venta_solo_en_linea: string;
   texto_privacidad_corto: string;
   palabras_prohibidas: string[];
   pausa_por_defecto_minutos: number;
@@ -191,8 +197,9 @@ export interface ConfigComentarios {
   privadas_por_hora: number;
 }
 
-/** La respuesta pública de fábrica (la dueña: «Corto y lo demás por privado»). */
-export const TEXTO_PUBLICO_POR_DEFECTO = "¡Hola! Te escribimos por mensaje directo con los detalles.";
+/** La respuesta pública de fábrica (la dueña: «Corto y lo demás por privado»), de usted como habla Caleb (lote del jefe, 3.11,
+ * 2026-12-04; antes «Te escribimos»). Igual que Odoo (ajustes.py › TEXTO_PUBLICO_COMENTARIOS). */
+export const TEXTO_PUBLICO_POR_DEFECTO = "¡Hola! Le escribimos por mensaje directo con los detalles.";
 export const TOPE_POR_HORA_POR_DEFECTO = 30;
 /** Por persona y por 24 horas (el coordinador, 2026-11-13): 1 respuesta pública y 3 privadas, en comentarios distintos. */
 export const PUBLICAS_POR_PERSONA_POR_DEFECTO = 1;
@@ -223,6 +230,7 @@ export const CONFIG_POR_DEFECTO: Config = {
   mensaje_bienvenida: "",
   enlace_pago_yappy: "",
   datos_transferencia: "",
+  venta_solo_en_linea: "",
   texto_privacidad_corto: "",
   palabras_prohibidas: [],
   pausa_por_defecto_minutos: 120,
@@ -481,6 +489,7 @@ export function normalizarConfig(crudo: unknown): Config {
     mensaje_bienvenida: typeof c.mensaje_bienvenida === "string" ? c.mensaje_bienvenida.trim() : "",
     enlace_pago_yappy: enlaceDeYappy(c.enlace_pago_yappy),
     datos_transferencia: datosDeTransferencia(c.datos_transferencia),
+    venta_solo_en_linea: typeof c.venta_solo_en_linea === "string" ? c.venta_solo_en_linea.replace(/\s+/g, " ").trim().slice(0, 400) : "",
     texto_privacidad_corto: typeof c.texto_privacidad_corto === "string" ? c.texto_privacidad_corto.trim() : "",
     palabras_prohibidas: Array.isArray(c.palabras_prohibidas)
       ? c.palabras_prohibidas.filter((p): p is string => typeof p === "string" && p.trim().length > 0).map((p) => p.trim())

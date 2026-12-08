@@ -54,8 +54,9 @@ MAX_CONOCIMIENTO = 2000
 MAX_PREGUNTA = 500
 MAX_GALERIA = 6
 MAX_ETIQUETA = 40
-AVISO_PRECIOS = ('Los precios son sin ITBMS: el 7 % se suma en el carrito. La disponibilidad es una '
-                 'etiqueta del sistema; una vendedora la confirma antes de cualquier compra.')
+AVISO_PRECIOS = ('Precios: copia precio_texto tal cual (si trae «+ ITBMS», va con eso; si no, sin nada) y no '
+                 'calcules impuestos tú. La disponibilidad es una etiqueta del sistema; el equipo la confirma antes '
+                 'de cualquier compra.')
 PARAM_CONSULTA = {'type': 'string', 'description': 'Lo que busca el cliente, con sus palabras (el producto y, si lo '
                                                     'dijo, su tamaño o su color), o el código de la ficha, p. ej. '
                                                     '«DC-K7M4PX».'}
@@ -64,7 +65,7 @@ PARAM_CONSULTA = {'type': 'string', 'description': 'Lo que busca el cliente, con
 QUE_HACER_SIN_PUBLICAR = (
     'No digas que no lo manejamos ni des modelos, precios ni disponibilidad. Dile al cliente que sí lo trabajamos y '
     'que una vendedora le confirma los modelos y los precios (p. ej. «Sí, trabajamos [lo que busca]. Los modelos y los '
-    'precios te los confirma una vendedora.») y llama a pasar_a_vendedora con motivo_para_la_vendedora como motivo.')
+    'precios se los confirma una vendedora.») y llama a pasar_a_vendedora con motivo_para_la_vendedora como motivo.')
 NOTA_HAY_SIN_PUBLICAR = (
     'Esto SÍ lo trabajamos: hay productos así en el sistema, pero no están publicados en la tienda en línea '
     'y sus modelos, precios y disponibilidad no están revisados para clientes. ' + QUE_HACER_SIN_PUBLICAR)
@@ -79,8 +80,8 @@ NOTA_TAMBIEN_SIN_PUBLICAR = (
 NOTA_NO_LO_MANEJAMOS = (
     'Nada coincide con esa búsqueda en todo el sistema, ni en la tienda en línea ni fuera de ella: aquí sí '
     'puedes decirle que eso no lo manejamos y ofrecerle lo que sí hay (listar_categorias).')
-NO_NIEGUES = ('Por esta búsqueda no le digas al cliente que no lo manejamos: si no das con lo que pide, dile que una '
-              'vendedora se lo confirma.')
+NO_NIEGUES = ('Por esta búsqueda no le digas al cliente que no lo manejamos: si no das con lo que pide, dile que el '
+              'equipo se lo confirma, anótalo con registrar_pregunta_sin_respuesta y sigue atendiendo.')
 NOTA_PARECIDOS = ('Ningún producto tiene todas las palabras de la búsqueda, pero estos son los más parecidos '
                   '(coinciden en {coinciden}). Ofrécelos como lo más parecido que tenemos, sin decir que son '
                   'exactamente lo que pidió, y pregúntale si le sirve alguno. ')
@@ -315,6 +316,10 @@ class BrianHerramientasJuan(models.AbstractModel):
             'precio_texto': precio_texto,
             'mas_itbms': mas_itbms,
             'disponibilidad': self._j_existencias(plantilla),
+            # Lo que trae cada caja o paquete sale de la ficha del producto (Catálogo › Presentación), nunca del
+            # conocimiento (lote del jefe, 2026-12-04): de una sola presentación, su texto; con tallas, el de cada
+            # talla.
+            **self._j_presentacion(plantilla),
             'medidas': plantilla.dcasa_medidas or '',
             'combo': self._j_combo(plantilla),
             # La promoción «2 por…» de un producto de una sola presentación; con tallas, va en cada variante.
@@ -331,6 +336,18 @@ class BrianHerramientasJuan(models.AbstractModel):
             'ruta': plantilla.website_url or None,
             'agregable': self._j_agregable(plantilla),
         }
+
+    @api.model
+    def _j_presentacion(self, plantilla):
+        """``{'presentacion': texto}`` (una sola presentación) o ``{'presentaciones': [texto de cada talla]}``, tal
+        cual la ficha del producto («Pañal … — caja de 144 (8–19 lbs)»); vacío si la ficha no lo dice (el asistente no
+        lo inventa)."""
+        plantilla = plantilla.sudo()
+        if plantilla.product_variant_count == 1:
+            texto = (plantilla.product_variant_id.dcasa_presentacion or '').strip()
+            return {'presentacion': texto} if texto else {}
+        textos = [t.strip() for _v, t in plantilla._dcasa_presentaciones()[:MAX_VARIANTES] if (t or '').strip()]
+        return {'presentaciones': textos} if textos else {}
 
     @api.model
     def _j_candidatos(self, plantillas):
@@ -372,9 +389,9 @@ class BrianHerramientasJuan(models.AbstractModel):
 
     @herramienta(
         nombre=PREFIJO + 'buscar_productos',
-        descripcion='Busca productos de la tienda por nombre, código, categoría, tamaño o color: precio (+ ITBMS), '
-                    'disponibilidad, medidas, combo, enlace y foto. Sin resultados, sigue el «estado» '
-                    '(hay_sin_publicar, busca_de_nuevo o no_lo_manejamos).',
+        descripcion='Busca productos de la tienda por nombre, código, categoría, talla o color: precio, '
+                    'disponibilidad, lo que trae cada caja o paquete (presentacion), enlace y foto. Sin resultados, '
+                    'sigue el «estado» (hay_sin_publicar, busca_de_nuevo o no_lo_manejamos).',
         parametros={
             'consulta': PARAM_CONSULTA,
             'categoria': {'type': 'string', 'description': 'Opcional: una categoría de la tienda, tal como la nombra '
@@ -461,9 +478,9 @@ class BrianHerramientasJuan(models.AbstractModel):
 
     @herramienta(
         nombre=PREFIJO + 'ver_producto',
-        descripcion='Ficha completa de un producto publicado por su código: descripción, medidas, variantes '
-                    '(tamaños o colores) con su disponibilidad y fotos. Si no está publicado, devuelve estado '
-                    'hay_sin_publicar (sin datos del producto).',
+        descripcion='Ficha completa de un producto publicado por su código: descripción, variantes (tallas o '
+                    'colores) con su disponibilidad y lo que trae cada caja (presentacion), y fotos. Si no está '
+                    'publicado, devuelve estado hay_sin_publicar (sin datos del producto).',
         parametros={
             'codigo': {'type': 'string', 'description': 'Código del producto, el que devolvió buscar_productos o el '
                                                         'que dice el cliente: p. ej. «DC-K7M4PX».'},
@@ -521,6 +538,7 @@ class BrianHerramientasJuan(models.AbstractModel):
                 'precio': round(v.lst_price + rebaja, 2),
                 'precio_texto': P.precio_texto(v.lst_price + rebaja, mas_itbms),
                 'disponibilidad': self._j_existencias(plantilla, v),
+                **({'presentacion': v.dcasa_presentacion.strip()} if (v.dcasa_presentacion or '').strip() else {}),
                 **({'promocion': promocion} if (promocion := self._j_promocion(v, mas_itbms)) else {}),
             } for v in plantilla.sudo().product_variant_ids[:MAX_VARIANTES]]
         ficha['galeria'] = [f'{base}/web/image/product.image/{i.id}/image_1024'
@@ -558,12 +576,12 @@ class BrianHerramientasJuan(models.AbstractModel):
         }
 
     # ------------------------------------------------------------------
-    # Socios D'CASA
+    # Socios (el programa de puntos de la empresa)
     # ------------------------------------------------------------------
 
     @herramienta(
         nombre=PREFIJO + 'reglas_socios',
-        descripcion="Las reglas reales del programa Socios D'CASA (puntos, canje, invitados, cumpleaños) ya en "
+        descripcion='Las reglas reales del programa Socios de la tienda (puntos, canje, invitados, cumpleaños) ya en '
                     'lenguaje de cliente. Es la ÚNICA fuente de cifras de puntos: no las digas de memoria.',
         nivel='lectura', categoria='clientes', grupos=GRUPOS,
         ejemplos=['«¿cómo funcionan los puntos?» → reglas_socios'],
@@ -642,20 +660,29 @@ class BrianHerramientasJuan(models.AbstractModel):
 
     @herramienta(
         nombre=PREFIJO + 'horario_y_tienda',
-        descripcion='Dirección real de la tienda, horario de atención, WhatsApp, cómo llegar y la fecha y hora de '
-                    'Panamá ahora mismo.',
+        descripcion='Si hay tienda física o se vende solo en línea (con la frase exacta), la dirección si la hay, '
+                    'el horario del equipo, WhatsApp y la fecha y hora de Panamá ahora mismo.',
         nivel='lectura', categoria='general', grupos=GRUPOS,
-        ejemplos=['«¿dónde están?» o «¿a qué hora abren?» → horario_y_tienda'],
+        ejemplos=['«¿tienen tienda?», «¿dónde están?» o «¿a qué hora atienden?» → horario_y_tienda'],
     )
     def _juan_horario_y_tienda(self):
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         horario = ajustes.horario()
         ahora = fields.Datetime.now()
-        return {
-            **datos_tienda(self.env),
+        datos = datos_tienda(self.env)
+        resultado = {
+            **datos,
             'abierto_ahora': H.dentro_de_horario(ahora, horario),
             'fecha_hora_panama': H.texto_fecha_hora(ahora, horario),
         }
+        if datos['solo_en_linea']:
+            # Sin tienda física (el interruptor de la web): la frase oficial tal cual, y la venta sigue por aquí.
+            resultado.update({
+                'frase_para_el_cliente': datos['solo_en_linea'],
+                'instruccion': 'Dile la frase_para_el_cliente tal cual (no hay local, ni dirección, ni retiro, ni '
+                               'página para visitar) y sigue con la compra: pregúntale a dónde va la entrega.',
+            })
+        return resultado
 
     # ------------------------------------------------------------------
     # Conocimiento del equipo y aprendizaje
@@ -689,12 +716,11 @@ class BrianHerramientasJuan(models.AbstractModel):
                 'etiquetas': entrada.etiquetas or '',
                 'actualizado': entrada.ultima_revision.isoformat() if entrada.ultima_revision else None,
             } for entrada, _puntos in encontrados],
-            # Decisión de la dueña (2026-10-16): Juan explica entregas, financiamiento, apartados y descuentos con lo
-            # que escribió el equipo; el caso concreto del cliente y hacer el trámite siguen siendo de una vendedora.
-            'nota': 'Contesta solo con lo que dice el equipo, con sus mismas cifras y sin agregar nada. De entregas, '
-                    'flete, financiamiento, apartados y descuentos explica solo lo que diga aquí; el caso concreto '
-                    'del cliente (costo y fecha de su entrega, si le aprueban el crédito) y hacer el apartado, el '
-                    'crédito o el descuento los confirma una vendedora.',
+            # Juan explica con lo que escribió el equipo (decisión de la dueña, 2026-10-16); lo que no está aquí lo
+            # confirma el equipo, se anota y Juan sigue atendiendo (lote del jefe, 2026-12-08: las reglas del negocio
+            # viven en el conocimiento, no en el código).
+            'nota': 'Contesta solo con lo que dice el equipo, con sus mismas cifras y sin agregar nada. Lo que no esté '
+                    'aquí, el equipo se lo confirma: anótalo con registrar_pregunta_sin_respuesta y sigue atendiendo.',
         }
 
     @herramienta(

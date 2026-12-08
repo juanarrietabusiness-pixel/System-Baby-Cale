@@ -36,7 +36,7 @@ GESTIONADOS = {
     'stock.group_stock_user', 'stock.group_stock_manager',
     'dcasa_base.group_vendedora', 'dcasa_base.group_caja', 'dcasa_base.group_gerencia',
 }
-PARAM_USUARIO = {'type': 'string', 'description': 'Nombre o correo (login) del usuario, p. ej. «maria@dcasapty.com».'}
+PARAM_USUARIO = {'type': 'string', 'description': 'Nombre o correo (login) del usuario, p. ej. «maria@minegocio.com».'}
 PARAM_ROL = {'type': 'string', 'enum': list(ROLES),
              'description': 'vendedor (vende y factura lo suyo, no cobra: ve solo sus cotizaciones, pedidos y '
                             'facturas), cajero (Caja: factura y cobra lo de toda la tienda), gerencia (controla la '
@@ -138,12 +138,12 @@ class BrianHerramientasUsuarios(models.AbstractModel):
                     'contraseña (Brian nunca maneja contraseñas).',
         parametros={
             'nombre': {'type': 'string', 'description': 'Nombre completo, p. ej. «María Rodríguez».'},
-            'correo': {'type': 'string', 'description': 'Correo con el que entrará, p. ej. «maria@dcasapty.com».'},
+            'correo': {'type': 'string', 'description': 'Correo con el que entrará, p. ej. «maria@minegocio.com».'},
             'rol': PARAM_ROL,
         },
         requeridos=['nombre', 'correo', 'rol'],
         nivel='sensible', categoria='usuarios', grupos=GESTION_USUARIOS,
-        ejemplos=['crea a María Rodríguez, maria@dcasapty.com, vendedora'],
+        ejemplos=['crea a María Rodríguez, maria@minegocio.com, vendedora'],
     )
     def _h_crear_usuario(self, nombre, correo, rol):
         nombre, correo = (nombre or '').strip(), (correo or '').strip().lower()
