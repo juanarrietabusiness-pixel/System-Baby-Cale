@@ -231,6 +231,46 @@ class TestEnvioEnLaCotizacion(PromocionComun):
         con_flete = self.orden((self.sofa, 2), (flete, 1))
         self.assertEqual(self.poner(con_flete, 'Costa Inventada')[0], {'puesto': False, 'motivo': 'ajeno'})
 
+    def test_envio_por_agencia_reemplaza_el_envio_y_no_lleva_promocion(self):
+        """3.5 (pedido del jefe, 2026-12-04): al interior, lo que cobra el motorizado por llevarlo a la agencia va en la
+        cotización como el envío; la tarifa de la agencia la paga la clienta al retirar (no va aquí)."""
+        orden = self.orden((self.sofa, 2))
+        self.poner(orden, 'Costa Inventada')                     # con su promoción de envío
+        self.assertTrue(self.promocion_de(orden))
+        puesto = orden.sudo()._dcasa_envio_agencia_poner('Agencia Inventada', 'Pueblo Simulado', 2.5)
+        self.assertEqual((puesto['puesto'], puesto['ya_estaba']), (True, False))
+        envio = orden.order_line.filtered('is_delivery')
+        self.assertEqual(len(envio), 1, 'ni el envío a domicilio ni su promoción')
+        self.assertEqual((envio.price_unit, envio.dcasa_envio_agencia), (2.5, 'Agencia Inventada'))
+        self.assertIn('Agencia Inventada', envio.name)
+        self.assertIn('Pueblo Simulado', envio.name)
+        self.assertEqual(orden.carrier_id, self.transportista)
+        self.assertTrue(envio._dcasa_es_envio() and envio._dcasa_envio_del_sistema())
+        self.assertFalse(envio._dcasa_envio_ajeno())
+        self.assertIn('la paga la clienta al retirar', self.notas(orden))
+        otra_vez = orden.sudo()._dcasa_envio_agencia_poner('Agencia Inventada', 'Pueblo Simulado', 2.5)
+        self.assertEqual((otra_vez['ya_estaba'], otra_vez['linea_envio']), (True, envio), 'no se toca')
+        self.poner(orden, 'Costa Inventada')
+        self.assertFalse(orden.order_line.filtered('dcasa_envio_agencia'), 'un lugar de la tabla la reemplaza')
+        confirmada = self.orden((self.sofa, 1), estado='sale')
+        self.assertEqual(confirmada.sudo()._dcasa_envio_agencia_poner('Agencia Inventada', 'Pueblo Simulado', 2.5),
+                         {'puesto': False, 'motivo': 'confirmada'})
+
+    def test_la_marca_de_la_agencia_solo_la_pone_el_sistema(self):
+        orden = self.de_la_vendedora((self.sofa, 2))
+        orden.sudo()._dcasa_envio_agencia_poner('Agencia Inventada', 'Pueblo Simulado', 2.5)
+        envio = orden.order_line.filtered('dcasa_envio_agencia')
+        envio.with_user(self.vendedora).write({'price_unit': 1.0})
+        self.assertFalse(envio.dcasa_envio_agencia, 'cambiada por una persona, es de ella')
+        self.assertEqual(orden.sudo()._dcasa_envio_agencia_poner('Agencia Inventada', 'Pueblo Simulado', 2.5),
+                         {'puesto': False, 'motivo': 'ajeno'})
+        self.assertEqual(envio.price_unit, 1.0, 'el envío que puso una persona no se reemplaza solo')
+        nueva = self.env['sale.order.line'].with_user(self.vendedora).create({
+            'order_id': orden.id, 'product_id': self.mesa.id, 'dcasa_envio_agencia': 'Agencia Inventada'})
+        self.assertFalse(nueva.dcasa_envio_agencia, 'ni creando una línea con la marca')
+        nueva.with_user(self.vendedora).write({'dcasa_envio_agencia': 'Agencia Inventada'})
+        self.assertFalse(nueva.dcasa_envio_agencia)
+
     def test_el_itbms_del_envio_es_el_del_transportista_con_la_posicion_fiscal_de_la_venta(self):
         """Revisión adversarial (M2): Juan dice «al envío se le suma el ITBMS» solo si de verdad se le suma."""
         Orden = self.env['sale.order']
