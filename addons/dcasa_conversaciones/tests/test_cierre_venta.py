@@ -242,8 +242,7 @@ class TestUltimoAvisoYCancelacion(CierreCase):
         self.assertIn('último aviso', self.notas(orden))
 
     def test_si_no_se_puede_avisar_todavia_espera_y_al_pasar_el_margen_se_cancela_sin_aviso(self):
-        self.cotizar({'codigo': 'ZZ-SOFA'})
-        (orden,) = self.ordenes()
+        orden = self.pedido_completo()
         self.horario.return_value = False       # fuera del horario laboral
         self.vencer(orden, dias=1)
         self.cron()
@@ -390,13 +389,20 @@ class TestCierrePorBrian(CierreCase):
         de_vendedora = {h['name'] for h in self.env['brian.herramientas'].with_user(self.vendedora).catalogo()}
         self.assertEqual(de_gerencia['ver_fecha_de_pago']['nivel'], 'lectura')
         self.assertEqual(de_gerencia['cambiar_fecha_de_pago']['nivel'], 'construccion')
-        self.assertEqual(de_gerencia['cambiar_dias_de_cotizacion']['nivel'], 'construccion')
+        self.assertEqual(de_gerencia['cambiar_dias_de_cotizacion']['nivel'], 'sensible', 'cambia lo que reciben')
         self.assertIn('ver_fecha_de_pago', de_vendedora)
         self.assertNotIn('cambiar_dias_de_cotizacion', de_vendedora, 'los días los cambia Gerencia')
 
     def test_cambiar_los_dias_queda_en_ajustes(self):
-        hecho = self.brian(self.gerente, 'cambiar_dias_de_cotizacion', {'dias': 7, 'dias_tras_fecha_de_pago': 3})
+        propuesta = self.brian(self.gerente, 'cambiar_dias_de_cotizacion', {'dias': 7, 'dias_tras_fecha_de_pago': 3})
+        self.assertTrue(propuesta.get('requiere_confirmacion'), propuesta)
+        for dato in ('5 → 7', '2 → 3', 'último mensaje'):
+            self.assertIn(dato, propuesta['resumen'], 'la tarjeta «¿Lo hago?» muestra lo de ahora y lo nuevo')
+        self.assertEqual(self.ajustes.cotizacion_dias_abierta, 5, 'sin confirmar, no cambia nada')
+        hecho = self.env['brian.herramientas'].with_user(self.gerente).confirmar(propuesta['accion_id'])
         self.assertTrue(hecho['ok'], hecho)
+        accion = self.env['brian.accion'].browse(propuesta['accion_id'])
+        self.assertEqual((accion.estado, accion.herramienta), ('hecha', 'cambiar_dias_de_cotizacion'))
         self.assertEqual((self.ajustes.cotizacion_dias_abierta, self.ajustes.cotizacion_dias_tras_fecha_pago), (7, 3))
         self.assertEqual(hecho['datos']['dias_que_queda_abierta'], 7)
         for malo in ({'dias': 61}, {'dias_tras_fecha_de_pago': 16}, {'dias': True}, {}):

@@ -7,7 +7,8 @@
   cambiarla o quitarla, como lo vería la vendedora en Ventas.
 * ``cambiar_dias_de_cotizacion`` (Brian y MCP, Gerencia y administradores): a los cuántos días se cancelan solas
   (``cotizacion_dias_abierta``) y cuántos días espera una con fecha de pago (``cotizacion_dias_tras_fecha_pago``).
-  Queda en el historial de Ajustes de Juan.
+  Queda en el historial de Ajustes de Juan. Es **sensible** (cambia cuándo se le escribe a la clienta y cuándo se
+  cancela su pedido): pide confirmación con un clic en el panel o en Telegram.
 """
 from datetime import timedelta
 
@@ -86,6 +87,10 @@ class BrianHerramientasCierre(models.AbstractModel):
                     'instruccion': 'Esa cotización la preparó una persona del equipo: le dejé la fecha anotada en el '
                                    'hilo. Dile que con gusto y que queda anotado, sin prometerle que le escribirás '
                                    'ese día.'}
+        # Ese día se le escribe con el total: siempre productos más envío (decisión del dueño, 2026-12-08). La de una
+        # persona no se toca: por eso va después.
+        if self._j_asegurar_envio(conv, orden)['estado'] in ('falta', 'no_se_pudo'):
+            return self._j_sin_envio('anotar_fecha_de_pago', que='compromiso de fecha')
         orden.write({'dcasa_fecha_pago_acordada': dia, 'dcasa_aviso_cierre': False, 'dcasa_aviso_cierre_el': False})
         orden._dcasa_alargar_vencimiento()
         if conv.pago_enlace_orden_id == orden:
@@ -199,22 +204,9 @@ class BrianHerramientasCierre(models.AbstractModel):
                                    dia=fecha_legible(dia) if dia else self.env._('sin fecha')))
         return {'cambiado': True, **self._cierre_fila(orden), **self._cierre_dias()}
 
-    @herramienta(
-        nombre='cambiar_dias_de_cotizacion',
-        descripcion='A los cuántos días se cancelan solas las cotizaciones del asistente y de la web sin pagar (0 a '
-                    '60; 0 = nunca) y cuántos días espera una con fecha de pago (0 a 15). Queda en el historial de '
-                    'Ajustes de Juan.',
-        parametros={
-            'dias': {'type': 'integer', 'description': 'Días que queda abierta (0 a 60). De fábrica, 5.'},
-            'dias_tras_fecha_de_pago': {'type': 'integer', 'description': 'Días después de la fecha de pago acordada '
-                                                                          f'(0 a {MAX_DIAS_TRAS_FECHA_PAGO}). De '
-                                                                          'fábrica, 2.'},
-        },
-        nivel='construccion', categoria='ventas', grupos=GERENCIA_O_ADMIN,
-        ejemplos=['que las cotizaciones duren 7 días → cambiar_dias_de_cotizacion(dias=7)',
-                  'que espere 3 días después de la quincena → cambiar_dias_de_cotizacion(dias_tras_fecha_de_pago=3)'],
-    )
-    def _h_cambiar_dias_de_cotizacion(self, dias=None, dias_tras_fecha_de_pago=None):
+    @staticmethod
+    def _cierre_dias_pedidos(dias=None, dias_tras_fecha_de_pago=None):
+        """Los cambios pedidos, revisados: ``{campo: valor}``. Lo usan la herramienta y su tarjeta «¿Lo hago?»."""
         valores = {}
         for clave, campo, tope in (('dias', 'cotizacion_dias_abierta', 60),
                                    ('dias_tras_fecha_de_pago', 'cotizacion_dias_tras_fecha_pago',
@@ -228,6 +220,25 @@ class BrianHerramientasCierre(models.AbstractModel):
         if not valores:
             raise BrianError('Dime qué cambiar: «dias» (0 a 60) o «dias_tras_fecha_de_pago» '
                              f'(0 a {MAX_DIAS_TRAS_FECHA_PAGO}).')
+        return valores
+
+    @herramienta(
+        nombre='cambiar_dias_de_cotizacion',
+        descripcion='A los cuántos días se cancelan solas las cotizaciones del asistente y de la web sin pagar (0 a '
+                    '60; 0 = nunca) y cuántos días espera una con fecha de pago (0 a 15). Pide confirmación y queda '
+                    'en el historial de Ajustes de Juan.',
+        parametros={
+            'dias': {'type': 'integer', 'description': 'Días que queda abierta (0 a 60). De fábrica, 5.'},
+            'dias_tras_fecha_de_pago': {'type': 'integer', 'description': 'Días después de la fecha de pago acordada '
+                                                                          f'(0 a {MAX_DIAS_TRAS_FECHA_PAGO}). De '
+                                                                          'fábrica, 2.'},
+        },
+        nivel='sensible', categoria='ventas', grupos=GERENCIA_O_ADMIN,
+        ejemplos=['que las cotizaciones duren 7 días → cambiar_dias_de_cotizacion(dias=7)',
+                  'que espere 3 días después de la quincena → cambiar_dias_de_cotizacion(dias_tras_fecha_de_pago=3)'],
+    )
+    def _h_cambiar_dias_de_cotizacion(self, dias=None, dias_tras_fecha_de_pago=None):
+        valores = self._cierre_dias_pedidos(dias, dias_tras_fecha_de_pago)
         try:
             # Como quien llama (el historial de Ajustes de Juan dice quién lo cambió): ya es solo de Gerencia y admin.
             self.env['dcasa.juan.ajustes'].obtener().write(valores)
@@ -235,3 +246,25 @@ class BrianHerramientasCierre(models.AbstractModel):
             raise BrianError(error.args[0] if error.args else str(error)) from None
         return {'cambiado': True, **self._cierre_dias(), 'nota': 'Vale para las cotizaciones nuevas y las que se '
                 'reabran o cambien; las que ya tienen su «válida hasta» la conservan.', 'como_funciona': COMO_FUNCIONA}
+
+
+class BrianPoliticaCierre(models.AbstractModel):
+    _inherit = 'brian.politica'
+
+    def _verificar_cambiar_dias_de_cotizacion(self, argumentos):
+        """Unos días que no sirven no llegan ni a la tarjeta «¿Lo hago?»."""
+        self.env['brian.herramientas']._cierre_dias_pedidos(argumentos.get('dias'),
+                                                            argumentos.get('dias_tras_fecha_de_pago'))
+
+    def _resumir_cambiar_dias_de_cotizacion(self, argumentos):
+        """La tarjeta «¿Lo hago?»: los días de ahora y los nuevos."""
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        valores = self.env['brian.herramientas']._cierre_dias_pedidos(argumentos.get('dias'),
+                                                                     argumentos.get('dias_tras_fecha_de_pago'))
+        filas = ['Cambiar cuándo se cancelan solas las cotizaciones del asistente y de la web sin pagar.']
+        for campo, nombre in (('cotizacion_dias_abierta', 'Días que queda abierta (0 = nunca)'),
+                              ('cotizacion_dias_tras_fecha_pago', 'Días después de la fecha de pago acordada')):
+            if campo in valores:
+                filas.append(f'• {nombre}: {ajustes[campo]} → {valores[campo]}')
+        filas.append('Antes de cancelarla, la clienta recibe un último mensaje con el total y el enlace de pago.')
+        return '\n'.join(filas)

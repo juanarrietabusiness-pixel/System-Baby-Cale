@@ -178,15 +178,17 @@ class SaleOrderCierre(models.Model):
         self.ensure_one()
         return self.dcasa_fecha_pago_acordada or self.validity_date
 
-    def _dcasa_aviso_de_cierre_motivo(self, conv, ahora, ajustes):
+    def _dcasa_aviso_de_cierre_motivo(self, conv, ahora, ajustes, sumar_envio=False):
         """``(None, None)`` si el aviso puede salir ahora; si no, ``('esperar', motivo)`` (se intenta en la próxima
-        hora) o ``('sin_aviso', motivo)`` (no sale: la cotización se cancela como siempre, con el motivo)."""
+        hora) o ``('sin_aviso', motivo)`` (no sale: la cotización se cancela como siempre, con el motivo). Con
+        ``sumar_envio``, si todo lo demás deja escribirle, antes se le pone el envío que ya se eligió en el chat."""
         self.ensure_one()
         orden = self.sudo()
         Mensaje = self.env['dcasa.mensaje'].sudo()
         desde = orden.create_date
         revisiones = (
             (lambda: not conv, 'sin_aviso', 'no encontré su conversación'),
+            (lambda: orden._dcasa_validacion_pendiente(conv), 'esperar', 'tiene un comprobante por validar'),
             (lambda: not self.env['dcasa.juan.cliente'].configurado(), 'sin_aviso', 'el asistente no está conectado'),
             (lambda: conv.partner_id.dcasa_no_contactar, 'sin_aviso', 'pidió que no la contacten'),
             (lambda: not ajustes.canal_activo(conv.canal), 'sin_aviso', 'el asistente está apagado'),
@@ -200,6 +202,8 @@ class SaleOrderCierre(models.Model):
              'tiene una cotización del asistente más nueva'),
             (orden._dcasa_ya_compro_despues, 'sin_aviso',
              'ya tiene una venta o una factura después de esta cotización'),
+            (lambda: not orden._dcasa_lleva_envio(conv, sumar_envio), 'sin_aviso',
+             'su cotización no lleva el envío y el total es siempre productos más envío'),
             (lambda: not conv._dcasa_puede_escribir_ya(ajustes, ahora), 'sin_aviso',
              'fuera de la ventana de 24 horas del canal'),
             (lambda: conv.ultimo_mensaje_cliente and conv.ultimo_mensaje_cliente > ahora - CONVERSANDO, 'esperar',
@@ -207,6 +211,25 @@ class SaleOrderCierre(models.Model):
             (lambda: not H.dentro_de_horario(ahora, ajustes.horario()), 'esperar', 'fuera del horario laboral'),
         )
         return next(((accion, motivo) for falla, accion, motivo in revisiones if falla()), (None, None))
+
+    def _dcasa_lleva_envio(self, conv, sumar=False):
+        """¿Lleva el envío? Con ``sumar``, antes se le pone el que ya se eligió en su conversación, si no lleva ninguno
+        (2026-12-08: el total es siempre productos más envío)."""
+        self.ensure_one()
+        orden = self.sudo()
+        if sumar and conv and not orden._dcasa_envio_lineas():
+            self.env['brian.herramientas'].sudo()._j_asegurar_envio(conv, orden)
+        return bool(orden._dcasa_envio_lineas())
+
+    def _dcasa_validacion_pendiente(self, conv):
+        """¿Hay un comprobante esperando validación de esta cotización, o de su conversación sin cotización? La clienta
+        quizás ya pagó: no se le escribe ni se cancela sola (1.8) hasta que una persona lo resuelva."""
+        self.ensure_one()
+        mia = [('orden_id', '=', self.id)]
+        if conv:
+            mia = ['|'] + mia + ['&', ('conversacion_id', '=', conv.id), ('orden_id', '=', False)]
+        return bool(self.env['dcasa.pago.validacion'].sudo().search_count([('estado', '=', 'pendiente')] + mia,
+                                                                         limit=1))
 
     def _dcasa_hay_una_mas_nueva(self, conv):
         """Otra cotización abierta del asistente en la misma conversación, más nueva: la compra cambió y esta quedó
@@ -251,7 +274,8 @@ class SaleOrderCierre(models.Model):
         if orden._dcasa_quizas_pagada(conv):
             orden._dcasa_retener(conv)
             return False
-        accion, _motivo = orden._dcasa_aviso_de_cierre_motivo(conv, ahora, ajustes)
+        # El total es siempre productos más envío (2026-12-08): si ya se sabe a dónde va, se suma antes del aviso.
+        accion, _motivo = orden._dcasa_aviso_de_cierre_motivo(conv, ahora, ajustes, sumar_envio=True)
         if accion:
             return False      # esperar: en la próxima hora; sin aviso: lo dice la nota al cancelarla
         total, enlace = dinero(orden.amount_total), ajustes._enlace_pago_yappy()
@@ -284,6 +308,7 @@ class SaleOrderCierre(models.Model):
             ('dcasa_origen', '=', 'chatbot'), ('state', 'in', COTIZACION_ABIERTA), ('locked', '=', False),
             ('dcasa_aviso_cierre', '=', False),
             ('transaction_ids', 'not any', [('state', 'in', PAGOS_EN_CURSO)]),
+            ('dcasa_validacion_pago_ids', 'not any', [('estado', '=', 'pendiente')]),
             ('order_line', 'not any', [('invoice_lines.move_id.state', '!=', 'cancel')]),
         ] + cuando
 
@@ -315,6 +340,8 @@ class SaleOrderCierre(models.Model):
         if orden.dcasa_aviso_cierre == 'retenida' or orden._dcasa_quizas_pagada(conv):
             orden._dcasa_retener(conv)
             return None
+        if orden._dcasa_validacion_pendiente(conv):
+            return None     # un comprobante por validar: quizás ya pagó (1.8); lo resuelve una persona
         if orden.dcasa_aviso_cierre == 'enviado':
             return self.env._('Antes se le mandó a la clienta el último aviso con el total y el enlace.')
         accion, motivo = orden._dcasa_aviso_de_cierre_motivo(conv, ahora, ajustes)
