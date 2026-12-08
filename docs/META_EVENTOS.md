@@ -5,6 +5,45 @@ Módulo `addons/dcasa_meta_eventos` (Paquete 2 del diseño de Meta del 17 oct 20
 lo encienda, el sitio y el sistema se comportan igual que antes: ninguna página lleva nada de Meta y no sale ningún
 dato.
 
+## Recordatorio del 2026-12-08: lo que falta encender y programar
+
+Salió de una revisión del píxel en los dos sitios (solo lectura). El dueño pidió dejarlo escrito y programarlo
+después: **cada punto de programación necesita su «sí»**. En Baby Caleb hoy todo está apagado y falta el token
+(`estado_de_meta`); el código es el mismo de D'CASA.
+
+**Lo que se enciende a mano, en este orden:**
+1. Traer la sección de privacidad de Meta (ver «Programar», punto 9) y que el abogado la apruebe. Sin ella Odoo no
+   deja encender nada; hoy `/privacidad` dice «No usamos cookies de publicidad».
+2. Generar el token de la Conversions API y guardarlo como secreto `META_CAPI_TOKEN` del despliegue (nunca por el
+   chat). Odoo solo lo lee con una **imagen nueva**.
+3. Verificar el dominio `babycaleb.com` en Meta.
+4. En Odoo (Sitio web › Configuración › Meta: píxel y ventas): pegar el píxel `1339346164908302` (el que ya existe para
+   Baby Caleb), pegar el código de «Probar eventos» de Meta y tocar «Enviar evento de prueba».
+5. Encender **el píxel** y **«Ventas de la web»**. **«Ventas de la tienda» se queda apagado**: Baby Caleb no tiene
+   tienda física y las ventas por WhatsApp saldrían como «tienda física».
+6. Dejar **apagada** la «coincidencia avanzada automática» del píxel (hoy lo está).
+7. Con la primera compra real: «Enviado» en Sitio web › eCommerce › Eventos enviados a Meta y, en Meta, la compra como
+   «Servidor», la calidad de la coincidencia y la deduplicación.
+
+Aquí la factura sale sola al pagar en línea, así que la compra llega a Meta minutos después del pago.
+
+**Lo que hay que programar (en las dos copias a la vez, con su prueba):**
+1. Compra con anticipo o pago en dos partes: que Meta reciba la venta entera, no solo la última factura (hoy, $1,000
+   con $300 de anticipo se reporta como $700).
+2. «Pago iniciado» una sola vez por carrito (hoy cada recarga cuenta otro).
+3. «Pago iniciado» con un monto estable, y decidir con el dueño si el envío va dentro (igual en la compra).
+4. (Opcional) «Pago iniciado» también desde el botón de pagar del carrito.
+5. Las ventas por WhatsApp como «mensajería», no «tienda física». Obligatorio aquí antes de encender «Ventas de la
+   tienda».
+6. Quitar el `PageView` doble de las fichas (`fbq.disablePushState = true`).
+7. Pruebas del camino completo «pago en línea → factura → compra».
+8. Todo ajuste nuevo, también por MCP (`estado_de_meta`).
+9. Traer de D'CASA la sección «Anuncios y medición con Meta» de la política (su PR #146 del 2026-12-05) con los datos
+   de Baby Caleb, la fecha y sus pruebas.
+
+El aviso «Hallazgo previo» de más abajo (Ajustes que no se podían guardar) ya está arreglado en esta copia
+(`website_dcasa/models/res_config_settings.py`); queda por quitarlo del texto.
+
 ## En corto (para la dueña)
 
 - **El píxel** mide en la web qué productos se ven, qué se agrega al carrito, quién empieza a pagar, qué se busca y

@@ -438,6 +438,9 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      un saludo puede quedar anotado como pregunta; el contacto con nombre de mueblería; plantillas de Sofía y frases de
      la calculadora a «usted»; el 7 % de ITBMS de `crear_producto`; si se usa el chat de la web (allí sigue «¿se lo
      sumo?»).
+   - **Píxel de Meta (revisado el 2026-12-08, sin programar):** el dueño pidió dejar escrito lo que se enciende a mano
+     y lo que hay que programar; está en [META_EVENTOS.md](META_EVENTOS.md), «Recordatorio del 2026-12-08». Todo
+     sigue apagado; cada punto de programación espera su «sí».
    - **Comprobar en producción** que la dirección del sitio (`web.base.url`) sea https: si no, el enlace de la tarjeta
      no sale (el Worker no deja salir uno http).
    - **Lote B** (menús con botones en Telegram, notas de voz del equipo, gastos) y **Lote C** (el seguimiento que propone
