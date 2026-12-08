@@ -413,7 +413,8 @@ class TestEstadoYConfig(ApiCase):
             'telegram_chats', 'telegram_abierto', 'comentarios',
             'cobra_itbms',    # Baby Caleb (2026-11-24): si el negocio cobra ITBMS (interruptor DCASA_COBRA_ITBMS)
             'enlace_pago_yappy',   # Baby Caleb (2026-12-02): el enlace de cobro de Yappy (vacío: cobra una vendedora)
-            'datos_transferencia'})   # Baby Caleb (2026-12-04): los datos para transferencia (vacío: una vendedora)
+            'datos_transferencia',   # Baby Caleb (2026-12-04): los datos para transferencia (vacío: una vendedora)
+            'venta_solo_en_linea'})   # Baby Caleb (2026-12-04): la frase oficial sin tienda física (vacía: hay tienda)
         # Lo que dice la base (que puede tenerlo encendido); que venga apagado de fábrica lo prueba test_comentarios.
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         self.assertEqual(cuerpo['comentarios']['activo'], bool(ajustes.comentarios_activo))

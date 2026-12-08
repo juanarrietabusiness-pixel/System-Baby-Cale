@@ -18,7 +18,7 @@
                     <group>
                         <group string="Cómo se presenta">
                             <field name="nombre_publico"/>
-                            <field name="nombre_asistente" placeholder="Sin nombre propio: habla como la tienda"/>
+                            <field name="nombre_asistente" placeholder="Sin nombre propio: habla como el negocio (el nombre público)"/>
                             <field name="bot_activo_global"/>
                             <field name="cotizacion_automatica"/>
                             <field name="cotizar_envios"/>
@@ -53,7 +53,7 @@
                         <field name="comentarios_publicas_persona" invisible="not comentarios_activo"/>
                         <field name="comentarios_privadas_persona" invisible="not comentarios_activo"/>
                         <div class="text-muted" colspan="2">
-                            Juan solo contesta los comentarios que preguntan (precio, medidas, colores, si hay, envío o
+                            Juan solo contesta los comentarios que preguntan (precio, talla, si hay, envío o
                             ganas de comprar): en público, corto, y la respuesta completa por mensaje privado. No contesta
                             etiquetas de amigos, emojis, saludos ni elogios. Las quejas no las contesta: avisa a Gerencia
                             por Telegram (una vez al día por persona). La frase pública es igual para todos y nunca lleva el
@@ -61,7 +61,7 @@
                         </div>
                     </group>
                     <group>
-                        <group string="Horario laboral (hora de Panamá)">
+                        <group string="Horario del equipo (avisos, seguimientos y despacho; hora de Panamá)">
                             <label for="horario_inicio" string="De"/>
                             <div class="o_row">
                                 <field name="horario_inicio" widget="float_time" class="oe_inline"/>
@@ -177,7 +177,7 @@
                         <field name="texto_privacidad_corto"/>
                         <field name="palabras_prohibidas" placeholder="Una palabra por línea"/>
                         <field name="lecciones_aprendidas"
-                               placeholder="Una por línea. Ejemplo: cuando pregunten por la garantía, di que una vendedora se la confirma."/>
+                               placeholder="Una por línea. Ejemplo: si preguntan si tenemos local, di que vendemos solo por internet con entrega a domicilio en Panamá."/>
                     </group>
                     <group string="Conexión con el Worker de Juan">
                         <field name="juan_url" placeholder="https://juan.…"/>

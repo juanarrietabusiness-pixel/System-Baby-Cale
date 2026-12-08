@@ -37,7 +37,7 @@
         <field name="active" eval="True"/>
     </record>
 
-    <!-- Cada hora revisa si ya pasó la hora de corte de hoy (dos horas antes de abrir la tienda: 6:00 a. m. de Panamá con el horario
+    <!-- Cada hora revisa si ya pasó la hora de corte de hoy (dos horas antes del horario laboral: 6:00 a. m. de Panamá con el horario
          de 8:00) y, si pasó, deja «Disponible» a toda vendedora que se marcó «No disponible» antes de ese corte. Así cada mañana
          empieza con todo el equipo disponible, aunque se hayan olvidado de volver a marcarse. No toca a quien Gerencia sacó del
          reparto ni lo que se marcó después del corte (si el contenedor durmió, corre tarde sin borrar pausas recientes). -->

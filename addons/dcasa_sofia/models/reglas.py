@@ -200,6 +200,9 @@ NO_ES_RESPUESTA_DE_NOMBRE = frozenset({
     'comedor', 'juego', 'sala', 'closet', 'clóset', 'ropero', 'escritorio', 'gavetero', 'base', 'cabecera',
     'queen', 'king', 'full', 'twin', 'matrimonial', 'sencilla', 'doble', 'gris', 'negro', 'negra', 'blanco', 'blanca',
     'beige', 'azul', 'cafe', 'café', 'marron', 'marrón', 'madera', 'tela', 'cuero', 'entrega', 'envio', 'envío',
+    # lo de Baby Caleb (lote del jefe, 3.12, 2026-12-04): «Pañales talla M» o «Toallitas Natural» no son un nombre
+    'pañal', 'pañales', 'panal', 'panales', 'talla', 'tallas', 'toallita', 'toallitas', 'caja', 'cajas', 'paquete',
+    'paquetes', 'bebé', 'bebe', 'bebés', 'bebes', 'fular', 'fulares', 'recién', 'recien', 'nacido',
 })
 # Al leer un nombre, aquí empieza otra cosa («me llamo Ana Pérez y mi correo es…»).
 CORTE_DEL_NOMBRE = frozenset({'mi', 'correo', 'email', 'mail', 'cumplo', 'cumpleaños', 'naci', 'nací', 'tel', 'cel',

@@ -6,6 +6,9 @@
 * **Respuestas rápidas** (``dcasa.respuesta.rapida``): atajos con ``/`` (``/horario``, ``/ubicacion``…) que la
   dueña edita. El texto admite ``{nombre}``, ``{horario}``, ``{direccion}`` y ``{whatsapp}``; los datos salen de
   donde ya viven (nunca copias que se queden viejas).
+* **Sin tienda física** (``website_dcasa.sin_tienda_fisica``, lote del jefe 3.1, 2026-12-04): una respuesta con
+  ``{direccion}`` no dice «estamos en .»: dice la frase oficial de venta solo en línea. Y al aplicar el interruptor,
+  ``/ubicacion`` de fábrica pasa a «Venta solo en línea» (solo si nadie le cambió el texto).
 * **Lectura** (``dcasa.conversacion.lectura``): hasta qué mensaje leyó cada persona de cada conversación. No hay
   un contador guardado: «no leídos» se calcula contando los mensajes del cliente posteriores a ese punto.
 """
@@ -22,6 +25,11 @@ MAX_TEXTO_RAPIDO = 1000
 PLACEHOLDERS = ('nombre', 'horario', 'direccion', 'whatsapp')
 _ATAJO_VALIDO = re.compile(r'^/[a-z0-9_-]{1,30}$')
 _LLAVE = re.compile(r'\{([^{}]*)\}')
+# La respuesta /ubicacion de fábrica (data/etiquetas_data.xml) y la que la reemplaza en un negocio sin tienda física
+# (lote del jefe, 3.1, 2026-12-04: la frase oficial del dueño, de usted y sin dirección).
+UBICACION_DE_FABRICA = '{nombre}, estamos en {direccion}. Te esperamos.'
+UBICACION_SOLO_EN_LINEA = ('{nombre}, vendemos únicamente por internet, con entrega a domicilio en Panamá. No tenemos '
+                           'local ni atención en persona.')
 
 
 def normalizar(texto):
@@ -97,6 +105,21 @@ class DcasaConversacionEtiqueta(models.Model):
         return [{'id': e.id, 'nombre': e.name, 'color': e.color} for e in self.search([('activa', '=', True)])]
 
 
+class Website(models.Model):
+    _inherit = 'website'
+
+    @api.model
+    def _dcasa_aplicar_sin_tienda_fisica(self):
+        """Además de lo de la web: la respuesta rápida /ubicacion de fábrica («estamos en {direccion}. Te esperamos.»)
+        pasa a decir que se vende solo en línea. Si la dueña ya le cambió el texto, no se toca."""
+        apagados = super()._dcasa_aplicar_sin_tienda_fisica()
+        ubicacion = self.env.ref('dcasa_conversaciones.respuesta_ubicacion', raise_if_not_found=False)
+        if ubicacion and ' '.join((ubicacion.sudo().texto or '').split()) == UBICACION_DE_FABRICA:
+            ubicacion.sudo().write({'texto': UBICACION_SOLO_EN_LINEA, 'descripcion': self.env._('Venta solo en línea')})
+            apagados.append(self.env._('«/ubicacion» con dirección'))
+        return apagados
+
+
 class DcasaRespuestaRapida(models.Model):
     _name = 'dcasa.respuesta.rapida'
     _description = 'Respuesta rápida'
@@ -162,6 +185,9 @@ class DcasaRespuestaRapida(models.Model):
                 'whatsapp': datos['whatsapp'],
             })
         texto = self.texto
+        if datos and datos['solo_en_linea'] and '{direccion}' in texto:
+            # Sin tienda física no hay dirección que dar (quedaría «estamos en .»): va la frase oficial.
+            texto = '{nombre}, ' + datos['solo_en_linea']
         if not valores.get('nombre'):
             # Sin nombre real no queda un «Hola ,»: se quita la palabra y el espacio o la coma que la rodean.
             texto = re.sub(r'\s*\{nombre\}', '', texto)

@@ -428,7 +428,7 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
                 'items': {
                     'type': 'object', 'additionalProperties': False, 'required': ['codigo'],
                     'properties': {
-                        'codigo': {'type': 'string', 'description': 'Código del producto, p. ej. «SOF-001».'},
+                        'codigo': {'type': 'string', 'description': 'Código del producto, p. ej. «NAT-M».'},
                         'cantidad': {'type': 'integer', 'description': 'Cuántas unidades. Por defecto 1.'},
                         'opcion': {'type': 'string', 'description': 'Solo si el producto tiene varias opciones: el '
                                                                     'tamaño o el color que eligió el cliente.'},

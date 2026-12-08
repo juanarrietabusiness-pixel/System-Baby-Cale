@@ -99,7 +99,8 @@ class DcasaConocimiento(models.Model):
                 base = url_base(self.env)
                 entrada.contenido_vigente = '\n'.join(redactar(R.cargar_reglas(), base)['resumen'])
             elif entrada.fuente == 'tienda':
-                entrada.contenido_vigente = texto_tienda(datos_tienda(self.env))
+                entrada.contenido_vigente = texto_tienda(
+                    datos_tienda(self.env), self.env['dcasa.juan.ajustes'].obtener().nombre_asistente or '')
             else:
                 entrada.contenido_vigente = entrada.contenido or ''
 

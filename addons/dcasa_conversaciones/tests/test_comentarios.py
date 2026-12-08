@@ -23,7 +23,8 @@ from odoo.tests import new_test_user, tagged
 from .common import JuanCase
 from .test_api import ApiCase
 
-TEXTO = '¡Hola! Te escribimos por mensaje directo con los detalles.'
+# De fábrica, de usted como habla Caleb (lote del jefe, 3.11, 2026-12-04; antes «Te escribimos»).
+TEXTO = '¡Hola! Le escribimos por mensaje directo con los detalles.'
 
 
 def datos(**extra):
@@ -125,7 +126,8 @@ class TestAjustesDeComentarios(JuanCase):
         spec = importlib.util.spec_from_file_location('dcasa_migracion_1_4_0', ruta)
         migracion = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migracion)
-        for antes, despues in (('¡Hola, {nombre}! Te escribimos por mensaje directo con los detalles.', TEXTO),
+        for antes, despues in (('¡Hola, {nombre}! Te escribimos por mensaje directo con los detalles.',
+                                '¡Hola! Te escribimos por mensaje directo con los detalles.'),
                                ('{nombre}: te escribimos por mensaje directo.', 'Te escribimos por mensaje directo.'),
                                ('{nombre}', TEXTO), ('Hola, te escribimos', 'Hola, te escribimos')):
             with self.subTest(antes):
