@@ -7,6 +7,8 @@
 * ``dcasa.pregunta_pendiente``: lo que un cliente preguntó y el asistente no supo contestar. Las iguales o muy
   parecidas se agrupan y suman un contador. Con UN botón («Convertir en conocimiento») la dueña abre el
   formulario ya con la pregunta, escribe la respuesta y la entrada queda lista: ese es el ciclo de aprendizaje.
+  Desde el 2026-12-04 (pedido del jefe, 2.4) la lista trae también los pases a una persona que no eran un comprobante
+  y las veces que alguien del equipo contestó en lugar del asistente (``tipo``; ver ``preguntas_equipo.py``).
 
 Reglas:
 * **No se inventan políticas**: las entradas de garantía y de cómo se hace una compra vienen **inactivas** y marcadas
@@ -40,6 +42,13 @@ FUENTES = [
 MAX_CONTENIDO = 5000
 MAX_PREGUNTA = 500
 REPETICION_MISMA_CONVERSACION = timedelta(hours=1)
+# Qué es cada cosa de la lista (pedido del jefe, 2026-12-04, 2.4): lo que el asistente no supo, un pase a una persona
+# que no era un comprobante y una persona del equipo que contestó en su lugar (o lo corrigió).
+TIPOS_DE_PREGUNTA = [
+    ('sin_respuesta', 'El asistente no supo'),
+    ('pase', 'Pasó a una persona'),
+    ('correccion', 'Contestó una persona'),
+]
 PREGUNTAS_A_COMPARAR = 300
 VENTANA_RESPUESTA = timedelta(days=7)   # cuánto después de la pregunta se busca lo que contestó una vendedora
 LOTE_DE_VECTORES = 8            # textos por llamada al Worker (su tope)
@@ -240,6 +249,10 @@ class DcasaPreguntaPendiente(models.Model):
     veces = fields.Integer('Veces que se repite', default=1, readonly=True)
     estado = fields.Selection([('nueva', 'Nueva'), ('atendida', 'Atendida'), ('descartada', 'Descartada')],
                               default='nueva', required=True, index=True, tracking=True)
+    tipo = fields.Selection(
+        TIPOS_DE_PREGUNTA, 'Qué pasó', default='sin_respuesta', required=True, index=True, readonly=True,
+        help='El asistente no supo contestar; pasó la conversación a una persona (sin ser un comprobante); o una '
+             'persona del equipo contestó en su lugar o lo corrigió.')
     ultima_vez = fields.Datetime('Última vez', default=fields.Datetime.now, readonly=True)
     resumen = fields.Text('Contexto', readonly=True, help='Lo que el asistente entendió de la conversación.')
     conversacion_id = fields.Many2one('dcasa.conversacion', 'Última conversación', readonly=True, ondelete='set null')
@@ -263,21 +276,29 @@ class DcasaPreguntaPendiente(models.Model):
             pregunta.name = texto if len(texto) <= 90 else texto[:89] + '…'
 
     @api.model
-    def _registrar(self, pregunta, resumen=None, conversacion=None):
+    def _registrar(self, pregunta, resumen=None, conversacion=None, tipo='sin_respuesta'):
         """Anota una pregunta sin respuesta, o suma una vez a la «nueva» que ya se le parece.
 
         Devuelve ``(registro, es_nueva)``. Dos preguntas se agrupan si tienen las mismas palabras significativas
         o se parecen mucho (ver ``conocimiento_texto.son_parecidas``). La misma conversación repitiendo la
         misma pregunta en menos de una hora no suma: es el modelo reintentando, no otra persona.
+
+        ``tipo`` (2.4): solo se agrupa con las del mismo tipo. Un pase o una corrección es el caso de UNA conversación:
+        se junta solo con el de esa misma conversación que sigue sin atender.
         """
         pregunta = ' '.join((pregunta or '').split())[:MAX_PREGUNTA]
         resumen = (resumen or '').strip()[:1000] or False
         ahora = fields.Datetime.now()
         clave = C.clave(pregunta)
         Pregunta = self.sudo()
-        candidatas = Pregunta.search([('estado', '=', 'nueva')], order='ultima_vez desc', limit=PREGUNTAS_A_COMPARAR)
-        parecida = next((p for p in candidatas if (clave and p.clave == clave) or C.son_parecidas(p.texto, pregunta)),
-                        Pregunta.browse())
+        candidatas = Pregunta.search([('estado', '=', 'nueva'), ('tipo', '=', tipo)], order='ultima_vez desc',
+                                     limit=PREGUNTAS_A_COMPARAR)
+        if tipo == 'sin_respuesta':
+            parecida = next(
+                (p for p in candidatas if (clave and p.clave == clave) or C.son_parecidas(p.texto, pregunta)),
+                Pregunta.browse())
+        else:
+            parecida = candidatas.filtered(lambda p: bool(conversacion) and conversacion in p.conversacion_ids)[:1]
         if parecida:
             ya_la_hizo = bool(conversacion) and conversacion in parecida.conversacion_ids
             reciente = parecida.ultima_vez and parecida.ultima_vez > ahora - REPETICION_MISMA_CONVERSACION
@@ -288,10 +309,12 @@ class DcasaPreguntaPendiente(models.Model):
                 valores.update({'conversacion_id': conversacion.id, 'conversacion_ids': [(4, conversacion.id)]})
             if resumen:
                 valores['resumen'] = resumen
+            if tipo != 'sin_respuesta' and pregunta:
+                valores.update({'texto': pregunta, 'clave': clave})   # el caso de esa conversación: lo último que pidió
             parecida.write(valores)
             return parecida, False
         registro = Pregunta.create({
-            'texto': pregunta, 'clave': clave, 'resumen': resumen, 'ultima_vez': ahora,
+            'texto': pregunta, 'clave': clave, 'resumen': resumen, 'ultima_vez': ahora, 'tipo': tipo,
             'conversacion_id': conversacion.id if conversacion else False,
             'conversacion_ids': [(4, conversacion.id)] if conversacion else [],
         })

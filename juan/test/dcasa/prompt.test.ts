@@ -50,7 +50,8 @@ describe("<fuentes_de_verdad> apunta a las herramientas de Odoo", () => {
     expect(fuentes).toMatch(/Con hay_sin_publicar el producto SÍ se trabaja/);
     // Dicho de forma distinta a como lo dirá Juan de usted («que sí lo trabajamos y que una vendedora se los confirma»): así decirlo no es una fuga.
     expect(fuentes).toMatch(/no des modelos ni precios: explícale que la tienda sí lo maneja y que eso lo confirma una vendedora, y llama a pasar_a_vendedora/);
-    expect(fuentes).toMatch(/Si no está claro .*«se lo confirma una vendedora»/);
+    // 2.5 (pedido del jefe, 2026-12-04): lo que no está claro lo confirma con el equipo, sin pasar la conversación.
+    expect(fuentes).toMatch(/Si no está claro .*lo confirmas con el equipo/);
     expect(fuentes).toMatch(/Nunca lo ofrezcas por si acaso/);
     // El texto viejo («si no aparece, ese producto NO lo manejamos») le hizo negar los colchones a un cliente.
     expect(prompt).not.toMatch(/ese producto NO lo manejamos|si no aparece: «no lo manejamos»/);
@@ -148,14 +149,17 @@ describe("las 11 reglas de comportamiento del contrato (docs/JUAN.md)", () => {
     // «No lo manejamos» solo con la herramienta; lo que se vende sin publicar nunca se niega (incidente del 2026-11-13).
     expect(r).toContain("«No lo manejamos» solo cuando la herramienta lo diga (no_lo_manejamos)");
     expect(r).toContain("lo que tiene hay_sin_publicar nunca se niega");
-    expect(r).toContain("si no está claro, «se lo confirma una vendedora»");
+    expect(r).toContain("si no está claro, lo confirmas con el equipo");
   });
 
-  it("3 · entregas, flete, financiamiento, apartados y descuentos: solo lo que diga la base de conocimiento; lo demás, una vendedora", () => {
+  it("3 · entregas, flete, financiamiento, apartados y descuentos: solo lo que diga la base de conocimiento; lo demás, lo confirma con el equipo", () => {
     const r = regla(3);
     for (const x of ["Entregas", "flete", "financiamiento", "apartados", "descuentos"]) expect(r).toContain(x);
     expect(r).toContain("SOLO lo que diga buscar_conocimiento");
-    expect(r).toContain("eso se lo confirma una vendedora");
+    expect(r).toContain("eso lo confirmas con el equipo");
+    // 2.5: anota lo que pide y sigue; la conversación pasa solo si el cliente pide una persona.
+    expect(r).toContain("anota lo que pide con registrar_pregunta_sin_respuesta");
+    expect(r).toContain("pasa la conversación solo si el cliente pide una persona");
     expect(r).toMatch(/no haces apartados, ni apruebas créditos, ni das descuentos, ni fijas entregas/);
     expect(r).toContain("crear_oportunidad");
   });
@@ -239,8 +243,9 @@ describe("la voz de la marca", () => {
     expect(voz).toMatch(/Sin signos dobles/);
   });
 
-  it("la vendedora se ofrece solo cuando hay algo que confirmar, y no se reparten teléfonos", () => {
-    expect(voz).toMatch(/Ofreces una vendedora solo cuando hay algo que ella debe confirmar/);
+  it("la vendedora se ofrece solo cuando hay algo que hacer (no por un dato que falta), y no se reparten teléfonos", () => {
+    expect(voz).toMatch(/Ofreces una vendedora solo cuando hay algo que ella debe hacer y tú no/);
+    expect(voz).toMatch(/Un dato que te falta no es motivo para pasar la conversación/);
     expect(voz).toMatch(/ni para «confirmar» lo que ya te dijo una herramienta/);
     expect(voz).toMatch(/no mandes al cliente a otro canal ni repartas teléfonos|No mandes al cliente a otro canal ni repartas teléfonos/);
   });
@@ -530,7 +535,8 @@ describe("la ubicación de entrega y las indicaciones para el motorizado (el due
   it("«¿sabe cuál es mi ubicación?» lo resuelve con cotizar_envio y su zona, sin pasar la conversación (2026-12-02)", () => {
     expect(como).toMatch(/Si pregunta si sabes cuál es su ubicación o a dónde se le entrega, llama a cotizar_envio sin lugar y dile solo la zona que traiga \(ubicacion_guardada o zona_de_entrega: la barriada o el corregimiento, nunca la dirección exacta\)/);
     expect(como).toMatch(/Eso lo resuelves tú: no pases la conversación a una vendedora por eso\./);
-    expect(como).toMatch(/o te pregunta algo que no puedes resolver con las herramientas \(su ubicación o a dónde se le entrega sí la resuelves: con cotizar_envio\)/);
+    // 2.5 (2026-12-04): un dato que falta ya no pasa la conversación; la ubicación, tampoco.
+    expect(como).toMatch(/no es motivo: sigue «Lo que te falta» \(su ubicación o a dónde se le entrega la resuelves tú: con cotizar_envio\)/);
   });
 
   it("si el pedido va a otra casa, no pide la ubicación actual: el enlace con para_otra_casa (sin botón) y que busque la barriada o mueva el mapa", () => {

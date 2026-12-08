@@ -37,6 +37,8 @@ from . import historial_previo, herramientas_importar_historial
 from . import agentes_ia
 # Los agentes de IA leen, contestan y gestionan las conversaciones por el MCP, con la guardia de salida (2026-12-07).
 from . import cliente_worker_revisar, brian_conversaciones
+# Lo que el asistente no resolvió solo (lista, avisos a Gerencia) y contestarle a la clienta por Brian (2026-12-04).
+from . import preguntas_equipo, herramientas_preguntas
 # El horario de la tienda en el sitio (Visítanos y el pie), de estos mismos ajustes (2026-11-13).
 from . import horario_sitio
 # «Facturar en un toque»: validar el pago de un comprobante desde el aviso, Brian y el MCP (el jefe, 2026-12-04).
