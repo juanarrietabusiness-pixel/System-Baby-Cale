@@ -147,6 +147,8 @@ class BrianHerramientasMotorizado(models.AbstractModel):
         if not puede_pagar(self.env.user):
             raise BrianError(SIN_PERMISO)
         registro = self._b_envio_motorizado(entrega, crear=True)
+        if not registro:
+            raise BrianError(f'No pude preparar el envío por pagar de «{entrega}»: revisa la venta y los ajustes.')
         try:
             resultado = self.env['dcasa.envio.motorizado'].browse(registro.id)._pagar()
         except (UserError, AccessError) as error:

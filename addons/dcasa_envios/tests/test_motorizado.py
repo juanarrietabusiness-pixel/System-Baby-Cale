@@ -251,6 +251,22 @@ class TestPagarAlMotorizado(MotorizadoComun):
         self.assertTrue(Herramientas.confirmar(respuesta['accion_id'])['ok'])
         self.assertEqual(self.por_pagar(orden).estado, 'pagado')
 
+    def test_si_al_confirmar_no_se_puede_preparar_lo_dice_y_no_paga_nada(self):
+        """Entre la tarjeta y el «Permitir» algo cambió y ya no se pudo preparar: un error claro, sin pago a medias."""
+        self.poner_ajustes()
+        orden, _factura = self.venta_facturada()
+        Motorizado = type(self.env['dcasa.envio.motorizado'])
+        with patch.object(Motorizado, '_preparar_de_la_entrega', return_value=self.env['dcasa.envio.motorizado']):
+            self.despachar(orden)
+            Herramientas = self.env['brian.herramientas'].with_user(self.contadora)
+            respuesta = Herramientas.ejecutar('pagar_envio_al_motorizado', {'entrega': orden.name}, canal='mcp')
+            self.assertTrue(respuesta['requiere_confirmacion'], respuesta)
+            hecho = Herramientas.confirmar(respuesta['accion_id'])
+        self.assertFalse(hecho['ok'], hecho)
+        self.assertIn('No pude preparar el envío por pagar', hecho['error'])
+        self.assertFalse(self.por_pagar(orden))
+        self.assertFalse(self.facturas_del_motorizado())
+
     def test_lo_que_no_se_puede_pagar_lo_dice_antes_de_la_tarjeta(self):
         Herramientas = self.env['brian.herramientas'].with_user(self.contadora)
         orden, _factura = self.venta_facturada()
