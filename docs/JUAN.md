@@ -1279,6 +1279,41 @@ identidad, otra o ilegible.
 * **Lo que falta (Fase 2):** leer el monto, la referencia y la fecha de un comprobante para la vendedora y cruzarlos con el
   movimiento del banco en la conciliación. La verificación contra el banco, no la IA, es lo que protege de un comprobante falso.
 
+## 12c. «Facturar en un toque»: validar el pago de un comprobante (2026-12-04)
+
+El Worker no cambió: cuando la clienta manda su comprobante, Juan pasa la conversación con el motivo
+«Comprobante recibido…» (como siempre, sin dar el pago por confirmado). Lo nuevo vive en Odoo
+(`addons/dcasa_conversaciones/models/pago_validacion.py`):
+
+* **Un comprobante por validar** (`dcasa.pago.validacion`) con la venta que se cree que pagó: la del enlace de pago
+  que se le dio o, si no, la única cotización abierta o venta por facturar de la clienta. Con varias, ninguna: se le
+  dice a Brian cuál.
+* **El aviso trae dos botones**, en Telegram (en línea) y en el hilo de Conversaciones: «✅ Pago correcto» y «❌ No
+  llegó». Solo los ven y los pueden usar quienes facturan **y** cobran (Caja, Gerencia, contabilidad o administrador);
+  la vendedora de turno recibe el aviso sin botones y, si nadie que valida lo recibió, a quienes validan (de la lista de
+  avisos de Ajustes, si la hay) les llega uno corto con los botones. De noche, con «De noche nadie recibe clientes», no
+  sale nada por Telegram: quedan la pantalla y Brian. Tocar **es** la confirmación; todo corre como esa persona, sin
+  `sudo` en la contabilidad.
+* **«Pago correcto», todo o nada:** confirma la cotización (si ya estaba confirmada, sigue), la factura **desde la
+  venta** con los productos y **sin el envío**, la publica aunque la ficha no tenga correo, registra el pago por Yappy
+  (diario `YAPPY`) por el total de la factura y le manda el PDF («Comprobante de pago») por el mismo chat, a nombre del
+  asistente y de usted. Por correo solo si la ficha tiene correo y el correo a clientes está encendido (`dcasa_correo`);
+  si la clienta lo da después, se le manda una vez. La entrega queda creada y la mercancía apartada: la valida Bodega al
+  despacharla (`dcasa_barras` solo valida pedidos con pago). El aviso (Telegram y pantalla) dice qué se hizo.
+* **El envío no se factura:** sus líneas quedan marcadas `dcasa_no_se_factura` (solo las marca este flujo), que pone en
+  cero lo que les falta por facturar; así la venta queda «Facturada» y no «por facturar» para siempre.
+* **Nunca dos veces:** la fila y la venta se bloquean antes de resolver; un segundo toque (o Brian después) dice «ya lo
+  resolvió…» o «ya estaba facturada y pagada» sin repetir nada. Una factura **suelta** (sin venta) de la misma clienta y
+  el mismo total frena todo sin tocar la contabilidad. Una factura ya hecha desde la venta: solo se cobra.
+* **«No llegó»:** Juan le escribe, de usted, que todavía no vemos el pago y le pide revisarlo o reenviar el
+  comprobante. No se factura nada.
+* **Varios comprobantes del mismo pedido = un solo aviso:** el nuevo se suma al que espera (se edita el aviso de
+  Telegram: «Ya mandó 2 comprobantes») en vez de mandar otro.
+* Una cotización con un comprobante esperando validación **no se cancela sola**.
+* Con «No contactar», el asistente apagado en ese canal o fuera de la ventana de 24 horas, no sale por WhatsApp y el
+  aviso lo dice (mándalo tú desde la factura).
+* Por Brian y el MCP: `validar_pago_y_facturar` y `pago_no_llego` (ver [BRIAN.md](BRIAN.md)).
+
 ## 13. Pruebas
 
 `cd juan && npm test`. Hay más de 900 pruebas (2026-11-06) y no usan la red ni a ningún proveedor real: la IA es

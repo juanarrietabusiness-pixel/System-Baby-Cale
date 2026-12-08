@@ -39,4 +39,6 @@ from . import agentes_ia
 from . import cliente_worker_revisar, brian_conversaciones
 # El horario de la tienda en el sitio (Visítanos y el pie), de estos mismos ajustes (2026-11-13).
 from . import horario_sitio
+# «Facturar en un toque»: validar el pago de un comprobante desde el aviso, Brian y el MCP (el jefe, 2026-12-04).
+from . import pago_validacion, herramientas_pago_validacion
 # Solo para el entorno de prueba.

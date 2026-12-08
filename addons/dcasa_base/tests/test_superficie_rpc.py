@@ -1025,6 +1025,9 @@ LISTA_BLANCA = {
     ('dcasa_conversaciones', 'dcasa.conversacion', 'reintentar_envios_panel'): PANEL_VENTAS,
     ('dcasa_conversaciones', 'dcasa.conversacion', 'subir_adjunto'): PANEL_VENTAS,
     ('dcasa_conversaciones', 'dcasa.conversacion', 'sugerir_respuesta'): PANEL_VENTAS,
+    ('dcasa_conversaciones', 'dcasa.conversacion', 'resolver_pago'):
+        PANEL_VENTAS + ' Además exige Facturación y cobrar (Caja, Gerencia, contabilidad o administrador: '
+                       '_exigir_permiso) ANTES de cualquier sudo(); confirma, factura y cobra como el usuario.',
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'resumen'): PANEL_VENTAS,
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'tasas_de_cierre'): PANEL_VENTAS,
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'costos'): PANEL_GERENCIA,
@@ -1137,6 +1140,9 @@ LISTA_BLANCA = {
                    'mail.mail es solo de administradores (ACL).',
     ('dcasa_correo', 'res.config.settings', 'action_dcasa_correo_prueba'):
         'Exige base.group_system en el servidor; manda la prueba solo al correo de quien la pide.',
+    ('dcasa_correo', 'res.partner', 'write'):
+        OVERRIDE + ' Después de super(), si llegó un correo, encola UNA vez la factura de los pagos validados que '
+                   'quedaron sin correo (solo con el correo a clientes encendido); nunca falla.',
     # --- dcasa_sofia (Sofía, la asistente del CRM, 2026-11-05) ----------------------------------------------------
     ('dcasa_sofia', 'dcasa.sofia', 'panel'): SOFIA,
     ('dcasa_sofia', 'dcasa.sofia', 'analizar'):

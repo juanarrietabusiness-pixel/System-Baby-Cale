@@ -477,6 +477,10 @@ body.o_dcj_arrastrando_ancho { cursor: col-resize; user-select: none; }
     .o_dcj_aviso_hora { margin-left: 6px; font-weight: 500; }
     // El aviso de un comentario: la publicación, en azul (texto sobre blanco en azul, regla de marca).
     .o_dcj_aviso_enlace { margin-left: 6px; color: var(--dc-azul-700, #172B3D); text-decoration: underline; }
+    // El comprobante por validar: dos botones grandes (dedo), planos, con su nota al lado.
+    .o_dcj_pago { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 6px; }
+    .o_dcj_pago_boton { min-height: 44px; padding: 0 16px; font-size: .875rem; }
+    .o_dcj_pago_nota { font-size: .75rem; }
 }
 .o_dcj .o_dcj_burbuja {
     max-width: #{"min(78%, 680px)"};

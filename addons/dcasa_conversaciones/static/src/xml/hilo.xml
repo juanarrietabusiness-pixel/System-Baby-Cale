@@ -7,6 +7,19 @@
             <!-- El aviso de un comentario de Instagram o Facebook: la publicación comentada (se abre aparte). -->
             <a t-if="m.enlace" class="o_dcj_aviso_enlace" t-att-href="m.enlace" target="_blank" rel="noopener noreferrer">Ver la publicación</a>
             <time class="o_dcj_aviso_hora" t-att-datetime="m.ts" t-out="hora(m.ts)"/>
+            <!-- «Facturar en un toque»: el comprobante por validar (pago_validacion.py). Tocar ES la confirmación. -->
+            <div t-if="m.validacion_pago" class="o_dcj_pago">
+                <t t-if="m.validacion_pago.estado === 'pendiente'">
+                    <t t-if="m.validacion_pago.puede">
+                        <button t-if="m.validacion_pago.pagar" type="button" class="btn btn-primary o_dcj_pago_boton" t-att-disabled="pago.trabajando" t-on-click="() => this.resolverPago('pagado')">✅ Pago correcto</button>
+                        <button type="button" class="btn btn-secondary o_dcj_pago_boton" t-att-disabled="pago.trabajando" t-on-click="() => this.resolverPago('no_llego')">❌ No llegó</button>
+                    </t>
+                    <span t-else="" class="o_dcj_pago_nota">Lo valida Caja o Gerencia.</span>
+                    <span t-if="m.validacion_pago.comprobantes > 1" class="o_dcj_pago_nota"><t t-out="m.validacion_pago.comprobantes"/> comprobantes</span>
+                </t>
+                <span t-elif="m.validacion_pago.estado === 'pagado'" class="o_dcj_pago_nota">✅ Pago validado</span>
+                <span t-else="" class="o_dcj_pago_nota">❌ El pago no llegó</span>
+            </div>
         </div>
         <article t-else="" t-attf-class="o_dcj_burbuja o_dcj_burbuja_#{clase}" t-att-data-mensaje="m.id"
                  t-att-class="{ o_dcj_con_reaccion: !!m.reaccion, o_acciones: almacen.accionesDe === m.id }">

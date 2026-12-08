@@ -2755,6 +2755,30 @@
    ]
   },
   {
+   "id": "validar-pago-comprobante",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Validar el pago de un comprobante y facturar en un toque",
+   "logras": "Cuando una clienta manda su comprobante, el aviso trae dos botones, en Telegram y en la conversación. «✅ Pago correcto» confirma la venta, la factura sin el envío, registra el pago por Yappy y le manda el comprobante de pago por el mismo chat. «❌ No llegó» le pide con amabilidad que revise el pago o reenvíe el comprobante, sin facturar nada. El mismo aviso te dice qué se hizo.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_panel_conversaciones"
+   },
+   "nota": "Solo lo hacen Caja, Gerencia o quien lleva la contabilidad: tocar el botón ya es la confirmación. Si el pago fue en efectivo o por otro banco, o la clienta no tiene conversación, díselo a Brian: «el pago de S00026 está bien, fue en efectivo». Si mandó varios comprobantes del mismo pedido, queda un solo aviso. El correo es opcional: si su ficha no tiene, se le manda cuando lo dé.",
+   "palabras": [
+    "comprobante",
+    "pago correcto",
+    "validar pago",
+    "ya pago",
+    "yappy",
+    "facturar",
+    "no llego el pago",
+    "captura del pago"
+   ],
+   "tambien": [
+    "vender"
+   ]
+  },
+  {
    "id": "juan-palomitas",
    "categoria": "tienda",
    "grupo": "Conversaciones",

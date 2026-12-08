@@ -1,0 +1,876 @@
+"""«Facturar en un toque»: validar el pago de un comprobante (pedido del jefe, 2026-12-04, puntos 1.2 a 1.7 y 3.9).
+
+Cuando el asistente pasa una conversación con el motivo «Comprobante recibido…» (``MOTIVO_DEL_COMPROBANTE`` del
+Worker), queda un **comprobante por validar** (``dcasa.pago.validacion``) con la venta que se cree que pagó: la del
+enlace de pago que se le dio o, si no, la única cotización o venta por facturar de esa clienta. El aviso lleva dos
+botones, en Telegram y en la pantalla de Conversaciones:
+
+* **✅ Pago correcto** (``_pago_correcto``), todo o nada: confirma la cotización (si ya estaba confirmada, sigue),
+  la factura DESDE la venta (unida a ella) con los productos y sin el envío, la publica sin exigir el correo, registra
+  el pago por Yappy (u otra forma, por Brian) por el total de la factura y le manda el PDF («Comprobante de pago») por
+  el mismo chat, a nombre del asistente. Por correo solo si la ficha tiene correo y el correo a clientes está
+  encendido (``_mandar_correo``: aquí no aplica; lo hace ``dcasa_correo``). La entrega queda creada y la mercancía
+  apartada: la valida Bodega al despachar (``dcasa_barras``: solo pedidos con pago).
+* **❌ No llegó** (``_no_llego``): el asistente le escribe a la clienta, de usted, que todavía no vemos el pago y le
+  pide revisarlo o reenviar el comprobante. No se factura nada.
+
+Tocar ES la confirmación (una sola) y solo pueden quienes de verdad facturan y cobran (``_puede_validar``): todo corre
+como esa persona, sin ``sudo`` en la contabilidad. Lo hecho se contesta en el mismo aviso (Telegram y pantalla).
+
+Nunca dos veces: la fila se bloquea antes de resolverla y la venta también (dos toques, Telegram y la pantalla a la
+vez, o Brian dos veces). Una venta ya pagada no se repite; una factura **suelta** (sin venta) de la misma clienta y
+el mismo monto frena todo sin tocar la contabilidad (ordenarla es la limpieza 1.10).
+
+**Varios comprobantes del mismo pedido = un solo aviso (3.9):** si hay uno sin resolver de esa conversación, el
+comprobante nuevo se suma a ese (se edita el aviso de Telegram) en vez de mandar otro.
+
+**El envío no se factura** (1.3 b): antes de facturar, sus líneas quedan marcadas ``dcasa_no_se_factura``. Esa marca
+pone en cero lo que les falta por facturar y las da por facturadas: así la venta queda «Facturada» y no «por facturar»
+para siempre. Se eligió una marca en la línea (y no cambiar el producto ni la política de facturación) porque solo la
+pone este flujo, no toca las ventas de la tienda ni las de una persona, y queda a la vista en la línea.
+"""
+import json
+import logging
+import re
+import unicodedata
+from datetime import timedelta
+
+from markupsafe import escape
+
+from odoo import api, fields, models
+from odoo.addons.dcasa_brian.models.herramientas_comun import moneda
+from odoo.addons.dcasa_brian.models.registro import BrianError
+from odoo.exceptions import AccessError, UserError, ValidationError
+
+from . import adjuntos as A
+from . import horario as H
+from .avisos_texto import armar
+from .conversacion import GRUPO_VENDEDORA
+from .mensaje import CLAVE_SISTEMA
+
+_logger = logging.getLogger(__name__)
+
+# El motivo con que el asistente pasa un comprobante (juan/src/motor/herramientas.ts, ``MOTIVO_DEL_COMPROBANTE``).
+MOTIVO_DEL_COMPROBANTE = 'comprobante recibido'
+# Sin forma de pago dicha, Yappy (el diario que crea dcasa_base): el 95 % de las clientas paga así (el dueño).
+DIARIO_POR_DEFECTO = 'YAPPY'
+GRUPO_FACTURACION = 'account.group_account_invoice'
+# «El correo es opcional para esta venta» (1.7): un objeto y no un texto, para que nadie lo pueda mandar por RPC.
+CLAVE_CORREO_OPCIONAL = 'dcasa_pago_correo_opcional'
+_CORREO_OPCIONAL = object()
+# El comprobante que se está abriendo, para el aviso por Telegram (solo desde el código: un registro no viaja por RPC).
+CLAVE_VALIDACION = 'dcasa_pago_validacion'
+CALLBACK_PAGO = re.compile(r'juan:([pn]):(\d+)')
+COTIZACION = ('draft', 'sent')
+ESTADOS = [('pendiente', 'Por validar'), ('pagado', 'Pago correcto'), ('no_llego', 'No llegó')]
+CORREO = [('enviado', 'Se manda por correo'), ('falta', 'La ficha no tiene correo'),
+          ('apagado', 'Correo a clientes apagado'), ('fallo', 'No se pudo mandar'), ('no_aplica', 'No aplica')]
+ORIGENES = [('telegram', 'Telegram'), ('panel', 'Conversaciones'), ('brian', 'Brian o MCP')]
+MAX_TELEGRAM = 4000
+# El comprobante que trae el traspaso: el último archivo de la clienta de este rato (no una foto de hace días).
+RECIENTE = timedelta(hours=2)
+# Una factura suelta YA COBRADA cuenta como «la misma compra» si es de hasta 3 días antes de la cotización (o después).
+VENTANA_SUELTA = timedelta(days=3)
+
+
+def es_motivo_de_comprobante(motivo):
+    """¿El asistente pasa la conversación por un comprobante de pago?"""
+    texto = unicodedata.normalize('NFKD', str(motivo or '').strip().lower())
+    texto = ''.join(c for c in texto if not unicodedata.combining(c))
+    return texto.startswith(MOTIVO_DEL_COMPROBANTE)
+
+
+def puede_validar(usuario):
+    """Validar un pago es facturar y cobrar: equipo de ventas, Facturación y alguien que cobra (Caja, Gerencia,
+    contabilidad o administrador, ``_dcasa_puede_cobrar``)."""
+    return bool(usuario.has_group(GRUPO_VENDEDORA) and usuario.has_group(GRUPO_FACTURACION)
+                and usuario._dcasa_puede_cobrar())
+
+
+class DcasaPagoValidacion(models.Model):
+    _name = 'dcasa.pago.validacion'
+    _description = 'Comprobante de pago por validar'
+    _order = 'id desc'
+
+    conversacion_id = fields.Many2one('dcasa.conversacion', 'Conversación', readonly=True, ondelete='cascade',
+                                      index='btree_not_null')
+    partner_id = fields.Many2one('res.partner', 'Cliente', readonly=True, ondelete='set null')
+    orden_id = fields.Many2one('sale.order', 'Venta o cotización', readonly=True, ondelete='set null',
+                               index='btree_not_null')
+    estado = fields.Selection(ESTADOS, 'Estado', default='pendiente', required=True, readonly=True, index=True)
+    mensaje_ids = fields.Many2many('dcasa.mensaje', 'dcasa_pago_validacion_mensaje_rel', 'validacion_id', 'mensaje_id',
+                                   'Mensajes con comprobante', readonly=True)
+    comprobantes = fields.Integer('Comprobantes recibidos', compute='_compute_comprobantes')
+    aviso_id = fields.Many2one('dcasa.mensaje', 'Aviso en la conversación', readonly=True, ondelete='set null')
+    telegram = fields.Text('Avisos por Telegram', readonly=True,
+                           help='Dónde salió el aviso (chat, mensaje, texto y botones), para contestar en él.')
+    factura_id = fields.Many2one('account.move', 'Factura', readonly=True, ondelete='set null')
+    resuelta_por = fields.Many2one('res.users', 'Lo resolvió', readonly=True, ondelete='set null')
+    resuelta_el = fields.Datetime('Resuelto el', readonly=True)
+    origen = fields.Selection(ORIGENES, 'Desde', readonly=True)
+    resultado = fields.Text('Qué se hizo', readonly=True)
+    correo = fields.Selection(CORREO, 'Correo', readonly=True)
+
+    _una_pendiente_por_conversacion = models.UniqueIndex(
+        "(conversacion_id) WHERE estado = 'pendiente'", 'Esa conversación ya tiene un comprobante por validar.')
+
+    @api.depends('mensaje_ids')
+    def _compute_comprobantes(self):
+        for validacion in self:
+            validacion.comprobantes = max(1, len(validacion.mensaje_ids))
+
+    # ------------------------------------------------------------------
+    # Abrir y sumar (3.9)
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _orden_probable(self, conv):
+        """``(orden, otras)``: la venta que se cree que pagó. Primero la del enlace de pago que se le dio; si no, la
+        única cotización abierta o venta por facturar de la clienta. Con varias, ninguna (``otras`` las nombra)."""
+        conv = conv.sudo()
+        Orden = self.env['sale.order'].sudo()
+        enlace = conv.pago_enlace_orden_id
+        if enlace and enlace._dcasa_por_cobrar():
+            return enlace, Orden
+        if not conv.partner_id:
+            return Orden, Orden
+        abiertas = Orden.search(Orden._dcasa_dominio_por_cobrar(conv.partner_id), order='id desc', limit=5)
+        if len(abiertas) == 1:
+            return abiertas, Orden
+        return Orden, abiertas
+
+    @api.model
+    def _abrir(self, conv, mensaje=None):
+        """El comprobante por validar de esta conversación (el que había sin resolver o uno nuevo)."""
+        conv = conv.sudo()
+        pendiente = self.sudo().search([('conversacion_id', '=', conv.id), ('estado', '=', 'pendiente')], limit=1)
+        if pendiente:
+            return pendiente, False
+        orden, _otras = self._orden_probable(conv)
+        nueva = self.sudo().create({
+            'conversacion_id': conv.id, 'partner_id': conv.partner_id.id, 'orden_id': orden.id,
+            'mensaje_ids': [(4, mensaje.id)] if mensaje else []})
+        return nueva, True
+
+    def _sumar_comprobante(self, mensaje):
+        """Otro comprobante del mismo pedido: se suma a este aviso (y se dice en Telegram y en el hilo). Devuelve si
+        de verdad era uno nuevo (el mismo mensaje no cuenta dos veces)."""
+        self.ensure_one()
+        validacion = self.sudo()
+        if not mensaje or mensaje in validacion.mensaje_ids:
+            return False
+        validacion.write({'mensaje_ids': [(4, mensaje.id)]})
+        if validacion.comprobantes < 2:
+            return True
+        conv = validacion.conversacion_id
+        texto = self.env._('📎 La clienta mandó otro comprobante (van %s): se sumó al aviso que espera validación.',
+                           validacion.comprobantes)
+        if conv:
+            conv._notificar_panel('mensaje', conv._aviso(texto))
+        validacion._editar_telegram(self._linea_de_comprobantes(), quitar_botones=False)
+        return True
+
+    def _linea_de_comprobantes(self):
+        self.ensure_one()
+        n = self.sudo().comprobantes
+        return self.env._('📎 Ya mandó %s comprobantes de este pedido.', n) if n > 1 else ''
+
+    # ------------------------------------------------------------------
+    # Los textos del aviso
+    # ------------------------------------------------------------------
+
+    def _total_a_facturar(self, orden=None):
+        """Lo que se factura: los productos (con su ITBMS), sin el envío. ``(total, envío)``."""
+        orden = (orden or self.orden_id).sudo()
+        lineas = orden.order_line.filtered(lambda ln: not ln.display_type)
+        envio = lineas.filtered(lambda ln: ln._dcasa_es_envio())
+        return sum((lineas - envio).mapped('price_total')), sum(envio.mapped('price_total'))
+
+    def _texto_de_la_venta(self):
+        """«🧾 Cotización S00026: se facturan $95.00 (el envío de $5.00 no se factura).» o por qué no se sabe."""
+        self.ensure_one()
+        validacion = self.sudo()
+        orden = validacion.orden_id
+        if not orden:
+            _orden, otras = self._orden_probable(validacion.conversacion_id) if validacion.conversacion_id else (
+                None, self.env['sale.order'])
+            if otras:
+                return self.env._('🧾 Tiene varias cotizaciones o ventas abiertas (%(n)s): dile a Brian «el pago de … '
+                                  'está bien» con la que pagó.', n=', '.join(otras.mapped('name')))
+            return self.env._('🧾 No encontré una cotización abierta de esta clienta: ármala y dile a Brian «el pago '
+                              'de … está bien».')
+        total, envio = self._total_a_facturar(orden)
+        tipo = self.env._('Venta') if orden.state == 'sale' else self.env._('Cotización')
+        if envio:
+            return self.env._('🧾 %(tipo)s %(n)s: se facturan %(total)s (el envío de %(envio)s no se factura).',
+                              tipo=tipo, n=orden.name, total=moneda(total), envio=moneda(envio))
+        return self.env._('🧾 %(tipo)s %(n)s: se facturan %(total)s.', tipo=tipo, n=orden.name, total=moneda(total))
+
+    def _texto_para_el_aviso(self):
+        """Lo que se agrega al aviso de Telegram: la venta y qué hacen los botones."""
+        self.ensure_one()
+        hacer = self.env._('¿Entró el pago? «✅ Pago correcto» confirma, factura, registra el pago y le manda el '
+                           'comprobante; «❌ No llegó» le pide revisarlo. (Solo Caja o Gerencia.)') \
+            if self.sudo().orden_id else self.env._('«❌ No llegó» le pide revisarlo. (Solo Caja o Gerencia.)')
+        return armar(self._texto_de_la_venta(), self._linea_de_comprobantes(), hacer)
+
+    def _botones(self):
+        """La fila de botones de pago (Telegram)."""
+        self.ensure_one()
+        fila = []
+        if self.sudo().orden_id:
+            fila.append({'text': self.env._('✅ Pago correcto'), 'callback_data': f'juan:p:{self.id}'})
+        fila.append({'text': self.env._('❌ No llegó'), 'callback_data': f'juan:n:{self.id}'})
+        return [fila]
+
+    # ------------------------------------------------------------------
+    # Telegram: anotar dónde salió y contestar en el mismo aviso
+    # ------------------------------------------------------------------
+
+    def _salidas(self):
+        try:
+            return json.loads(self.sudo().telegram or '[]')
+        except ValueError:
+            return []
+
+    def _anotar_salida(self, chat_id, salio, texto, botones):
+        self.ensure_one()
+        mensaje_id = (salio or {}).get('message_id') if isinstance(salio, dict) else None
+        if not mensaje_id:
+            return
+        salidas = self._salidas()
+        salidas.append({'chat': str(chat_id), 'id': mensaje_id, 'texto': texto, 'botones': botones or []})
+        self.sudo().telegram = json.dumps(salidas, ensure_ascii=False)
+
+    def _editar_telegram(self, agregado, quitar_botones=True, nuevos_botones=None):
+        """Agrega ``agregado`` al texto de cada aviso que salió (y quita sus botones de pago). Nunca falla."""
+        self.ensure_one()
+        salidas = self._salidas()
+        if not salidas:
+            return 0
+        Enlace = self.env['brian.telegram.enlace'].sudo()
+        editados = 0
+        for salida in salidas:
+            botones = salida.get('botones') or []
+            if quitar_botones:
+                botones = [fila for fila in botones if not any(
+                    str(b.get('callback_data') or '').startswith(('juan:p:', 'juan:n:', 'juan:d:')) for b in fila)]
+            if nuevos_botones is not None:
+                botones = nuevos_botones
+            texto = armar(salida.get('texto') or '', '', agregado) if agregado else salida.get('texto') or ''
+            try:
+                with self.env.cr.savepoint():
+                    hecho = Enlace._api('editMessageText', {
+                        'chat_id': salida['chat'], 'message_id': salida['id'], 'text': texto[:MAX_TELEGRAM],
+                        'disable_web_page_preview': True, 'reply_markup': {'inline_keyboard': botones}})
+                    editados += 1 if hecho else 0
+            except Exception:   # noqa: BLE001 — contestar en el aviso es un extra: lo hecho ya quedó
+                _logger.exception('Juan: no se pudo editar el aviso de pago %s', self.id)
+        return editados
+
+    def _reponer_botones(self, chat_id, mensaje_id):
+        """Si al tocar no se pudo hacer nada (permiso, falta un dato), el botón vuelve a ese aviso."""
+        self.ensure_one()
+        for salida in self._salidas():
+            if salida.get('chat') == str(chat_id) and salida.get('id') == mensaje_id:
+                self.env['brian.telegram.enlace'].sudo()._api('editMessageReplyMarkup', {
+                    'chat_id': salida['chat'], 'message_id': salida['id'],
+                    'reply_markup': {'inline_keyboard': salida.get('botones') or []}})
+
+    # ------------------------------------------------------------------
+    # Resolver (lo llaman Telegram, la pantalla y Brian, como la persona)
+    # ------------------------------------------------------------------
+
+    def _exigir_permiso(self):
+        if not self.env.su and not puede_validar(self.env.user):
+            raise AccessError(self.env._(
+                'Validar un pago es facturar y cobrar: lo hace Caja o Gerencia. Pídeselo a ellas.'))
+
+    def _bloquear(self):
+        """Nadie más la resuelve mientras tanto (un doble toque espera y luego ve que ya está resuelta)."""
+        self.ensure_one()
+        self.env.cr.execute('SELECT id FROM dcasa_pago_validacion WHERE id = %s FOR UPDATE', [self.id])
+        self.invalidate_recordset()
+
+    def _ya_resuelta(self):
+        validacion = self.sudo()
+        quien = validacion.resuelta_por.name or self.env._('alguien del equipo')
+        estado = dict(ESTADOS).get(validacion.estado, validacion.estado)
+        return {'ok': True, 'repetido': True, 'estado': validacion.estado,
+                'texto': self.env._('Ese comprobante ya lo resolvió %(quien)s («%(estado)s»): no repetí nada.',
+                                    quien=quien, estado=estado)}
+
+    def _resolver(self, accion, origen, forma_pago=None, monto=None):
+        """``accion``: ``pagado`` o ``no_llego``. Corre como la persona. Devuelve ``{ok, texto, estado, …}``; lo que no
+        se puede hacer sale como ``UserError``/``AccessError`` y no cambia nada."""
+        self.ensure_one()
+        self._exigir_permiso()
+        self._bloquear()
+        if self.sudo().estado != 'pendiente':
+            return self._ya_resuelta()
+        if accion == 'pagado':
+            return self._pago_correcto(origen, forma_pago=forma_pago, monto=monto)
+        if accion == 'no_llego':
+            return self._no_llego(origen)
+        raise UserError(self.env._('No sé qué hacer con «%s».', accion))
+
+    def _cerrar(self, estado, origen, resultado, **valores):
+        """Lo deja resuelto, contesta en el aviso (Telegram y pantalla) y, si nadie la estaba atendiendo, la
+        conversación vuelve al asistente."""
+        self.ensure_one()
+        validacion = self.sudo()
+        validacion.write({'estado': estado, 'resuelta_por': self.env.user.id, 'resuelta_el': fields.Datetime.now(),
+                          'origen': origen, 'resultado': resultado, **valores})
+        validacion._editar_telegram(resultado)
+        conv = validacion.conversacion_id
+        if conv:
+            conv._notificar_panel('mensaje', conv._aviso(resultado[:2000]))
+            if conv.traspaso_sin_atender_desde and conv.estado == 'humano':
+                conv._devolver(self.env.user, self.env._(
+                    'Una persona ya resolvió su comprobante de pago («%s»). No vuelvas a pedirlo.',
+                    dict(ESTADOS)[estado]))
+
+    # ------------------------------------------------------------------
+    # ✅ Pago correcto
+    # ------------------------------------------------------------------
+
+    def _pago_correcto(self, origen, forma_pago=None, monto=None):
+        self.ensure_one()
+        orden = self.sudo().orden_id.with_env(self.env)
+        if not orden:
+            raise UserError(self._texto_de_la_venta())
+        lineas = []
+        with self.env.cr.savepoint():
+            factura, pasos = self._facturar_y_cobrar(orden, forma_pago)
+        if pasos == 'ya_pagada':
+            resultado = self.env._('ℹ️ %(n)s ya estaba facturada y pagada (%(f)s): no repetí nada. Lo vio %(quien)s.',
+                                   n=orden.name, f=factura.name, quien=self.env.user.name)
+            self._cerrar('pagado', origen, resultado, factura_id=factura.id, correo='no_aplica')
+            return {'ok': True, 'repetido': True, 'estado': 'pagado', 'texto': resultado, 'factura': factura.name,
+                    'venta': orden.name}
+        lineas.extend(pasos)
+        if monto is not None and factura.currency_id.compare_amounts(monto, factura.amount_total):
+            lineas.append(self.env._('⚠️ Dijiste %(dicho)s; se registró %(total)s, el total de la factura (el envío no '
+                                     'se factura).', dicho=moneda(monto), total=moneda(factura.amount_total)))
+        whatsapp, por_que = self._mandar_por_whatsapp(factura, orden)
+        lineas.append(self.env._('• Comprobante enviado por WhatsApp en el mismo chat.') if whatsapp
+                      else self.env._('• No se mandó por WhatsApp: %s. Mándalo tú desde la factura.', por_que))
+        correo, motivo_correo = self._mandar_correo(factura)
+        lineas.append(self._linea_del_correo(correo, motivo_correo))
+        lineas.append(self.env._('• La entrega quedó creada y la mercancía apartada: Bodega la valida al despacharla.'))
+        resultado = armar(self.env._('✅ Pago correcto — lo validó %s.', self.env.user.name), *lineas)
+        orden.message_post(body=escape(resultado), subtype_xmlid='mail.mt_note')
+        self._cerrar('pagado', origen, resultado, factura_id=factura.id, correo=correo)
+        return {'ok': True, 'estado': 'pagado', 'texto': resultado, 'venta': orden.name, 'factura': factura.name,
+                'total': moneda(factura.amount_total), 'whatsapp': whatsapp, 'correo': correo}
+
+    def _facturar_y_cobrar(self, orden, forma_pago=None):
+        """Confirma, factura sin el envío, publica y cobra, como la persona. Devuelve ``(factura, pasos)``; con la venta
+        ya pagada, ``(factura, 'ya_pagada')`` sin tocar nada."""
+        self.env.cr.execute('SELECT id FROM sale_order WHERE id = %s FOR UPDATE', [orden.id])
+        orden.invalidate_recordset()
+        if orden.state == 'cancel':
+            raise UserError(self.env._(
+                'La cotización %s está cancelada: ábrela de nuevo («Establecer como cotización») y vuelve a validar el '
+                'pago.', orden.name))
+        sin_correo = orden.with_context(**{CLAVE_CORREO_OPCIONAL: _CORREO_OPCIONAL})
+        pasos = []
+        envio = orden.order_line.filtered(lambda ln: not ln.display_type and ln._dcasa_es_envio()
+                                          and not ln.qty_invoiced)
+        facturas = orden.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice' and m.state != 'cancel')
+        if facturas:
+            factura = self._factura_existente(orden, facturas)
+            if factura.currency_id.is_zero(factura.amount_residual):
+                return factura, 'ya_pagada'
+            if envio:   # facturada a mano sin el envío: que no quede «por facturar» para siempre
+                envio.sudo().write({'dcasa_no_se_factura': True})
+            pasos.append(self.env._('• %(n)s ya estaba facturada (%(f)s): no hice otra factura.', n=orden.name,
+                                    f=factura.name))
+        else:
+            self._exigir_sin_factura_suelta(orden)
+            if orden.state in COTIZACION:
+                sin_correo.action_confirm()
+                pasos.append(self.env._('• Venta %s confirmada.', orden.name))
+            else:
+                pasos.append(self.env._('• %s ya estaba confirmada.', orden.name))
+            if envio:
+                envio.sudo().write({'dcasa_no_se_factura': True})
+            factura = sin_correo._create_invoices()
+            if not factura:
+                raise UserError(self.env._('%s no tiene productos por facturar.', orden.name))
+            factura.with_context(**{CLAVE_CORREO_OPCIONAL: _CORREO_OPCIONAL}).action_post()
+            _total, monto_envio = self._total_a_facturar(orden)
+            pasos.append(self.env._('• Factura %(f)s por %(total)s, publicada%(envio)s.', f=factura.name,
+                                    total=moneda(factura.amount_total),
+                                    envio=self.env._(' (sin el envío de %s)', moneda(monto_envio))
+                                    if monto_envio else ''))
+        diario = self._diario(forma_pago)
+        pago = factura.amount_residual
+        asistente = self.env['account.payment.register'].with_context(
+            active_model='account.move', active_ids=factura.ids).create({
+                'amount': pago, 'journal_id': diario.id, 'payment_date': fields.Date.context_today(self)})
+        asistente._create_payments()
+        pasos.append(self.env._('• Pago de %(monto)s por %(diario)s registrado.', monto=moneda(pago),
+                                diario=diario.name))
+        return factura, pasos
+
+    def _factura_existente(self, orden, facturas):
+        """La factura (ya hecha desde la venta) que falta cobrar; lo raro se deja para una persona."""
+        if facturas.filtered(lambda m: m.state == 'draft'):
+            raise UserError(self.env._(
+                '%(n)s ya tiene una factura en borrador (%(f)s): revísala y publícala o cancélala. No toqué nada.',
+                n=orden.name, f=', '.join(facturas.filtered(lambda m: m.state == 'draft').mapped('display_name'))))
+        pendientes = facturas.filtered(lambda m: not m.currency_id.is_zero(m.amount_residual))
+        if orden.order_line.filtered(lambda ln: ln.invoice_status == 'to invoice' and not ln.display_type
+                                     and not ln._dcasa_es_envio()):
+            raise UserError(self.env._(
+                '%s está facturada solo en parte: revísala en Ventas. No toqué nada.', orden.name))
+        if len(pendientes) > 1:
+            raise UserError(self.env._(
+                '%(n)s tiene varias facturas sin cobrar (%(f)s): regístralo en cada una. No toqué nada.',
+                n=orden.name, f=', '.join(pendientes.mapped('name'))))
+        return pendientes or facturas.sorted('id')[-1:]
+
+    def _exigir_sin_factura_suelta(self, orden):
+        """Si la clienta ya tiene una factura SUELTA (sin venta) por lo mismo, no se hace otra (limpieza 1.10).
+
+        Cuenta la suelta sin cobrar (borrador o publicada con saldo), sea de cuando sea, y la ya cobrada si es de estos
+        días (``VENTANA_SUELTA`` antes de la cotización, o después): quien compra lo mismo cada mes (pañitos, pañales)
+        no queda frenada por la factura del mes pasado."""
+        total, _envio = self._total_a_facturar(orden)
+        moneda_orden = orden.currency_id
+        desde = (orden.create_date or fields.Datetime.now()) - VENTANA_SUELTA
+        sueltas = self.env['account.move'].search([
+            ('move_type', '=', 'out_invoice'), ('state', 'in', ('draft', 'posted')),
+            ('commercial_partner_id', '=', orden.partner_id.commercial_partner_id.id),
+            '|', '|', ('state', '=', 'draft'), ('payment_state', 'in', ('not_paid', 'partial')),
+            ('create_date', '>=', desde)])
+        iguales = sueltas.filtered(lambda m: not moneda_orden.compare_amounts(m.amount_total, total)
+                                   and not m.line_ids.sale_line_ids)
+        if iguales:
+            raise UserError(self.env._(
+                '%(cliente)s ya tiene una factura suelta (sin venta) por %(total)s: %(f)s. No hice otra ni toqué la '
+                'contabilidad: avísale a Gerencia para ordenarla.',
+                cliente=orden.partner_id.commercial_partner_id.display_name, total=moneda(total),
+                f=', '.join(iguales.mapped('display_name'))))
+
+    def _diario(self, forma_pago=None):
+        """El diario del pago: el que se diga (como en ``registrar_pago``) o Yappy."""
+        try:
+            return self.env['brian.herramientas']._b_diario_pago(forma_pago or DIARIO_POR_DEFECTO)
+        except BrianError as error:
+            raise UserError(str(error)) from error
+
+    def _mandar_por_whatsapp(self, factura, orden):
+        """El PDF de la factura («Comprobante de pago») por el mismo chat, a nombre del asistente. Queda «por enviar»
+        y sale al confirmarse la transacción. ``(salió, por qué no)``; nunca deshace lo contable."""
+        conv = self.sudo().conversacion_id
+        if not conv:
+            return False, self.env._('no encontré su conversación')
+        if conv.partner_id.dcasa_no_contactar:
+            return False, self.env._('pidió que no la contacten')
+        if not conv._dcasa_puede_escribir_ya():
+            return False, self.env._('el asistente está apagado en ese canal o pasó la ventana de 24 horas')
+        try:
+            with self.env.cr.savepoint():
+                informe = self.env['account.move.send']._get_default_pdf_report_id(factura)
+                pdf, tipo = self.env['ir.actions.report'].with_company(factura.company_id).with_context(
+                    force_report_rendering=True)._render_qweb_pdf(informe, [factura.id])
+                if tipo != 'pdf' or not pdf:
+                    return False, self.env._('no se pudo armar el PDF')
+                nombre = factura._get_invoice_report_filename(report=informe)
+                mensaje = conv._dcasa_escribir_como_asistente(self.env._(
+                    '¡Muchas gracias! 👼🏻 Ya validamos su pago. Le dejo aquí su comprobante de pago del pedido '
+                    '%(pedido)s. Cualquier duda, con gusto le ayudo.', pedido=orden.name))
+                adjunto = self.env['ir.attachment'].sudo().create({
+                    'name': A.nombre_seguro(nombre), 'raw': pdf, 'mimetype': 'application/pdf',
+                    'res_model': 'dcasa.mensaje', 'res_id': mensaje.id, 'public': False})
+                mensaje.with_context(**{CLAVE_SISTEMA: True}).sudo().write({'adjunto_ids': [(4, adjunto.id)]})
+        except Exception:   # noqa: BLE001 — el pago ya está registrado: esto se avisa, no lo deshace
+            _logger.exception('Juan: no se pudo dejar el comprobante %s para WhatsApp', factura.id)
+            return False, self.env._('no se pudo armar el PDF')
+        return True, ''
+
+    def _mandar_correo(self, factura):
+        """``(estado, motivo)`` del correo de la factura. Aquí no hay correo a clientes: lo pone ``dcasa_correo``."""
+        return 'no_aplica', ''
+
+    def _linea_del_correo(self, correo, motivo):
+        if correo == 'enviado':
+            return self.env._('• Por correo: también se le manda.')
+        if correo == 'falta':
+            return self.env._('• Por correo: su ficha no tiene correo; si lo da después, se le manda solo.')
+        if correo in ('apagado', 'fallo'):
+            return self.env._('• Por correo: no se mandó (%s).', (motivo or '').rstrip('.'))
+        return ''
+
+    # ------------------------------------------------------------------
+    # ❌ No llegó
+    # ------------------------------------------------------------------
+
+    def _texto_no_llego(self):
+        return self.env._(
+            'Gracias por enviarnos su comprobante. Revisamos y todavía no nos aparece el pago. ¿Nos ayuda a revisarlo '
+            'en su app y, si ya salió, a enviarnos de nuevo el comprobante por aquí? En cuanto lo veamos, lo '
+            'validamos.')
+
+    def _no_llego(self, origen):
+        self.ensure_one()
+        conv = self.sudo().conversacion_id
+        if not conv:
+            raise UserError(self.env._('No encuentro la conversación de este comprobante: no hay a quién escribirle.'))
+        if conv.partner_id.dcasa_no_contactar:
+            escrito = self.env._('no se le escribió porque pidió que no la contacten')
+        elif not conv._dcasa_puede_escribir_ya():
+            escrito = self.env._('no se le pudo escribir (el asistente está apagado en ese canal o pasó la ventana de '
+                                 '24 horas): escríbele tú')
+        else:
+            conv._dcasa_escribir_como_asistente(self._texto_no_llego())
+            escrito = self.env._('%s le escribió que todavía no vemos el pago y le pidió revisarlo o reenviar el '
+                                 'comprobante', conv._asistente(inicio=True))
+        resultado = armar(self.env._('❌ No llegó — lo vio %s.', self.env.user.name),
+                          f'• {escrito}.', self.env._('• No se facturó nada.'))
+        if self.sudo().orden_id:
+            self.sudo().orden_id.with_env(self.env).message_post(body=escape(resultado), subtype_xmlid='mail.mt_note')
+        self._cerrar('no_llego', origen, resultado)
+        return {'ok': True, 'estado': 'no_llego', 'texto': resultado}
+
+    # ------------------------------------------------------------------
+    # Para Brian y el MCP: por venta o por conversación
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _para(self, orden=None, conv=None):
+        """El comprobante por validar de esa venta o conversación (el que espera o uno nuevo, para que todo quede en
+        un solo lugar). Corre con sudo lo que es de la conversación; la persona ya pasó ``_exigir_permiso``."""
+        Validacion = self.sudo()
+        if orden:
+            pendiente = Validacion.search([('orden_id', '=', orden.id), ('estado', '=', 'pendiente')], limit=1)
+            if pendiente:
+                return pendiente.with_env(self.env)
+            conv = conv or self.env['dcasa.conversacion']._de_la_venta(orden)
+            if conv:
+                pendiente = Validacion.search([('conversacion_id', '=', conv.id), ('estado', '=', 'pendiente')],
+                                              limit=1)
+                if pendiente:
+                    if pendiente.orden_id and pendiente.orden_id != orden:
+                        raise UserError(self.env._(
+                            'El comprobante que espera en esa conversación es de %(otra)s, no de %(n)s: revísalo.',
+                            otra=pendiente.orden_id.name, n=orden.name))
+                    pendiente.orden_id = orden
+                    return pendiente.with_env(self.env)
+            return Validacion.create({'conversacion_id': conv.id if conv else False,
+                                      'partner_id': orden.partner_id.id, 'orden_id': orden.id}).with_env(self.env)
+        if conv:
+            validacion, _nueva = self._abrir(conv)
+            return validacion.with_env(self.env)
+        raise UserError(self.env._('Dime la venta («S00026») o el número de la conversación.'))
+
+
+class DcasaConversacionPago(models.Model):
+    _inherit = 'dcasa.conversacion'
+
+    validacion_pago_ids = fields.One2many('dcasa.pago.validacion', 'conversacion_id', 'Comprobantes por validar',
+                                          readonly=True)
+
+    def _validacion_pendiente(self):
+        self.ensure_one()
+        return self.env['dcasa.pago.validacion'].sudo().search(
+            [('conversacion_id', '=', self.id), ('estado', '=', 'pendiente')], limit=1)
+
+    def _ultimo_mensaje_con_archivo(self):
+        """El mensaje de la clienta que trajo el comprobante (el último con archivos, de este rato)."""
+        self.ensure_one()
+        return self.env['dcasa.mensaje'].sudo().search([
+            ('conversacion_id', '=', self.id), ('autor', '=', 'cliente'), ('adjunto_ids', '!=', False),
+            ('create_date', '>=', fields.Datetime.now() - RECIENTE)], order='ts desc, id desc', limit=1)
+
+    @api.model
+    def _de_la_venta(self, orden):
+        """La conversación de esa venta: la del enlace de pago que se le dio o la más reciente de la clienta."""
+        Conversacion = self.sudo()
+        conv = Conversacion.search([('pago_enlace_orden_id', '=', orden.id)], order='id desc', limit=1)
+        if conv:
+            return conv
+        cliente = orden.sudo().partner_id.commercial_partner_id
+        if not cliente:
+            return Conversacion
+        return Conversacion.search([('partner_id', 'child_of', cliente.id)], order='ultima_actividad desc, id desc',
+                                   limit=1)
+
+    # -- El traspaso con el comprobante -----------------------------------------------------------------------
+
+    def _pasar_a_vendedora(self, motivo, urgencia='normal'):
+        if len(self) != 1 or not es_motivo_de_comprobante(motivo):
+            return super()._pasar_a_vendedora(motivo, urgencia)
+        mensaje = self._ultimo_mensaje_con_archivo()
+        pendiente = self._validacion_pendiente()
+        if pendiente:
+            return self._sumar_al_comprobante_que_espera(pendiente, mensaje, urgencia)
+        validacion, _nueva = self.env['dcasa.pago.validacion']._abrir(self, mensaje)
+        con_validacion = self.with_context(**{CLAVE_VALIDACION: validacion})
+        resultado = super(DcasaConversacionPago, con_validacion)._pasar_a_vendedora(motivo, urgencia)
+        aviso = self._aviso(armar(self.env._('🧾 Comprobante de pago por validar.'), validacion._texto_de_la_venta()))
+        aviso.with_context(**{CLAVE_SISTEMA: True}).sudo().write({'validacion_pago_id': validacion.id})
+        validacion.sudo().aviso_id = aviso
+        self._notificar_panel('mensaje', aviso)
+        self._avisar_a_quien_valida(validacion)
+        return resultado
+
+    def _avisar_a_quien_valida(self, validacion):
+        """Si el aviso del traspaso le llegó solo a quien no valida (la vendedora de turno), Caja y Gerencia con
+        Telegram (de la lista de avisos de Ajustes, si la hay) reciben uno corto con los botones. De noche, con «De
+        noche nadie recibe clientes», nada (quedan la pantalla y Brian)."""
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        ahora = fields.Datetime.now()
+        if ajustes.reparto_nadie_de_noche and not H.dentro_de_horario(ahora, ajustes.horario()):
+            return 0
+        ya = {salida.get('chat') for salida in validacion._salidas()}
+        dominio = [('activo', '=', True)]
+        if ajustes.usuarios_aviso_ids:
+            dominio.append(('user_id', 'in', ajustes.usuarios_aviso_ids.ids))
+        Enlace = self.env['brian.telegram.enlace'].sudo()
+        quienes = Enlace.search(dominio, limit=20).filtered(
+            lambda e: str(e.chat_id) not in ya and puede_validar(e.user_id))[:10]
+        cliente = self.partner_id.display_name or self.id_externo
+        texto = armar(self.env._('🧾 Comprobante de pago por validar: %(c)s (conversación n.º %(n)s).', c=cliente,
+                                 n=self.id), validacion._texto_para_el_aviso())
+        enviados = 0
+        for enlace in quienes:
+            try:
+                with self.env.cr.savepoint():
+                    salio = Enlace._enviar(enlace.chat_id, texto, botones=validacion._botones())
+            except Exception:   # noqa: BLE001 — un aviso es un extra: el comprobante ya espera en la pantalla
+                _logger.exception('Juan: no se pudo avisar del comprobante %s', validacion.id)
+                continue
+            if salio:
+                enviados += 1
+                enlace._anotar_aviso(texto, self._referencia_para_brian())
+                validacion._anotar_salida(enlace.chat_id, salio, texto, validacion._botones())
+        return enviados
+
+    def _sumar_al_comprobante_que_espera(self, validacion, mensaje, urgencia):
+        """3.9: ya hay un comprobante sin resolver: este se suma a ese aviso (sin otro aviso ni otra tarea). El
+        asistente calla y la clienta recibe la misma respuesta de siempre."""
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        ahora = fields.Datetime.now()
+        horario = ajustes.horario()
+        if self._controla_bot():
+            self._poner_en_humano()
+        conv = self.sudo()
+        if not conv.traspaso_sin_atender_desde:
+            conv.write({'traspaso_sin_atender_desde': ahora})
+        if not validacion._sumar_comprobante(mensaje):
+            self._aviso(self.env._(
+                'El asistente volvió a pasar el comprobante: ya espera validación en el mismo aviso.'))
+        self._notificar_panel('estado')
+        return self._respuesta_del_traspaso(ahora, horario, H.dentro_de_horario(ahora, horario), urgencia == 'alta')
+
+    def _texto_traspaso(self, motivo, urgente, para_ella, misma=False, sin_nadie=False, cuando=None, de_noche=False):
+        texto = super()._texto_traspaso(motivo, urgente, para_ella, misma=misma, sin_nadie=sin_nadie, cuando=cuando,
+                                        de_noche=de_noche)
+        validacion = self._validacion_del_contexto()
+        return armar(texto, '', validacion._texto_para_el_aviso()) if validacion else texto
+
+    def _validacion_del_contexto(self):
+        validacion = self.env.context.get(CLAVE_VALIDACION)
+        if isinstance(validacion, models.BaseModel) and validacion._name == 'dcasa.pago.validacion':
+            return validacion
+        return None
+
+    def _botones_del_aviso(self, enlace, botones):
+        botones = super()._botones_del_aviso(enlace, botones)
+        validacion = self._validacion_del_contexto()
+        try:
+            if validacion and puede_validar(enlace.sudo().user_id):
+                return validacion._botones() + list(botones or [])
+        except Exception:   # noqa: BLE001 — el aviso sale igual, sin los botones de pago (quedan la pantalla y Brian)
+            _logger.exception('Juan: no se pudieron poner los botones de pago al aviso de %s', self.id)
+        return botones
+
+    def _aviso_salio(self, enlace, salio, texto, botones):
+        super()._aviso_salio(enlace, salio, texto, botones)
+        validacion = self._validacion_del_contexto()
+        de_este_cliente = len(self) == 1 and any(
+            b.get('callback_data') == f'juan:t:{self.id}' for fila in botones or () for b in fila)
+        if validacion and de_este_cliente:
+            try:
+                with self.env.cr.savepoint():
+                    validacion._anotar_salida(enlace.chat_id, salio, texto, botones)
+            except Exception:   # noqa: BLE001 — el aviso ya salió; solo no se podrá contestar en él
+                _logger.exception('Juan: no se pudo anotar el aviso de pago %s', validacion.id)
+
+    # -- Los archivos: otro comprobante se suma al que espera (3.9) -------------------------------------------
+
+    def _que_avisar_de_los_archivos(self, archivos, motivos, ajustes, mensaje):
+        que, adjunto, diario = super()._que_avisar_de_los_archivos(archivos, motivos, ajustes, mensaje)
+        if que == 'comprobante' and self._validacion_pendiente():
+            return None, None, False
+        return que, adjunto, diario
+
+    def _avisar_archivos_del_cliente(self, adjuntos, mensaje=None):
+        resultado = super()._avisar_archivos_del_cliente(adjuntos, mensaje)
+        if mensaje and any(a.get('clase') == 'comprobante' for a in adjuntos or ()):
+            try:
+                with self.env.cr.savepoint():
+                    pendiente = self._validacion_pendiente()
+                    if pendiente:
+                        pendiente._sumar_comprobante(mensaje)
+            except Exception:   # noqa: BLE001 — nunca rompe el registro del mensaje
+                _logger.exception('Juan: no se pudo sumar el comprobante a la conversación %s', self.id)
+        return resultado
+
+    # -- La pantalla: los dos botones en el aviso ---------------------------------------------------------------
+
+    @api.model
+    def resolver_pago(self, conversacion_id, validacion_id, accion):
+        """«✅ Pago correcto» o «❌ No llegó» en el aviso del hilo. Tocar ES la confirmación; corre como quien toca."""
+        conv = self._para_panel(conversacion_id)
+        if accion not in ('pagado', 'no_llego'):
+            raise UserError(self.env._('Eso no es una respuesta al comprobante.'))
+        if not isinstance(validacion_id, int) or isinstance(validacion_id, bool):
+            raise UserError(self.env._('Falta el comprobante.'))
+        validacion = self.env['dcasa.pago.validacion'].sudo().browse(validacion_id).exists()
+        if not validacion or validacion.conversacion_id != conv:
+            raise UserError(self.env._('Ese comprobante ya no está en esta conversación.'))
+        resultado = validacion.with_env(self.env)._resolver(accion, 'panel')
+        return {**resultado, 'conversacion': conv._resumen_panel()}
+
+
+class DcasaMensajePago(models.Model):
+    _inherit = 'dcasa.mensaje'
+
+    validacion_pago_id = fields.Many2one('dcasa.pago.validacion', 'Comprobante por validar', readonly=True,
+                                         ondelete='set null', index='btree_not_null')
+
+    def _como_dict(self):
+        datos = super()._como_dict()
+        validacion = self.sudo().validacion_pago_id
+        if self.tipo == 'aviso' and validacion:
+            datos['validacion_pago'] = {
+                'id': validacion.id, 'estado': validacion.estado, 'comprobantes': validacion.comprobantes,
+                'puede': puede_validar(self.env.user), 'pagar': bool(validacion.orden_id),
+                'resultado': validacion.resultado or '',
+            }
+        return datos
+
+
+class SaleOrderPago(models.Model):
+    _inherit = 'sale.order'
+
+    dcasa_validacion_pago_ids = fields.One2many('dcasa.pago.validacion', 'orden_id', 'Comprobantes de pago',
+                                                readonly=True)
+
+    @api.model
+    def _dcasa_dominio_por_cobrar(self, partner):
+        """Cotizaciones abiertas, o ventas con algo por facturar o con su factura (hecha desde la venta) sin cobrar,
+        de esa clienta."""
+        sin_cobrar = [('move_id.move_type', '=', 'out_invoice'), ('parent_state', '=', 'posted'),
+                      ('move_id.payment_state', 'in', ('not_paid', 'partial'))]
+        return [('partner_id', 'child_of', partner.commercial_partner_id.id),
+                '|', ('state', 'in', COTIZACION),
+                '&', ('state', '=', 'sale'),
+                '|', ('invoice_status', '=', 'to invoice'),
+                ('order_line', 'any', [('invoice_lines', 'any', sin_cobrar)])]
+
+    def _dcasa_por_cobrar(self):
+        self.ensure_one()
+        orden = self.sudo()
+        return bool(orden.search_count([('id', '=', orden.id)] + orden._dcasa_dominio_por_cobrar(orden.partner_id),
+                                       limit=1))
+
+    @api.model
+    def _dcasa_dominio_vencidas(self):
+        """Una cotización con un comprobante esperando validación no se cancela sola: la clienta ya pagó."""
+        return super()._dcasa_dominio_vencidas() + [
+            ('dcasa_validacion_pago_ids', 'not any', [('estado', '=', 'pendiente')])]
+
+
+class SaleOrderLinePago(models.Model):
+    _inherit = 'sale.order.line'
+
+    dcasa_no_se_factura = fields.Boolean(
+        'No se factura', copy=False, readonly=True,
+        help='El envío de una venta que se facturó con «Pago correcto»: no va en la factura (solo los productos) y no '
+             'deja la venta «por facturar».')
+
+    @api.depends('dcasa_no_se_factura')
+    def _compute_qty_to_invoice(self):
+        super()._compute_qty_to_invoice()
+        for linea in self.filtered('dcasa_no_se_factura'):
+            linea.qty_to_invoice = 0.0
+
+    @api.depends('dcasa_no_se_factura')
+    def _compute_invoice_status(self):
+        super()._compute_invoice_status()
+        for linea in self.filtered(lambda ln: ln.dcasa_no_se_factura and ln.state == 'sale'):
+            linea.invoice_status = 'invoiced'
+
+    @api.depends('dcasa_no_se_factura')
+    def _compute_untaxed_amount_to_invoice(self):
+        super()._compute_untaxed_amount_to_invoice()
+        for linea in self.filtered('dcasa_no_se_factura'):
+            linea.untaxed_amount_to_invoice = 0.0
+
+    @api.depends('dcasa_no_se_factura')
+    def _compute_amount_to_invoice(self):
+        super()._compute_amount_to_invoice()
+        for linea in self.filtered('dcasa_no_se_factura'):
+            linea.amount_to_invoice = 0.0
+
+
+class ResPartnerCorreoOpcional(models.Model):
+    _inherit = 'res.partner'
+
+    @api.model
+    def _dcasa_contacto_del_documento(self, partner_documento, sin_correo=None):
+        """«Pago correcto» (1.7): el correo nunca frena la venta ni la factura; el celular, sí."""
+        if self.env.context.get(CLAVE_CORREO_OPCIONAL) is _CORREO_OPCIONAL:
+            sin_correo = True
+        return super()._dcasa_contacto_del_documento(partner_documento, sin_correo=sin_correo)
+
+
+class BrianTelegramEnlacePago(models.Model):
+    _inherit = 'brian.telegram.enlace'
+
+    def _procesar_callback(self, callback, update_id=None):
+        """«✅ Pago correcto» / «❌ No llegó» del aviso, con la misma seguridad que los demás botones de Juan."""
+        coincide = CALLBACK_PAGO.fullmatch(str(callback.get('data') or ''))
+        if not coincide:
+            return super()._procesar_callback(callback, update_id)
+        mensaje = callback.get('message') or {}
+        chat = mensaje.get('chat') or {}
+        chat_id = str(chat.get('id') or '')
+        self._api('answerCallbackQuery', {'callback_query_id': callback.get('id')})
+        if chat.get('type') != 'private' or str((callback.get('from') or {}).get('id')) != chat_id:
+            return False
+        enlace = self._enlace_vigente(chat_id)   # un usuario desactivado ya no valida nada
+        if not enlace:
+            return False
+        mensaje_id = mensaje.get('message_id')
+        if mensaje_id:
+            # Se quitan los botones de pago de ese aviso en cuanto se tocan: un doble toque no repite nada.
+            quedan = [fila for fila in ((mensaje.get('reply_markup') or {}).get('inline_keyboard') or [])
+                      if isinstance(fila, list) and fila and all(isinstance(b, dict) for b in fila)
+                      and not any(str(b.get('callback_data') or '').startswith(('juan:p:', 'juan:n:')) for b in fila)]
+            self._api('editMessageReplyMarkup', {'chat_id': chat_id, 'message_id': mensaje_id,
+                                                 'reply_markup': {'inline_keyboard': quedan}})
+        accion = 'pagado' if coincide.group(1) == 'p' else 'no_llego'
+        return enlace._resolver_pago_desde_telegram(int(coincide.group(2)), accion, mensaje_id)
+
+    def _resolver_pago_desde_telegram(self, validacion_id, accion, mensaje_id=None):
+        self.ensure_one()
+        yo = self._como_usuario()
+        validacion = yo.env['dcasa.pago.validacion'].browse(validacion_id)
+        if not validacion.sudo().exists():
+            return self._enviar(self.chat_id, self.env._('Ese comprobante ya no existe.'))
+        try:
+            resultado = validacion._resolver(accion, 'telegram')
+        except (UserError, AccessError, ValidationError) as error:
+            validacion.sudo()._reponer_botones(self.chat_id, mensaje_id)
+            return self._enviar(self.chat_id, self.env._('No se hizo nada: %s', error.args[0] if error.args else error))
+        respondido = any(s.get('chat') == str(self.chat_id) and s.get('id') == mensaje_id
+                         for s in validacion.sudo()._salidas())
+        if resultado.get('repetido') or not respondido:
+            return self._enviar(self.chat_id, resultado['texto'])
+        return True

@@ -602,6 +602,27 @@ gerencia») le valen igual; además:
   que anular, pasar a borrador, notas de crédito y devolver dinero son solo de Gerencia. Brian no tiene herramientas
   para anular, pasar a borrador ni hacer notas de crédito (sigue siendo de una persona).
 
+## «Facturar en un toque» por Brian y el MCP (2026-12-04, `dcasa_conversaciones`)
+
+Lo mismo que los botones «✅ Pago correcto» y «❌ No llegó» del aviso del comprobante ([JUAN.md](JUAN.md), 12c). Las dos
+son **sensibles** (una sola confirmación: la tarjeta «¿Lo hago?» en el panel, en Telegram o, desde el MCP, la
+aprueba una persona) y solo salen a quien factura **y** cobra (equipo de ventas + Facturación + Caja, Gerencia,
+contabilidad o administrador). Corren como esa persona.
+
+* **`validar_pago_y_facturar`** — «El pago de una venta llegó: la confirma, la factura sin el envío, registra el pago
+  (Yappy si no dices otra forma) y le manda a la clienta el comprobante por WhatsApp. Por venta (S00026) o por número
+  de conversación.» Parámetros: `venta` o `conversacion`, y opcionales `forma_pago` (el diario, como en
+  `registrar_pago`) y `monto`. Si el monto dicho no es el total a facturar (productos con ITBMS, sin el envío), la
+  tarjeta lo dice con un ⚠️ y se registra el total de la factura. Sirve para «el pago de S00026 está bien», «valida el
+  pago de S00026» y «ya pagó la de la conversación 27».
+* **`pago_no_llego`** — «El pago de un comprobante no aparece: el asistente le escribe a la clienta, de usted, que
+  todavía no lo vemos y le pide revisarlo o reenviar el comprobante. No factura nada.» Parámetros: `venta` o
+  `conversacion`.
+* Lo que no existe (una venta o conversación inventada, un monto negativo) no llega a la tarjeta.
+* **`crear_factura` de cliente** ya no hace una factura **suelta** si la clienta tiene una cotización abierta o una
+  venta por facturar: contesta con el número y propone `validar_pago_y_facturar` con esa venta (así nacieron las
+  facturas repetidas de la limpieza 1.10).
+
 ## Bodega, nómina y el ZIP de comprobantes (2026-10-22)
 
 Archivo `models/herramientas_bodega_nomina.py` (usan modelos de `dcasa_existencias`, `dcasa_nomina` y

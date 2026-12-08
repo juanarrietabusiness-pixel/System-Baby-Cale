@@ -1467,6 +1467,11 @@ class DcasaConversacion(models.Model):
                 'Nadie estaba disponible para recibirla: la tarea quedó con %s y se avisó a todo el equipo.',
                 responsable.name if responsable else '—'))
         self._notificar_panel('estado')
+        return self._respuesta_del_traspaso(ahora, horario, dentro, urgente)
+
+    def _respuesta_del_traspaso(self, ahora, horario, dentro, urgente):
+        """Lo que el asistente le dice al cliente al pasarlo a una vendedora (también al sumar otro comprobante a uno
+        que espera validación, ``pago_validacion.py``)."""
         cuando = H.cuando_atienden(ahora, horario)
         if dentro:
             texto = self.env._(
@@ -1562,10 +1567,12 @@ class DcasaConversacion(models.Model):
         enviados = 0
         for enlace in Enlace.search(dominio, limit=10):
             salio = None
+            # Los de un cliente pueden llevar botones según quién lo recibe («Pago correcto», pago_validacion.py).
+            propios = self._botones_del_aviso(enlace, botones) if acciones else botones
             try:
                 with self.env.cr.savepoint():
-                    if botones:
-                        salio = Enlace._enviar(enlace.chat_id, texto, botones=botones)
+                    if propios:
+                        salio = Enlace._enviar(enlace.chat_id, texto, botones=propios)
                     else:
                         salio = Enlace._enviar(enlace.chat_id, texto)
                     enviados += 1
@@ -1573,7 +1580,16 @@ class DcasaConversacion(models.Model):
                 _logger.exception('Juan: no se pudo avisar por Telegram')
             if salio:   # solo lo que Telegram aceptó: lo que no llegó, la persona no lo leyó
                 enlace._anotar_aviso(texto, referencia)
+                self._aviso_salio(enlace, salio, texto, propios)
         return enviados
+
+    def _botones_del_aviso(self, enlace, botones):
+        """Los botones del aviso de un cliente para ``enlace`` (quien lo recibe). Aquí, los de siempre."""
+        return botones
+
+    def _aviso_salio(self, enlace, salio, texto, botones):
+        """Telegram aceptó el aviso de un cliente (``salio``: lo que devolvió). Aquí no se hace nada más."""
+        return None
 
     def _referencia_para_brian(self, botones=None):
         """La línea que el sistema agrega a la nota del aviso para Brian (fuera de los datos, donde el nombre del

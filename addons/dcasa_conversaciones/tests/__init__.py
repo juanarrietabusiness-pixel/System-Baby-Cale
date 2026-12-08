@@ -76,3 +76,4 @@ from . import test_pago_transferencia
 from . import test_historial_previo
 from . import test_agentes_ia
 from . import test_agentes_conversaciones_mcp
+from . import test_pago_validacion

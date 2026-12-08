@@ -23,3 +23,4 @@ access_dcasa_juan_pago_ia_admin,dcasa.juan.pago.ia admin,model_dcasa_juan_pago_i
 access_dcasa_telegram_borrador_admin,dcasa.telegram_borrador admin,model_dcasa_telegram_borrador,base.group_system,1,0,0,0
 access_dcasa_reparto_gerente,dcasa.reparto gerente,model_dcasa_reparto,sales_team.group_sale_manager,1,0,0,0
 access_dcasa_comentario_vendedora,dcasa.comentario vendedora,model_dcasa_comentario,sales_team.group_sale_salesman,1,0,0,0
+access_dcasa_pago_validacion_vendedora,dcasa.pago.validacion vendedora,model_dcasa_pago_validacion,sales_team.group_sale_salesman,1,0,0,0

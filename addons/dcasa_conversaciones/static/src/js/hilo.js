@@ -65,6 +65,21 @@ export class Burbuja extends Component {
         this.hora = hora;
         this.tamano = tamano;
         this.iconoDeArchivo = iconoDeArchivo;
+        this.pago = useState({ trabajando: false });
+    }
+
+    /** «✅ Pago correcto» / «❌ No llegó» del comprobante: un toque, y los botones se apagan mientras tanto. */
+    async resolverPago(accion) {
+        const validacion = this.props.m.validacion_pago;
+        if (!validacion || this.pago.trabajando) {
+            return;
+        }
+        this.pago.trabajando = true;
+        try {
+            await this.almacen.resolverPago(validacion.id, accion);
+        } finally {
+            this.pago.trabajando = false;
+        }
     }
 
     get autor() {

@@ -13,3 +13,4 @@ from . import payment_transaction
 from . import conversacion
 from . import herramientas_correo
 from . import res_config_settings
+from . import pago_validacion
