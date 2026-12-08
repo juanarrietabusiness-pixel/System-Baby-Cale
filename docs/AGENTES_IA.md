@@ -93,7 +93,7 @@ Telegram, viendo el texto exacto; un agente nunca confirma lo suyo):
 
 | Herramienta | Qué hace |
 |---|---|
-| `responder_conversacion` | Le escribe al cliente por su mismo canal |
+| `responder_conversacion` | Le escribe al cliente por su mismo canal, por número de conversación o por el nombre o el celular del cliente. En el hilo queda a nombre de quién lo pidió. Con `que_siga_el_asistente`, la conversación sigue con el asistente |
 | `enviar_cotizacion_al_cliente` | Su cotización abierta en PDF (como el botón de la pantalla); pasa a «Enviada» |
 | `enviar_factura_al_cliente` | Su factura publicada en PDF, con el título de su papel: **«Comprobante de pago»** si está pagada, «Abono» si tiene saldo, «Comprobante de compra» si no tiene pagos. Solo facturas de ese cliente |
 | `enviar_foto_al_cliente` | La foto de un producto publicado con su pie (nombre, precio, medidas y enlace) |

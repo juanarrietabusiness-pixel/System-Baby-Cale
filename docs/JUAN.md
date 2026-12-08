@@ -338,6 +338,17 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
     hilo con el PDF para las vendedoras, entrega/flete/financiamiento/apartado/descuento siguen siendo
     de una vendedora, hasta 10 líneas, una cotización por respuesta, la misma cotización pedida otra
     vez se reutiliza (2 h) y como máximo 5 nuevas por cliente por día.
+14. **Si le falta un dato, no pasa la conversación (pedido del jefe, 2026-12-04, 2.5).** Dice que el equipo se lo
+    confirma por aquí, lo anota con `registrar_pregunta_sin_respuesta` (la pregunta tal cual) y sigue vendiendo. Pasa
+    a una persona solo en los casos de la entrada «Cuándo se pasa a una persona» del Conocimiento del bot: un
+    comprobante o «ya pagué», si la clienta la pide, una queja o un problema (con una entrega, una reacción en la
+    piel, un cambio, una devolución, un reembolso o una cancelación), un delivery a un lugar que la calculadora no
+    tiene (una vez) y una transferencia sin datos de cuenta cargados. Donde las reglas 2, 3 y 13 dicen «te lo confirma
+    una vendedora», en esta copia vale «el equipo se lo confirma» sin pasar la conversación. Cuando la respuesta del
+    modelo no pasa la revisión de salida, sale `TEXTO_SIN_DATO` («Ese dato se lo confirma el equipo por aquí.
+    Mientras tanto, ¿le ayudo con algo más?»), que ya no ofrece pasarla (antes, un «sí» de la clienta la pasaba), y
+    el Worker anota la pregunta él mismo si el modelo no lo hizo (`anotarParaElEquipo` en `motor/conversacion.ts`,
+    una vez por turno). Pruebas: `juan/test/dcasa/aprende.test.ts`.
 
 ## Secretos (solo nombres; los valores los pega la dueña en Cloudflare, nunca en el chat)
 
@@ -1111,6 +1122,15 @@ tamaño»), esa explicación llega al modelo; cualquier otro fallo sigue siendo 
 
 Si el cliente pregunta algo que la base de conocimiento no responde, Juan **no inventa**: lo dice, y
 la pregunta queda registrada en Odoo para que una persona la conteste y la agregue.
+
+**«Preguntas sin respuesta» (2026-12-04, 2.4).** Junta lo que no supo, los pases a una persona que no eran un
+comprobante y lo que alguien del equipo contestó en su lugar, cada uno con su número de conversación y la pregunta
+tal cual (lo que hacen Brian o los agentes no entra). Sale de la lista al enseñarla (`ensenar_a_caleb`) o al
+marcarla resuelta. Gerencia recibe por Telegram, en horario laboral, un aviso al momento y un resumen al día solo si
+hay algo nuevo; la hora del resumen está en *Ajustes de Juan* (`preguntas_resumen_hora`; de fábrica 0:00 = «al
+abrir»). Por Brian: `preguntas_sin_respuesta`, `resolver_pregunta` y `cambiar_avisos_de_preguntas`; para
+contestarle a la clienta, `responder_conversacion` (por número o por nombre; con `que_siga_el_asistente`, la
+conversación sigue con el asistente). Detalle en [BRIAN.md](BRIAN.md).
 
 ## 10. Desplegar
 
