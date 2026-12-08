@@ -175,19 +175,20 @@ class DcasaRespuestaRapida(models.Model):
         self.ensure_one()
         datos = None
         valores = {}
-        if '{nombre}' in self.texto:
-            valores['nombre'] = conversacion._nombre_de_pila() if conversacion else ''
-        if any(f'{{{k}}}' in self.texto for k in ('horario', 'direccion', 'whatsapp')):
+        texto = self.texto
+        if any(f'{{{k}}}' in texto for k in ('horario', 'direccion', 'whatsapp')):
             datos = tienda.datos_tienda(self.env)
             horario = datos['horario']['texto']
             valores.update({
                 'horario': horario[:1].lower() + horario[1:], 'direccion': datos['direccion'],
                 'whatsapp': datos['whatsapp'],
             })
-        texto = self.texto
         if datos and datos['solo_en_linea'] and '{direccion}' in texto:
             # Sin tienda física no hay dirección que dar (quedaría «estamos en .»): va la frase oficial.
             texto = '{nombre}, ' + datos['solo_en_linea']
+        # El nombre se mira en el texto ya decidido: la frase sin tienda lo lleva aunque el original no.
+        if '{nombre}' in texto:
+            valores['nombre'] = conversacion._nombre_de_pila() if conversacion else ''
         if not valores.get('nombre'):
             # Sin nombre real no queda un «Hola ,»: se quita la palabra y el espacio o la coma que la rodean.
             texto = re.sub(r'\s*\{nombre\}', '', texto)
