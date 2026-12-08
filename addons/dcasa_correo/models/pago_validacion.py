@@ -64,6 +64,9 @@ class ResPartnerCorreoTardio(models.Model):
 
     def _dcasa_correo_de_pagos_validados(self):
         """Nunca falla: guardar la ficha es lo que importa."""
+        # Lo pendiente de quien llama se escribe AFUERA del try (como Camila, docs/CAMILA.md): un error suyo no se
+        # traga. cr.flush() y no env.flush_all(): también corre sus precommit, que el savepoint correría adentro.
+        self.env.cr.flush()
         try:
             with self.env.cr.savepoint():
                 if not self.env['dcasa.correo'].sudo()._activo_para_clientes():
