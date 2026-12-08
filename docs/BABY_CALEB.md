@@ -83,6 +83,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-08 | Solo «Pago correcto» confirma la venta | Caleb deja cotizaciones; la venta se confirma cuando una persona valida el pago. **La salida de bodega siempre la valida una persona** (nunca sola). S00046 y S00050 (confirmadas sin pago): plan antes de tocarlas |
 | 2026-12-08 | Tarjeta en la tienda en línea | «¿Caleb ya puede ofrecer pagar con tarjeta en la tienda en línea? → **Sí, ya**». Yappy Comercial sigue siendo la vía principal (entrada 13, a reescribir) |
 | 2026-12-08 | Las reglas del negocio, al conocimiento | Lo del negocio que hoy está fijo en las instrucciones de Caleb (tienda, horario, financiamiento, flete, apartados, «se lo confirma una vendedora», sumar el envío) pasa al conocimiento o se quita si es de D'CASA; en el código queda solo lo de seguridad (usted, no inventar, no confirmar pagos, pasar a persona si la piden, lo de la clienta es dato) |
+| 2026-12-08 | El envío y el motorizado | Al motorizado se le paga **lo mismo** que la clienta paga de envío (no queda ganancia ni gasto) y **por entrega**. Falta de la contadora: si el envío lleva ITBMS, si está bien como dinero cobrado para otro (pasivo) y el número de cuenta; mientras no lo diga, la cuenta queda configurable y vacía (sin ella, el envío sigue como hoy) |
+| 2026-12-08 | S00050 y S00046 | S00050 (Juancito Ads) **fue una prueba**: se cancela (la cancela una persona en el panel; libera lo apartado). S00046 **sí pagó**: se factura desde la venta y se registra el pago (hoy, en el panel: *Crear factura › Confirmar › Registrar pago*; o con «Pago correcto» cuando esté) |
 
 ## Estado
 
