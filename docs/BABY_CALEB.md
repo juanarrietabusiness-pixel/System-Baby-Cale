@@ -370,10 +370,44 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   los módulos cuando cambia la versión de la app: no hace falta subir la versión de cada módulo. **El historial no está
   cargado:** el 2026-12-08 el dueño no dio la clave temporal (no se vuelve a pedir; si la quiere dar, va como secreto de
   red del host `babycaleb.com` en los ajustes del entorno, y el programa está listo).
+- **El lote del jefe, en producción el 2026-12-08 (`b7c0a94`).** Con el «sí» del dueño de ese día (ver la tabla): tres
+  ayudantes, juntados y probados. CI con staging en verde (Odoo, Juan, borde, puente, integración, imagen y simulacro de
+  restauración), staging sano con `b7c0a94`, y luego `main` avanzó sin unir y subieron Odoo y el Worker de Juan (el
+  puente no cambió).
+  - **«✅ Pago correcto» / «❌ No llegó»** en el aviso del comprobante (Telegram y panel) y en palabras por Brian/MCP
+    (`validar_pago_y_facturar`). Solo «Pago correcto» confirma una venta de Caleb. Factura desde la venta con productos
+    **y** envío, publica sin exigir correo, registra el pago y manda el PDF por WhatsApp (y por correo si hay). **La
+    salida de bodega no se valida sola:** la valida una persona. El correo es opcional y, si llega después, se le manda
+    la factura una vez.
+  - **El envío como dinero del motorizado:** la línea de envío va a una cuenta de pasivo y al motorizado se le paga lo
+    mismo, por entrega, como pago a proveedor. **La cuenta queda vacía hasta que la contadora diga** si lleva ITBMS y
+    qué número usar; sin ella, el envío sigue como antes.
+  - **Cotización:** una sola por pedido (se actualiza la abierta), con el envío siempre (sin «¿se lo sumo?»); `cotizar`
+    da un resumen corto y el PDF solo si se pide. Se cancela sola a los 5 días sin pagar, con un último aviso con el
+    total; la de quincena (`anotar_fecha_de_pago`) se cancela 2 días después de esa fecha.
+  - **Interior:** `juan_envio_por_agencia` (Ferguson; los $2.50 del motorizado hasta la agencia van en la cotización;
+    agencia y monto en *Ajustes de Juan*, y por MCP `ver_envio_por_agencia` / `cambiar_envio_por_agencia`).
+    **Tarjeta:** `juan_pagar_con_tarjeta` (el enlace del portal de su cotización, solo con una pasarela activa).
+    **Mensajes que quizás sí salieron** no se repiten: pasan a una persona.
+  - **Preguntas sin respuesta** (2.4): lo que Caleb no supo, los pases que no fueron un comprobante y las correcciones
+    del equipo. Aviso al momento y resumen diario por Telegram a Gerencia (la hora, en *Ajustes de Juan*). MCP:
+    `preguntas_sin_respuesta`, `resolver_pregunta`, `cambiar_avisos_de_preguntas`. **2.1:** `responder_conversacion`
+    (por número, nombre o celular; con «que siga el asistente»). **2.5:** si a Caleb le falta un dato, «el equipo se lo
+    confirma», lo anota y sigue vendiendo.
+  - **Arreglos de Caleb:** 100 % en línea (3.1), seguimientos sin «vendedora» (3.2), lo que trae la caja desde la ficha
+    (3.7), nota de voz ilegible → que lo escriba (3.8), recordatorio de pago con una sola fuente (3.10), *Ajustes de
+    Juan* y textos sin D'CASA en el código (3.11, 3.12), y las instrucciones fijas de Caleb solo con lo de seguridad (lo
+    del negocio vive en el conocimiento).
+  - **Yappy Comercial en facturas, comprobantes, cotizaciones y correos (1.9):** se pone una vez en *Ajustes ›
+    Empresas › Documentos › Cómo pagar* o con `cambiar_yappy_comercial` (sensible). Hasta entonces los PDF salen sin esa
+    línea.
+  - **Falta después de subir:** poner el Yappy Comercial; las herramientas nuevas del MCP se ven en una sesión nueva o
+    tras reconectar el conector. Lo de producción que se muestra antes (*Ajustes de Juan* antes/después, restos de
+    D'CASA con ventas, lo contable) no se tocó: el informe de solo lectura está fuera del repositorio.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
-### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-07; mandan sobre lo de abajo)
+### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-08; mandan sobre lo de abajo)
 
 1. **Hecho:** conocimiento por MCP en producción (a988355) y cargadas el 2026-12-07 las 4 entradas aprobadas («Formas
    de pago» la reescribió el dueño ese día).
@@ -383,85 +417,34 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
    campo en la ficha, Caleb lo ve como dato, `ver_cliente` lo
    muestra y la herramienta `importar_historial` (Gerencia) lo carga. Armado fuera del repositorio: 1,264 clientas con algo
    útil (sin la base de la dueña sin respuesta ni los que no son clientas).
-4. **El pedido del jefe (2026-12-04), todo junto en UN solo despliegue**, con pruebas de punta a punta mostradas antes:
-   - **Parte 1, facturar en un toque:**
-     - 1.1 Resumen corto en vez del PDF de la cotización, y una sola cotización por pedido (se actualiza la abierta).
-     - 1.2 Botones «✅ Pago correcto» y «❌ No llegó» en el aviso «Comprobante recibido» (Telegram y panel).
-     - 1.3 «Pago correcto», todo o nada: confirma la venta; factura desde la venta solo los productos (el envío no se
-       factura); publica sin exigir correo; registra el pago (Yappy por defecto, por el total de la factura); manda el
-       PDF por WhatsApp en el mismo chat (y por correo si lo hay); deja la entrega creada y el stock descontado; contesta
-       en el aviso. Si ya estaba facturada o pagada, no repite nada y lo dice.
-     - 1.4 «No llegó»: Caleb avisa con amabilidad que el pago aún no aparece y pide revisarlo o reenviarlo. No se factura.
-     - 1.5 Lo mismo en palabras («el pago de S00026 está bien») por Brian, Telegram y MCP (`validar_pago_y_facturar`),
-       con una sola confirmación.
-     - 1.6 `crear_factura` mira antes si hay una cotización o venta abierta y propone `validar_pago_y_facturar`.
-     - 1.7 El correo es opcional: se pide después del comprobante y nunca frena; si llega después, se le manda la factura.
-     - 1.8 Las cotizaciones de Caleb sin pagar se cancelan solas a los 5 días (se cambia en *Ajustes de Juan*). Las de
-       fecha futura (quincena), 2 días después de esa fecha. Antes de cancelar, un último mensaje con el total y el enlace.
-     - 1.9 Facturas, PDF y correos con la marca de Baby Caleb Panamá (logo, colores, contacto, Yappy @babycalebpanama).
-     - 1.10 Limpieza de duplicados (S00018, S00020, S00024, S00026 + borrador #15, S00022/S00025): **primero se muestra
-       el plan** y no se toca nada contable sin el «sí».
-   - **Parte 2, corregir y enseñar a Caleb sin código:**
-     - 2.1 `responder_conversacion` (MCP y Telegram; hecho el 2026-12-08, junto con la lista y el resumen diario de 2.4 y la regla 2.5): «en la 21 dile que somos 100 % en línea».
-     - 2.2 y 2.3: las herramientas del punto 1 de esta lista. «Dile esto y apréndelo» las combina con 2.1.
-     - 2.4 `preguntas_sin_respuesta` (MCP y un resumen diario por Telegram): lo que Caleb no supo, los pases a persona
-       que no eran un comprobante y las correcciones humanas, con su conversación. Al enseñarlo, sale de la lista.
-     - 2.5 Si a Caleb le falta un dato, no pasa la conversación: dice que lo confirma, lo anota en 2.4 y sigue vendiendo.
-       Pasa a persona solo por un comprobante, si la clienta pide una persona, o por una queja o un problema de entrega.
-   - **Parte 3, arreglos de Caleb** (vistos tras el despliegue 18a159e; Caleb cierra la venta, pasar a persona es lo
-     último):
-     - 3.1 100 % en línea: fuera local, dirección, horario de atención, «visítanos», retiro en tienda, en ajustes,
-       conocimiento, instrucciones, respuestas rápidas y web.
-     - 3.2 Seguimientos sin «¿o prefiere que le atienda una vendedora?».
-     - 3.3 Al «sí / dale / cómo pago», el total y el enlace de Yappy en el mismo mensaje. A «contra entrega»: se paga
-       por adelantado por Yappy.
-     - 3.4 Sin mensajes repetidos.
-     - 3.5 Envío fuera de la tabla o al interior: ofrecer agencia (Uno Express o Ferguson; el motorizado cobra $2.50 por
-       llevarlo y la clienta paga la agencia al retirar), sumarlo al pedido y seguir.
-     - 3.6 Pedidos para la quincena: anotar la fecha, ofrecer pagar ya o ese día y escribirle ese día con el total y el
-       enlace.
-     - 3.7 Datos del producto desde su ficha (unidades por caja).
-     - 3.8 Nota de voz ilegible: pedir que lo escriba.
-     - 3.9 Varios comprobantes del mismo pedido: un solo aviso.
-     - 3.10 Recordatorio de pago: un solo valor, el mismo en el código y en *Ajustes* (hoy se ven 75 y 15 minutos).
-     - 3.11 Revisar todos los *Ajustes de Juan* y quitar lo de D'CASA: **antes/después de cada cambio**.
-     - 3.12 Restos de D'CASA (producto DCASA-FLETE, herramientas y textos de muebles, colchones y camas, «D'CASA» en
-       mensajes, correos y PDF): **informe antes de borrar** algo que tenga ventas o movimientos.
-   - **Datos para transferencia** (campo en *Ajustes de Juan* que Caleb da tal cual): programado aparte, va en este lote
-     porque toca el flujo de pago.
-   - **Entrega:** pruebas de punta a punta (venta completa con «Pago correcto» con y sin correo, «No llegó», «el pago
-     está bien» por Telegram, cambio de pedido que actualiza la misma cotización, cancelación automática y quincena que
-     no se cancela, enseñar en la conversación 21, pregunta desconocida → lista → enseñada → contestada, y cada punto de
-     la parte 3) y un informe final: qué se hizo, qué no y por qué.
-   - **Lo del dueño del 2026-12-07 manda aquí:** la cotización lleva solo productos; el envío se da aparte y el total
-     a pagar (productos más envío) lo da la herramienta, nunca Caleb a ojo; sin la pregunta «¿Desea que se lo sume a la
-     cotización?»; fuera de la calculadora, una sola pasada a persona. Esto cambia 1.3 (el envío no se factura: ya
-     coincide) y 3.5 (no se suma al pedido).
-   - **Choques con decisiones anteriores, para que decida el dueño:** la tarjeta en la tienda en línea (el 2026-12-04
-     dijo «encendida»; la entrada 13 del 2026-12-07 dice que se anuncia cuando esté encendida); 3.5 contra «se cotiza aparte sigue con una
-     vendedora» (2026-12-02) y contra «detalles del interior: la dueña» (2026-12-04); 2.5 contra «lo responde la dueña,
-     Caleb lo pasa» (2026-12-04): se puede cumplir anotándolo en 2.4 y avisando a la dueña sin quitarle la conversación
-     a Caleb.
-   - **Pedido del dueño del 2026-12-08 (factura, contabilidad, Telegram y MCP), cruzado con este lote:** ya estaban aquí
-     el botón de validar el pago desde Telegram (1.2, 1.3, 1.5), mandar la factura por WhatsApp (1.3) y los duplicados
-     (1.10). **Decidido el 2026-12-08 (ver la tabla), y cambia 1.3 y lo del 2026-12-07:** cotización y factura con
-     productos **y** envío; la línea de envío va a una cuenta de pasivo («envíos por pagar al motorizado»), no a ventas,
-     y el pago al motorizado se registra como pago a proveedor contra ella (plan y visto bueno de la contadora antes);
-     solo «Pago correcto» confirma la venta; Caleb ofrece la tarjeta en la tienda en línea; las reglas del negocio
-     fijas en las instrucciones de Caleb pasan al conocimiento (lo de D'CASA se quita). **La salida de bodega siempre la valida una persona** (1.3 decía «stock descontado»: el código del
-     ayudante no la valida; se confirma con prueba). Revisado en producción el 2026-12-08: las «entregas que esperan
-     pago o abono» son S00046 y S00050, ventas de Caleb confirmadas sin pago ni factura; siguen «por entregar» (la
-     bodega no se descontó, solo quedó apartado). **Nuevo, fuera del lote:** menús con botones en Telegram (facturar,
-     cotizar, inventario, conocimiento, gastos) con menos preguntas, notas de voz del equipo en Telegram, que Caleb
-     haga solo el seguimiento que propone Sofía (con interruptor), auditar el conocimiento (entradas que se pisan) y
-     entender los estados sin paneles nuevos. Todo con su herramienta MCP.
-   - **Conocimiento (2026-12-08, en producción):** auditado y corregido con Brian/MCP (17 entradas cambiadas, 1 nueva,
-     2 apagadas; ver la tabla). Falta en código: quitar de las instrucciones de Caleb lo que choca (sumar el envío
-     preguntando, «se lo confirma una vendedora», tienda, financiamiento, flete, apartados) y el resumen diario de
-     «Preguntas sin respuesta» por Telegram.
+4. **Hecho (en producción el 2026-12-08, `b7c0a94`): el pedido del jefe (2026-12-04) con lo decidido el 2026-12-08**
+   (ver «Estado»). Queda de ese pedido:
+   - **1.10 Limpieza de duplicados** (S00018, S00020, S00024, S00026 + borrador #15, S00022/S00025): **primero se muestra
+     el plan** y no se toca nada contable sin el «sí».
+   - **De la contadora:** si el envío lleva ITBMS, si va bien como dinero cobrado para otro (pasivo) y el número de
+     cuenta; con eso se ponen los ajustes del envío y del pago al motorizado.
+   - **S00050** (prueba) se cancela y **S00046** se factura con su pago: los hace una persona en el panel o con «Pago
+     correcto».
+   - **3.11 y 3.12 en producción:** el informe (solo lectura) dice que el recordatorio está a 15 minutos (el 2026-12-02
+     se dijo 75), que los diarios Tafi y Crediviva siguen en $0, que hay 8 categorías de muebles vacías y el producto
+     `[DCASA-FLETE]`, y que el conocimiento está limpio. **Nada se cambia sin el «sí» del dueño** (lo contable, con la
+     contadora).
+   - **Preguntas abiertas para el dueño (2026-12-08):** recordatorio 15 o 75 minutos; si el pago con tarjeta en el portal
+     confirma solo la venta o pasa por el equipo; el monto de la agencia vive en dos lugares (conocimiento y *Ajustes de
+     Juan*); ¿también Uno Express? (hoy solo Ferguson); el mensaje que quizás salió pasa a una persona; la cotización sin
+     envío ni lugar se cancela sin último aviso; `cambiar_fecha_de_pago` sin confirmación; transferencia sin lugar: datos
+     sin total; aviso al momento de las preguntas encendido de fábrica; el producto sin publicar sigue pasando a una
+     persona; las fallas técnicas entran a la lista; la auditoría de `buscar_conversaciones` guarda el nombre buscado;
+     un saludo puede quedar anotado como pregunta; el contacto con nombre de mueblería; plantillas de Sofía y frases de
+     la calculadora a «usted»; el 7 % de ITBMS de `crear_producto`; si se usa el chat de la web (allí sigue «¿se lo
+     sumo?»).
+   - **Comprobar en producción** que la dirección del sitio (`web.base.url`) sea https: si no, el enlace de la tarjeta
+     no sale (el Worker no deja salir uno http).
+   - **Lote B** (menús con botones en Telegram, notas de voz del equipo, gastos) y **Lote C** (el seguimiento que propone
+     Sofía, automático y con interruptor): por programar, cada uno con su MCP.
 5. **Lo que falta del lado del dueño:** reiniciar el puente (*Conexiones › Reiniciar*, sin QR), pegar el enlace de
-   Yappy en *Ajustes de Juan › Enlace de pago*, pegar los datos de transferencia cuando exista el campo y apagar las
-   respuestas automáticas de WhatsApp Business.
+   Yappy en *Ajustes de Juan › Enlace de pago*, escribir los *Datos para transferencia* (el campo ya existe), poner el
+   Yappy Comercial de los documentos y apagar las respuestas automáticas de WhatsApp Business.
 
 ### Lo demás pendiente
 

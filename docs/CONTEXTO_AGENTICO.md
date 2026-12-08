@@ -2554,3 +2554,10 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Un cambio de lo que devuelve una herramienta rompe pruebas de módulos que la usan.** `agregar_envio` dejó de armar
   el PDF (1.1: resumen corto, el PDF solo con `con_pdf=true`) y `dcasa_ubicacion` esperaba `documento`. Al cambiar la
   forma de una respuesta, buscar el nombre de la herramienta en `addons/*/tests/` de todos los módulos.
+- **Brian toma un campo «requerido» vacío como faltante.** Una herramienta donde dejarlo vacío quiere decir «quitarlo»
+  (`cambiar_yappy_comercial`, por ejemplo) no puede llevar ese campo en `requeridos`: Brian pediría el dato en vez de
+  quitarlo.
+- **El dinero de la casa se escribe «$3», sin «.00»,** y el límite de 260 letras de las descripciones de herramientas
+  se mide sin los ejemplos: dos pruebas guardianas lo cuidan y fallan si se olvida.
+- **Un commit «A medias… sin probar» que ya está en la base también se prueba entero:** la suite de Camila encontró en
+  él un fallo que el mínimo de pruebas no veía.
