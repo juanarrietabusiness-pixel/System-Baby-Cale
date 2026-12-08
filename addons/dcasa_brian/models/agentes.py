@@ -13,8 +13,9 @@ Qué cambia para un usuario agente (los demás usuarios no cambian):
 1. **Lista permitida**: solo ve y corre las herramientas con ``agentes=True`` (``registro.py``), también en
    ``tools/list`` del MCP. Otras se pueden abrir sin tocar el decorador con ``nombres_para_agentes`` (o el parámetro
    ``dcasa_brian.herramientas_agentes``).
-2. **Bloqueado siempre** (pedido del dueño, 2026-12-07): confirmar pagos, dar descuentos por encima del tope y borrar
-   o editar el historial (facturas, conversaciones, mensajes, libros inmutables). Ni ve ni corre esas herramientas ni
+2. **Bloqueado siempre** (pedido del dueño, 2026-12-07): confirmar pagos, dar descuentos por encima del tope, borrar
+   o editar el historial (facturas, conversaciones, mensajes, libros inmutables) y, desde el 2026-12-08, enseñarle,
+   cambiarle o quitarle conocimiento al asistente de clientes (leerlo sí). Ni ve ni corre esas herramientas ni
    sus equivalentes, tengan o no ``agentes=True`` y aunque sus grupos normales (Caja, Gerencia, administrador) se las
    darían. Está en ``motivo_bloqueo`` y lo revisa la política en cada llamada (defensa en profundidad).
 3. **Lo sensible lo confirma una persona** (``brian.herramientas.confirmar_de_agente``): de Gerencia o un
@@ -57,6 +58,9 @@ MENSAJE_DESCUENTOS = ('Un agente de IA no da ni autoriza descuentos por encima d
                       'Gerencia. Pídeselo a una persona.')
 MENSAJE_HISTORIAL = ('Un agente de IA nunca borra ni edita el historial (facturas, conversaciones, mensajes, libros '
                      'de puntos o de acciones): se corrige con asientos contrarios, por una persona.')
+MENSAJE_CONOCIMIENTO = ('Un agente de IA no cambia lo que sabe el asistente de clientes (Conocimiento del bot): él se '
+                        'lo dice a las clientas. Propónselo a una persona de Gerencia, que lo enseña por Brian o en la '
+                        'pantalla.')
 MENSAJE_PAUSA = ('Los agentes de IA están pausados: no pueden escribir ni cambiar nada hasta que Gerencia los reanude '
                  '(las consultas siguen funcionando).')
 MENSAJE_SOLO_GERENCIA = 'Solo Gerencia reanuda a los agentes de IA.'
@@ -71,6 +75,11 @@ BLOQUEADAS_POR_DESCUENTOS = frozenset({
     'decidir_descuento', 'aplicar_descuento_con_clave',
 })
 _PATRON_DESCUENTOS = re.compile(r'^(autorizar|aprobar|decidir|aplicar|dar)_(el_|un_)?descuento')
+# Lo que sabe el asistente de clientes (2026-12-08, revisión del conocimiento por MCP, traída de D'CASA): leerlo sí;
+# enseñarle, cambiarlo o quitarlo, nunca, aunque alguien lo abra en «dcasa_brian.herramientas_agentes». El patrón
+# atrapa los que se agreguen («ensenar_a_…», «…_conocimiento»).
+BLOQUEADAS_POR_CONOCIMIENTO = frozenset({'ensenar_a_caleb', 'cambiar_conocimiento', 'borrar_conocimiento'})
+_PATRON_CONOCIMIENTO = re.compile(r'^(ensenar|ensenale)_|_conocimiento(_|$)')
 # Borrar o editar el historial: facturas (y sus líneas), cierres contables y los libros que solo aceptan asientos.
 BLOQUEADAS_POR_HISTORIAL = frozenset({
     'editar_factura', 'agregar_linea_factura', 'quitar_linea_factura', 'publicar_factura', 'cerrar_mes',
@@ -147,6 +156,9 @@ class BrianAgentes(models.AbstractModel):
             return MENSAJE_PAGOS
         if nombre in BLOQUEADAS_POR_DESCUENTOS or _PATRON_DESCUENTOS.match(nombre):
             return MENSAJE_DESCUENTOS
+        if nombre in BLOQUEADAS_POR_CONOCIMIENTO or (
+                spec.get('nivel') != 'lectura' and _PATRON_CONOCIMIENTO.search(nombre)):
+            return MENSAJE_CONOCIMIENTO
         if nombre in BLOQUEADAS_POR_HISTORIAL or _PATRON_BORRAR.match(nombre) or _PATRON_EDITAR.match(nombre):
             return MENSAJE_HISTORIAL
         modelo = (argumentos or {}).get('modelo') or (argumentos or {}).get('model')

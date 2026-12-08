@@ -135,6 +135,8 @@ Cerrado en el servidor (no solo en la herramienta) y con pruebas:
 * **Confirmar, validar o registrar pagos** (tampoco cobra en Caja). Sobre un comprobante solo opina.
 * **Dar descuentos por encima del tope**, aprobarlos o recibir la clave de descuento.
 * **Borrar o editar el historial** (mensajes, facturas, bitácoras, libros).
+* **Enseñarle, cambiarle o quitarle conocimiento al asistente de clientes** (Conocimiento del bot): lo lee, pero lo
+  que él les dice a las clientas lo enseña una persona de Gerencia (2026-12-08).
 * **Contar como persona**: no es vendedora ni Caja, no recibe clientes del reparto ni avisos
   (`res.users._brian_es_agente()`).
 * **Escribirle a quien pidió «No contactar».**

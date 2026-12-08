@@ -19,6 +19,15 @@ sin despliegue.
 Solo Gerencia de ventas (los mismos que ven la pantalla), como quien pide (sin sudo): el acceso lo revisa Odoo con
 ``check_access``. Cada escritura deja una nota en el historial de la entrada («por Brian») y queda en el registro de
 acciones de Brian; las validaciones del modelo (contenido obligatorio, ``MAX_CONTENIDO``) se respetan tal cual.
+
+Tres cuidados de la revisión del 2026-12-08 (traídos de D'CASA, donde un revisor aparte los encontró):
+
+* El asistente lee de cada entrada solo las primeras ``MAX_CONOCIMIENTO`` letras (``herramientas_juan``): lo que se
+  escribe por aquí no pasa de ahí (la pantalla admite más, y ``ver_conocimiento`` avisa cuando una entrada se pasa).
+* Las cifras del programa Socios viven solo en ``puntos.json`` y las dice la entrada automática «socios» (regla 1 de
+  Socios): un contenido que habla de puntos, canjes o referidos con un número al lado se rechaza.
+* Un agente de IA no cambia lo que sabe el asistente aunque se le abra la herramienta
+  (``brian.agentes.motivo_bloqueo``).
 """
 import re
 
@@ -29,6 +38,7 @@ from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
 
 from . import conocimiento_texto as C
 from .conocimiento import MAX_CONTENIDO, exigir_gerencia
+from .herramientas_juan import MAX_CONOCIMIENTO
 from .publico import normalizar
 
 GERENCIA = ('sales_team.group_sale_manager',)
@@ -42,6 +52,14 @@ AUTOMATICAS = {
     'tienda': 'los datos de la tienda (empresa y Ajustes de Juan)',
 }
 _ID = re.compile(r'#?\s*(\d{1,9})')
+# Lo que se escribe por Brian no pasa de lo que el asistente alcanza a leer de cada entrada.
+MAX_RESPUESTA = min(MAX_CONTENIDO, MAX_CONOCIMIENTO)
+# Las palabras del programa Socios y una cifra cerca (a ``CERCA_DE_SOCIOS`` letras): «10 puntos», «canje desde 500».
+# No cuentan los teléfonos (6123-4567, 61234567) ni «punto de venta/entrega»: no son cifras del programa.
+_SOCIOS = re.compile(r'\b(?:soci[oa]s?|puntos?(?!\s+de\s+(?:venta|entrega|encuentro|retiro))|pts|canjes?|canjea\w*|'
+                     r'referidos?|padrinos?)\b')
+_CIFRA = re.compile(r'(?<![\d\-])\d{1,5}(?:[.,]\d+)?(?![\d\-])|%')
+CERCA_DE_SOCIOS = 60
 
 
 def clave_titulo(texto):
@@ -79,13 +97,28 @@ def leer_titulo(valor):
     return titulo
 
 
+def cifra_de_socios(texto):
+    """La palabra del programa Socios que tiene una cifra cerca, o ``None``."""
+    plano = normalizar(texto)
+    for palabra in _SOCIOS.finditer(plano):
+        if _CIFRA.search(plano[max(0, palabra.start() - CERCA_DE_SOCIOS):palabra.end() + CERCA_DE_SOCIOS]):
+            return palabra.group(0)
+    return None
+
+
 def leer_contenido(valor, titulo):
     contenido = str(valor or '').strip()
     if not contenido:
         raise BrianError(f'Falta el contenido (la respuesta): qué debe decir el asistente sobre «{titulo}».')
-    if len(contenido) > MAX_CONTENIDO:
-        raise BrianError(f'El contenido admite hasta {MAX_CONTENIDO} letras (trae {len(contenido)}): parte el tema '
-                         'en dos entradas.')
+    if len(contenido) > MAX_RESPUESTA:
+        raise BrianError(f'El contenido admite hasta {MAX_RESPUESTA} letras (trae {len(contenido)}): el asistente no '
+                         'lee más de eso por entrada. Parte el tema en dos entradas.')
+    palabra = cifra_de_socios(contenido)
+    if palabra:
+        raise BrianError(f'El contenido habla de «{palabra}» con una cifra al lado. Las cifras del programa Socios '
+                         '(puntos, canjes, referidos) salen solas de las reglas del programa (puntos.json) en la '
+                         'entrada automática «socios»: no se escriben a mano, porque se desfasarían. Quita la cifra '
+                         '(p. ej. «pregunte sus puntos por aquí») o pide el cambio de la regla.')
     return contenido
 
 
@@ -121,9 +154,24 @@ class BrianHerramientasConocimiento(models.AbstractModel):
             fila['contenido_recortado'] = True
         if entrada.fuente in AUTOMATICAS:
             fila['se_arma_sola'] = f'Con {AUTOMATICAS[entrada.fuente]}: su contenido no se escribe a mano.'
+        if len(contenido) > MAX_CONOCIMIENTO:
+            fila['asistente_no_lee_todo'] = (f'Tiene {len(contenido)} letras y el asistente lee solo las primeras '
+                                             f'{MAX_CONOCIMIENTO}: lo de después no lo usa. Conviene partirla.')
         if completo and entrada.nota:
             fila['nota_interna'] = entrada.nota
         return fila
+
+    @api.model
+    def _conocimiento_avisos(self, entrada, datos, anterior=None):
+        """Lo que Gerencia debe saber tras escribir: el contenido que había (para volver atrás) y si la nota interna
+        dice que la entrada espera una aprobación."""
+        if anterior is not None and anterior != (entrada.contenido or ''):
+            datos['contenido_anterior'] = anterior
+        if entrada.activo and 'PENDIENTE' in (entrada.nota or '').upper():
+            datos['aviso'] = ('Ojo: la nota interna de esta entrada dice que está pendiente («'
+                              f'{(entrada.nota or "").strip()[:120]}»). Confirma con el dueño que el texto está '
+                              'aprobado antes de dejarla encendida.')
+        return datos
 
     @api.model
     def _conocimiento_abrir(self, entrada=None):
@@ -300,7 +348,8 @@ class BrianHerramientasConocimiento(models.AbstractModel):
             'como_preguntan': {'type': 'string', 'description': 'Cómo lo preguntan las clientas, separado por comas '
                                                                 '(se suma a lo que ya tenía): «envío hoy, delivery».'},
             'respuesta': {'type': 'string', 'description': f'Lo que Caleb debe contestar, tal cual lo dio Gerencia '
-                                                           f'(hasta {MAX_CONTENIDO} letras). Reemplaza la de antes.'},
+                                                           f'(hasta {MAX_RESPUESTA} letras; sin cifras de puntos ni '
+                                                           'de Socios). Reemplaza la de antes.'},
             # Pedido del jefe (2026-12-04, 2.1 y 2.4): enseñar desde la lista o la conversación la saca de la lista.
             'pregunta_id': {'type': 'integer', 'description': 'Opcional: la pregunta de Preguntas sin respuesta que '
                                                               'contesta (el id de preguntas_sin_respuesta).'},
@@ -338,6 +387,7 @@ class BrianHerramientasConocimiento(models.AbstractModel):
                 'mensaje': f'Listo: creé el tema «{entrada.titulo}» y {asistente} lo usa desde ya.',
                 'abrir': self._conocimiento_abrir(entrada)})
         entrada.check_access('write')
+        anterior = entrada.contenido or ''
         # Las formas de preguntar se SUMAN a las que ya tenía (sin repetir); quitar alguna es cambiar_conocimiento.
         etiquetas = None
         tenia = {clave_titulo(e) for e in (entrada.etiquetas or '').split(',') if e.strip()}
@@ -352,11 +402,11 @@ class BrianHerramientasConocimiento(models.AbstractModel):
         self._conocimiento_nota(entrada, self.env._(
             '📚 %(quien)s actualizó lo que sabe el asistente de este tema (por Brian): %(que)s.',
             quien=self.env.user.name, que=', '.join(cambios)))
-        return self._preguntas_al_ensenar(entrada, preguntas, {
+        return self._preguntas_al_ensenar(entrada, preguntas, self._conocimiento_avisos(entrada, {
             'accion': 'actualizada', 'cambios': cambios, 'entrada': self._conocimiento_fila(entrada, completo=True),
             'mensaje': f'Listo: ya había una entrada de «{entrada.titulo}» (id {entrada.id}) y la actualicé; '
                        f'{asistente} contesta con lo nuevo desde ya.',
-            'abrir': self._conocimiento_abrir(entrada)})
+            'abrir': self._conocimiento_abrir(entrada)}, anterior))
 
     @api.model
     def _conocimiento_del_tema(self, Conocimiento, tema):
@@ -430,7 +480,8 @@ class BrianHerramientasConocimiento(models.AbstractModel):
             'entrada': {'type': 'string', 'description': 'El id de la entrada (p. ej. 12) o su título exacto.'},
             'titulo': {'type': 'string', 'description': 'El título nuevo.'},
             'contenido': {'type': 'string', 'description': f'El contenido nuevo completo (reemplaza al de ahora; '
-                                                           f'hasta {MAX_CONTENIDO} letras).'},
+                                                           f'hasta {MAX_RESPUESTA} letras; sin cifras de puntos ni '
+                                                           'de Socios).'},
             'etiquetas': {'type': 'string', 'description': 'Las etiquetas nuevas, separadas por comas (reemplazan a '
                                                            'las de ahora; vacío las quita).'},
             'activo': {'type': 'boolean', 'description': 'false la apaga (el asistente deja de usarla); true la '
@@ -450,6 +501,7 @@ class BrianHerramientasConocimiento(models.AbstractModel):
         Conocimiento = self._conocimiento_modelo('write')
         registro = self._conocimiento_entrada(Conocimiento, entrada)
         registro.check_access('write')
+        anterior = registro.contenido or ''
         if contenido is not None and registro.fuente in AUTOMATICAS:
             raise BrianError(f'«{registro.titulo}» se arma sola con {AUTOMATICAS[registro.fuente]}: su contenido no '
                              'se cambia a mano (cambia esos datos). Sí puedes apagarla o encenderla (activo) o '
@@ -474,5 +526,6 @@ class BrianHerramientasConocimiento(models.AbstractModel):
         else:
             mensaje = 'Listo: el asistente ya contesta con lo nuevo.' if registro.activo \
                 else 'Listo. Ojo: está apagada; el asistente no la usa hasta encenderla (activo=true).'
-        return {'cambiado': True, 'cambios': cambios, 'entrada': self._conocimiento_fila(registro, completo=True),
-                'mensaje': mensaje, 'abrir': self._conocimiento_abrir(registro)}
+        return self._conocimiento_avisos(registro, {
+            'cambiado': True, 'cambios': cambios, 'entrada': self._conocimiento_fila(registro, completo=True),
+            'mensaje': mensaje, 'abrir': self._conocimiento_abrir(registro)}, anterior)

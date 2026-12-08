@@ -5,10 +5,10 @@ solo Gerencia, como quien pide (sin sudo), con nota «por Brian» en el historia
 crea o actualiza el tema; ``borrar_conocimiento`` solo APAGA (reversible). Las automáticas (``socios`` y ``tienda``) se
 apagan y se encienden, pero su contenido no se escribe. Los textos de las pruebas son inventados."""
 from odoo.exceptions import AccessError
-from odoo.tests import tagged
+from odoo.tests import new_test_user, tagged
 
-from ..models.conocimiento import MAX_CONTENIDO
-from ..models.herramientas_conocimiento import MAX_ENTRADAS, MAX_LETRAS_LISTA
+from ..models.herramientas_conocimiento import MAX_ENTRADAS, MAX_LETRAS_LISTA, MAX_RESPUESTA
+from ..models.herramientas_juan import MAX_CONOCIMIENTO
 from .common import JuanCase
 
 HERRAMIENTAS = ('ver_conocimiento', 'ensenar_a_caleb', 'cambiar_conocimiento', 'borrar_conocimiento')
@@ -214,13 +214,13 @@ class TestConocimientoPorBrian(JuanCase):
         antes = Conocimiento.search_count([])
         self.assertIn('Falta el contenido', self.error(self.brian('ensenar_a_caleb', {
             'tema': 'Zzvacía', 'respuesta': '   \n '})))
-        self.assertIn(str(MAX_CONTENIDO), self.error(self.brian('ensenar_a_caleb', {
-            'tema': 'Zzlarga', 'respuesta': 'x' * (MAX_CONTENIDO + 1)})))
+        self.assertIn(str(MAX_RESPUESTA), self.error(self.brian('ensenar_a_caleb', {
+            'tema': 'Zzlarga', 'respuesta': 'x' * (MAX_RESPUESTA + 1)})))
         self.assertIn('tema', self.error(self.brian('ensenar_a_caleb', {'respuesta': 'Sin tema'})))
         self.assertIn('comas', self.error(self.brian('ensenar_a_caleb', {
             'tema': 'Zzrara', 'respuesta': 'x', 'como_preguntan': {'a': 1}})))
         self.assertEqual(Conocimiento.search_count([]), antes)
-        self.ok(self.brian('ensenar_a_caleb', {'tema': 'Zzjusta', 'respuesta': 'x' * MAX_CONTENIDO}))
+        self.ok(self.brian('ensenar_a_caleb', {'tema': 'Zzjusta', 'respuesta': 'x' * MAX_RESPUESTA}))
 
     # ------------------------------------------------------------------
     # borrar_conocimiento
@@ -340,6 +340,94 @@ class TestConocimientoPorBrian(JuanCase):
         self.assertIn('varias', error)
         self.assertIn(str(uno.id), error)
         self.assertIn(str(dos.id), error)
-        self.assertIn(str(MAX_CONTENIDO), self.error(self.brian('cambiar_conocimiento', {
-            'entrada': str(uno.id), 'contenido': 'x' * (MAX_CONTENIDO + 1)})))
+        self.assertIn(str(MAX_RESPUESTA), self.error(self.brian('cambiar_conocimiento', {
+            'entrada': str(uno.id), 'contenido': 'x' * (MAX_RESPUESTA + 1)})))
         self.assertEqual(uno.contenido, 'Texto de prueba')
+
+    # ------------------------------------------------------------------
+    # Los cuidados de la revisión (2026-12-08, traídos de D'CASA)
+    # ------------------------------------------------------------------
+
+    def test_no_escribe_mas_de_lo_que_el_asistente_lee(self):
+        """El asistente lee solo las primeras MAX_CONOCIMIENTO letras de cada entrada: por Brian no se escribe más, y
+        si una entrada de la pantalla se pasa, ver_conocimiento lo avisa."""
+        self.assertLessEqual(MAX_RESPUESTA, MAX_CONOCIMIENTO)
+        error = self.error(self.brian('ensenar_a_caleb', {'tema': 'Zzlarga',
+                                                          'respuesta': 'x' * (MAX_CONOCIMIENTO + 1)}))
+        self.assertIn('el asistente no lee más', error)
+        larga = self.entrada(titulo='Zzlarga de la pantalla', contenido='x' * (MAX_CONOCIMIENTO + 10))
+        fila = self.ok(self.brian('ver_conocimiento', {'buscar': str(larga.id)}))['entradas'][0]
+        self.assertIn(str(MAX_CONOCIMIENTO), fila['asistente_no_lee_todo'])
+        corta = self.entrada(titulo='Zzcorta')
+        self.assertNotIn('asistente_no_lee_todo', self.ok(self.brian('ver_conocimiento', {
+            'buscar': str(corta.id)}))['entradas'][0])
+
+    def test_no_escribe_cifras_de_socios(self):
+        """Las cifras del programa Socios salen solas de puntos.json (regla 1 de Socios): no se escriben a mano."""
+        Conocimiento = self.env['dcasa.conocimiento']
+        antes = Conocimiento.search_count([])
+        for texto in ('Por cada $1 de compra gana 1 punto.', 'Las socias tienen 10 % de descuento.',
+                      'Los socios tienen 10 % de descuento.', 'El canje empieza desde 500 pts.',
+                      'Su referido le da 5.000 puntos.'):
+            with self.subTest(texto=texto):
+                self.assertIn('puntos.json', self.error(self.brian('ensenar_a_caleb', {
+                    'tema': 'Zzsocios a mano', 'respuesta': texto})))
+        self.assertEqual(Conocimiento.search_count([]), antes)
+        entrada = self.entrada(titulo='Zzsocios')
+        self.assertIn('puntos.json', self.error(self.brian('cambiar_conocimiento', {
+            'entrada': str(entrada.id), 'contenido': 'Gane 2 puntos por dólar.'})))
+        self.assertEqual(entrada.contenido, 'Texto de prueba')
+        # Sin cifra del programa sí: hablar de Socios, un teléfono, «puntos de entrega» o un precio de envío.
+        for texto in ('Para ser socio escríbanos al 6123-4567 y pregunte sus puntos por aquí.',
+                      'Tenemos 2 puntos de entrega en Arraiján.', 'El envío a Arraiján cuesta $5.'):
+            with self.subTest(texto=texto):
+                self.ok(self.brian('cambiar_conocimiento', {'entrada': str(entrada.id), 'contenido': texto}))
+
+    def test_devuelve_el_contenido_anterior_para_volver_atras(self):
+        entrada = self.entrada(titulo='Zzhorario', contenido='Contestamos desde las 9.')
+        datos = self.ok(self.brian('cambiar_conocimiento', {
+            'entrada': str(entrada.id), 'contenido': 'Contestamos desde las 8.'}))
+        self.assertEqual(datos['contenido_anterior'], 'Contestamos desde las 9.')
+        datos = self.ok(self.brian('ensenar_a_caleb', {'tema': 'zzhorario', 'respuesta': 'Contestamos desde las 10.'}))
+        self.assertEqual(datos['contenido_anterior'], 'Contestamos desde las 8.')
+        self.assertEqual(entrada.contenido, 'Contestamos desde las 10.')
+        datos = self.ok(self.brian('cambiar_conocimiento', {'entrada': str(entrada.id), 'etiquetas': 'hora'}))
+        self.assertNotIn('contenido_anterior', datos, 'sin cambiar el contenido no hace falta')
+
+    def test_avisa_si_la_entrada_espera_una_aprobacion(self):
+        """Una entrada con la nota «PENDIENTE…» avisa al encenderla o al enseñarla."""
+        pendiente = self.entrada(titulo='Zzgarantía', activo=False, nota='PENDIENTE DE APROBACIÓN DEL DUEÑO')
+        datos = self.ok(self.brian('cambiar_conocimiento', {'entrada': str(pendiente.id), 'activo': True}))
+        self.assertIn('pendiente', datos['aviso'])
+        self.assertTrue(pendiente.activo)
+        datos = self.ok(self.brian('ensenar_a_caleb', {'tema': 'Zzgarantía', 'respuesta': 'Cambio en 7 días.'}))
+        self.assertIn('aviso', datos)
+        sin_nota = self.entrada(titulo='Zzsin nota', activo=False)
+        self.assertNotIn('aviso', self.ok(self.brian('cambiar_conocimiento', {
+            'entrada': str(sin_nota.id), 'activo': True})))
+
+    def test_un_agente_de_ia_no_cambia_lo_que_sabe_el_asistente(self):
+        """Aunque sea de Gerencia y se le abran las herramientas por el parámetro, un agente de IA solo LEE el
+        conocimiento: lo que el asistente les dice a las clientas lo cambia una persona."""
+        agente = new_test_user(self.env, login='zz_agente_conocimiento', name='Agente Conocimiento',
+                               groups='base.group_user,sales_team.group_sale_manager,dcasa_brian.group_agente_ia')
+        self.assertTrue(agente._brian_es_agente())
+        self.env['ir.config_parameter'].sudo().set_param('dcasa_brian.herramientas_agentes', ', '.join(HERRAMIENTAS))
+        entrada = self.entrada(titulo='Zzhorario de envíos')
+        nombres = {h['name'] for h in self.env['brian.herramientas'].with_user(agente).catalogo()}
+        self.assertIn('ver_conocimiento', nombres)
+        self.assertFalse({'ensenar_a_caleb', 'cambiar_conocimiento', 'borrar_conocimiento'} & nombres)
+        for nombre, argumentos in (('ensenar_a_caleb', {'tema': 'Zzde agente', 'respuesta': 'x'}),
+                                   ('cambiar_conocimiento', {'entrada': str(entrada.id), 'contenido': 'x'}),
+                                   ('borrar_conocimiento', {'entrada': str(entrada.id)})):
+            with self.subTest(herramienta=nombre):
+                self.assertIn('no tienes permiso', self.error(self.brian(nombre, argumentos, agente)))
+        self.assertEqual((entrada.contenido, entrada.activo), ('Texto de prueba', True))
+        self.assertFalse(self.env['dcasa.conocimiento'].search([('titulo', '=', 'Zzde agente')]))
+        # El motivo, el mismo que da la política si alguna vez se llegara a ejecutar.
+        Agentes = self.env['brian.agentes']
+        spec = self.env['brian.herramientas']._todas()['ensenar_a_caleb']
+        self.assertIn('no cambia lo que sabe el asistente', Agentes.motivo_bloqueo(spec, {}))
+        for nombre in ('ensenale_a_caleb', 'ensenar_a_andres', 'cambiar_conocimiento_web', 'borrar_conocimiento'):
+            self.assertTrue(Agentes.motivo_bloqueo({'nombre': nombre, 'nivel': 'construccion'}), nombre)
+        self.assertEqual(Agentes.motivo_bloqueo({'nombre': 'ver_conocimiento', 'nivel': 'lectura'}), '')
