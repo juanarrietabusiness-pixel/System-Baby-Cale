@@ -356,9 +356,12 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   pisa sin `reemplazar=true`, repetir no cambia nada, `solo_revisar` para mirar antes). Los datos (1.264 clientas con algo
   útil, sin la base de la dueña sin respuesta ni los que no son clientas, sin montos) se armaron fuera del repositorio
   desde la exportación del 2-dic y se cargan con un programa que llama al MCP con una clave temporal.
-- **Lo de arriba sale junto (2026-12-07):** agentes, historial y la transferencia del 2026-12-04 (con el campo vacío, Caleb
-  pasa la transferencia a una persona, como pide la entrada 13 del conocimiento). El arranque actualiza todos los módulos
-  cuando cambia la versión de la app: no hace falta subir la versión de cada módulo.
+- **Lo de arriba está en producción desde el 2026-12-08 (c26b681):** agentes, historial y la transferencia del 2026-12-04
+  (con el campo vacío, Caleb pasa la transferencia a una persona, como pide la entrada 13 del conocimiento). CI con
+  staging en verde; Odoo y el Worker de Juan subidos; `/dcasa/salud` ok con la base al día. El arranque actualiza todos
+  los módulos cuando cambia la versión de la app: no hace falta subir la versión de cada módulo. **El historial no está
+  cargado:** el 2026-12-08 el dueño no dio la clave temporal (no se vuelve a pedir; si la quiere dar, va como secreto de
+  red del host `babycaleb.com` en los ajustes del entorno, y el programa está listo).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
@@ -366,9 +369,9 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 
 1. **Hecho:** conocimiento por MCP en producción (a988355) y cargadas el 2026-12-07 las 4 entradas aprobadas («Formas
    de pago» la reescribió el dueño ese día).
-2. **Agentes de IA de D'CASA (programado y probado, 2026-12-07; va con el despliegue de agentes e historial):** solo la
-   capa de agentes (ver «Estado»).
-3. **Historial del sistema viejo en la ficha (programado y probado; después del despliegue, cargar las 32 tandas):**
+2. **Hecho (en producción el 2026-12-08):** agentes de IA de D'CASA, solo la capa de agentes (ver «Estado»).
+3. **Historial del sistema viejo en la ficha (en producción el 2026-12-08; falta cargar las 32 tandas, sin clave por
+   ahora):**
    campo en la ficha, Caleb lo ve como dato, `ver_cliente` lo
    muestra y la herramienta `importar_historial` (Gerencia) lo carga. Armado fuera del repositorio: 1,264 clientas con algo
    útil (sin la base de la dueña sin respuesta ni los que no son clientas).
@@ -431,6 +434,19 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      vendedora» (2026-12-02) y contra «detalles del interior: la dueña» (2026-12-04); 2.5 contra «lo responde la dueña,
      Caleb lo pasa» (2026-12-04): se puede cumplir anotándolo en 2.4 y avisando a la dueña sin quitarle la conversación
      a Caleb.
+   - **Pedido del dueño del 2026-12-08 (factura, contabilidad, Telegram y MCP), cruzado con este lote:** ya estaban aquí
+     el botón de validar el pago desde Telegram (1.2, 1.3, 1.5), mandar la factura por WhatsApp (1.3) y los duplicados
+     (1.10). **Choca y lo decide el dueño:** pide que la factura lleve productos **y** envío, y que el envío no cuente
+     como venta (lo cobrado se debe al motorizado y se le paga como a un proveedor); 1.3 y lo del 2026-12-07 decían que
+     el envío no se factura. Propuesta: la línea de envío va a una cuenta de pasivo («envíos por pagar al motorizado»),
+     no a ventas, y el pago al motorizado se registra contra ella; necesita el visto bueno de la contadora y el plan se
+     muestra antes. **La salida de bodega siempre la valida una persona** (1.3 decía «stock descontado»: el código del
+     ayudante no la valida; se confirma con prueba). Revisado en producción el 2026-12-08: las «entregas que esperan
+     pago o abono» son S00046 y S00050, ventas de Caleb confirmadas sin pago ni factura; siguen «por entregar» (la
+     bodega no se descontó, solo quedó apartado). **Nuevo, fuera del lote:** menús con botones en Telegram (facturar,
+     cotizar, inventario, conocimiento, gastos) con menos preguntas, notas de voz del equipo en Telegram, que Caleb
+     haga solo el seguimiento que propone Sofía (con interruptor), auditar el conocimiento (entradas que se pisan) y
+     entender los estados sin paneles nuevos. Todo con su herramienta MCP.
 5. **Lo que falta del lado del dueño:** reiniciar el puente (*Conexiones › Reiniciar*, sin QR), pegar el enlace de
    Yappy en *Ajustes de Juan › Enlace de pago*, pegar los datos de transferencia cuando exista el campo y apagar las
    respuestas automáticas de WhatsApp Business.
