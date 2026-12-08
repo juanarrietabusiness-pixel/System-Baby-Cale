@@ -1,5 +1,5 @@
 // Un canal de mentira: guarda lo que el bot le manda al cliente.
-import { EnvioParcialError, type AdaptadorCanal, type Capacidades, type CanalId, type ComentarioEntrante, type RespuestasAComentarios, type ResultadoEnvio, type ResultadoWebhook, type Saliente } from "../../src/canales/tipos";
+import { EnvioDudosoError, EnvioParcialError, type AdaptadorCanal, type Capacidades, type CanalId, type ComentarioEntrante, type RespuestasAComentarios, type ResultadoEnvio, type ResultadoWebhook, type Saliente } from "../../src/canales/tipos";
 
 export class CanalFalso implements AdaptadorCanal {
   canales: readonly CanalId[];
@@ -11,6 +11,12 @@ export class CanalFalso implements AdaptadorCanal {
   orden: string[] = [];
   /** Cuántos envíos fallan antes de funcionar. */
   fallar = 0;
+  /**
+   * Cuántos envíos terminan «sin saber si salió» (`EnvioDudosoError`, 3.4): el canal no contestó a tiempo. Con `dudosoSale`, el mensaje
+   * sí le llegó al cliente (queda en `salidas`), como cuando el contenedor del puente se cae después de mandarlo.
+   */
+  dudoso = 0;
+  dudosoSale = true;
   /** Lo que dice el error de un envío que falla (para probar que /salud no repite direcciones ni claves). */
   motivoDeFallo = "el canal falló";
   cap: Capacidades = { imagenes: true, documentos: true, ventana24h: false, maxTexto: 3500 };
@@ -84,6 +90,11 @@ export class CanalFalso implements AdaptadorCanal {
       const parte: Saliente = { ...salida, burbujas: salida.burbujas.slice(0, corte.burbujas), medios: salida.medios.slice(0, corte.medios ?? 0) };
       this.salidas.push(parte);
       throw new EnvioParcialError("el canal se cortó a la mitad", { burbujas: parte.burbujas.length, medios: parte.medios.length, ids: parte.burbujas.map(() => `m${++this.n}`) });
+    }
+    if (this.dudoso > 0) {
+      this.dudoso--;
+      if (this.dudosoSale) this.salidas.push(salida);
+      throw new EnvioDudosoError("el canal no contestó a tiempo");
     }
     if (this.fallar > 0) {
       this.fallar--;

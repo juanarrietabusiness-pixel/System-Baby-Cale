@@ -15,7 +15,7 @@ import type { ModelMessage } from "ai";
 import { atiendeEntrante, canalActivo, CONFIG_POR_DEFECTO, dentroDeHorario, diaDelNegocio, mesDelNegocio, porQueNoContesta, type Config } from "../config";
 import type { AdaptadorCanal, CanalId, CitaEntrante, ComentarioEntrante, Entrante, MedioSaliente, Saliente } from "../canales/tipos";
 import { VIDA_DE_UN_COMENTARIO_MS } from "../canales/metaComentarios";
-import { EnvioParcialError, enlaceDeMedio, partirPorLargo, sinNegritas } from "../canales/tipos";
+import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sinNegritas } from "../canales/tipos";
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { noQuiereSeguimiento, pideUnaPersona } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
@@ -28,7 +28,7 @@ import { Bandeja, Cola, Comentarios, crearEsquema, Fotos, Kv, Medios, Mensajes, 
 import { DESCANSO_POR_REPETIDO_MS, DESCANSO_POR_TOPE_MS, esRepetido, MIRAR_ATRAS, superaTopeDiario, TOPE_DIARIO_POR_DEFECTO } from "./antispam";
 import { partirEnBurbujas } from "./burbujas";
 import { clasePorReglas, clasificarConIa, notaDelTurnoDeComentario, pareceQueja, textoPublico, unSoloMensaje, type ClaseDeComentario } from "./comentarios";
-import { cifrasDeTexto, consultaPrevia, construirHerramientas, RegistroDelTurno, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
+import { ARMAN_LA_COTIZACION, cifrasDeTexto, consultaPrevia, construirHerramientas, RegistroDelTurno, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
 import { consultasComoTexto, correrTurno, elegirNivel, rondasDeHerramientas, type ConsultaDelTurno, type EntradaDelTurno, type SalidaDelTurno } from "./modelo";
 import { planDeIntentos, type FabricaDeModelos, type ProveedorIa, type SeleccionDeModelo } from "./proveedores";
 import { aplicarTope, costoDe, sumarUso, USO_VACIO, type Nivel, type Uso } from "./precios";
@@ -194,7 +194,8 @@ interface ProgresoDeEnvio {
 
 /** El estado de un envío de Odoo, recordado por su `id_envio`: saliendo, cortado a medias o terminado. */
 interface EnvioRecordado {
-  e: "curso" | "parcial" | "listo";
+  /** «dudoso»: el canal no contestó a tiempo y quizás sí salió (3.4): un reintento de Odoo no lo manda otra vez. */
+  e: "curso" | "parcial" | "listo" | "dudoso";
   ts: number;
   b: number;
   m: number;
@@ -203,6 +204,9 @@ interface EnvioRecordado {
   id?: string;
 }
 const PREFIJO_ID_ENVIO = "ide:";
+/** Lo que se le contesta a Odoo cuando no se sabe si su mensaje salió: no se manda otra vez (3.4). */
+const MENSAJE_ENVIO_DUDOSO =
+  "No se sabe si este mensaje le llegó al cliente (el canal no contestó a tiempo): no se manda otra vez para no repetírselo. Revise el chat y, si no le llegó, escríbale de nuevo.";
 
 /** Un adjunto como se guarda en la copia de trabajo: el de Odoo más lo que se leyó de la imagen (esto NO viaja a Odoo). */
 type AdjuntoLocal = AdjuntoOdoo & { lectura?: LecturaImagen; sticker?: true };
@@ -2337,6 +2341,7 @@ export class MotorConversacion {
       marca: marcaDe(cfg.nombre_publico),
       frasesDeLaTienda: registro.frases,
       enlacePago: cfg.enlace_pago_yappy,
+      enlacesPortal: registro.enlacesPortal,
       datosTransferencia: cfg.datos_transferencia,
       mismoDia: registro.mismoDia,
       hayParecidos: registro.hayParecidos,
@@ -2432,7 +2437,7 @@ export class MotorConversacion {
     for (const pin of new Set(pend.flatMap((p) => pinesEscritos(p.texto)))) this.mensajes.redactar(pin, MARCA_PIN);
     if (registro.pasoAVendedora) this.kv.poner("pausa_hasta", this.deps.ahora() + cfg.pausa_por_defecto_minutos * 60_000);
     // Cuándo se armó (o se le sumó el envío a) la última cotización: lo que cambie el cliente después pide volver a cotizar.
-    if (registro.llamadas.some((l) => l.ok && (l.nombre === "cotizar" || l.nombre === "agregar_envio"))) this.kv.poner("cotizado_el", this.deps.ahora());
+    if (registro.llamadas.some((l) => l.ok && ARMAN_LA_COTIZACION.has(l.nombre))) this.kv.poner("cotizado_el", this.deps.ahora());
   }
 
   private async anotarGasto(mes: string, modelo: string, uso: Uso, cfg: Config): Promise<void> {
@@ -2468,18 +2473,22 @@ export class MotorConversacion {
   private async alFallarElEnvio(cfg: Config, ids: number[], e: unknown, ultimoIdAntes: number): Promise<void> {
     const ahora = this.deps.ahora();
     const algoSalio = this.mensajes.ultimos(10).some((f) => f.id > ultimoIdAntes && f.rol === "bot");
+    // Quizás sí salió (el canal no contestó a tiempo): volver a contestar podría repetirle el mensaje (3.4). Lo revisa una persona.
+    const dudoso = e instanceof EnvioDudosoError;
     const fallos = this.kv.sumar("fallos_envio");
     this.log("error", `la respuesta estaba lista pero no salió por el canal (${fallos})`, motivoDeEnvio(e));
-    if (!algoSalio && fallos <= REINTENTOS_DE_IA.length) {
+    if (!algoSalio && !dudoso && fallos <= REINTENTOS_DE_IA.length) {
       this.mensajes.marcarPendientes(ids, true);
       this.kv.poner("t_rafaga", ahora + REINTENTOS_DE_IA[fallos - 1]);
       return;
     }
     this.kv.poner("fallos_envio", 0);
-    if (algoSalio && !this.kv.numero("bienvenida")) this.kv.poner("bienvenida", ahora);
+    if ((algoSalio || dudoso) && !this.kv.numero("bienvenida")) this.kv.poner("bienvenida", ahora);
     const motivo = algoSalio
       ? "La respuesta del asistente se envió a medias: el canal falló. Revisar la conversación y escribirle al cliente."
-      : "El canal no dejó entregar la respuesta del asistente. Atender a mano.";
+      : dudoso
+        ? "No se sabe si la respuesta del asistente le llegó al cliente (el canal no contestó a tiempo). Revisar el chat antes de escribirle."
+        : "El canal no dejó entregar la respuesta del asistente. Atender a mano.";
     this.cola.agregar("herramienta", { nombre: "pasar_a_vendedora", argumentos: { motivo } }, ahora);
     this.kv.poner("pausa_hasta", ahora + cfg.pausa_por_defecto_minutos * 60_000);
   }
@@ -2597,7 +2606,8 @@ export class MotorConversacion {
         }
       }
       o.alAvanzar?.(progreso);
-      if (fallo === null || intento >= 1) break;
+      // Si no se sabe si salió (`EnvioDudosoError`), otro intento podría repetírselo al cliente (3.4): no se reintenta.
+      if (fallo === null || intento >= 1 || fallo instanceof EnvioDudosoError) break;
       await this.deps.dormir(1500);
     }
 
@@ -2680,6 +2690,8 @@ export class MotorConversacion {
     if (previo?.e === "curso" && this.deps.ahora() - previo.ts < ENVIO_EN_CURSO_MS) {
       throw new Error("Ese mensaje ya se está enviando: se reintenta en un momento.");
     }
+    // Quizás ya le llegó (el canal no contestó a tiempo): otra vez podría repetírselo al cliente (3.4, el recordatorio de pago repetido).
+    if (previo?.e === "dudoso") throw new EnvioDudosoError(MENSAJE_ENVIO_DUDOSO);
 
     // Se marca «saliendo» ANTES de cualquier espera: dos peticiones iguales que llegan casi juntas no pueden pasar las dos.
     // Un envío cortado a la mitad sigue donde se quedó: lo que ya salió no se repite.
@@ -2725,6 +2737,10 @@ export class MotorConversacion {
         alTerminar: (p) => (partes = p),
       });
     } catch (err) {
+      if (err instanceof EnvioDudosoError && idEnvio) {
+        recordar("dudoso");
+        throw new EnvioDudosoError(MENSAJE_ENVIO_DUDOSO);
+      }
       if (progreso.burbujas + progreso.medios > 0) recordar("parcial");
       else if (idEnvio) this.kv.poner(`${PREFIJO_ID_ENVIO}${idEnvio}`, null);
       throw err;
@@ -2742,7 +2758,7 @@ export class MotorConversacion {
     if (!crudo) return null;
     try {
       const v = JSON.parse(crudo) as Partial<EnvioRecordado>;
-      if ((v.e !== "curso" && v.e !== "parcial" && v.e !== "listo") || typeof v.ts !== "number") return null;
+      if ((v.e !== "curso" && v.e !== "parcial" && v.e !== "listo" && v.e !== "dudoso") || typeof v.ts !== "number") return null;
       return { e: v.e, ts: v.ts, b: Number(v.b) || 0, m: Number(v.m) || 0, ids: Array.isArray(v.ids) ? v.ids.filter((x): x is string => typeof x === "string") : [], ...(typeof v.id === "string" ? { id: v.id } : {}) };
     } catch {
       return null;
@@ -2882,10 +2898,15 @@ export class MotorConversacion {
     if (this.kv.bandera("sin_seguimiento")) return cierra("descartado", "el cliente pidió que no lo contacten");
     // Si la redacción tardó más que el reclamo, otro pedido pudo enviarlo mientras tanto.
     if (this.deps.sql.uno("SELECT 1 AS x FROM seguimientos WHERE clave = ?", clave)) return { ok: true, resultado: "descartado", motivo: "ya se envió este seguimiento" };
+    // Candado (3.4): el mismo texto que el bot acaba de mandar no sale otra vez.
+    const burbujasDelSeguimiento = partirEnBurbujas(texto, { maxBurbujas: 2 });
+    if (repiteLoUltimoDelBot(burbujasDelSeguimiento, this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO))) return cierra("descartado", "repetía lo último que le dijo el asistente");
 
     try {
-      await this.emitir({ burbujas: partirEnBurbujas(texto, { maxBurbujas: 2 }), medios: [], autor: "bot", registrar: true, modelo });
+      await this.emitir({ burbujas: burbujasDelSeguimiento, medios: [], autor: "bot", registrar: true, modelo });
     } catch (err) {
+      // Quizás sí salió (el canal no contestó a tiempo): se da por hecho, así el mismo seguimiento no se le manda dos veces (3.4).
+      if (err instanceof EnvioDudosoError) this.deps.sql.correr("INSERT OR REPLACE INTO seguimientos (clave, ts) VALUES (?, ?)", clave, ahora);
       return { ok: false, error: `no se pudo enviar: ${err instanceof Error ? err.message : String(err)}` };
     }
     this.deps.sql.correr("INSERT OR REPLACE INTO seguimientos (clave, ts) VALUES (?, ?)", clave, ahora);
