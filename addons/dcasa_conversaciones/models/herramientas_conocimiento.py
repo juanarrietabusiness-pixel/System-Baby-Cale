@@ -292,39 +292,51 @@ class BrianHerramientasConocimiento(models.AbstractModel):
 
     @herramienta(
         nombre='ensenar_a_caleb',
-        descripcion='Le enseña un tema a Caleb, el asistente de clientes: si ya hay una entrada de ese tema en '
-                    'Conocimiento del bot (activa o apagada), la actualiza y la enciende; si no, la crea. Caleb la usa '
-                    'al instante.',
+        descripcion='Le enseña un tema a Caleb, el asistente de clientes: actualiza la entrada de ese tema en '
+                    'Conocimiento del bot (y la enciende) o la crea; la usa al instante. Con pregunta_id o '
+                    'conversacion, lo pendiente sale de Preguntas sin respuesta.',
         parametros={
             'tema': {'type': 'string', 'description': 'El tema, que es el título de la entrada: «Horario de envíos».'},
             'como_preguntan': {'type': 'string', 'description': 'Cómo lo preguntan las clientas, separado por comas '
                                                                 '(se suma a lo que ya tenía): «envío hoy, delivery».'},
             'respuesta': {'type': 'string', 'description': f'Lo que Caleb debe contestar, tal cual lo dio Gerencia '
                                                            f'(hasta {MAX_CONTENIDO} letras). Reemplaza la de antes.'},
+            # Pedido del jefe (2026-12-04, 2.1 y 2.4): enseñar desde la lista o la conversación la saca de la lista.
+            'pregunta_id': {'type': 'integer', 'description': 'Opcional: la pregunta de Preguntas sin respuesta que '
+                                                              'contesta (el id de preguntas_sin_respuesta).'},
+            'conversacion': {'type': 'integer', 'description': 'Opcional: la conversación donde lo preguntaron; lo '
+                                                               'pendiente de esa conversación sale de la lista.'},
         },
         requeridos=['tema', 'respuesta'],
         nivel='construccion', categoria='ventas', grupos=GERENCIA,
         ejemplos=['enséñale a Caleb que los envíos salen de lunes a sábado → ensenar_a_caleb(tema="Días de envío", '
-                  'como_preguntan="qué días envían, envían sábado", respuesta=…)'],
+                  'como_preguntan="qué días envían, envían sábado", respuesta=…)',
+                  'en la 21 dile que somos 100 % en línea y apréndelo → responder_conversacion(conversacion=21, '
+                  'texto=…, que_siga_el_asistente=true) y ensenar_a_caleb(tema="Tienda 100 % en línea", respuesta=…, '
+                  'conversacion=21)'],
     )
-    def _h_ensenar_a_caleb(self, tema, respuesta, como_preguntan=None):
+    def _h_ensenar_a_caleb(self, tema, respuesta, como_preguntan=None, pregunta_id=None, conversacion=None):
         Conocimiento = self._conocimiento_modelo('write')
         Conocimiento.check_access('create')
         tema = leer_titulo(tema)
         respuesta = leer_contenido(respuesta, tema)
         nuevas = leer_etiquetas(como_preguntan) if como_preguntan is not None else ''
+        preguntas = self._preguntas_para_ensenar(pregunta_id, conversacion)   # se valida antes de escribir nada
         asistente = self._conocimiento_asistente()
         entrada = self._conocimiento_del_tema(Conocimiento, tema)
         if not entrada:
             entrada = Conocimiento.create({
                 'titulo': tema, 'contenido': respuesta, 'etiquetas': nuevas or False,
                 'fuente': 'manual', 'activo': True,
+                # «Nació de la pregunta» (la deja atendida y enlazada) cuando es una sola.
+                'pregunta_id': preguntas.id if len(preguntas) == 1 else False,
             })
             self._conocimiento_nota(entrada, self.env._(
                 '📚 %(quien)s le enseñó este tema al asistente (por Brian).', quien=self.env.user.name))
-            return {'accion': 'creada', 'entrada': self._conocimiento_fila(entrada, completo=True),
-                    'mensaje': f'Listo: creé el tema «{entrada.titulo}» y {asistente} lo usa desde ya.',
-                    'abrir': self._conocimiento_abrir(entrada)}
+            return self._preguntas_al_ensenar(entrada, preguntas, {
+                'accion': 'creada', 'entrada': self._conocimiento_fila(entrada, completo=True),
+                'mensaje': f'Listo: creé el tema «{entrada.titulo}» y {asistente} lo usa desde ya.',
+                'abrir': self._conocimiento_abrir(entrada)})
         entrada.check_access('write')
         # Las formas de preguntar se SUMAN a las que ya tenía (sin repetir); quitar alguna es cambiar_conocimiento.
         etiquetas = None
@@ -333,16 +345,18 @@ class BrianHerramientasConocimiento(models.AbstractModel):
             etiquetas = leer_etiquetas(', '.join(p for p in (entrada.etiquetas or '', nuevas) if p))
         valores, cambios = self._conocimiento_cambios(entrada, None, respuesta, etiquetas, True)
         if not valores:
-            return {'accion': 'sin_cambios', 'entrada': self._conocimiento_fila(entrada),
-                    'mensaje': f'{asistente[:1].upper()}{asistente[1:]} ya lo sabía así: no cambié nada.'}
+            return self._preguntas_al_ensenar(entrada, preguntas, {
+                'accion': 'sin_cambios', 'entrada': self._conocimiento_fila(entrada),
+                'mensaje': f'{asistente[:1].upper()}{asistente[1:]} ya lo sabía así: no cambié nada.'})
         entrada.write(valores)
         self._conocimiento_nota(entrada, self.env._(
             '📚 %(quien)s actualizó lo que sabe el asistente de este tema (por Brian): %(que)s.',
             quien=self.env.user.name, que=', '.join(cambios)))
-        return {'accion': 'actualizada', 'cambios': cambios, 'entrada': self._conocimiento_fila(entrada, completo=True),
-                'mensaje': f'Listo: ya había una entrada de «{entrada.titulo}» (id {entrada.id}) y la actualicé; '
-                           f'{asistente} contesta con lo nuevo desde ya.',
-                'abrir': self._conocimiento_abrir(entrada)}
+        return self._preguntas_al_ensenar(entrada, preguntas, {
+            'accion': 'actualizada', 'cambios': cambios, 'entrada': self._conocimiento_fila(entrada, completo=True),
+            'mensaje': f'Listo: ya había una entrada de «{entrada.titulo}» (id {entrada.id}) y la actualicé; '
+                       f'{asistente} contesta con lo nuevo desde ya.',
+            'abrir': self._conocimiento_abrir(entrada)})
 
     @api.model
     def _conocimiento_del_tema(self, Conocimiento, tema):

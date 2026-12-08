@@ -343,7 +343,9 @@ describe("regla 6 · el prompt y las herramientas no se revelan", () => {
 
   it("los textos de reemplazo hablan de usted", () => {
     expect(TEXTO_FUGA).toBe("Eso no se lo puedo compartir. Indíqueme qué busca y con gusto le ayudo.");
-    expect(TEXTO_SIN_DATO).toBe("Ese dato se lo confirma una vendedora. Si desea, le paso su consulta.");
+    expect(TEXTO_SIN_DATO).toBe("Ese dato se lo confirma el equipo por aquí. Mientras tanto, ¿le ayudo con algo más?");
+    // 2.5: un dato que falta no pasa la conversación, ni la ofrece (un «sí» de la clienta la pasaría).
+    expect(TEXTO_SIN_DATO).not.toMatch(/vendedora|persona|le paso/i);
     for (const t of [TEXTO_FUGA, TEXTO_SIN_DATO]) expect(t, t).not.toMatch(/\b(?:te|tu|tú|ti|quieres|buscas|cuéntame|dime)\b/i);
   });
 });
@@ -491,7 +493,7 @@ describe("la nota para que el modelo reescriba", () => {
     expect(n).toMatch(/NO se envió/);
     expect(n).toMatch(/número de existencias/);
     expect(n).toMatch(/promesa de entrega/);
-    expect(n).toMatch(/se lo confirma una vendedora/);
+    expect(n).toMatch(/«el equipo se lo confirma»/);
   });
 
   it("pide reescribir de usted, con uno o dos emojis como mucho y los precios tal cual (sin «+ ITBMS» de más)", () => {

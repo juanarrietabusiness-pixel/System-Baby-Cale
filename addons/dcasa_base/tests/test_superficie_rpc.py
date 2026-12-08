@@ -1025,6 +1025,9 @@ LISTA_BLANCA = {
     ('dcasa_conversaciones', 'dcasa.conversacion', 'reintentar_envios_panel'): PANEL_VENTAS,
     ('dcasa_conversaciones', 'dcasa.conversacion', 'subir_adjunto'): PANEL_VENTAS,
     ('dcasa_conversaciones', 'dcasa.conversacion', 'sugerir_respuesta'): PANEL_VENTAS,
+    ('dcasa_conversaciones', 'dcasa.conversacion', 'resolver_pago'):
+        PANEL_VENTAS + ' Además exige Facturación y cobrar (Caja, Gerencia, contabilidad o administrador: '
+                       '_exigir_permiso) ANTES de cualquier sudo(); confirma, factura y cobra como el usuario.',
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'resumen'): PANEL_VENTAS,
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'tasas_de_cierre'): PANEL_VENTAS,
     ('dcasa_conversaciones', 'dcasa.juan.panel', 'costos'): PANEL_GERENCIA,
@@ -1137,6 +1140,9 @@ LISTA_BLANCA = {
                    'mail.mail es solo de administradores (ACL).',
     ('dcasa_correo', 'res.config.settings', 'action_dcasa_correo_prueba'):
         'Exige base.group_system en el servidor; manda la prueba solo al correo de quien la pide.',
+    ('dcasa_correo', 'res.partner', 'write'):
+        OVERRIDE + ' Después de super(), si llegó un correo, encola UNA vez la factura de los pagos validados que '
+                   'quedaron sin correo (solo con el correo a clientes encendido); nunca falla.',
     # --- dcasa_sofia (Sofía, la asistente del CRM, 2026-11-05) ----------------------------------------------------
     ('dcasa_sofia', 'dcasa.sofia', 'panel'): SOFIA,
     ('dcasa_sofia', 'dcasa.sofia', 'analizar'):
@@ -1290,6 +1296,15 @@ LISTA_BLANCA = {
     ('dcasa_envios', 'dcasa.envio.importar', 'action_cargar'):
         ASISTENTE + ' Además exige Gerencia o administrador en el servidor; escribe los lugares y la tarifa como el '
                     'usuario (sin sudo), valida cada dato del archivo y no toca lo agregado en Odoo.',
+    # El pago de envíos al motorizado (el dueño, 2026-12-08).
+    ('dcasa_envios', 'dcasa.envio.motorizado', 'action_pagar'):
+        'Botón «Pagar al motorizado»: exige account.group_account_user (Gerencia o contabilidad) y el ACL de lectura '
+        'en el servidor ANTES de nada; corre la acción sensible de Brian (política, bitácora) como la persona: la '
+        'factura del proveedor y el pago sin sudo; la fila se bloquea y lo pagado no se repite.',
+    ('dcasa_envios', 'dcasa.envio.motorizado.ajustes', 'action_guardar'):
+        ASISTENTE + ' Además exige account.group_account_user (Gerencia o contabilidad) en el servidor ANTES del sudo '
+                    'con que escribe solo los tres ajustes del motorizado en la empresa en que está la persona; la '
+                    'constraint revisa que la cuenta sea de pasivo y el diario de banco o efectivo.',
     # --- dcasa_camila (Camila, la asistente del mail marketing, 2026-11-06) ------------------------------------------
     ('dcasa_camila', 'dcasa.camila', 'panel'): CAMILA,
     ('dcasa_camila', 'dcasa.camila', 'armar'): CAMILA + ' Nunca envía.',

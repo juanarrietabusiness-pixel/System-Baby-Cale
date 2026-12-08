@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Envíos › Pagos al motorizado y Ajustes del motorizado (el dueño, 2026-12-08): Gerencia y contabilidad. -->
+
+    <record id="vista_envio_motorizado_lista" model="ir.ui.view">
+        <field name="name">dcasa.envio.motorizado.lista</field>
+        <field name="model">dcasa.envio.motorizado</field>
+        <field name="arch" type="xml">
+            <list string="Pagos al motorizado" create="false" delete="false" decoration-muted="estado == 'pagado'">
+                <field name="name"/>
+                <field name="cliente_id"/>
+                <field name="monto" sum="Total"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="estado" widget="badge" decoration-warning="estado == 'por_pagar'"
+                       decoration-success="estado == 'pagado'"/>
+                <field name="pagado_por" optional="show"/>
+                <field name="pagado_el" optional="show"/>
+                <button name="action_pagar" type="object" string="Pagar al motorizado" class="btn-primary"
+                        invisible="estado != 'por_pagar'"
+                        confirm="Se hace la factura del proveedor al motorizado y su pago con el diario de los ajustes. ¿Lo pago?"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="vista_envio_motorizado_form" model="ir.ui.view">
+        <field name="name">dcasa.envio.motorizado.form</field>
+        <field name="model">dcasa.envio.motorizado</field>
+        <field name="arch" type="xml">
+            <form string="Envío por pagar al motorizado" create="false" delete="false" edit="false">
+                <header>
+                    <button name="action_pagar" type="object" string="Pagar al motorizado" class="btn-primary"
+                            invisible="estado != 'por_pagar'"
+                            confirm="Se hace la factura del proveedor al motorizado y su pago con el diario de los ajustes. ¿Lo pago?"/>
+                    <field name="estado" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="orden_id"/>
+                            <field name="entrega_id"/>
+                            <field name="cliente_id"/>
+                            <field name="monto"/>
+                            <field name="currency_id" invisible="True"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group invisible="estado != 'pagado'">
+                            <field name="factura_id"/>
+                            <field name="pago_id"/>
+                            <field name="pagado_por"/>
+                            <field name="pagado_el"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">
+                        El monto es lo que la factura de la venta llevó a la cuenta de los envíos por pagar. Al pagar
+                        se hacen la factura del proveedor al motorizado (contra esa misma cuenta) y su pago. Una sola
+                        vez por venta.
+                    </p>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="vista_envio_motorizado_buscar" model="ir.ui.view">
+        <field name="name">dcasa.envio.motorizado.buscar</field>
+        <field name="model">dcasa.envio.motorizado</field>
+        <field name="arch" type="xml">
+            <search string="Pagos al motorizado">
+                <field name="name"/>
+                <field name="cliente_id"/>
+                <filter name="por_pagar" string="Por pagar" domain="[('estado', '=', 'por_pagar')]"/>
+                <filter name="pagados" string="Pagados" domain="[('estado', '=', 'pagado')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="accion_envios_motorizado" model="ir.actions.act_window">
+        <field name="name">Pagos al motorizado</field>
+        <field name="res_model">dcasa.envio.motorizado</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_por_pagar': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Nada por pagarle al motorizado</p>
+            <p>Cuando Bodega valida la salida de una venta con envío, aquí aparece lo que se le debe. Antes hay que
+                poner los tres ajustes en Envíos › Ajustes del motorizado.</p>
+        </field>
+    </record>
+
+    <record id="vista_motorizado_ajustes_form" model="ir.ui.view">
+        <field name="name">dcasa.envio.motorizado.ajustes.form</field>
+        <field name="model">dcasa.envio.motorizado.ajustes</field>
+        <field name="arch" type="xml">
+            <form string="Ajustes del motorizado">
+                <p>
+                    El envío no es venta: lo que la clienta paga por el envío se le debe al motorizado. Con la cuenta
+                    puesta, el envío de cada factura va a esa cuenta de pasivo y, cuando Bodega despacha, queda listo
+                    para pagárselo. Con la cuenta vacía, el envío se factura como venta, como siempre.
+                </p>
+                <p class="text-muted">El número de la cuenta lo escoge la contadora.</p>
+                <group>
+                    <field name="company_id" invisible="True"/>
+                    <field name="cuenta_id" options="{'no_create': True}"/>
+                    <field name="motorizado_id" context="{'res_partner_search_mode': 'supplier'}"/>
+                    <field name="diario_id" options="{'no_create': True}"/>
+                </group>
+                <footer>
+                    <button name="action_guardar" type="object" string="Guardar" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="accion_motorizado_ajustes" model="ir.actions.act_window">
+        <field name="name">Ajustes del motorizado</field>
+        <field name="res_model">dcasa.envio.motorizado.ajustes</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

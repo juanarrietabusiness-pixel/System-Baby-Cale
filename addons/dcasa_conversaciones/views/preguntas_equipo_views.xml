@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- «Preguntas sin respuesta» junta tres cosas (pedido del jefe, 2026-12-04, 2.4): lo que el asistente no supo, los
+         pases a una persona que no eran un comprobante y lo que el equipo contestó en su lugar. -->
+    <record id="view_dcasa_pregunta_pendiente_list_tipo" model="ir.ui.view">
+        <field name="name">dcasa.pregunta_pendiente.list.tipo</field>
+        <field name="model">dcasa.pregunta_pendiente</field>
+        <field name="inherit_id" ref="view_dcasa_pregunta_pendiente_list"/>
+        <field name="arch" type="xml">
+            <field name="texto" position="after">
+                <field name="tipo" widget="badge" decoration-info="tipo == 'sin_respuesta'"
+                       decoration-warning="tipo == 'pase'" decoration-success="tipo == 'correccion'"/>
+                <field name="conversacion_id" string="Conversación" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_dcasa_pregunta_pendiente_form_tipo" model="ir.ui.view">
+        <field name="name">dcasa.pregunta_pendiente.form.tipo</field>
+        <field name="model">dcasa.pregunta_pendiente</field>
+        <field name="inherit_id" ref="view_dcasa_pregunta_pendiente_form"/>
+        <field name="arch" type="xml">
+            <field name="veces" position="before">
+                <field name="tipo"/>
+            </field>
+            <xpath expr="//group[field[@name='resumen']]" position="attributes">
+                <attribute name="string">Contexto</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_dcasa_pregunta_pendiente_search_tipo" model="ir.ui.view">
+        <field name="name">dcasa.pregunta_pendiente.search.tipo</field>
+        <field name="model">dcasa.pregunta_pendiente</field>
+        <field name="inherit_id" ref="view_dcasa_pregunta_pendiente_search"/>
+        <field name="arch" type="xml">
+            <field name="texto" position="after">
+                <field name="conversacion_ids" string="Conversación"/>
+            </field>
+            <filter name="repetidas" position="before">
+                <filter name="tipo_sin_respuesta" string="No supo" domain="[('tipo', '=', 'sin_respuesta')]"/>
+                <filter name="tipo_pase" string="Pasó a una persona" domain="[('tipo', '=', 'pase')]"/>
+                <filter name="tipo_correccion" string="Contestó una persona" domain="[('tipo', '=', 'correccion')]"/>
+                <separator/>
+            </filter>
+            <filter name="descartadas" position="after">
+                <group>
+                    <filter name="agrupar_tipo" string="Qué pasó" context="{'group_by': 'tipo'}"/>
+                </group>
+            </filter>
+        </field>
+    </record>
+
+    <!-- Ajustes de Juan: los avisos a Gerencia por Telegram (los dos vienen encendidos; el resumen, al abrir). -->
+    <record id="view_dcasa_juan_ajustes_form_preguntas" model="ir.ui.view">
+        <field name="name">dcasa.juan.ajustes.form.preguntas</field>
+        <field name="model">dcasa.juan.ajustes</field>
+        <field name="inherit_id" ref="view_dcasa_juan_ajustes_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='recompra']" position="after">
+                <group string="Preguntas sin respuesta (avisos a Gerencia)" name="preguntas_avisos">
+                    <field name="preguntas_aviso_al_momento"/>
+                    <field name="preguntas_resumen_diario"/>
+                    <field name="preguntas_resumen_hora" widget="float_time" invisible="not preguntas_resumen_diario"/>
+                    <field name="preguntas_resumen_en" invisible="not preguntas_resumen_diario"/>
+                    <div class="text-muted" colspan="2">
+                        Por Telegram, solo a Gerencia que lo tiene vinculado y en horario laboral. Traen el número de la
+                        conversación y lo que preguntó la clienta. La hora del resumen en 0:00 quiere decir «al abrir».
+                        Para contestarle sin quitarle la conversación al asistente, dile a Brian «en la 21 dile que…» (y
+                        «apréndelo», para que lo sepa la próxima vez).
+                    </div>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

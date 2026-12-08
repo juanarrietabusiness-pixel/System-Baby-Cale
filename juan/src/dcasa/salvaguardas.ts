@@ -134,7 +134,9 @@ export interface RespaldoDeEnvio {
 
 // De usted, siempre (Baby Caleb, 2026-11-24): «le», «su», «indíquenos».
 export const TEXTO_FUGA = "Eso no se lo puedo compartir. Indíqueme qué busca y con gusto le ayudo.";
-export const TEXTO_SIN_DATO = "Ese dato se lo confirma una vendedora. Si desea, le paso su consulta.";
+// 2.5 (pedido del jefe, 2026-12-04): un dato que falta no pasa la conversación. Sale con la pregunta anotada para el equipo
+// (`anotarParaElEquipo` en motor/conversacion.ts), que le contesta por aquí; no ofrece pasarla a nadie.
+export const TEXTO_SIN_DATO = "Ese dato se lo confirma el equipo por aquí. Mientras tanto, ¿le ayudo con algo más?";
 
 // ── Dinero ──────────────────────────────────────────────────────────────────
 
@@ -1228,7 +1230,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     "usa solo cifras que devolvieron las herramientas (los precios, tal cual los da precio_texto), nunca digas cuántas unidades hay, " +
     "el costo del envío solo tal cual lo dio cotizar_envio (o agregar_envio) en esta respuesta (lo que la tienda abona o regala, solo como ahorro; " +
     "si la promoción depende de la compra, con su condición en la misma oración), " +
-    "y lo demás de entregas (la fecha), flete, financiamiento, apartados y descuentos queda en «se lo confirma una vendedora». " +
+    "y lo demás de entregas (la fecha), flete, financiamiento, apartados y descuentos queda en «el equipo se lo confirma». " +
     "De usted, siempre (nunca tutees), con uno o dos emojis como mucho, en 2 a 4 líneas."
   );
 }

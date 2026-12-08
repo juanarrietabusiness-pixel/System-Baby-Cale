@@ -97,6 +97,10 @@ describe("recién devuelta, no se vuelve a pasar sin un motivo", () => {
     const nuevos = m.canal.textos.slice(antes).join("\n");
     expect(nuevos).not.toContain("ya avisé");
     expect(nuevos).toContain(TEXTO_SIN_DATO);
+    // «El equipo se lo confirma por aquí» es una promesa: la pregunta queda anotada para el equipo (2.5).
+    await m.pasar(5_000);
+    expect(m.odoo.preguntasSinRespuesta).toHaveLength(1);
+    expect(String(m.odoo.preguntasSinRespuesta[0].pregunta)).toContain("¿tú sabes cuál es mi ubicación?");
     expect(sinElAvisoDeVendedora(`Le confirmo su zona. ${AVISO_DE_ODOO}`)).toBe("Le confirmo su zona.");
   });
 

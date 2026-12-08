@@ -39,6 +39,26 @@ class BrianHerramientasContabilidad(models.AbstractModel):
     # ------------------------------------------------------------------
 
     @api.model
+    def _b_sin_venta_por_facturar(self, partner):
+        """Una factura de cliente no se hace SUELTA si la clienta tiene una cotización abierta o una venta por
+        facturar (1.6, el jefe, 2026-12-04: así nacieron las facturas repetidas): se factura desde la venta."""
+        Orden = self.env['sale.order'].sudo()   # solo para ver si existe: se dicen los números y nada más
+        abiertas = Orden.search([
+            ('partner_id', 'child_of', partner.commercial_partner_id.id),
+            '|', ('state', 'in', ('draft', 'sent')), '&', ('state', '=', 'sale'), ('invoice_status', '=', 'to invoice'),
+        ], order='id desc', limit=5)
+        if not abiertas:
+            return
+        numeros = ', '.join(abiertas.mapped('name'))
+        if 'validar_pago_y_facturar' in self._todas():
+            siguiente = (f'Si ya pagó, dime «el pago de {abiertas[0].name} está bien» (validar_pago_y_facturar con '
+                         f'venta={abiertas[0].name}): la factura sale desde la venta, con el envío, y queda cobrada.')
+        else:
+            siguiente = 'Factúrala desde la venta.'
+        raise BrianError(f'{partner.display_name} tiene una cotización o venta abierta ({numeros}): no hice una '
+                         f'factura suelta, para no duplicarla. {siguiente}')
+
+    @api.model
     def _b_resumen_factura(self, factura):
         return {
             'factura': self._b_numero_factura(factura),
@@ -435,7 +455,8 @@ class BrianHerramientasContabilidad(models.AbstractModel):
     @herramienta(
         nombre='crear_factura',
         descripcion='Crea una factura EN BORRADOR, de cliente o de proveedor, con una primera línea. '
-                    'Más líneas con agregar_linea_factura; publicarla es aparte.',
+                    'Más líneas con agregar_linea_factura; publicarla es aparte. De cliente con una cotización o '
+                    'venta abierta no la crea: eso se factura desde la venta.',
         parametros={
             'tipo': {'type': 'string', 'enum': ['cliente', 'proveedor'], 'description': 'De cliente o de proveedor.'},
             'tercero': {'type': 'string', 'description': 'Cliente o proveedor (nombre, celular o RUC).'},
@@ -449,6 +470,8 @@ class BrianHerramientasContabilidad(models.AbstractModel):
         if tipo not in ('cliente', 'proveedor'):
             raise BrianError('El tipo es «cliente» o «proveedor».')
         partner = self._b_contacto(tercero, 'proveedor' if tipo == 'proveedor' else 'cliente')
+        if tipo == 'cliente':
+            self._b_sin_venta_por_facturar(partner)
         tipo_mov = 'in_invoice' if tipo == 'proveedor' else 'out_invoice'
         valores = self._b_valores_linea(self.env['account.move'].new({'move_type': tipo_mov}), producto,
                                         cantidad, precio)

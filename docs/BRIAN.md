@@ -459,9 +459,12 @@ descripción de menos de 260 letras; la prueba ahora revisa **todas** las catego
 | `ver_recompra()` | «Volver a pedir»: si está encendido, a los cuántos días del pago, cuántos mensajes salieron en 30 días, a cuántos les toca ahora (y por qué no van los demás) y cómo suena el mensaje | lectura | Gerencia de ventas y administradores | `dcasa_conversaciones` (`herramientas_recompra.py`, 2026-12-02) |
 | `cambiar_recompra(activa?, dias?)` | Enciende o apaga «Volver a pedir» o cambia los días después del pago (7 a 90); queda en el historial de Ajustes de Juan | construcción | Gerencia de ventas y administradores | `dcasa_conversaciones` (2026-12-02) |
 | `ver_conocimiento(buscar?, incluir_apagadas?)` | El Conocimiento del bot: lista o busca entradas (con las mismas palabras y pesos que la búsqueda del asistente) con id, título, activa o no, fuente (manual, socios, tienda), etiquetas, última revisión y el contenido que usa el asistente (`contenido_vigente`). Hasta 15 por respuesta y 300 letras de contenido cada una (lo dice si recortó); con un id (`12`, `#12`) o un título exacto (sin mirar mayúsculas ni acentos), la entrada entera con su nota interna. Solo las activas, salvo `incluir_apagadas` | lectura | Gerencia de ventas | `dcasa_conversaciones` (`herramientas_conocimiento.py`, 2026-12-04) |
-| `ensenar_a_caleb(tema, respuesta, como_preguntan?)` | Le enseña un tema al asistente de clientes: `tema` es el título, `respuesta` el contenido (reemplaza al de antes; hasta 5.000 letras) y `como_preguntan` las etiquetas (texto con comas o lista; se **suman** a las que ya tenía, sin repetir). Si ya hay una entrada del mismo tema (sin mirar mayúsculas ni acentos, **activa o apagada**) la actualiza y la enciende; si no, crea una manual activa. Responde `accion`: `creada`, `actualizada` o `sin_cambios` (no escribe). Con varias del mismo tema usa la única activa o pide el id; las automáticas (`socios`, `tienda`) no se pisan. El nombre del asistente en los mensajes sale de *Ajustes de Juan* | construcción | Gerencia de ventas | `dcasa_conversaciones` (2026-12-04) |
+| `ensenar_a_caleb(tema, respuesta, como_preguntan?, pregunta_id?, conversacion?)` | Le enseña un tema al asistente de clientes: `tema` es el título, `respuesta` el contenido (reemplaza al de antes; hasta 5.000 letras) y `como_preguntan` las etiquetas (texto con comas o lista; se **suman** a las que ya tenía, sin repetir). Si ya hay una entrada del mismo tema (sin mirar mayúsculas ni acentos, **activa o apagada**) la actualiza y la enciende; si no, crea una manual activa. Responde `accion`: `creada`, `actualizada` o `sin_cambios` (no escribe). Con varias del mismo tema usa la única activa o pide el id; las automáticas (`socios`, `tienda`) no se pisan. El nombre del asistente en los mensajes sale de *Ajustes de Juan*. Con `pregunta_id` (el de `preguntas_sin_respuesta`) o `conversacion`, lo pendiente de esa pregunta o de esa conversación sale de «Preguntas sin respuesta» (2.4) | construcción | Gerencia de ventas | `dcasa_conversaciones` (2026-12-04) |
 | `cambiar_conocimiento(entrada, titulo?, contenido?, etiquetas?, activo?)` | Corrige una entrada (por id o título exacto): título, contenido, etiquetas (las reemplaza) o `activo` (apagar/encender). Las automáticas (`socios`, `tienda`) se arman solas: su contenido no se cambia (error claro), pero se apagan, se encienden y se les cambia título o etiquetas. Si nada cambia, lo dice sin escribir; no deja dos activas con el mismo título | construcción | Gerencia de ventas | `dcasa_conversaciones` (2026-12-04) |
 | `borrar_conocimiento(entrada)` | Quita una entrada (por id o título exacto) **apagándola**: el asistente deja de usarla al instante, pero el registro no se borra de la base y se vuelve a encender con `cambiar_conocimiento(entrada=<id>, activo=true)` (la respuesta lo dice). Si ya estaba apagada, lo dice sin escribir. Sirve también para las automáticas. Las cuatro del conocimiento corren como quien pide (sin sudo, con `check_access`), dejan una nota «… (por Brian)» en el historial de la entrada y valen al instante, sin despliegue | construcción | Gerencia de ventas | `dcasa_conversaciones` (2026-12-04) |
+| `preguntas_sin_respuesta(tipo?, conversacion?, incluir_resueltas?)` | «Preguntas sin respuesta»: lo que el asistente no resolvió solo, cada una con su número de conversación y la pregunta de la clienta tal cual. Tres tipos (`tipo`): `sin_respuesta` (no supo; la anota él con `registrar_pregunta_sin_respuesta`, o el Worker cuando su respuesta no pasa la revisión), `pase` (pasó la conversación a una persona y no era un comprobante) y `correccion` (alguien del equipo contestó en su lugar). Lo que hace Brian o un agente (`CONTEXTO_IA`) no entra. Sale de la lista al enseñarla (`ensenar_a_caleb` con `pregunta_id` o `conversacion`) o al marcarla resuelta. Hasta 20 por respuesta, las más recientes; auditoría sin el texto (`privado`) | lectura (texto de clientes) | Ventas | `dcasa_conversaciones` (`herramientas_preguntas.py`, 2026-12-04) |
+| `resolver_pregunta(pregunta_id?, conversacion?, como?)` | Saca de la lista una pregunta o todas las de una conversación, como `resuelta` (por defecto) o `descartada`; `pendiente` la devuelve. Deja la nota «… (por Brian)». No le enseña nada al asistente (para eso, `ensenar_a_caleb`) | construcción | Gerencia de ventas | `dcasa_conversaciones` (2026-12-04) |
+| `cambiar_avisos_de_preguntas(aviso_al_momento?, resumen_diario?, hora_del_resumen?)` | Los avisos de «Preguntas sin respuesta» a Gerencia por Telegram (solo a quien tiene Telegram vinculado con Brian), siempre en horario laboral: el aviso al momento cuando el asistente no sabe algo (de noche espera al resumen) y el resumen del día, solo si hay algo nuevo. `hora_del_resumen` es «HH:MM» de Panamá («16:30», «4:30 pm») o «al abrir»: de fábrica 0:00, que quiere decir la hora «Desde» del horario laboral; si cae fuera del horario de ese día, sale al abrir (la respuesta lo avisa). El cron pasa cada 30 minutos. Los dos interruptores vienen encendidos de fábrica. Queda en el historial de Ajustes de Juan | construcción | Gerencia y administradores | `dcasa_conversaciones` (2026-12-04) |
 | `archivar_cliente(cliente, motivo)` | Archiva la ficha (se deshace en Contactos › Archivados). La tarjeta de confirmación dice lo que tiene abierto (cotizaciones, ventas sin facturar, facturas sin pagar, conversaciones, puntos de socio). Se niega con la ficha de un usuario del sistema (activo o no), de un empleado o de la empresa; deja el motivo en el historial | sensible | Gerencia y administradores | `dcasa_brian` (`herramientas_fichas.py`, 2026-12-02) |
 | `unir_clientes(queda, archiva)` | La fusión de Odoo de «Posibles duplicados» (`base.partner.merge.automatic.wizard` con las reglas de `dcasa_contactos`): todo pasa a la que queda (los asientos de puntos se mueven, no se editan) y la ficha que se une **se borra**, como hace Odoo. Se niega con usuarios, empleados o la empresa, con fichas de empresas distintas, con dos códigos de socio o de vendedor y, si no es administrador, con correos distintos (regla de Odoo). La tarjeta dice lo que pasa a la que queda | sensible | Gerencia y administradores | `dcasa_brian` (`herramientas_fichas.py`, 2026-12-02) |
 | `estado_del_correo(dias?)` | Si sale correo a los clientes o por qué no, qué se manda (al pagar, bienvenida, recordatorio de abono) y la cola de los últimos días por tipo y estado, con los que no salieron y su motivo. La clave de Resend nunca se lee (ni sus últimas letras). Fechas en hora de Panamá | lectura (texto de clientes) | Gerencia y administradores | `dcasa_correo` |
@@ -602,6 +605,50 @@ gerencia») le valen igual; además:
   que anular, pasar a borrador, notas de crédito y devolver dinero son solo de Gerencia. Brian no tiene herramientas
   para anular, pasar a borrador ni hacer notas de crédito (sigue siendo de una persona).
 
+## «Facturar en un toque» por Brian y el MCP (2026-12-04, `dcasa_conversaciones`)
+
+Lo mismo que los botones «✅ Pago correcto» y «❌ No llegó» del aviso del comprobante ([JUAN.md](JUAN.md), 12c). Las dos
+son **sensibles** (una sola confirmación: la tarjeta «¿Lo hago?» en el panel, en Telegram o, desde el MCP, la
+aprueba una persona) y solo salen a quien factura **y** cobra (equipo de ventas + Facturación + Caja, Gerencia,
+contabilidad o administrador). Corren como esa persona.
+
+* **`validar_pago_y_facturar`** — «El pago de una venta llegó: la confirma, la factura con el envío, registra el pago
+  (Yappy si no dices otra forma) y le manda a la clienta el comprobante por WhatsApp. No despacha. Por venta (S00026) o
+  por número de conversación.» Parámetros: `venta` o `conversacion`, y opcionales `forma_pago` (el diario, como en
+  `registrar_pago`) y `monto`. Si el monto dicho no es el total a facturar (productos y envío, con su ITBMS), la
+  tarjeta lo dice con un ⚠️ y se registra el total de la factura. Nunca valida la salida de bodega (el dueño,
+  2026-12-08). Sirve para «el pago de S00026 está bien», «valida el pago de S00026» y «ya pagó la de la conversación
+  27».
+* **`pago_no_llego`** — «El pago de un comprobante no aparece: el asistente le escribe a la clienta, de usted, que
+  todavía no lo vemos y le pide revisarlo o reenviar el comprobante. No factura nada.» Parámetros: `venta` o
+  `conversacion`.
+* Lo que no existe (una venta o conversación inventada, un monto negativo) no llega a la tarjeta.
+* **`crear_factura` de cliente** ya no hace una factura **suelta** si la clienta tiene una cotización abierta o una
+  venta por facturar: contesta con el número y propone `validar_pago_y_facturar` con esa venta (así nacieron las
+  facturas repetidas de la limpieza 1.10).
+* **`confirmar_venta`** no confirma una cotización del asistente (`dcasa_origen = chatbot`) que todavía no tiene pago
+  (el dueño, 2026-12-08: solo «Pago correcto» confirma las ventas del asistente): contesta que el pago se valida con
+  `validar_pago_y_facturar` y lo propone con esa venta. La revisión corre también al confirmar una tarjeta vieja. Las
+  cotizaciones de una vendedora o de la web siguen igual.
+
+## Pagar el envío al motorizado (2026-12-08, `dcasa_envios`)
+
+El envío no es venta: con la cuenta de los envíos por pagar puesta, va a esa cuenta de pasivo y, al despachar, queda
+para pagárselo al motorizado ([ENVIOS.md](ENVIOS.md)). Solo para Gerencia y contabilidad (`account.group_account_user`);
+corren como la persona, sin `sudo` en la contabilidad.
+
+| Herramienta | Nivel | Descripción |
+|---|---|---|
+| `envios_por_pagar` | lectura | «Lo que se le debe al motorizado: cada venta ya despachada cuyo envío falta pagarle, con su entrega, clienta y monto. Con todos=true, también los ya pagados.» |
+| `pagar_envio_al_motorizado` | sensible | «Le paga al motorizado el envío de una venta ya despachada: hace la factura del proveedor contra la cuenta de envíos por pagar y su pago con el diario de los ajustes. Una sola vez por venta.» Parámetro: `entrega` (la entrega o la venta). |
+| `ver_ajustes_del_motorizado` | lectura | «Los ajustes del pago de envíos al motorizado: la cuenta de pasivo de los envíos por pagar, el contacto del motorizado y el diario con que se le paga. Con la cuenta vacía, el envío se factura como venta.» |
+| `cambiar_ajustes_del_motorizado` | sensible | «Cambia los ajustes del pago de envíos al motorizado: la cuenta de pasivo de los envíos por pagar (código), el contacto del motorizado y el diario de pago. Con vaciar=true los deja vacíos.» |
+
+* `pagar_envio_al_motorizado` es la misma acción que el botón «Pagar al motorizado» de la pantalla y que «Permitir» en
+  el aviso de Telegram que llega al despachar (una `brian.accion` con canal `sistema`, preparada para cada persona que
+  puede pagar y tiene Telegram vinculado). Lo que no se puede pagar (la venta no ha salido, faltan los ajustes, la
+  factura no llevó envío a la cuenta, ya se pagó) lo dice antes de la tarjeta.
+
 ## Bodega, nómina y el ZIP de comprobantes (2026-10-22)
 
 Archivo `models/herramientas_bodega_nomina.py` (usan modelos de `dcasa_existencias`, `dcasa_nomina` y
@@ -684,7 +731,7 @@ administración (personas o agentes):
 | `proponer_comprobante(conversacion, cuadra, nota?)` | Una nota interna con la opinión; **no valida ni registra el pago** | construcción |
 | `pasar_a_persona(conversacion, motivo)` | A una persona, con el reparto y los avisos de siempre; no le quita el cliente a quien ya lo atiende | construcción |
 | `devolver_conversacion_al_asistente(conversacion, nota?)` | La de siempre, abierta a los agentes (no hay otra) | construcción |
-| `responder_conversacion(conversacion, texto)` | Le escribe por su canal, con la marca «Escrito por una IA» | sensible |
+| `responder_conversacion(texto, conversacion?, nombre?, que_siga_el_asistente?)` | Le escribe por su canal, con la marca «Escrito por una IA», a nombre de quien lo pide (la tarjeta y el aviso del hilo dicen «X (por Brian)» o «X (agente de IA)»). La conversación va por número o por `nombre` (nombre o celular; con varias, pide el número y enseña el celular tapado). Con `que_siga_el_asistente`, la conversación sigue con el asistente; si no, la toma quien escribe, como en la pantalla. No entra a «Preguntas sin respuesta» como corrección. Es la única (2026-12-04: `responder_en_conversacion` se unió aquí y se quitó). «En la 21 dile X y apréndelo» = esta más `ensenar_a_caleb` | sensible |
 | `enviar_cotizacion_al_cliente(conversacion, cotizacion?, texto?)` | Su cotización abierta en PDF; pasa a «Enviada» | sensible |
 | `enviar_factura_al_cliente(conversacion, factura, texto?)` | Su factura publicada en PDF, titulada por su papel («Comprobante de pago» si está pagada) | sensible |
 | `enviar_foto_al_cliente(conversacion, producto_id, texto?)` | La foto de un producto publicado con su pie | sensible |

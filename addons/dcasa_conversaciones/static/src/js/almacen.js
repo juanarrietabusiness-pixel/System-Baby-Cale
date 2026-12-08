@@ -1054,6 +1054,16 @@ export class Almacen {
         return r;
     }
 
+    /** «Facturar en un toque»: el comprobante por validar del aviso (pago_validacion.py). Tocar ES la confirmación. */
+    async resolverPago(validacionId, accion) {
+        const r = await this._hacer("resolver_pago", [this.seleccionadaId, validacionId, accion]);
+        if (r) {
+            this.notification.add(r.texto, { type: r.repetido ? "info" : "success" });
+            await this.refrescarAbierta();
+        }
+        return r;
+    }
+
     async reintentar() {
         const r = await this._hacer("reintentar_envios_panel", [this.seleccionadaId]);
         if (r) {

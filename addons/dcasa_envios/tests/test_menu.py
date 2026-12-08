@@ -24,7 +24,8 @@ class TestMenuEnvios(TransactionCase):
         raiz = self.env.ref('dcasa_contabilidad.menu_envios_root')
         self.assertFalse(self.env.ref('dcasa_contabilidad.menu_envios_en_desarrollo').active)
         hijos = raiz.child_id.sorted('sequence')
-        self.assertEqual(hijos.mapped('name'), ['Calculadora', 'Lugares', 'Tarifa', 'Promoción de envío'])
+        self.assertEqual(hijos.mapped('name'), ['Calculadora', 'Lugares', 'Tarifa', 'Promoción de envío',
+                                                'Pagos al motorizado', 'Ajustes del motorizado'])
         calculadora = self.env.ref('dcasa_envios.menu_envios_calculadora')
         self.assertEqual(calculadora.action, self.env.ref('dcasa_envios.accion_calculadora'))
         self.assertEqual(calculadora.action.tag, 'dcasa_envios.calculadora')
@@ -38,11 +39,17 @@ class TestMenuEnvios(TransactionCase):
                 self.assertIn('dcasa_envios.menu_envios_lugares', menus)
                 self.assertNotIn('dcasa_envios.menu_envios_tarifa', menus)
                 self.assertNotIn('dcasa_envios.menu_envios_promocion', menus)
+                self.assertNotIn('dcasa_envios.menu_envios_motorizado', menus, 'pagarle al motorizado es contable')
+                self.assertNotIn('dcasa_envios.menu_envios_motorizado_ajustes', menus)
                 raiz = menus['dcasa_contabilidad.menu_envios_root']
                 primero = menus['dcasa_envios.menu_envios_calculadora']
                 self.assertEqual(raiz['children'][0], primero['id'], 'Envíos abre la calculadora')
         self.assertIn('dcasa_envios.menu_envios_tarifa', self.menus_de(self.gerencia))
         self.assertIn('dcasa_envios.menu_envios_promocion', self.menus_de(self.gerencia))
+        contadora = new_test_user(self.env, login='cont_menu_env', groups='base.group_user,account.group_account_user')
+        for usuario in (self.gerencia, contadora):
+            self.assertIn('dcasa_envios.menu_envios_motorizado', self.menus_de(usuario), usuario.login)
+            self.assertIn('dcasa_envios.menu_envios_motorizado_ajustes', self.menus_de(usuario), usuario.login)
 
     def test_la_pantalla_esta_registrada_y_baja_con_scroll(self):
         raiz = Path(__file__).resolve().parents[1] / 'static' / 'src'

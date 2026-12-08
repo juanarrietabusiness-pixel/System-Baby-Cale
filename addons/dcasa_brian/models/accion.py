@@ -22,7 +22,9 @@ ESTADOS = [
     ('rechazada', 'Rechazada'),
 ]
 
-CANALES = [('chat', 'Chat del panel'), ('telegram', 'Telegram'), ('mcp', 'MCP')]
+# «sistema»: la preparó el propio sistema para que una persona la confirme por Telegram (p. ej. pagarle un envío al
+# motorizado al despachar, dcasa_envios); se confirma con «Permitir» igual que una del MCP.
+CANALES = [('chat', 'Chat del panel'), ('telegram', 'Telegram'), ('mcp', 'MCP'), ('sistema', 'Aviso del sistema')]
 
 _CLAVE_SISTEMA = 'brian_accion_sistema'
 

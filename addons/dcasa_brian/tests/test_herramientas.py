@@ -368,6 +368,19 @@ class TestHerramientas(TransactionCase):
         datos = self.ok(self.ejecutar(self.contador, 'ver_factura', {'factura': numero}))
         self.assertEqual(datos['pendiente'], '$0.00')
 
+    def test_no_hace_una_factura_suelta_si_la_clienta_tiene_una_cotizacion_abierta(self):
+        """1.6 (el jefe, 2026-12-04): así nacieron las facturas repetidas; eso se factura desde la venta."""
+        orden = self.env['sale.order'].create({'partner_id': self.cliente.id, 'order_line': [
+            Command.create({'product_id': self.sofa.product_variant_id.id, 'product_uom_qty': 1})]})
+        argumentos = {'tipo': 'cliente', 'tercero': 'Brianzeta Cliente Uno', 'producto': 'BRN-SOF'}
+        respuesta = self.ejecutar(self.contador, 'crear_factura', argumentos)
+        self.assertFalse(respuesta['ok'], respuesta)
+        self.assertIn(f'tiene una cotización o venta abierta ({orden.name}): no hice una factura suelta',
+                      respuesta['error'])
+        self.assertFalse(self.env['account.move'].search([('partner_id', '=', self.cliente.id)]))
+        orden.action_cancel()
+        self.ok(self.ejecutar(self.contador, 'crear_factura', argumentos))
+
     def test_reportes_y_cierre(self):
         for reporte in ('estado_resultados', 'balance_general', 'balance_comprobacion', 'itbms', 'analitica'):
             datos = self.ok(self.ejecutar(self.contador, 'reporte_contable', {'reporte': reporte,

@@ -2755,6 +2755,30 @@
    ]
   },
   {
+   "id": "validar-pago-comprobante",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Validar el pago de un comprobante y facturar en un toque",
+   "logras": "Cuando una clienta manda su comprobante, el aviso trae dos botones, en Telegram y en la conversación. «✅ Pago correcto» confirma la venta, la factura con los productos y el envío, registra el pago por Yappy y le manda el comprobante de pago por el mismo chat. La mercancía queda apartada: Bodega la despacha después. «❌ No llegó» le pide con amabilidad que revise el pago o reenvíe el comprobante, sin facturar nada. El mismo aviso te dice qué se hizo.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_panel_conversaciones"
+   },
+   "nota": "Solo lo hacen Caja, Gerencia o quien lleva la contabilidad: tocar el botón ya es la confirmación. Si el pago fue en efectivo o por otro banco, o la clienta no tiene conversación, díselo a Brian: «el pago de S00026 está bien, fue en efectivo». Si mandó varios comprobantes del mismo pedido, queda un solo aviso. El correo es opcional: si su ficha no tiene, se le manda cuando lo dé. Las ventas del asistente solo se confirman así: «Confirmar venta» no confirma una cotización del asistente que todavía no tiene pago.",
+   "palabras": [
+    "comprobante",
+    "pago correcto",
+    "validar pago",
+    "ya pago",
+    "yappy",
+    "facturar",
+    "no llego el pago",
+    "captura del pago"
+   ],
+   "tambien": [
+    "vender"
+   ]
+  },
+  {
    "id": "juan-palomitas",
    "categoria": "tienda",
    "grupo": "Conversaciones",
@@ -2936,15 +2960,64 @@
    "id": "juan-preguntas",
    "categoria": "tienda",
    "grupo": "Conversaciones",
-   "titulo": "Ver las preguntas que Juan no supo contestar",
-   "logras": "Las preguntas que Juan no supo contestar. Vendedoras y Gerencia tocan «Contestar», escriben la respuesta y Juan la aprende al momento; si menciona precios o números, Gerencia la revisa antes.",
+   "titulo": "Ver lo que el asistente no resolvió solo (Preguntas sin respuesta)",
+   "logras": "Ves, cada una con su número de conversación y lo que preguntó la clienta tal cual, lo que el asistente no supo contestar, las veces que pasó la conversación a una persona sin que fuera un comprobante y las veces que alguien del equipo contestó en su lugar. Vendedoras y Gerencia tocan «Contestar», escriben la respuesta y el asistente la aprende al momento; si menciona precios o números, Gerencia la revisa antes.",
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_preguntas_pendientes"
    },
    "palabras": [
     "sin respuesta",
     "no supo",
-    "pendientes"
+    "pendientes",
+    "preguntas sin respuesta",
+    "que no resolvio",
+    "correcciones",
+    "pases a una persona"
+   ],
+   "nota": "Sale de la lista cuando se la enseñas al asistente o la marcas resuelta. También con Brian o por MCP: «¿qué no supo contestar el asistente?», «enséñale esto y sácalo de la lista» o «la 21 ya está resuelta». Filtra por «No supo», «Pasó a una persona» o «Contestó una persona».",
+   "brian": "¿Qué no supo contestar el asistente?"
+  },
+  {
+   "id": "juan-preguntas-avisos",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Recibir por Telegram lo que el asistente no supo contestar",
+   "logras": "Gerencia recibe por Telegram, en horario laboral, un aviso al momento cuando el asistente no sabe algo y un resumen al día de lo nuevo de «Preguntas sin respuesta» (solo si hay algo nuevo), con el número de cada conversación.",
+   "nota": "En Ajustes de Juan, en «Preguntas sin respuesta (avisos a Gerencia)»: los dos avisos y la «Hora del resumen» (0:00 de fábrica quiere decir «al abrir»; si la hora cae fuera del horario, sale al abrir). Llega solo a Gerencia que tiene Telegram vinculado con Brian. También se lo puedes pedir a Brian.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
+   },
+   "brian": "Mándame el resumen de preguntas a las 4:30 de la tarde",
+   "palabras": [
+    "aviso de preguntas",
+    "resumen diario",
+    "resumen de preguntas",
+    "avisos a gerencia",
+    "hora del resumen",
+    "no supo contestar"
+   ],
+   "grupos": [
+    "sales_team.group_sale_manager"
+   ]
+  },
+  {
+   "id": "juan-dile-y-aprendelo",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Contestarle a una clienta por Brian sin quitarle la conversación al asistente",
+   "logras": "Le dices a Brian «en la 21 dile que somos 100 % en línea» y le escribe a esa clienta por su mismo canal, después de que confirmes el mensaje exacto; la conversación sigue con el asistente y en el hilo queda quién lo pidió. Con «y apréndelo», el asistente también lo aprende y sale de «Preguntas sin respuesta».",
+   "nota": "El número es el de los avisos («Conversación n.º 21»); si no lo sabes, dile el nombre o el celular de la clienta. Funciona por Telegram y por MCP (solo Gerencia y administradores). No sale si la clienta pidió que no la contacten, ni si la atiende una vendedora que está trabajando.",
+   "brian": "En la 21 dile que somos 100 % en línea y apréndelo",
+   "palabras": [
+    "dile a la clienta",
+    "responder por brian",
+    "contestar por telegram",
+    "dile y aprendelo",
+    "corregir al asistente",
+    "escribirle a una clienta"
+   ],
+   "grupos": [
+    "sales_team.group_sale_manager"
    ]
   },
   {
@@ -4079,6 +4152,52 @@
     "peaje",
     "cargar archivo de envios",
     "precio por kilometro"
+   ]
+  },
+  {
+   "id": "envio-pagar-motorizado",
+   "categoria": "facturar",
+   "tambien": [
+    "vender"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Pagarle al motorizado el envío de una venta",
+   "logras": "Ves lo que se le debe al motorizado, venta por venta: cada vez que Bodega despacha una venta con envío, aparece aquí. Con «Pagar al motorizado» se hacen solas la factura del proveedor y su pago. Si tienes Telegram vinculado, el aviso te llega al despachar con «Permitir» y «Rechazar».",
+   "nota": "Solo Gerencia y contabilidad. Cada venta se paga una sola vez: si ya se pagó, no se repite. Antes hay que poner los ajustes del motorizado. También se lo puedes pedir a Brian.",
+   "destino": {
+    "menu": "dcasa_envios.menu_envios_motorizado"
+   },
+   "brian": "¿Cuánto le debemos al motorizado?",
+   "palabras": [
+    "motorizado",
+    "pagar al motorizado",
+    "pagar envio",
+    "envios por pagar",
+    "repartidor",
+    "delivery por pagar",
+    "cuanto le debemos al motorizado"
+   ]
+  },
+  {
+   "id": "envio-ajustes-motorizado",
+   "categoria": "facturar",
+   "tambien": [
+    "vender"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Ajustes del motorizado: a qué cuenta va el envío y con qué se le paga",
+   "logras": "Escoges la cuenta de los envíos por pagar al motorizado (una cuenta de pasivo), el contacto del motorizado y el banco o la caja con que se le paga. Con la cuenta puesta, el envío que paga la clienta ya no cuenta como venta: va a esa cuenta, porque es del motorizado.",
+   "nota": "Solo Gerencia y contabilidad. Vienen vacíos: el número de la cuenta lo escoge la contadora. Mientras la cuenta esté vacía, el envío se factura como venta, como siempre. Cada cambio queda anotado con quién lo hizo.",
+   "destino": {
+    "menu": "dcasa_envios.menu_envios_motorizado_ajustes"
+   },
+   "palabras": [
+    "cuenta del motorizado",
+    "envio no es venta",
+    "cuenta de envios",
+    "ajustes del motorizado",
+    "contacto del motorizado",
+    "diario del motorizado"
    ]
   },
   {

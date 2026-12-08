@@ -338,6 +338,17 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
     hilo con el PDF para las vendedoras, entrega/flete/financiamiento/apartado/descuento siguen siendo
     de una vendedora, hasta 10 líneas, una cotización por respuesta, la misma cotización pedida otra
     vez se reutiliza (2 h) y como máximo 5 nuevas por cliente por día.
+14. **Si le falta un dato, no pasa la conversación (pedido del jefe, 2026-12-04, 2.5).** Dice que el equipo se lo
+    confirma por aquí, lo anota con `registrar_pregunta_sin_respuesta` (la pregunta tal cual) y sigue vendiendo. Pasa
+    a una persona solo en los casos de la entrada «Cuándo se pasa a una persona» del Conocimiento del bot: un
+    comprobante o «ya pagué», si la clienta la pide, una queja o un problema (con una entrega, una reacción en la
+    piel, un cambio, una devolución, un reembolso o una cancelación), un delivery a un lugar que la calculadora no
+    tiene (una vez) y una transferencia sin datos de cuenta cargados. Donde las reglas 2, 3 y 13 dicen «te lo confirma
+    una vendedora», en esta copia vale «el equipo se lo confirma» sin pasar la conversación. Cuando la respuesta del
+    modelo no pasa la revisión de salida, sale `TEXTO_SIN_DATO` («Ese dato se lo confirma el equipo por aquí.
+    Mientras tanto, ¿le ayudo con algo más?»), que ya no ofrece pasarla (antes, un «sí» de la clienta la pasaba), y
+    el Worker anota la pregunta él mismo si el modelo no lo hizo (`anotarParaElEquipo` en `motor/conversacion.ts`,
+    una vez por turno). Pruebas: `juan/test/dcasa/aprende.test.ts`.
 
 ## Secretos (solo nombres; los valores los pega la dueña en Cloudflare, nunca en el chat)
 
@@ -1112,6 +1123,15 @@ tamaño»), esa explicación llega al modelo; cualquier otro fallo sigue siendo 
 Si el cliente pregunta algo que la base de conocimiento no responde, Juan **no inventa**: lo dice, y
 la pregunta queda registrada en Odoo para que una persona la conteste y la agregue.
 
+**«Preguntas sin respuesta» (2026-12-04, 2.4).** Junta lo que no supo, los pases a una persona que no eran un
+comprobante y lo que alguien del equipo contestó en su lugar, cada uno con su número de conversación y la pregunta
+tal cual (lo que hacen Brian o los agentes no entra). Sale de la lista al enseñarla (`ensenar_a_caleb`) o al
+marcarla resuelta. Gerencia recibe por Telegram, en horario laboral, un aviso al momento y un resumen al día solo si
+hay algo nuevo; la hora del resumen está en *Ajustes de Juan* (`preguntas_resumen_hora`; de fábrica 0:00 = «al
+abrir»). Por Brian: `preguntas_sin_respuesta`, `resolver_pregunta` y `cambiar_avisos_de_preguntas`; para
+contestarle a la clienta, `responder_conversacion` (por número o por nombre; con `que_siga_el_asistente`, la
+conversación sigue con el asistente). Detalle en [BRIAN.md](BRIAN.md).
+
 ## 10. Desplegar
 
 El workflow es `.github/workflows/desplegar-juan.yml` (Actions → *Desplegar Juan* → *Run workflow*). El CI lo llama
@@ -1278,6 +1298,50 @@ identidad, otra o ilegible.
   `vision.ts` no cambió: solo se importa.
 * **Lo que falta (Fase 2):** leer el monto, la referencia y la fecha de un comprobante para la vendedora y cruzarlos con el
   movimiento del banco en la conciliación. La verificación contra el banco, no la IA, es lo que protege de un comprobante falso.
+
+## 12c. «Facturar en un toque»: validar el pago de un comprobante (2026-12-04)
+
+El Worker no cambió: cuando la clienta manda su comprobante, Juan pasa la conversación con el motivo
+«Comprobante recibido…» (como siempre, sin dar el pago por confirmado). Lo nuevo vive en Odoo
+(`addons/dcasa_conversaciones/models/pago_validacion.py`):
+
+* **Un comprobante por validar** (`dcasa.pago.validacion`) con la venta que se cree que pagó: la del enlace de pago
+  que se le dio o, si no, la única cotización abierta o venta por facturar de la clienta. Con varias, ninguna: se le
+  dice a Brian cuál.
+* **El aviso trae dos botones**, en Telegram (en línea) y en el hilo de Conversaciones: «✅ Pago correcto» y «❌ No
+  llegó». Solo los ven y los pueden usar quienes facturan **y** cobran (Caja, Gerencia, contabilidad o administrador);
+  la vendedora de turno recibe el aviso sin botones y, si nadie que valida lo recibió, a quienes validan (de la lista de
+  avisos de Ajustes, si la hay) les llega uno corto con los botones. De noche, con «De noche nadie recibe clientes», no
+  sale nada por Telegram: quedan la pantalla y Brian. Tocar **es** la confirmación; todo corre como esa persona, sin
+  `sudo` en la contabilidad.
+* **«Pago correcto», todo o nada:** confirma la cotización (si ya estaba confirmada, sigue), la factura **desde la
+  venta** con los productos **y el envío** (el dueño, 2026-12-08: la clienta ve el total que pagó), la publica aunque la
+  ficha no tenga correo, registra el pago por Yappy (diario `YAPPY`) por el total de la factura y le manda el PDF
+  («Comprobante de pago») por el mismo chat, a nombre del asistente y de usted. Por correo solo si la ficha tiene correo
+  y el correo a clientes está encendido (`dcasa_correo`); si la clienta lo da después, se le manda una vez. El aviso
+  (Telegram y pantalla) dice qué se hizo.
+* **«Pago correcto» nunca despacha:** la entrega queda creada y la mercancía apartada, sin validar, y las existencias a
+  mano no bajan; la valida una persona de Bodega al despacharla (`dcasa_barras` solo valida pedidos con pago).
+* **El envío no es venta** (si la contadora ya escogió la cuenta): con la cuenta de «envíos por pagar al motorizado»
+  puesta en Envíos › Ajustes del motorizado, las líneas de envío de la factura van a esa cuenta de pasivo y no a
+  ventas; al despachar, queda el envío por pagarle al motorizado. Vacía, el envío se factura como venta. Ver
+  [ENVIOS.md](ENVIOS.md).
+* **Solo «Pago correcto» confirma las ventas del asistente:** ninguna herramienta `juan_*` confirma una cotización (lo
+  vigila una prueba) y `confirmar_venta` de Brian no confirma una cotización del asistente (`dcasa_origen = chatbot`)
+  sin pago: responde que el pago se valida con `validar_pago_y_facturar` y lo propone. Los cobros en línea de Yappy y
+  Tilopay de la tienda siguen confirmando solos al entrar el pago completo.
+* **Nunca dos veces:** la fila y la venta se bloquean antes de resolver; un segundo toque (o Brian después) dice «ya lo
+  resolvió…» o «ya estaba facturada y pagada» sin repetir nada. Una factura **suelta** (sin venta) de la misma clienta y
+  el mismo total (con el envío o sin él, como se hacían antes) frena todo sin tocar la contabilidad. Una factura ya
+  hecha desde la venta: solo se cobra.
+* **«No llegó»:** Juan le escribe, de usted, que todavía no vemos el pago y le pide revisarlo o reenviar el
+  comprobante. No se factura nada.
+* **Varios comprobantes del mismo pedido = un solo aviso:** el nuevo se suma al que espera (se edita el aviso de
+  Telegram: «Ya mandó 2 comprobantes») en vez de mandar otro.
+* Una cotización con un comprobante esperando validación **no se cancela sola**.
+* Con «No contactar», el asistente apagado en ese canal o fuera de la ventana de 24 horas, no sale por WhatsApp y el
+  aviso lo dice (mándalo tú desde la factura).
+* Por Brian y el MCP: `validar_pago_y_facturar` y `pago_no_llego` (ver [BRIAN.md](BRIAN.md)).
 
 ## 13. Pruebas
 
