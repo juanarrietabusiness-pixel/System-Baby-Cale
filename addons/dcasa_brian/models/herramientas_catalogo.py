@@ -349,7 +349,7 @@ class BrianHerramientasCatalogo(models.AbstractModel):
 
     @herramienta(
         nombre='publicar_producto_web',
-        descripcion='Publica o despublica un producto en la tienda web de D\'CASA.',
+        descripcion='Publica o despublica un producto en la tienda web de la empresa.',
         parametros={'producto': PARAM_PRODUCTO,
                     'publicar': {'type': 'boolean',
                                  'description': 'true para publicar, false para retirarlo de la web.'}},

@@ -61,12 +61,13 @@ class BrianHerramientasYappy(models.AbstractModel):
                     'el comprobante y la cotización y en los correos de pago. Vacío lo quita. Pide confirmación.',
         parametros={'yappy': {'type': 'string', 'description': 'Como sale en el directorio de Yappy, p. ej. '
                                                                '«@minegocio». Vacío para quitarlo.'}},
-        requeridos=['yappy'],
+        # Sin «requeridos»: Brian trata un requerido vacío como faltante, y aquí vacío quiere decir «quitarlo». Si no
+        # viene, _yappy_validado lo pide.
         nivel='sensible', categoria='ventas', grupos=ADMIN_EMPRESA,
         ejemplos=['nuestro Yappy ahora es @minegocio → cambiar_yappy_comercial(yappy="@minegocio")',
                   'que no salga el Yappy en las facturas → cambiar_yappy_comercial(yappy="")'],
     )
-    def _h_cambiar_yappy_comercial(self, yappy):
+    def _h_cambiar_yappy_comercial(self, yappy=None):
         nuevo = self._yappy_validado(yappy)
         empresa = self.env.company
         # Como quien pide (sin sudo): solo quien puede editar la ficha de la empresa.

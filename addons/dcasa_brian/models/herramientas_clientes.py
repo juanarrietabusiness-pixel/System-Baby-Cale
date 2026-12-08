@@ -218,7 +218,8 @@ class BrianHerramientasClientes(models.AbstractModel):
 
     @herramienta(
         nombre='saldo_puntos',
-        descripcion='Puntos de un socio D\'CASA (la suma de su libro de puntos) y sus últimos movimientos.',
+        descripcion='Puntos de un cliente en el programa de puntos (la suma de su libro de puntos) y sus últimos '
+                    'movimientos.',
         parametros={'cliente': PARAM_CLIENTE}, requeridos=['cliente'],
         nivel='lectura', categoria='clientes', grupos=INTERNO,
         ejemplos=['¿cuántos puntos tiene Ana?', 'puntos del socio DCA7K2M9P'],

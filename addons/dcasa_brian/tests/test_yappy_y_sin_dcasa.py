@@ -76,6 +76,14 @@ class TestYappyComercialConBrian(BrianCase):
         self.assertIn('directorio de Yappy', respuesta['error'])
         self.assertEqual(self.env.company.dcasa_yappy_comercial, '@antesdeprueba')
 
+    def test_sin_el_dato_lo_pide_y_no_cambia_nada(self):
+        # «yappy» no es requerido (vacío quiere decir «quitarlo»); si no viene, se pide, sin tarjeta ni cambio.
+        respuesta = self.ejecutar('cambiar_yappy_comercial', {})
+        self.assertFalse(respuesta['ok'], respuesta)
+        self.assertFalse(respuesta.get('requiere_confirmacion'))
+        self.assertIn('Dime el Yappy Comercial', respuesta['error'])
+        self.assertEqual(self.env.company.dcasa_yappy_comercial, '@antesdeprueba')
+
     def test_descripciones_cortas_y_sin_marca_ajena(self):
         for spec in self.env['brian.herramientas']._todas().values():
             if spec['nombre'] in ('ver_yappy_comercial', 'cambiar_yappy_comercial'):

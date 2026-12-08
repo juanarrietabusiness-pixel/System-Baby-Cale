@@ -133,7 +133,7 @@ class BrianHerramientasJuanPermiso(models.AbstractModel):
     @herramienta(
         nombre='juan_guardar_correo',
         descripcion='Guarda en su ficha el correo que el cliente te escribió en el chat (solo si su ficha no tiene '
-                    'uno). Al guardarlo le empiezan a llegar las novedades de D\'CASA: la respuesta te dice qué '
+                    'uno). Al guardarlo le empiezan a llegar las novedades de la empresa: la respuesta te dice qué '
                     'contarle.',
         parametros={
             'correo': {'type': 'string',
@@ -162,7 +162,7 @@ class BrianHerramientasJuanPermiso(models.AbstractModel):
                              'pásala si hace falta.')
         if not actual:
             if dado in ficha._dcasa_correos_del_equipo():
-                raise BrianError('Ese es un correo de D\'CASA, no del cliente.')
+                raise BrianError('Ese es un correo del equipo, no del cliente.')
             llave = claves.llave_correo(dado)
             if llave and ficha._dcasa_otra_ficha('correo', llave):
                 raise BrianError('Ese correo ya está en otra ficha de cliente: una vendedora lo revisa. Pásala si '
@@ -178,7 +178,7 @@ class BrianHerramientasJuanPermiso(models.AbstractModel):
         if ficha.dcasa_promos_estado == 'si':
             return {'guardado': True, 'novedades': True, 'correo': dado,
                     'nota': f'Dile con claridad, en tus palabras, que guardaste su correo {dado}, que ahí le van a '
-                            'llegar las novedades de D\'CASA y que si no las quiere te lo diga cuando quiera.'}
+                            'llegar las novedades de la empresa y que si no las quiere te lo diga cuando quiera.'}
         return {'guardado': True, 'novedades': False, 'correo': dado,
                 'nota': 'Guardaste su correo (para sus cotizaciones y facturas). No le llegan las novedades por '
                         'correo: no se las ofrezcas.'}

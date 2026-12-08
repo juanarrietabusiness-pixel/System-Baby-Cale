@@ -96,8 +96,9 @@ class TestDeNocheNadieRecibe(NocheCase):
         self.assertEqual(defecto, {'reparto_nadie_de_noche': True, 'avisar_archivos': False})
         campo = self.env['dcasa.juan.ajustes']._fields['reparto_nadie_de_noche']
         self.assertEqual(campo.string, 'De noche nadie recibe clientes')
-        self.assertIn('Fuera del horario de la tienda Juan atiende y anota; nadie recibe clientes ni avisos.',
-                      campo.help)
+        # Lote del jefe (3.11, 2026-12-04): es el horario del equipo, no el de un local.
+        self.assertIn('Fuera del horario laboral Juan atiende y anota; nadie recibe clientes ni avisos.', campo.help)
+        self.assertNotIn('tienda', campo.help)
         self.assertTrue(campo.tracking)
 
     def _migracion_horario(self):
