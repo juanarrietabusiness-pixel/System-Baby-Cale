@@ -179,8 +179,10 @@ class TestBuscarProductos(HerramientasCase):
 
     def test_el_resultado_trae_el_aviso_de_precios_y_disponibilidad(self):
         nota = self.salida('buscar_productos', {'consulta': 'zz'})['nota']
-        self.assertIn('sin ITBMS', nota)
-        self.assertIn('una vendedora la confirma', nota)
+        # Lote del jefe (2026-12-08): ninguna cifra de impuesto escrita en el código; el precio, tal cual.
+        self.assertIn('precio_texto tal cual', nota)
+        self.assertNotIn('7 %', nota)
+        self.assertIn('el equipo la confirma', nota)
 
     def test_producto_sin_foto_tiene_foto_nula(self):
         (cama,) = self.salida('buscar_productos', {'consulta': 'ZZ-CAMA'})['productos']
@@ -475,7 +477,9 @@ class TestCodigoPublicoEnJuan(HerramientasCase):
         self.assertFalse({'nombre', 'precio', 'precio_texto', 'disponibilidad', 'galeria'} & set(ficha))
         inexistente = self.error('ver_producto', {'codigo': 'DC-BCDFGH'})
         self.assertIn('No encuentro el código «DC-BCDFGH»', inexistente)
-        self.assertIn('una vendedora se lo confirma', inexistente)
+        # Lote del jefe (2026-12-08): el equipo se lo confirma, se anota y Juan sigue atendiendo.
+        self.assertIn('el equipo se lo confirma', inexistente)
+        self.assertIn('registrar_pregunta_sin_respuesta', inexistente)
         busqueda = self.salida('buscar_productos', {'consulta': codigo})
         self.assertEqual((busqueda['encontrados'], busqueda['estado']), (0, 'hay_sin_publicar'))
 
@@ -517,7 +521,8 @@ class TestVerProductoYCategorias(HerramientasCase):
             self.assertNotIn(dato, texto)
         inexistente = self.error('ver_producto', {'codigo': 'ZZ-NO-EXISTE'})
         self.assertNotIn('si no aparece, no lo manejamos', inexistente)
-        self.assertIn('una vendedora se lo confirma', inexistente)
+        self.assertIn('el equipo se lo confirma', inexistente)
+        self.assertNotIn('vendedora', inexistente)
 
     def test_un_comodin_no_es_un_codigo_ni_publicado_ni_sin_publicar(self):
         for codigo in ('ZZ-%', 'ZZ-_ECRETO', '%'):
@@ -989,10 +994,13 @@ class TestConocimientoYAprendizaje(HerramientasCase):
         # Con los datos de la empresa de fábrica (Baby Caleb, 2026-11-18): su WhatsApp y su correo.
         self.assertIn('+507 6757-5065', primero['contenido'])
         self.assertIn('babycalebpanama@gmail.com', primero['contenido'])
-        # Juan explica entregas, financiamiento, apartados y descuentos con lo que escribió el equipo; el caso concreto,
-        # una vendedora (decisión de la dueña, 2026-10-16).
-        self.assertIn('explica solo lo que diga aquí', datos['nota'])
-        self.assertIn('los confirma una vendedora', datos['nota'])
+        # Juan explica con lo que escribió el equipo (decisión de la dueña, 2026-10-16); lo que no está, el equipo lo
+        # confirma, se anota y Juan sigue (lote del jefe, 2026-12-08: sin flete, financiamiento ni apartados).
+        self.assertIn('con sus mismas cifras y sin agregar nada', datos['nota'])
+        self.assertIn('el equipo se lo confirma', datos['nota'])
+        self.assertIn('registrar_pregunta_sin_respuesta', datos['nota'])
+        for resto in ('vendedora', 'flete', 'financiamiento', 'apartado', 'crédito'):
+            self.assertNotIn(resto, datos['nota'])
 
     def test_las_reglas_de_socios_salen_de_puntos_json(self):
         self.env['dcasa.conocimiento'].create({

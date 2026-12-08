@@ -149,12 +149,12 @@ class TestEnlaceDePago(EnviosJuanCase):
         self.assertNotIn('enlace', datos)
 
     def test_la_fecha_de_entrega_solo_con_la_condicion_del_mismo_dia(self):
-        """Decisión del dueño (2026-12-02): el día de llegada lo confirma una vendedora; lo único que se dice es la
+        """Decisión del dueño (2026-12-02): el día de llegada lo confirma el equipo; lo único que se dice es la
         condición del mismo día que trae la base de conocimiento. Ninguna hora escrita en el código."""
         instruccion = self.envio(lugar='Costa Inventada')['instruccion']
         self.assertIn('buscar_conocimiento', instruccion)
         self.assertIn('sale hoy', instruccion)
-        self.assertIn('vendedora', instruccion)
+        self.assertIn('se los confirma el equipo', instruccion)
         self.assertNotRegex(instruccion, r'\d{1,2}:\d{2}|p\. m\.|mediod', 'ninguna hora a mano')
 
     def test_juan_la_tiene_y_no_es_sensible(self):

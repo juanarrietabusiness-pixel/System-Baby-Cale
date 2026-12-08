@@ -11,7 +11,7 @@ menos esas horas antes de cancelarse.
 **Quincena (3.6).** Si la clienta dice que paga en una fecha (``anotar_fecha_de_pago``, herramienta de Juan), queda en
 ``dcasa_fecha_pago_acordada``: ese día, en horario laboral, el asistente le escribe con el total y el enlace (ese
 mensaje hace de último aviso) y la cotización no se cancela hasta ``cotizacion_dias_tras_fecha_pago`` días después
-(2 de fábrica). Mientras la fecha no llega, tampoco sale el recordatorio de pago de los 75 minutos.
+(2 de fábrica). Mientras la fecha no llega, tampoco sale el recordatorio de pago (a los minutos de Ajustes).
 
 **Lo que frena el aviso.** Se mira en orden; la primera que falla manda:
 
@@ -360,7 +360,7 @@ class DcasaConversacionCierre(models.Model):
 
     def _recordatorio_pago_programar(self, orden, total_texto, enlace):
         """Además: la cotización recuerda cuándo recibió los datos de pago y, si tiene una fecha de pago acordada que
-        todavía no llega, no se programa el recordatorio de los 75 minutos (ese día se le escribe)."""
+        todavía no llega, no se programa el recordatorio de pago (a los minutos de Ajustes) (ese día se le escribe)."""
         super()._recordatorio_pago_programar(orden, total_texto, enlace)
         orden._dcasa_marcar_datos_de_pago()
         acordada = orden.sudo().dcasa_fecha_pago_acordada

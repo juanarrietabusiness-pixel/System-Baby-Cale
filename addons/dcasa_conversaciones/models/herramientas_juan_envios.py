@@ -60,11 +60,11 @@ MAX_COTIZACIONES = 5
 MAX_COTIZADOS = 50          # cuántas llamadas a cotizar_envio de la conversación se miran en la auditoría
 A_VENDEDORA = 'Llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.'
 A_VENDEDORA_SEGUIDO = 'llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.'
-# El día y la hora de llegada los confirma una vendedora; lo único: la condición del mismo día de la base de
+# El día y la hora de llegada los confirma el equipo; lo único: la condición del mismo día de la base de
 # conocimiento (decisión del dueño, 2026-12-02), sin escribir aquí ninguna hora.
 FECHA_DE_ENTREGA = ('Si pregunta qué día le llega: lo único que puedes decir es la condición del mismo día tal cual '
                     'la trae buscar_conocimiento (el horario de los envíos: «si el pago entra antes de …, sale hoy»); '
-                    'el día y la hora de llegada se los confirma una vendedora.')
+                    'el día y la hora de llegada se los confirma el equipo.')
 
 
 def _no_sumado(motivo, mensaje, **extra):
@@ -83,11 +83,11 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         """``None`` si Juan puede dar precios de envío; si no, la respuesta que corresponde (apagado o en revisión)."""
         if not self.env['dcasa.juan.ajustes'].obtener().cotizar_envios:
             return {'estado': 'apagado',
-                    'frase_para_el_cliente': 'El costo del envío te lo confirma una vendedora.',
+                    'frase_para_el_cliente': 'El costo del envío se lo confirma una vendedora.',
                     'instruccion': 'Los envíos los cotiza una vendedora. ' + A_VENDEDORA}
         if not self.env['dcasa.envio.tarifa'].sudo()._estado_publico()['aprobada']:
             return {'estado': 'en_revision',
-                    'frase_para_el_cliente': 'El costo del envío te lo confirma una vendedora.',
+                    'frase_para_el_cliente': 'El costo del envío se lo confirma una vendedora.',
                     'instruccion': 'La tarifa de envíos todavía no está aprobada por Gerencia: no des ningún precio de '
                                    'envío. ' + A_VENDEDORA + ' En el motivo pon a dónde va el envío (sin la dirección '
                                    'exacta).'}
@@ -169,7 +169,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         return {
             'estado': 'aparte', 'motivo': 'aparte', 'lugar': {'nombre': nombre, 'zona': tarjeta['zona']},
             'por_que': por_que,
-            'frase_para_el_cliente': f'El envío a {nombre} se cotiza aparte: te lo confirma una vendedora.',
+            'frase_para_el_cliente': f'El envío a {nombre} se cotiza aparte: se lo confirma una vendedora.',
             'instruccion': f'Este envío no tiene precio en la tabla ({por_que}): no des ninguna cifra. {A_VENDEDORA}',
         }
 
@@ -181,7 +181,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             'estado': 'aparte', 'motivo': 'sin_revisar',
             'lugar': {'nombre': nombre, 'zona': tarjeta['zona']},
             'por_que': 'lugar agregado hace poco, todavía sin revisar por Gerencia',
-            'frase_para_el_cliente': f'El costo del envío a {nombre} te lo confirma una vendedora.',
+            'frase_para_el_cliente': f'El costo del envío a {nombre} se lo confirma una vendedora.',
             'instruccion': 'Ese lugar lo agregó hace poco alguien del equipo y Gerencia todavía no lo revisó: no des '
                            'ninguna cifra. ' + A_VENDEDORA,
         }

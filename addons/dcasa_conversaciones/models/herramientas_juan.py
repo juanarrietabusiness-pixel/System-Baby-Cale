@@ -54,8 +54,9 @@ MAX_CONOCIMIENTO = 2000
 MAX_PREGUNTA = 500
 MAX_GALERIA = 6
 MAX_ETIQUETA = 40
-AVISO_PRECIOS = ('Los precios son sin ITBMS: el 7 % se suma en el carrito. La disponibilidad es una '
-                 'etiqueta del sistema; una vendedora la confirma antes de cualquier compra.')
+AVISO_PRECIOS = ('Precios: copia precio_texto tal cual (si trae «+ ITBMS», va con eso; si no, sin nada) y no '
+                 'calcules impuestos tú. La disponibilidad es una etiqueta del sistema; el equipo la confirma antes '
+                 'de cualquier compra.')
 PARAM_CONSULTA = {'type': 'string', 'description': 'Lo que busca el cliente, con sus palabras (el producto y, si lo '
                                                     'dijo, su tamaño o su color), o el código de la ficha, p. ej. '
                                                     '«DC-K7M4PX».'}
@@ -64,7 +65,7 @@ PARAM_CONSULTA = {'type': 'string', 'description': 'Lo que busca el cliente, con
 QUE_HACER_SIN_PUBLICAR = (
     'No digas que no lo manejamos ni des modelos, precios ni disponibilidad. Dile al cliente que sí lo trabajamos y '
     'que una vendedora le confirma los modelos y los precios (p. ej. «Sí, trabajamos [lo que busca]. Los modelos y los '
-    'precios te los confirma una vendedora.») y llama a pasar_a_vendedora con motivo_para_la_vendedora como motivo.')
+    'precios se los confirma una vendedora.») y llama a pasar_a_vendedora con motivo_para_la_vendedora como motivo.')
 NOTA_HAY_SIN_PUBLICAR = (
     'Esto SÍ lo trabajamos: hay productos así en el sistema, pero no están publicados en la tienda en línea '
     'y sus modelos, precios y disponibilidad no están revisados para clientes. ' + QUE_HACER_SIN_PUBLICAR)
@@ -79,8 +80,8 @@ NOTA_TAMBIEN_SIN_PUBLICAR = (
 NOTA_NO_LO_MANEJAMOS = (
     'Nada coincide con esa búsqueda en todo el sistema, ni en la tienda en línea ni fuera de ella: aquí sí '
     'puedes decirle que eso no lo manejamos y ofrecerle lo que sí hay (listar_categorias).')
-NO_NIEGUES = ('Por esta búsqueda no le digas al cliente que no lo manejamos: si no das con lo que pide, dile que una '
-              'vendedora se lo confirma.')
+NO_NIEGUES = ('Por esta búsqueda no le digas al cliente que no lo manejamos: si no das con lo que pide, dile que el '
+              'equipo se lo confirma, anótalo con registrar_pregunta_sin_respuesta y sigue atendiendo.')
 NOTA_PARECIDOS = ('Ningún producto tiene todas las palabras de la búsqueda, pero estos son los más parecidos '
                   '(coinciden en {coinciden}). Ofrécelos como lo más parecido que tenemos, sin decir que son '
                   'exactamente lo que pidió, y pregúntale si le sirve alguno. ')
@@ -715,12 +716,11 @@ class BrianHerramientasJuan(models.AbstractModel):
                 'etiquetas': entrada.etiquetas or '',
                 'actualizado': entrada.ultima_revision.isoformat() if entrada.ultima_revision else None,
             } for entrada, _puntos in encontrados],
-            # Decisión de la dueña (2026-10-16): Juan explica entregas, financiamiento, apartados y descuentos con lo
-            # que escribió el equipo; el caso concreto del cliente y hacer el trámite siguen siendo de una vendedora.
-            'nota': 'Contesta solo con lo que dice el equipo, con sus mismas cifras y sin agregar nada. De entregas, '
-                    'flete, financiamiento, apartados y descuentos explica solo lo que diga aquí; el caso concreto '
-                    'del cliente (costo y fecha de su entrega, si le aprueban el crédito) y hacer el apartado, el '
-                    'crédito o el descuento los confirma una vendedora.',
+            # Juan explica con lo que escribió el equipo (decisión de la dueña, 2026-10-16); lo que no está aquí lo
+            # confirma el equipo, se anota y Juan sigue atendiendo (lote del jefe, 2026-12-08: las reglas del negocio
+            # viven en el conocimiento, no en el código).
+            'nota': 'Contesta solo con lo que dice el equipo, con sus mismas cifras y sin agregar nada. Lo que no esté '
+                    'aquí, el equipo se lo confirma: anótalo con registrar_pregunta_sin_respuesta y sigue atendiendo.',
         }
 
     @herramienta(
