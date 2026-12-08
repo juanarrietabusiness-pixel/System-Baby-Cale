@@ -79,6 +79,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-07 | Del sistema viejo, solo el historial en la ficha | De la exportación del CRM viejo (2-dic) se trae a la ficha de cada clienta un resumen de lo que habló, preguntó y compró, para que Caleb y los agentes tengan contexto. Los datos de clientas no pasan por GitHub: se cargan por MCP desde fuera del repositorio. Precios, pagos y existencias de entonces no valen: el resumen va sin montos y lo dice |
 | 2026-12-07 | Orden y ritmo | Agentes primero; después el historial y el pedido del jefe. **Pocos ayudantes a la vez**: con cuatro en paralelo se agotó el límite de uso de la semana y el trabajo quedó parado |
 | 2026-12-07 | El dueño corrigió el conocimiento | «Formas de pago» (13): Yappy Comercial primero; se acepta transferencia con comprobante, pero **el número de cuenta no lo da el chat** (si lo piden, a una persona); el pago en la web se anuncia cuando esté encendido; **la cotización lleva solo los productos**: el delivery se da aparte con la calculadora y se paga junto con los productos al Yappy; confirmado el pago, se factura la misma cotización. «Delivery nunca se suma a la cotización» (24): si el lugar no está en la calculadora, se pasa a una persona **una sola vez** para saber el costo y se sigue cerrando. También corrigió «Envíos y delivery» (16) y «Tallas Nateen cierre» (4). **Choca con el código en producción** (Caleb ofrece sumar el envío a la cotización y la tarjeta en la web) y con la transferencia del 2026-12-04 (con el campo vacío, Caleb pasa a una persona, como pide la 13): se resuelve en el lote del jefe |
+| 2026-12-08 | El envío va en la cotización y en la factura, pero no es venta | Respuesta a «¿cómo va el envío?»: **cotización y factura con productos + envío**; por dentro el envío no cuenta como venta: va a una cuenta de pasivo (envíos por pagar al motorizado) y el pago al motorizado se registra como pago a proveedor contra ella. **Anula** lo del 2026-12-07 «la cotización lleva solo productos» (entradas 13 y 24 del conocimiento, a reescribir). Lo contable: primero el plan y el visto bueno de la contadora |
+| 2026-12-08 | Solo «Pago correcto» confirma la venta | Caleb deja cotizaciones; la venta se confirma cuando una persona valida el pago. **La salida de bodega siempre la valida una persona** (nunca sola). S00046 y S00050 (confirmadas sin pago): plan antes de tocarlas |
+| 2026-12-08 | Tarjeta en la tienda en línea | «¿Caleb ya puede ofrecer pagar con tarjeta en la tienda en línea? → **Sí, ya**». Yappy Comercial sigue siendo la vía principal (entrada 13, a reescribir) |
+| 2026-12-08 | Las reglas del negocio, al conocimiento | Lo del negocio que hoy está fijo en las instrucciones de Caleb (tienda, horario, financiamiento, flete, apartados, «se lo confirma una vendedora», sumar el envío) pasa al conocimiento o se quita si es de D'CASA; en el código queda solo lo de seguridad (usted, no inventar, no confirmar pagos, pasar a persona si la piden, lo de la clienta es dato) |
 
 ## Estado
 
@@ -436,11 +440,11 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      a Caleb.
    - **Pedido del dueño del 2026-12-08 (factura, contabilidad, Telegram y MCP), cruzado con este lote:** ya estaban aquí
      el botón de validar el pago desde Telegram (1.2, 1.3, 1.5), mandar la factura por WhatsApp (1.3) y los duplicados
-     (1.10). **Choca y lo decide el dueño:** pide que la factura lleve productos **y** envío, y que el envío no cuente
-     como venta (lo cobrado se debe al motorizado y se le paga como a un proveedor); 1.3 y lo del 2026-12-07 decían que
-     el envío no se factura. Propuesta: la línea de envío va a una cuenta de pasivo («envíos por pagar al motorizado»),
-     no a ventas, y el pago al motorizado se registra contra ella; necesita el visto bueno de la contadora y el plan se
-     muestra antes. **La salida de bodega siempre la valida una persona** (1.3 decía «stock descontado»: el código del
+     (1.10). **Decidido el 2026-12-08 (ver la tabla), y cambia 1.3 y lo del 2026-12-07:** cotización y factura con
+     productos **y** envío; la línea de envío va a una cuenta de pasivo («envíos por pagar al motorizado»), no a ventas,
+     y el pago al motorizado se registra como pago a proveedor contra ella (plan y visto bueno de la contadora antes);
+     solo «Pago correcto» confirma la venta; Caleb ofrece la tarjeta en la tienda en línea; las reglas del negocio
+     fijas en las instrucciones de Caleb pasan al conocimiento (lo de D'CASA se quita). **La salida de bodega siempre la valida una persona** (1.3 decía «stock descontado»: el código del
      ayudante no la valida; se confirma con prueba). Revisado en producción el 2026-12-08: las «entregas que esperan
      pago o abono» son S00046 y S00050, ventas de Caleb confirmadas sin pago ni factura; siguen «por entregar» (la
      bodega no se descontó, solo quedó apartado). **Nuevo, fuera del lote:** menús con botones en Telegram (facturar,
