@@ -88,7 +88,7 @@ describe("<fuentes_de_verdad> apunta a las herramientas de Odoo", () => {
     expect(fuentes).toContain("copia el campo precio_texto tal cual: si trae «+ ITBMS», va con eso; si no, sin nada.");
     expect(fuentes).toContain("Nunca le agregues un impuesto que la herramienta no puso.");
     expect(prompt).not.toMatch(/SIEMPRE con «\+ ITBMS»|Precios con «\+ ITBMS»|los precios son \+ ITBMS/i);
-    expect(fuentes).toContain("(subtotal, impuestos si los hay, y total)");
+    expect(fuentes).toContain("(subtotal, impuestos si los hay, envío y total)");
     expect(fuentes).toContain("el subtotal, los impuestos si los hay, y el total");
     expect(prompt).not.toMatch(/subtotal, (?:el )?ITBMS y (?:el )?total/);
     expect(fuentes).toMatch(/No sumes, no multipliques ni calcules totales/);

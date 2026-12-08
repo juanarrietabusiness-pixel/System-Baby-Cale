@@ -82,7 +82,7 @@ export function seccionContrato(e: Escena) {
       const defs = await cliente().herramientas();
       expect(defs.map((d) => d.nombre).sort()).toEqual(
         [
-          "agregar_envio", "anotar_conversacion", "buscar_conocimiento", "buscar_productos", "cotizar", "cotizar_envio", "crear_oportunidad", "datos_de_transferencia", "enlace_de_pago", "etiquetar_conversacion", "horario_y_tienda",
+          "agregar_envio", "anotar_conversacion", "anotar_fecha_de_pago", "envio_por_agencia", "pagar_con_tarjeta", "buscar_conocimiento", "buscar_productos", "cotizar", "cotizar_envio", "crear_oportunidad", "datos_de_transferencia", "enlace_de_pago", "etiquetar_conversacion", "horario_y_tienda",
           "listar_categorias", "pasar_a_vendedora", "registrar_pregunta_sin_respuesta", "reglas_socios", "saldo_puntos", "ver_producto",
         ].sort(),
       );

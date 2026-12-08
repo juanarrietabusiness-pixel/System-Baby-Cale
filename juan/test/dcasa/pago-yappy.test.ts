@@ -108,8 +108,9 @@ describe("enlace_de_pago en el chat", () => {
     expect(HERRAMIENTAS_DEL_CONTRATO).toContain("enlace_de_pago");
     const p = promptEstable(CONFIG_POR_DEFECTO);
     expect(p).toContain("8. enlace_de_pago: el enlace de pago de Yappy de la tienda y el total exacto a pagar");
-    expect(p).toMatch(/Cerrar la venta .*\(1\) confirma los productos, la talla y la cantidad; \(2\) confirma a dónde se entrega .*\(3\) arma la cotización con cotizar y suma el envío con cotizar_envio y agregar_envio; \(4\) dile el total exactamente como lo da la herramienta; \(5\) llama a enlace_de_pago/);
-    expect(p).toMatch(/Formas de pago: por defecto, solo Yappy con el enlace de enlace_de_pago; no le enumeres otras\. Solo si no puede o no quiere pagar con Yappy, o pide otra forma: para transferir, llama a datos_de_transferencia[^\n]*si pide pagar con tarjeta, ofrécele comprar en la tienda en línea con el enlace del producto \(el url que devuelven buscar_productos o ver_producto\) o que le atienda una vendedora/);
+    expect(p).toMatch(/Cerrar la venta .*\(1\) confirma los productos, la talla y la cantidad; \(2\) confirma a dónde se entrega .*\(3\) arma la cotización con cotizar y cotiza el envío con cotizar_envio \(o envio_por_agencia\): el envío va siempre en la cotización; \(4\) mándale el resumen con el total exactamente como lo da la herramienta y, en el mismo mensaje, la frase de pago con el enlace de Yappy/);
+    // Con tarjeta (2026-12-08): el enlace de SU cotización, solo de pagar_con_tarjeta; la tienda en línea si no cobra con tarjeta.
+    expect(p).toMatch(/Formas de pago: por defecto, solo Yappy con el enlace de enlace_de_pago; no le enumeres otras\. Solo si no puede o no quiere pagar con Yappy, o pide otra forma: para transferir, llama a datos_de_transferencia[^\n]*si pide pagar con tarjeta, llama a pagar_con_tarjeta y dale su frase con el enlace de SU pedido tal cual \(si dice que la tienda no cobra con tarjeta, invítala a la tienda en línea con el enlace del producto/);
     expect(p).not.toContain("No cierras ventas ni cobras");
     expect(p).toContain("No confirmas pagos ni despachas pedidos");
     expect(p).toMatch(/Cuando el cliente quiere comprar, cierras tú la venta/);
