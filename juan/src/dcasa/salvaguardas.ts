@@ -300,7 +300,7 @@ const PROMESAS: { r: RegExp; que: string }[] = [
   { r: new RegExp(`\\b(?:te|se|le)\\s+(?:lo|la|los|las)?\\s*(?:enviamos|mandamos|despachamos)\\s+(?:ma[nñ]ana|pasado ma[nñ]ana|en\\s+\\d+|el\\s+${DIA}|esta\\s+semana|ya)\\b`), que: "plazo de entrega" },
   { r: new RegExp(`\\b(?:llega|llegaria|llegara|lo recibes|la recibes|los recibes|las recibes|lo recibe|la recibe|los recibe|las recibe)\\s+(?:hoy|ma[nñ]ana|en\\s+\\d+|el\\s+${DIA}|esta\\s+semana)\\b`), que: "plazo de entrega" },
   { r: /\b(?:entregamos|enviamos|hacemos entregas?|llevamos)\s+(?:a|en)\s+(?:todo|toda|todas|todos|cualquier)\b/, que: "cobertura de entrega" },
-  // El plazo del envío lo confirma una vendedora (regla 3), aunque alguna nota de la tienda lo traiga.
+  // El plazo del envío lo confirma el equipo (regla 3), aunque alguna nota de la tienda lo traiga.
   { r: /\b(?:entrega|envio|despacho|delivery)\b[^.!?\n]{0,30}\b(?:tarda|toma|demora|llega|es)\s+(?:en\s+|de\s+)?(?:entre\s+)?\d+/, que: "plazo de entrega" },
   { r: /\b(?:te|se|le)\s+(?:lo|la|los|las)?\s*(?:apartamos|reservamos|guardamos|separamos)\b/, que: "apartado" },
   { r: /\b(?:queda|quedan|quedo|deje|dejo|dejamos)\s+(?:apartad[oa]s?|reservad[oa]s?|separad[oa]s?)\b/, que: "apartado" },
@@ -1313,7 +1313,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     precio_inventado: "una cifra de dinero que no salió de una herramienta",
     cifra_inventada: "una cifra (plazo, porcentaje, cuotas) que no salió de una herramienta",
     existencias: "un número de existencias o inventario",
-    promesa: "una promesa de entrega, flete, financiamiento, apartado o descuento",
+    promesa: "una promesa de entrega, de un plazo o de un descuento",
     fuga: "información interna",
     secreto: "un dato que el cliente dio en confianza (como su PIN): jamás se repite",
     manda_a_leer: "mandar al cliente a leer políticas, términos o avisos (respóndele tú con lo que dice la herramienta)",
@@ -1340,7 +1340,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     "usa solo cifras que devolvieron las herramientas (los precios, tal cual los da precio_texto), nunca digas cuántas unidades hay, " +
     "el costo del envío solo tal cual lo dio cotizar_envio (o agregar_envio) en esta respuesta (lo que la tienda abona o regala, solo como ahorro; " +
     "si la promoción depende de la compra, con su condición en la misma oración), " +
-    "y lo demás de entregas (la fecha), flete, financiamiento, apartados y descuentos queda en «el equipo se lo confirma». " +
+    "y lo demás de entregas (la fecha) y descuentos queda en «el equipo se lo confirma». " +
     "De usted, siempre (nunca tutees), con uno o dos emojis como mucho, en 2 a 4 líneas."
   );
 }

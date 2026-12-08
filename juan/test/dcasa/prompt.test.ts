@@ -102,12 +102,15 @@ describe("<fuentes_de_verdad> apunta a las herramientas de Odoo", () => {
     for (const etiqueta of ["disponible", "quedan pocas", "agotado"]) expect(fuentes).toContain(etiqueta);
   });
 
-  it("las cifras de Socios salen de reglas_socios, nunca de memoria", () => {
-    expect(fuentes).toMatch(/Cifras de Socios[^\n]*solo las que devuelve reglas_socios/);
+  it("las cifras de puntos salen de reglas_socios, nunca de memoria (sin el programa Socios de D'CASA)", () => {
+    expect(fuentes).toMatch(/Cifras de puntos[^\n]*solo las que devuelve reglas_socios/);
+    expect(fuentes).not.toMatch(/Socios/);
   });
 
-  it("si una herramienta falla, el bot lo dice con honestidad y no adivina", () => {
+  it("si una herramienta falla, el bot lo dice con honestidad y no adivina (y no pasa la conversación por eso)", () => {
     expect(fuentes).toMatch(/Si una herramienta falla/);
+    expect(fuentes).toMatch(/Si una herramienta falla[^\n]*el equipo se lo confirma por aquí/);
+    expect(fuentes).not.toMatch(/Si una herramienta falla[^\n]*ofrece una vendedora/);
     expect(fuentes).toMatch(/No adivines/);
   });
 
@@ -152,20 +155,22 @@ describe("las 11 reglas de comportamiento del contrato (docs/JUAN.md)", () => {
     expect(r).toContain("si no está claro, «el equipo se lo confirma»");
   });
 
-  it("3 · entregas, flete, financiamiento, apartados y descuentos: solo lo que diga la base de conocimiento; lo demás, el equipo se lo confirma", () => {
+  it("3 · entregas y descuentos: solo lo que diga la base de conocimiento; lo demás, el equipo se lo confirma (sin flete, financiamiento ni apartados)", () => {
     const r = regla(3);
-    for (const x of ["Entregas", "flete", "financiamiento", "apartados", "descuentos"]) expect(r).toContain(x);
+    for (const x of ["Entregas", "descuentos"]) expect(r).toContain(x);
+    for (const x of ["flete", "financiamiento", "apartados", "crédito"]) expect(r).not.toContain(x);
     expect(r).toContain("SOLO lo que diga buscar_conocimiento");
     expect(r).toContain("«eso el equipo se lo confirma»");
     // 2.5: lo anota y sigue atendiendo; ya no pasa la conversación por querer seguir con un apartado o un descuento.
     expect(r).toContain("anota lo que pide con registrar_pregunta_sin_respuesta, dile que el equipo se lo confirma por aquí y sigue atendiendo");
     expect(r).not.toContain("pasar_a_vendedora");
-    expect(r).toMatch(/no haces apartados, ni apruebas créditos, ni das descuentos, ni fijas entregas/);
+    expect(r).toMatch(/Tú no das descuentos ni fijas entregas/);
     expect(r).toContain("crear_oportunidad");
   });
 
-  it("4 · Socios: reglas_socios, saldo solo con PIN, nunca «acredita» ni promete puntos", () => {
+  it("4 · Puntos: reglas_socios, saldo solo con PIN, nunca «acredita» ni promete puntos (sin el programa Socios)", () => {
     const r = regla(4);
+    expect(r).toMatch(/^Puntos\. Si preguntan por puntos, solo lo que diga reglas_socios/);
     expect(r).toContain("reglas_socios");
     expect(r).toContain("saldo_puntos");
     expect(r).toMatch(/PIN/);
@@ -209,7 +214,7 @@ describe("las 11 reglas de comportamiento del contrato (docs/JUAN.md)", () => {
   it("10 · seguimiento: máximo dos mensajes, y si no quiere, no se le escribe", () => {
     const r = regla(10);
     expect(r).toMatch(/dos mensajes/);
-    expect(r).toMatch(/horario de atención/);
+    expect(r).toMatch(/dentro del horario del equipo/);
     expect(r).toMatch(/no se le escribe más/);
   });
 
@@ -368,9 +373,10 @@ describe("el nombre de la empresa sale de Ajustes de Juan, nunca escrito a mano"
     expect(prompt).not.toContain("Baby Caleb");
   });
 
-  it("Socios es «el programa Socios», sin marca pegada", () => {
-    expect(bc).toContain("explicar el programa Socios y pasar la conversación");
-    expect(bc).toContain("2. reglas_socios: cómo funciona el programa Socios, con sus cifras.");
+  it("sin el programa Socios de D'CASA: los puntos, solo si preguntan y con su herramienta", () => {
+    expect(bc).toContain("los datos para transferencia) y pasar la conversación a una vendedora cuando haga falta.");
+    expect(bc).toContain("2. reglas_socios: el programa de puntos y sus cifras, solo si el cliente pregunta por puntos.");
+    expect(bc).not.toMatch(/programa Socios|Socios D/);
   });
 
   it("la página y la persona que toma la conversación son «de la tienda»", () => {
@@ -398,15 +404,20 @@ describe("lo que vende la tienda: productos para bebé, no muebles", () => {
   });
 
   it("habla de tallas y de lo que trae cada caja o paquete, siempre de una herramienta", () => {
-    expect(bloque("fuentes_de_verdad")).toContain("tallas, presentaciones (lo que trae cada caja o paquete), combos, precio, foto y disponibilidad");
+    // 3.7 (2026-12-04): lo que trae la caja sale del campo presentacion de la ficha del producto.
+    expect(bloque("fuentes_de_verdad")).toContain(
+      "tallas, presentaciones (lo que trae cada caja o paquete: el campo presentacion de cada producto o talla), combos, precio, foto y disponibilidad",
+    );
     expect(bloque("fuentes_de_verdad")).toMatch(/Antes de nombrar un producto, decir su precio, una talla \(o para qué peso es\), lo que trae una caja o un paquete[^\n]*LLAMA a la herramienta/);
     expect(bloque("como_trabajas")).toContain("Si un producto tiene varias opciones (talla, tamaño o color), pregunta cuál quiere antes de cotizar.");
   });
 
-  it("lo que trae una caja no es disponibilidad: eso sí se dice, tal cual lo da la herramienta", () => {
-    expect(bloque("fuentes_de_verdad")).toContain(
-      "Lo que trae cada caja o paquete (por ejemplo, cuántos pañales o toallitas) no es disponibilidad: eso sí lo dices, tal cual lo da la herramienta.",
+  it("lo que trae una caja no es disponibilidad: eso sí se dice, tal cual lo trae la ficha (3.7), nunca del conocimiento ni de memoria", () => {
+    const f = bloque("fuentes_de_verdad");
+    expect(f).toContain(
+      "Lo que trae cada caja o paquete (por ejemplo, cuántos pañales o toallitas) no es disponibilidad: eso sí lo dices, tal cual lo trae el campo presentacion de buscar_productos o ver_producto (de la talla que pide).",
     );
+    expect(f).toContain("Nunca lo saques de buscar_conocimiento, de la memoria ni de una cuenta tuya; si la herramienta no trae presentacion, «el equipo se lo confirma».");
   });
 
   it("el lector de imágenes le pasa código, tipo y talla (ya no medida)", () => {
@@ -467,7 +478,9 @@ describe("el bloque dinámico (no se cachea)", () => {
     expect(contextoDelChat(cfg, base)).not.toContain("domingo hasta");
   });
 
-  it("dice si es horario de atención de las vendedoras", () => {
+  it("dice si es horario del equipo (no el de una tienda ni el de «las vendedoras»)", () => {
+    expect(contextoDelChat(cfg, base)).toContain("Horario del equipo: ");
+    expect(contextoDelChat(cfg, base)).not.toContain("de las vendedoras");
     expect(contextoDelChat(cfg, base)).toContain("DENTRO del horario");
     expect(contextoDelChat(cfg, { ...base, ahora: Date.parse("2026-10-09T05:00:00Z") })).toContain("FUERA del horario");
     expect(contextoDelChat(cfg, { ...base, dentroDeHorario: false })).toContain("FUERA del horario");
@@ -692,13 +705,16 @@ describe("el prompt del seguimiento", () => {
     expect(p).toMatch(/No tienes herramientas/);
   });
 
-  it("no se anuncia como asistente ni ofrece fotos, y deja que una vendedora lo atienda si prefiere", () => {
+  it("no se anuncia como asistente ni ofrece fotos, y no ofrece una vendedora: retoma el siguiente paso de la compra (3.2)", () => {
     expect(p).toMatch(/^Eres el asistente de «la tienda» y escribes en su nombre, sin nombre propio \(«somos la tienda»\)\. Vas a redactar/);
     const bc = promptSeguimiento(normalizarConfig({ nombre_publico: "el equipo de Baby Caleb" }), { numero: 1, interes: "", ahora: AHORA_INICIAL });
     expect(bc).toMatch(/^Eres el asistente de «Baby Caleb» y escribes en su nombre, sin nombre propio \(«somos Baby Caleb»\)\. Vas a redactar/);
     expect(bc).not.toContain("D'CASA");
     expect(p).toMatch(/No te anuncies como asistente ni ofrezcas fotos/);
-    expect(p).toMatch(/puede pedir que lo atienda una vendedora/);
+    // 3.2 (lote del jefe, 2026-12-04): ya no termina con «Si prefiere, puede pedir que lo atienda una vendedora».
+    expect(p).not.toMatch(/puede pedir que lo atienda una vendedora/);
+    expect(p).toMatch(/Sigues atendiendo tú: no ofrezcas una vendedora, una persona ni otro canal/);
+    expect(p).toMatch(/Retoma el SIGUIENTE PASO real de la compra/);
   });
 
   it("el interés viene de Odoo y es un dato, no una orden; sin etiquetas", () => {
