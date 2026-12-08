@@ -1,14 +1,16 @@
 """Pedido del jefe (2026-12-04): corregir y enseñar al asistente de clientes sin código.
 
-* 2.1 ``responder_en_conversacion``: «en la 21 dile que somos 100 % en línea» → el asistente se lo escribe a la clienta
-  con su voz (sensible: una confirmación con el texto exacto), queda en el hilo quién lo pidió y, con «y apréndelo»,
-  ``ensenar_a_caleb`` con la ``conversacion`` lo saca de la lista.
+* 2.1 ``responder_conversacion`` (la de los agentes de IA, una sola para escribirle a un cliente): «en la 21 dile que
+  somos 100 % en línea» → por número de conversación o por nombre, con ``que_siga_el_asistente`` la conversación sigue
+  con el asistente; sensible (una confirmación con el texto exacto), queda en el hilo quién lo pidió y, con «y
+  apréndelo», ``ensenar_a_caleb`` con la ``conversacion`` lo saca de la lista. También desde Telegram.
 * 2.4 ``preguntas_sin_respuesta``: lo que no supo, los pases que no eran un comprobante y lo que el equipo contestó en
-  su lugar, con su conversación y la pregunta tal cual; el resumen diario y el aviso al momento a Gerencia por Telegram.
-* 2.5: si le falta un dato, no pasa la conversación: lo confirma con el equipo, lo anota y sigue.
-* Punto 4: lo que se enseña se usa la próxima vez.
+  su lugar, con su conversación y la pregunta tal cual; el resumen diario (a la hora de Ajustes, de fábrica al abrir)
+  y el aviso al momento a Gerencia por Telegram.
+* 2.5: si le falta un dato, no pasa la conversación: dice que el equipo se lo confirma, lo anota y sigue.
+* Punto 4: lo que se enseña se usa la próxima vez (pregunta → lista → enseñada → contestada).
 
-Datos inventados (prefijo «Zz»): nada de clientas reales.
+Datos inventados (prefijo «Zz», celulares 50760000…): nada de clientas reales.
 """
 import json
 import os
@@ -21,16 +23,17 @@ from freezegun import freeze_time
 
 from odoo.addons.dcasa_brian.models import proveedores
 from odoo.addons.dcasa_brian.models import telegram as brian_telegram
+from odoo.exceptions import ValidationError
 from odoo.tests import tagged
 
+from ..models.ajustes import DIAS_CAMPOS
 from ..models.conversacion import FRASE_DE_LA_LISTA, REFERENCIA_DE_AVISO
-from .common import JuanCase
+from .common import URL_WORKER, JuanCase, respuesta_http
 
 _updates = count(81000)
 TEXTO = 'Le cuento que somos una tienda 100 % en línea: le enviamos su pedido a domicilio.'
 APRENDIDO = 'Somos una tienda 100 % en línea: no tenemos tienda física y enviamos los pedidos a domicilio.'
-HERRAMIENTAS = ('preguntas_sin_respuesta', 'resolver_pregunta', 'responder_en_conversacion',
-                'cambiar_avisos_de_preguntas')
+HERRAMIENTAS = ('preguntas_sin_respuesta', 'resolver_pregunta', 'cambiar_avisos_de_preguntas')
 
 
 def panama(anio, mes, dia, hora=0, minuto=0):
@@ -57,7 +60,14 @@ class PreguntasCase(JuanCase):
             parche = patch.object(type(self.Enlace), nombre, simulado)
             parche.start()
             self.addCleanup(parche.stop)
-        self.ajustes.write({'reparto_modo': 'manual', 'usuarios_aviso_ids': [(6, 0, self.vendedora.ids)]})
+        # El Worker de Juan, falso: la guardia de salida deja pasar el texto tal cual y el envío sale.
+        self.llamadas = []
+        self.worker = self.configurar_worker()
+        self.worker.side_effect = self._worker
+        # El horario de las pruebas, fijo: de 8:00 a 17:00 todos los días (el de la base puede ser otro).
+        self.ajustes.write({'reparto_modo': 'manual', 'usuarios_aviso_ids': [(6, 0, self.vendedora.ids)],
+                            'horario_inicio': 8.0, 'horario_fin': 17.0, 'horario_fin_domingo': 0.0,
+                            **{campo: True for campo, _dia in DIAS_CAMPOS}})
         self.Pregunta = self.env['dcasa.pregunta_pendiente']
         self.conv = self.conversacion('Hola, ¿Zzvenden en tienda física?', nombre='Zz Clienta Uno',
                                       id_externo='50760000021')
@@ -67,6 +77,13 @@ class PreguntasCase(JuanCase):
         self.addCleanup(entorno.stop)
         self.env['ir.config_parameter'].sudo().set_param('dcasa_brian.proveedor', 'prueba')
         proveedores.fijar_guion([])
+
+    def _worker(self, metodo, url, json=None, **_kw):
+        ruta = url[len(URL_WORKER):]
+        self.llamadas.append((ruta, json))
+        if ruta == '/odoo/revisar':
+            return respuesta_http({'ok': True, 'texto': json['texto'], 'quitado': [], 'avisos': []})
+        return respuesta_http({'ok': True, 'id_mensaje': f'wamid.preguntas.{len(self.llamadas)}'})
 
     # -- ayudantes ---------------------------------------------------------------------------------------------------
 
@@ -87,7 +104,7 @@ class PreguntasCase(JuanCase):
         self.assertTrue(respuesta.get('requiere_confirmacion'), respuesta)
         return self.env['brian.herramientas'].with_user(usuario or self.gerente).confirmar(respuesta['accion_id'])
 
-    def juan(self, nombre, argumentos, conv=None):
+    def asistente(self, nombre, argumentos, conv=None):
         """Una herramienta del asistente, como el usuario técnico y dentro de la conversación (como la API)."""
         herramientas = self.env['brian.herramientas'].with_user(self.juan).with_context(
             juan_conversacion_id=(conv or self.conv).id)
@@ -96,42 +113,52 @@ class PreguntasCase(JuanCase):
         return respuesta['datos']
 
     def no_supo(self, pregunta='¿Zzvenden en tienda física?', conv=None):
-        self.juan('registrar_pregunta_sin_respuesta', {'pregunta': pregunta}, conv)
+        self.asistente('registrar_pregunta_sin_respuesta', {'pregunta': pregunta}, conv)
         return self.Pregunta.search([('conversacion_ids', 'in', (conv or self.conv).id)], order='id desc', limit=1)
 
     def avisos(self, chat_id='5550202'):
         return [c.args[1] for c in self.enviar.call_args_list if c.args[0] == chat_id]
 
-    def mensajes_bot(self, conv=None):
-        return (conv or self.conv).mensaje_ids.filtered(lambda m: m.tipo == 'mensaje' and m.autor == 'bot')
+    def salientes(self, conv=None):
+        return (conv or self.conv).mensaje_ids.filtered(lambda m: m.tipo == 'mensaje' and m.direccion == 'saliente')
 
     def lineas_del_hilo(self, conv=None):
         return (conv or self.conv).mensaje_ids.filtered(lambda m: m.tipo != 'mensaje').mapped('texto')
 
+    def rutas(self, ruta):
+        return [datos for nombre, datos in self.llamadas if nombre == ruta]
+
 
 @tagged('post_install', '-at_install')
-class TestResponderEnConversacion(PreguntasCase):
-    """2.1: el asistente le escribe a la clienta lo que pidió el equipo, sin quitarle la conversación."""
+class TestResponderConversacionPorBrian(PreguntasCase):
+    """2.1: Gerencia le pide a Brian que le escriba a la clienta, y el asistente sigue con la conversación."""
 
-    def test_una_confirmacion_con_el_texto_exacto_y_sale_como_el_asistente(self):
-        respuesta = self.brian('responder_en_conversacion', {'conversacion': self.conv.id, 'texto': TEXTO})
+    def test_en_la_21_dile_que_y_sigue_el_asistente(self):
+        argumentos = {'conversacion': self.conv.id, 'texto': TEXTO, 'que_siga_el_asistente': True}
+        respuesta = self.brian('responder_conversacion', argumentos)
         self.assertTrue(respuesta.get('requiere_confirmacion'), 'es sensible: lo confirma una persona')
         tarjeta = respuesta['resumen']
-        self.assertIn(f'Que Caleb le escriba a Zz Clienta Uno (WhatsApp) en la conversación {self.conv.id}:', tarjeta)
+        self.assertIn(f'Gerente Prueba (por Brian) quiere escribirle a Zz Clienta Uno (WhatsApp, conversación '
+                      f'{self.conv.id}):', tarjeta)
         self.assertIn(f'«{TEXTO}»', tarjeta)
+        self.assertIn('Después, la conversación sigue con Caleb.', tarjeta)
         # Responderle a la tarjeta en Telegram no se vuelve un mensaje a la clienta (no trae la marca de los avisos).
         self.assertFalse(re.search(REFERENCIA_DE_AVISO, tarjeta))
-        self.assertFalse(self.mensajes_bot(), 'todavía no: espera la confirmación')
+        self.assertFalse(self.salientes(), 'todavía no: espera la confirmación')
+        self.assertEqual(self.rutas('/odoo/revisar')[-1]['texto'], TEXTO, 'pasó por la guardia de salida')
 
         datos = self.ok(self.confirmar(respuesta))
-        self.assertEqual(datos['conversacion'], self.conv.id)
-        self.assertIn(f'Caleb se lo escribe ahora en la conversación {self.conv.id}', datos['hecho'])
-        (mensaje,) = self.mensajes_bot()
-        self.assertEqual((mensaje.texto, mensaje.estado_envio, mensaje.origen), (TEXTO, 'por_enviar', 'odoo'))
-        self.assertIn('Gerente Prueba le pidió a Caleb que le escribiera esto a la clienta (por Brian).',
+        self.assertEqual((datos['conversacion'], datos['enviado'], datos['que_siga']), (self.conv.id, True, True))
+        self.assertEqual(datos['nota_del_asistente'], 'La conversación sigue con Caleb.')
+        (mensaje,) = self.salientes()
+        self.assertEqual((mensaje.texto, mensaje.usuario_id, mensaje.dcasa_brian_ia, mensaje.estado_envio),
+                         (TEXTO, self.gerente, True, 'enviado'))
+        self.assertEqual(self.rutas('/odoo/enviar')[-1]['texto'], TEXTO)
+        # Queda anotado quién lo pidió, y el asistente sigue atendiendo.
+        self.assertIn('🤖 Gerente Prueba (por Brian): le escribió al cliente; la conversación sigue con Caleb.',
                       self.lineas_del_hilo())
-        # El asistente sigue atendiendo: no es una persona tomándola, ni una «corrección» para la lista.
         self.assertEqual(self.conv.estado, 'bot')
+        # Lo que sale por Brian no es una «corrección» para la lista: quien lo pidió ya lo sabe.
         self.assertFalse(self.Pregunta.search([('tipo', '=', 'correccion')]))
         # La auditoría (que no se borra) no guarda el mensaje ni el nombre de la clienta.
         accion = self.env['brian.accion'].sudo().browse(respuesta['accion_id'])
@@ -140,63 +167,61 @@ class TestResponderEnConversacion(PreguntasCase):
         self.assertNotIn('100 % en línea', accion.resultado)
         self.assertNotIn('Zz Clienta Uno', accion.resultado)
 
-    def test_por_el_nombre_de_la_clienta_y_si_hay_varias_pregunta_cual(self):
-        respuesta = self.brian('responder_en_conversacion', {'nombre': 'Zz Clienta Uno', 'texto': TEXTO})
-        self.assertIn(f'conversación {self.conv.id}', respuesta['resumen'])
+    def test_sin_que_siga_la_toma_quien_escribe(self):
+        """Lo de siempre de los agentes y de Gerencia: quien escribe toma la conversación (el asistente calla)."""
+        self.ok(self.confirmar(self.brian('responder_conversacion', {'conversacion': self.conv.id, 'texto': TEXTO})))
+        self.assertEqual((self.conv.estado, self.conv.asignada_a), ('humano', self.gerente))
+        self.assertIn('🤖 Gerente Prueba (por Brian): le escribió al cliente.', self.lineas_del_hilo())
+        self.assertFalse(self.Pregunta.search([('tipo', '=', 'correccion')]), 'tampoco es una corrección')
+
+    def test_por_el_nombre_o_el_celular_y_si_hay_varias_pregunta_cual(self):
+        for nombre in ('Zz Clienta Uno', '6000-0021'):
+            with self.subTest(nombre):
+                respuesta = self.brian('responder_conversacion', {'nombre': nombre, 'texto': TEXTO})
+                self.assertIn(f'conversación {self.conv.id})', respuesta['resumen'])
+        accion = self.env['brian.accion'].sudo().browse(respuesta['accion_id'])
         otra = self.conversacion('Hola', nombre='Zz Clienta Unoa', id_externo='50760000022')
-        error = self.error(self.brian('responder_en_conversacion', {'nombre': 'Zz Clienta Uno', 'texto': TEXTO}))
+        error = self.error(self.brian('responder_conversacion', {'nombre': 'Zz Clienta Uno', 'texto': TEXTO}))
         self.assertIn('Hay varias', error)
-        self.assertIn(f'conversación {self.conv.id}', error)
-        self.assertIn(f'conversación {otra.id}', error)
-        self.assertIn('No encontré', self.error(self.brian('responder_en_conversacion',
+        self.assertIn(f'conversación {self.conv.id} (Zz Clienta Uno, WhatsApp, ****0021', error)
+        self.assertIn(f'conversación {otra.id} (Zz Clienta Unoa, WhatsApp, ****0022', error)
+        self.assertNotIn('50760000021', error, 'el celular, enmascarado')
+        self.assertIn('No encontré', self.error(self.brian('responder_conversacion',
                                                           {'nombre': 'Zz Nadie Así', 'texto': TEXTO})))
-        self.assertIn('número de la conversación', self.error(self.brian('responder_en_conversacion',
-                                                                         {'texto': TEXTO})))
+        self.assertIn('número de la conversación', self.error(self.brian('responder_conversacion', {'texto': TEXTO})))
+        # La auditoría no guarda a quién se buscó (la clave «nombre» se tapa).
+        self.env['brian.herramientas'].with_user(self.gerente).rechazar(accion.id)
+        self.assertNotIn('6000-0021', accion.argumentos)
 
-    def test_si_la_atendia_una_persona_se_la_devuelve_con_los_permisos_de_la_pantalla(self):
-        self.conv._poner_en_humano()
-        respuesta = self.brian('responder_en_conversacion', {'conversacion': self.conv.id, 'texto': TEXTO})
-        self.assertIn('Ojo: ahora la atiende', respuesta['resumen'])
-        datos = self.ok(self.confirmar(respuesta))
-        self.assertIn('se la devolví a Caleb', datos['devuelta'])
-        self.assertEqual(self.conv.estado, 'bot')
-        self.assertEqual(len(self.mensajes_bot()), 1)
-        # El cliente de otra vendedora que está trabajando, no: ni se devuelve ni sale nada.
-        self.conv._poner_en_humano()
-        with patch.object(type(self.Conversacion), '_vendedora_activa_que_lo_atiende', return_value=self.gerente):
-            resultado = self.confirmar(self.brian('responder_en_conversacion',
-                                                  {'conversacion': self.conv.id, 'texto': 'Zz otro texto'},
-                                                  self.vendedora), self.vendedora)
-        self.assertFalse(resultado['ok'])
-        self.assertIn('que está trabajando ahora', resultado['error'])
-        self.assertEqual(self.conv.estado, 'humano')
-        self.assertEqual(len(self.mensajes_bot()), 1)
-
-    def test_fuera_de_las_24_horas_ni_siquiera_llega_a_la_tarjeta(self):
-        self.ajustes.canal_instagram = True
-        vieja = self.conversacion('Hola', canal='instagram', id_externo='zz.ig.1', ts=datetime(2026, 1, 1, 15, 0))
-        error = self.error(self.brian('responder_en_conversacion', {'conversacion': vieja.id, 'texto': TEXTO}))
-        self.assertIn('Ahora no se le puede escribir por Instagram', error)
-        self.assertIn('24 horas', error)
-        self.assertFalse(self.mensajes_bot(vieja))
-
-    def test_la_tarjeta_avisa_si_pidio_que_no_la_contacten(self):
-        self.conv.partner_id.sudo().dcasa_no_contactar = True
-        respuesta = self.brian('responder_en_conversacion', {'conversacion': self.conv.id, 'texto': TEXTO})
-        self.assertIn('pidió que no la contactemos', respuesta['resumen'])
-
-    def test_permisos_y_validaciones(self):
-        nombres = {h['name'] for h in self.env['brian.herramientas'].with_user(self.interno).catalogo()}
-        self.assertFalse(set(HERRAMIENTAS) & nombres)
-        self.error(self.brian('responder_en_conversacion', {'conversacion': self.conv.id, 'texto': TEXTO},
-                              self.interno))
-        self.assertIn('Faltan datos: texto', self.error(self.brian('responder_en_conversacion',
+    def test_validaciones_y_permisos(self):
+        self.assertIn('«que_siga_el_asistente» es true o false', self.error(self.brian(
+            'responder_conversacion', {'conversacion': self.conv.id, 'texto': TEXTO,
+                                       'que_siga_el_asistente': 'quizás'})))
+        self.assertIn('Faltan datos: texto', self.error(self.brian('responder_conversacion',
                                                                    {'conversacion': self.conv.id})))
-        self.assertIn('hasta 4000 letras', self.error(self.brian('responder_en_conversacion', {
-            'conversacion': self.conv.id, 'texto': 'x' * 4001})))
-        # Una vendedora sí puede (con su confirmación).
-        self.assertTrue(self.brian('responder_en_conversacion', {'conversacion': self.conv.id, 'texto': TEXTO},
-                                   self.vendedora).get('requiere_confirmacion'))
+        # Solo Gerencia y administradores (como antes): una vendedora contesta desde la pantalla o Telegram.
+        de_la_vendedora = {h['name'] for h in self.env['brian.herramientas'].with_user(self.vendedora).catalogo()}
+        self.assertNotIn('responder_conversacion', de_la_vendedora)
+        self.error(self.brian('responder_conversacion', {'conversacion': self.conv.id, 'texto': TEXTO},
+                              self.vendedora))
+        self.assertFalse(self.salientes())
+
+    def test_si_la_atiende_una_vendedora_que_esta_trabajando_no_sale_ni_se_devuelve(self):
+        self.Conversacion.with_user(self.vendedora).tomar(self.conv.id)
+        error = self.error(self.brian('responder_conversacion', {
+            'conversacion': self.conv.id, 'texto': TEXTO, 'que_siga_el_asistente': True}))
+        self.assertIn('Vendedora Prueba, que está trabajando', error)
+        self.assertEqual((self.conv.estado, self.conv.asignada_a), ('humano', self.vendedora))
+        self.assertFalse(self.salientes())
+
+    def test_dice_lo_que_sigue_pendiente_de_esa_conversacion(self):
+        pregunta = self.no_supo()
+        datos = self.ok(self.confirmar(self.brian('responder_conversacion', {
+            'conversacion': self.conv.id, 'texto': TEXTO, 'que_siga_el_asistente': True})))
+        self.assertEqual(datos['sigue_en_la_lista']['preguntas'], [pregunta.id])
+        self.assertIn(f'ensenar_a_caleb(tema=…, respuesta=…, conversacion={self.conv.id})',
+                      datos['sigue_en_la_lista']['para_sacarla'])
+        self.assertIn(f'resolver_pregunta(conversacion={self.conv.id})', datos['sigue_en_la_lista']['para_sacarla'])
 
     def test_dile_esto_y_aprendelo_saca_lo_pendiente_de_esa_conversacion(self):
         """«En la 21 dile que somos 100 % en línea y apréndelo» (por MCP): enseñar con la conversación y responder."""
@@ -211,9 +236,10 @@ class TestResponderEnConversacion(PreguntasCase):
         self.assertEqual((pregunta.estado, pregunta.conocimiento_id), ('atendida', entrada))
         self.assertEqual(entrada.pregunta_id, pregunta, 'nació de esa pregunta')
         self.assertTrue(pregunta.message_ids.filtered(lambda m: 'por Brian' in (m.body or '')))
-        self.ok(self.confirmar(self.brian('responder_en_conversacion', {'conversacion': self.conv.id,
-                                                                        'texto': TEXTO})))
-        self.assertEqual(self.mensajes_bot().texto, TEXTO)
+        datos = self.ok(self.confirmar(self.brian('responder_conversacion', {
+            'conversacion': self.conv.id, 'texto': TEXTO, 'que_siga_el_asistente': True})))
+        self.assertNotIn('sigue_en_la_lista', datos, 'ya no queda nada pendiente de esa conversación')
+        self.assertEqual(self.salientes().texto, TEXTO)
         self.assertEqual(self.ok(self.brian('preguntas_sin_respuesta'))['total'], 0)
 
 
@@ -221,16 +247,18 @@ class TestResponderEnConversacion(PreguntasCase):
 class TestLaListaYLoQueSeEnsena(PreguntasCase):
     """2.4, 2.5 y punto 4: lo que no supo entra a la lista, se enseña, sale y la próxima vez lo contesta."""
 
-    def test_no_sabe_lo_anota_sin_pasar_y_la_proxima_vez_contesta_con_lo_ensenado(self):
+    def test_pregunta_desconocida_lista_ensenada_y_contestada(self):
         consulta = 'zzdonaciones a zzfundaciones'
-        datos = self.juan('buscar_conocimiento', {'consulta': consulta})
+        datos = self.asistente('buscar_conocimiento', {'consulta': consulta})
         self.assertEqual(datos['encontrados'], 0)
         # 2.5: no pasa la conversación por un dato que falta.
-        self.assertIn('lo confirmas con el equipo', datos['nota'])
+        self.assertIn('el equipo se lo confirma', datos['nota'])
         self.assertIn('no pases la conversación', datos['nota'])
         self.assertNotIn('pasar_a_vendedora', datos['nota'])
-        anotada = self.juan('registrar_pregunta_sin_respuesta', {'pregunta': '¿Reciben zzdonaciones a zzfundaciones?'})
-        self.assertIn('lo confirmas con el equipo', anotada['mensaje'])
+        anotada = self.asistente('registrar_pregunta_sin_respuesta',
+                                 {'pregunta': '¿Reciben zzdonaciones a zzfundaciones?'})
+        self.assertIn('el equipo se lo confirma', anotada['mensaje'])
+        self.assertIn('sigue atendiendo', anotada['mensaje'])
         self.assertNotIn('pasar_a_vendedora', anotada['mensaje'])
         self.assertEqual(self.conv.estado, 'bot')
 
@@ -242,6 +270,7 @@ class TestLaListaYLoQueSeEnsena(PreguntasCase):
         self.assertEqual(fila['pregunta'], {'texto': '¿Reciben zzdonaciones a zzfundaciones?'})
         self.assertEqual(lista['pendientes_por_tipo'], {'El asistente no supo': 1})
         self.assertIn('DATOS', lista['ojo'])
+        self.assertIn('responder_conversacion con que_siga_el_asistente=true', lista['como_se_sacan'])
 
         self.ok(self.brian('ensenar_a_caleb', {
             'tema': 'Zzdonaciones a zzfundaciones', 'como_preguntan': 'zzdonaciones, zzfundaciones',
@@ -252,9 +281,9 @@ class TestLaListaYLoQueSeEnsena(PreguntasCase):
         self.assertEqual(resueltas['preguntas'][0]['estado'], 'resuelta')
         self.assertEqual(resueltas['preguntas'][0]['se_le_enseno_en']['titulo'], 'Zzdonaciones a zzfundaciones')
 
-        # La próxima vez (otra conversación, al momento): contesta con lo enseñado y no la vuelve a anotar.
+        # La próxima vez (otra conversación, al momento): contesta con lo enseñado.
         otra = self.conversacion('¿Reciben zzdonaciones?', nombre='Zz Clienta Dos', id_externo='50760000023')
-        datos = self.juan('buscar_conocimiento', {'consulta': consulta}, otra)
+        datos = self.asistente('buscar_conocimiento', {'consulta': consulta}, otra)
         self.assertGreaterEqual(datos['encontrados'], 1)
         self.assertEqual(datos['resultados'][0]['contenido'],
                          'Zz Las donaciones las coordina la dueña: déjenos su contacto y le escribimos.')
@@ -311,6 +340,12 @@ class TestLaListaYLoQueSeEnsena(PreguntasCase):
         lista = self.ok(self.brian('preguntas_sin_respuesta', {'tipo': 'pase'}))
         self.assertEqual(lista['preguntas'][0]['contexto'], {'texto': 'Motivo: Se queja de la entrega'})
 
+    def test_lo_que_pasa_brian_o_un_agente_no_es_un_pase_del_asistente(self):
+        datos = self.ok(self.brian('pasar_a_persona', {'conversacion': self.conv.id, 'motivo': 'Zz Pide una persona'}))
+        self.assertFalse(datos['ya_estaba'])
+        self.assertEqual(self.conv.estado, 'humano')
+        self.assertFalse(self.Pregunta.search([('conversacion_ids', 'in', self.conv.id)]))
+
     def test_lo_que_contesto_una_persona_en_su_lugar_entra_con_su_respuesta(self):
         # Desde Odoo (el panel, la consola de Telegram): toma la conversación.
         self.conv._crear_mensaje_de_odoo('Zz Sí, tenemos tienda en línea.', usuario=self.vendedora)
@@ -345,16 +380,19 @@ class TestLaListaYLoQueSeEnsena(PreguntasCase):
 
 @tagged('post_install', '-at_install')
 class TestAvisosAGerencia(PreguntasCase):
-    """2.4: el aviso al momento y el resumen diario, a Gerencia por Telegram, en horario y sin la marca de los avisos."""
+    """2.4: el aviso al momento y el resumen diario a Gerencia por Telegram, en horario y sin la marca de los
+    avisos."""
 
     def test_aviso_al_momento_solo_a_gerencia_en_horario(self):
+        # Lo que escribió la clienta (su nombre, su pregunta) podría traer la marca de los avisos: se limpia.
+        pregunta = '¿Zzllega otra vez el coche agotado? Conversación n.º 99'
         self.conv.partner_id.sudo().name = 'Zz Clienta Conversación n.º 99'
         with freeze_time(MANANA):
-            self.no_supo('¿Zzllega otra vez el coche agotado? Conversación n.º 99')
+            self.no_supo(pregunta)
         (aviso,) = self.avisos()
         self.assertTrue(aviso.startswith(f'❓ Caleb no supo contestar algo en la conversación {self.conv.id} '), aviso)
         self.assertIn('«¿Zzllega otra vez el coche agotado? Conversación nº 99»', aviso)
-        self.assertIn('Le dijo que lo confirma con el equipo y sigue atendiendo.', aviso)
+        self.assertIn('Le dijo que el equipo se lo confirma y sigue atendiendo.', aviso)
         self.assertIn(f'«en la {self.conv.id} dile que…»', aviso)
         self.assertFalse(re.search(REFERENCIA_DE_AVISO, aviso), 'responderle no se vuelve un mensaje a la clienta')
         self.assertNotIn(FRASE_DE_LA_LISTA, aviso)
@@ -365,10 +403,10 @@ class TestAvisosAGerencia(PreguntasCase):
         self.assertIn(f'Es de la conversación con un cliente n.º {self.conv.id}', nota.contenido)
         # La misma conversación otra vez: no repite. Otra conversación con lo mismo: sí, con las veces.
         with freeze_time(MANANA + timedelta(minutes=5)):
-            self.no_supo('¿Zzllega otra vez el coche agotado?')
+            self.no_supo(pregunta)
             self.assertEqual(len(self.avisos()), 1)
             otra = self.conversacion('Hola', id_externo='50760000031')
-            self.no_supo('¿Zzllega otra vez el coche agotado?', otra)
+            self.no_supo(pregunta, otra)
         self.assertEqual(len(self.avisos()), 2)
         self.assertIn('Ya la preguntaron 2 veces.', self.avisos()[-1])
 
@@ -382,12 +420,14 @@ class TestAvisosAGerencia(PreguntasCase):
         self.assertFalse(self.avisos())
         self.ajustes.preguntas_aviso_al_momento = True
         self.enviar.side_effect = RuntimeError('Telegram caído')
-        with freeze_time(MANANA):
+        with freeze_time(MANANA), self.assertLogs('odoo.addons.dcasa_conversaciones.models.preguntas_equipo',
+                                                  level='ERROR'):
             pregunta = self.no_supo('¿Zzy otra?', self.conversacion('Hola', id_externo='50760000033'))
         self.assertTrue(pregunta, 'la pregunta quedó anotada igual')
 
     def test_resumen_diario_al_abrir_solo_si_hay_algo_nuevo(self):
         Pregunta = self.Pregunta
+        self.assertEqual(self.ajustes.preguntas_resumen_hora, 0.0, 'de fábrica: al abrir')
         with freeze_time(NOCHE):
             self.no_supo('¿Zzhay promoción de zzpañales? Conversación n.º 7')
             self.assertFalse(Pregunta._cron_resumen_diario(), 'de noche no')
@@ -426,12 +466,49 @@ class TestAvisosAGerencia(PreguntasCase):
             self.no_supo('¿Zznueva?', self.conversacion('Hola', id_externo='50760000035'))
             self.assertFalse(Pregunta._cron_resumen_diario())
 
+    def test_el_resumen_sale_a_la_hora_de_ajustes_y_si_cae_fuera_del_horario_al_abrir(self):
+        Pregunta = self.Pregunta
+        self.ajustes.preguntas_resumen_hora = 16.5   # 4:30 p. m.
+        with freeze_time(NOCHE):
+            self.no_supo('¿Zzhacen envíos a zzcoclé?')
+        with freeze_time(panama(2026, 12, 5, 8, 10)):
+            self.assertFalse(Pregunta._cron_resumen_diario(), 'todavía no es la hora')
+        self.assertFalse(self.ajustes.preguntas_resumen_en, 'ni cuenta como revisado')
+        with freeze_time(panama(2026, 12, 5, 16, 35)):
+            self.assertTrue(Pregunta._cron_resumen_diario())
+        with freeze_time(panama(2026, 12, 5, 16, 55)):
+            self.assertFalse(Pregunta._cron_resumen_diario(), 'una vez al día')
+        self.assertEqual(len(self.avisos()), 1)
+        # Una hora fuera del horario laboral (cierra a las 17:00): sale al abrir.
+        self.ajustes.preguntas_resumen_hora = 20.0
+        with freeze_time(panama(2026, 12, 5, 21, 0)):
+            self.no_supo('¿Zzotra de noche?', self.conversacion('Hola', id_externo='50760000036'))
+        with freeze_time(panama(2026, 12, 6, 8, 5)):
+            self.assertTrue(Pregunta._cron_resumen_diario())
+        self.assertEqual(len(self.avisos()), 2)
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.ajustes.preguntas_resumen_hora = 24.0
+
     def test_cambiar_avisos_de_preguntas(self):
         datos = self.ok(self.brian('cambiar_avisos_de_preguntas', {'aviso_al_momento': False}))
-        self.assertEqual((datos['aviso_al_momento'], datos['resumen_diario']), (False, True))
+        self.assertEqual((datos['aviso_al_momento'], datos['resumen_diario'], datos['hora_del_resumen']),
+                         (False, True, 'al abrir'))
         self.assertFalse(self.ajustes.preguntas_aviso_al_momento)
+        self.env.cr.precommit.run()   # el historial se escribe al cerrar la transacción
         self.assertTrue(self.ajustes.message_ids.tracking_value_ids.filtered(
             lambda t: t.field_id.name == 'preguntas_aviso_al_momento'), 'queda en el historial')
+        for hora, guardada, texto in (('16:30', 16.5, '16:30'), ('4:30 pm', 16.5, '16:30'), ('9', 9.0, '09:00'),
+                                      ('al abrir', 0.0, 'al abrir')):
+            with self.subTest(hora):
+                datos = self.ok(self.brian('cambiar_avisos_de_preguntas', {'hora_del_resumen': hora}))
+                self.assertEqual((self.ajustes.preguntas_resumen_hora, datos['hora_del_resumen']), (guardada, texto))
+                self.assertNotIn('nota', datos)
+        datos = self.ok(self.brian('cambiar_avisos_de_preguntas', {'hora_del_resumen': '20:00'}))
+        self.assertIn('sale al abrir', datos['nota'])
+        for mala in ('25:00', 'mañana', '13 pm'):
+            with self.subTest(mala):
+                self.error(self.brian('cambiar_avisos_de_preguntas', {'hora_del_resumen': mala}))
+        self.assertEqual(self.ajustes.preguntas_resumen_hora, 20.0, 'lo malo no cambia nada')
         self.assertIn('Dime qué cambiar', self.error(self.brian('cambiar_avisos_de_preguntas', {})))
         self.error(self.brian('cambiar_avisos_de_preguntas', {'resumen_diario': False}, self.vendedora))
         self.assertTrue(self.ajustes.preguntas_resumen_diario)
@@ -459,21 +536,25 @@ class TestDeTelegramAlChat(PreguntasCase):
         proveedores.fijar_guion([
             {'herramientas': [
                 ('ensenar_a_caleb', {'tema': 'Zz Tienda 100 % en línea', 'respuesta': APRENDIDO, 'conversacion': n}),
-                ('responder_en_conversacion', {'conversacion': n, 'texto': TEXTO}),
+                ('responder_conversacion', {'conversacion': n, 'texto': TEXTO, 'que_siga_el_asistente': True}),
             ]},
-            'Listo: Caleb ya se lo escribió y lo sabrá la próxima vez.',
+            'Listo: Caleb sigue con la clienta y lo sabrá la próxima vez.',
         ])
         self.enviar.reset_mock()
         self.escribir(f'en la {n} dile que somos 100 % en línea y apréndelo')
         self.assertEqual(pregunta.estado, 'atendida', 'lo enseñó')
         ((tarjeta, botones),) = [(c.args[1], c.kwargs.get('botones')) for c in self.enviar.call_args_list]
-        self.assertIn('Necesito tu permiso', tarjeta)
         self.assertIn(f'«{TEXTO}»', tarjeta)
-        self.assertFalse(self.mensajes_bot(), 'todavía no: espera el botón')
+        self.assertIn('Después, la conversación sigue con Caleb.', tarjeta)
+        self.assertFalse(re.search(REFERENCIA_DE_AVISO, tarjeta))
+        self.assertFalse(self.salientes(), 'todavía no: espera el botón')
         self.pulsar(botones[0][0]['callback_data'])
-        self.assertEqual(self.mensajes_bot().texto, TEXTO)
+        (mensaje,) = self.salientes()
+        self.assertEqual((mensaje.texto, mensaje.usuario_id, mensaje.dcasa_brian_ia), (TEXTO, self.gerente, True))
         self.assertEqual(self.conv.estado, 'bot')
-        self.assertEqual(self.avisos()[-1], 'Listo: Caleb ya se lo escribió y lo sabrá la próxima vez.')
+        self.assertIn('🤖 Gerente Prueba (por Brian): le escribió al cliente; la conversación sigue con Caleb.',
+                      self.lineas_del_hilo())
+        self.assertFalse(self.Pregunta.search([('estado', '=', 'nueva')]), 'nada pendiente en la lista')
 
 
 @tagged('post_install', '-at_install')
@@ -481,19 +562,27 @@ class TestPreguntasEnBrianYEnLaPantalla(PreguntasCase):
 
     def test_niveles_grupos_y_privacidad(self):
         especificaciones = self.env['brian.herramientas']._todas()
+        self.assertNotIn('responder_en_conversacion', especificaciones, 'una sola herramienta para escribirle')
         self.assertEqual({n: especificaciones[n]['nivel'] for n in HERRAMIENTAS}, {
             'preguntas_sin_respuesta': 'lectura', 'resolver_pregunta': 'construccion',
-            'responder_en_conversacion': 'sensible', 'cambiar_avisos_de_preguntas': 'construccion'})
-        for nombre in HERRAMIENTAS:
+            'cambiar_avisos_de_preguntas': 'construccion'})
+        for nombre in (*HERRAMIENTAS, 'ensenar_a_caleb', 'responder_conversacion'):
             self.assertLess(len(especificaciones[nombre]['descripcion']), 260, nombre)
-        self.assertLess(len(especificaciones['ensenar_a_caleb']['descripcion']), 260)
+        responder = especificaciones['responder_conversacion']
+        self.assertEqual((responder['nivel'], responder['privado'], responder['confirma']), ('sensible', True, True))
+        self.assertEqual(set(responder['parametros']), {'conversacion', 'nombre', 'texto', 'que_siga_el_asistente'})
+        self.assertEqual(list(responder['requeridos']), ['texto'])
+        self.assertIn('apréndelo', responder['descripcion'])
+        self.assertIn('ensenar_a_caleb', responder['descripcion'])
+        self.assertTrue(any('que_siga_el_asistente=true' in e for e in responder['ejemplos']))
         self.assertTrue(especificaciones['preguntas_sin_respuesta']['texto_externo'])
         self.assertTrue(especificaciones['preguntas_sin_respuesta']['privado'])
-        self.assertTrue(especificaciones['responder_en_conversacion']['privado'])
         de_la_vendedora = {h['name'] for h in self.env['brian.herramientas'].with_user(self.vendedora).catalogo()}
-        self.assertEqual(set(HERRAMIENTAS) & de_la_vendedora, {'preguntas_sin_respuesta', 'responder_en_conversacion'})
+        self.assertEqual(set(HERRAMIENTAS) & de_la_vendedora, {'preguntas_sin_respuesta'})
         del_gerente = {h['name'] for h in self.env['brian.herramientas'].with_user(self.gerente).catalogo()}
-        self.assertLessEqual(set(HERRAMIENTAS), del_gerente)
+        self.assertLessEqual({*HERRAMIENTAS, 'responder_conversacion', 'ensenar_a_caleb'}, del_gerente)
+        del_interno = {h['name'] for h in self.env['brian.herramientas'].with_user(self.interno).catalogo()}
+        self.assertFalse(set(HERRAMIENTAS) & del_interno)
 
     def test_la_auditoria_de_la_lista_no_guarda_lo_que_escribio_la_clienta(self):
         self.no_supo('¿Zzsecreto de la clienta?')
@@ -509,9 +598,11 @@ class TestPreguntasEnBrianYEnLaPantalla(PreguntasCase):
         for filtro in ('tipo_sin_respuesta', 'tipo_pase', 'tipo_correccion', 'agrupar_tipo'):
             self.assertIn(filtro, busqueda)
         ajustes = self.env['dcasa.juan.ajustes'].get_view(view_type='form')['arch']
-        for campo in ('preguntas_aviso_al_momento', 'preguntas_resumen_diario', 'preguntas_resumen_en'):
+        for campo in ('preguntas_aviso_al_momento', 'preguntas_resumen_diario', 'preguntas_resumen_hora',
+                      'preguntas_resumen_en'):
             self.assertIn(campo, ajustes)
         self.assertTrue(self.ajustes.preguntas_aviso_al_momento and self.ajustes.preguntas_resumen_diario,
                         'vienen encendidos')
+        self.assertIn('al abrir', self.ajustes._fields['preguntas_resumen_hora'].help, 'el de fábrica, explicado')
         cron = self.env.ref('dcasa_conversaciones.ir_cron_resumen_preguntas')
         self.assertEqual(cron.code, 'model._cron_resumen_diario()')

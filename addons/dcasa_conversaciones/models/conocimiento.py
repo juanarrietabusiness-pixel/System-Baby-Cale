@@ -291,14 +291,17 @@ class DcasaPreguntaPendiente(models.Model):
         ahora = fields.Datetime.now()
         clave = C.clave(pregunta)
         Pregunta = self.sudo()
-        candidatas = Pregunta.search([('estado', '=', 'nueva'), ('tipo', '=', tipo)], order='ultima_vez desc',
-                                     limit=PREGUNTAS_A_COMPARAR)
         if tipo == 'sin_respuesta':
+            candidatas = Pregunta.search([('estado', '=', 'nueva'), ('tipo', '=', tipo)], order='ultima_vez desc',
+                                         limit=PREGUNTAS_A_COMPARAR)
             parecida = next(
                 (p for p in candidatas if (clave and p.clave == clave) or C.son_parecidas(p.texto, pregunta)),
                 Pregunta.browse())
+        elif conversacion:
+            parecida = Pregunta.search([('estado', '=', 'nueva'), ('tipo', '=', tipo),
+                                        ('conversacion_ids', 'in', conversacion.ids)], order='ultima_vez desc', limit=1)
         else:
-            parecida = candidatas.filtered(lambda p: bool(conversacion) and conversacion in p.conversacion_ids)[:1]
+            parecida = Pregunta.browse()
         if parecida:
             ya_la_hizo = bool(conversacion) and conversacion in parecida.conversacion_ids
             reciente = parecida.ultima_vez and parecida.ultima_vez > ahora - REPETICION_MISMA_CONVERSACION

@@ -1,55 +1,58 @@
 """Brian/MCP: corregir y enseñar al asistente de clientes sin código (pedido del jefe, 2026-12-04, 2.1 y 2.4).
 
-* ``responder_en_conversacion`` (sensible: la confirma una persona en Telegram o en el panel): el asistente le escribe
-  a la clienta, en esa conversación y con su voz, lo que pidió alguien del equipo («en la 21 dile que somos 100 % en
-  línea»). Quien llama (Brian, o el modelo del cliente MCP) escribe el texto final de usted y la tarjeta lo muestra
-  tal cual: se confirma exactamente lo que va a salir. Queda una línea en el hilo con quién lo pidió. Si la atendía una
-  persona, se le devuelve al asistente antes (como «Que siga»), con los permisos de la pantalla: nunca se le quita el
-  cliente a otra vendedora que está trabajando. Con «dile esto y apréndelo», Brian llama también a ``ensenar_a_caleb``
-  con la ``conversacion``: lo que estaba pendiente de esa conversación sale de la lista.
 * ``preguntas_sin_respuesta`` (lectura): la lista de lo que el asistente no resolvió solo (ver ``preguntas_equipo.py``),
   con su conversación y la pregunta tal cual.
 * ``resolver_pregunta`` (construcción, Gerencia): la saca de la lista (resuelta o descartada) o la devuelve a la lista.
-* ``cambiar_avisos_de_preguntas`` (construcción, Gerencia y administradores): el aviso al momento y el resumen diario.
+* ``cambiar_avisos_de_preguntas`` (construcción, Gerencia y administradores): el aviso al momento, el resumen diario y
+  su hora.
+
+Contestarle a la clienta («en la 21 dile que somos 100 % en línea») es ``responder_conversacion`` con
+``que_siga_el_asistente`` (``brian_conversaciones.py``: una sola herramienta para escribirle a un cliente, con la
+guardia de salida); «y apréndelo» es ``ensenar_a_caleb`` con la ``conversacion`` o el ``pregunta_id``, que la saca de
+la lista.
 """
 import re
 
 from markupsafe import Markup, escape
 
-from odoo import api, models
+from odoo import api, fields, models
 from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
-from odoo.exceptions import AccessError, UserError
 
 from . import horario as H
 from .conocimiento import TIPOS_DE_PREGUNTA, exigir_gerencia
-from .conversacion_panel import MAX_RESPUESTA
-from .herramientas_conversaciones import PARAM_CONVERSACION, VENTAS, _numero_de_conversacion, _recortar
-from .preguntas_equipo import sin_referencia
+from .herramientas_conversaciones import VENTAS, _numero_de_conversacion, _recortar
 
 GERENCIA = ('sales_team.group_sale_manager',)
 GERENCIA_O_ADMIN = (('sales_team.group_sale_manager', 'base.group_system'),)
 MAX_PREGUNTAS = 20           # por respuesta de preguntas_sin_respuesta (afinar con «tipo» o «conversacion»)
-MAX_CONVERSACIONES_A_ELEGIR = 6
 TIPOS = dict(TIPOS_DE_PREGUNTA)
 ESTADOS = {'nueva': 'pendiente', 'atendida': 'resuelta', 'descartada': 'descartada'}
 COMO_RESOLVER = {'resuelta': 'atendida', 'descartada': 'descartada', 'pendiente': 'nueva'}
 COMO_SE_SACA = ('Sale de la lista al enseñársela al asistente (ensenar_a_caleb con pregunta_id o conversacion) o al '
                 'marcarla resuelta (resolver_pregunta). Para contestarle a la clienta sin quitarle la conversación al '
-                'asistente: responder_en_conversacion.')
-PARAM_TEXTO = {'type': 'string', 'description': (
-    'El mensaje tal cual lo leerá la clienta: de usted, corto y con la voz del asistente. Puedes pulir la redacción de '
-    'lo que pidió la persona, sin cambiar el sentido ni agregar datos (precios, plazos, promesas) que no dijo.')}
-PARAM_NOMBRE = {'type': 'string',
-                'description': 'Si no sabes el número de la conversación: el nombre o el celular de la clienta.'}
+                'asistente: responder_conversacion con que_siga_el_asistente=true.')
 
 
-def leer_texto_para_la_clienta(valor):
-    if not isinstance(valor, str) or not valor.strip():
-        raise BrianError('Dime qué le escribe el asistente a la clienta (el mensaje tal cual, de usted).')
-    texto = valor.strip()
-    if len(texto) > MAX_RESPUESTA:
-        raise BrianError(f'El mensaje admite hasta {MAX_RESPUESTA} letras (trae {len(texto)}): hazlo más corto.')
-    return texto
+def leer_hora_del_resumen(valor):
+    """«16:30», «4:30 pm», «8» → 16.5, 16.5, 8.0 (el formato de las horas en Odoo); «al abrir», «» o «0:00» → 0.0."""
+    if not isinstance(valor, str):
+        raise BrianError('«hora_del_resumen» es una hora «HH:MM» (p. ej. «16:30») o «al abrir».')
+    texto = ' '.join(valor.lower().replace('.', '').split())
+    if texto in ('', 'al abrir', 'abrir', 'de fabrica', 'de fábrica'):
+        return 0.0
+    encontrada = re.fullmatch(r'(\d{1,2})(?::(\d{2}))?\s*(am|pm)?', texto)
+    if not encontrada:
+        raise BrianError(f'No entiendo la hora «{valor[:20]}»: escríbela «HH:MM» (p. ej. «16:30») o «al abrir».')
+    hora, minutos, sufijo = int(encontrada[1]), int(encontrada[2] or 0), encontrada[3]
+    if sufijo and not 1 <= hora <= 12:
+        raise BrianError('Con «am» o «pm», la hora va de 1 a 12.')
+    if sufijo == 'pm' and hora != 12:
+        hora += 12
+    elif sufijo == 'am' and hora == 12:
+        hora = 0
+    if not (hora < 24 and minutos < 60):
+        raise BrianError('La hora va de 0:00 a 23:59.')
+    return hora + minutos / 60
 
 
 class BrianHerramientasPreguntas(models.AbstractModel):
@@ -58,39 +61,6 @@ class BrianHerramientasPreguntas(models.AbstractModel):
     # ------------------------------------------------------------------
     # Ayudantes
     # ------------------------------------------------------------------
-
-    @api.model
-    def _preguntas_conversacion(self, conversacion=None, nombre=None, escritura=False):
-        """La conversación por su número (el de los avisos) o, si no lo saben, por el nombre o el celular de la
-        clienta; con varias, el error las lista para elegir. Con los permisos de la pantalla de Conversaciones."""
-        if conversacion not in (None, ''):
-            return self._conversacion_del_equipo(conversacion, escritura=escritura)
-        texto = ' '.join(str(nombre or '').split()) if not isinstance(nombre, bool) else ''
-        if not texto:
-            raise BrianError('Dime el número de la conversación (el de los avisos) o el nombre o el celular de la '
-                             'clienta.')
-        digitos = re.sub(r'\D', '', texto)
-        dominio = [('id_externo', 'like', digitos[-8:])] if len(digitos) >= 7 else [('partner_id.name', 'ilike', texto)]
-        try:
-            # Como quien pregunta: lo mismo que encontraría en la pantalla de Conversaciones.
-            encontradas = self.env['dcasa.conversacion'].search(
-                dominio, order='ultima_actividad desc, id desc', limit=MAX_CONVERSACIONES_A_ELEGIR + 1)
-        except AccessError as error:
-            raise BrianError(error.args[0] if error.args else str(error)) from None
-        if not encontradas:
-            raise BrianError(f'No encontré una conversación con «{texto[:60]}». Dime su número (el de los avisos).')
-        if len(encontradas) > 1:
-            horario = self.env['dcasa.juan.ajustes'].obtener().horario()
-
-            def cuando(c):
-                if not c.ultima_actividad:
-                    return ''
-                return f', {H.a_local(c.ultima_actividad, horario).strftime("%d/%m %H:%M")}'
-
-            cuales = '; '.join(f'conversación {c.id} ({c._aviso_cliente()}, {c._aviso_canal()}{cuando(c)})'
-                               for c in encontradas[:MAX_CONVERSACIONES_A_ELEGIR])
-            raise BrianError(f'Hay varias: {cuales}. Dime el número de la que es.')
-        return self._conversacion_del_equipo(encontradas.id, escritura=escritura)
 
     @api.model
     def _preguntas_de(self, pregunta_id=None, conversacion=None, estados=('nueva',)):
@@ -209,11 +179,14 @@ class BrianHerramientasPreguntas(models.AbstractModel):
         return {
             'aviso_al_momento': ajustes.preguntas_aviso_al_momento,
             'resumen_diario': ajustes.preguntas_resumen_diario,
+            'hora_del_resumen': (H.texto_hora(H.float_a_hora(ajustes.preguntas_resumen_hora))
+                                 if ajustes.preguntas_resumen_hora else 'al abrir'),
             'ultimo_resumen': H.a_local(ajustes.preguntas_resumen_en, horario).strftime('%d/%m/%Y %H:%M')
             if ajustes.preguntas_resumen_en else None,
             'como_funcionan': 'A Gerencia, por Telegram (solo quien lo tiene vinculado) y en horario laboral: el aviso '
-                              'al momento cuando el asistente no sabe algo, y el resumen del día al abrir, solo si hay '
-                              'algo nuevo. Se cambian con cambiar_avisos_de_preguntas o en Ajustes de Juan.',
+                              'al momento cuando el asistente no sabe algo, y el resumen del día a su hora (de '
+                              'fábrica, al abrir), solo si hay algo nuevo. Se cambian con cambiar_avisos_de_preguntas '
+                              'o en Ajustes de Juan.',
         }
 
     # ------------------------------------------------------------------
@@ -339,18 +312,21 @@ class BrianHerramientasPreguntas(models.AbstractModel):
 
     @herramienta(
         nombre='cambiar_avisos_de_preguntas',
-        descripcion='Enciende o apaga los avisos de Preguntas sin respuesta a Gerencia por Telegram: el aviso al '
-                    'momento cuando el asistente no sabe algo y el resumen del día al abrir. Queda en el historial de '
-                    'Ajustes de Juan.',
+        descripcion='Cambia los avisos de Preguntas sin respuesta a Gerencia por Telegram: el aviso al momento cuando '
+                    'el asistente no sabe algo, el resumen del día y su hora (de fábrica, al abrir). Queda en el '
+                    'historial de Ajustes de Juan.',
         parametros={
             'aviso_al_momento': {'type': 'boolean', 'description': 'true: avisar apenas no sepa algo (en horario).'},
-            'resumen_diario': {'type': 'boolean',
-                               'description': 'true: el resumen del día al abrir, si hay algo nuevo.'},
+            'resumen_diario': {'type': 'boolean', 'description': 'true: el resumen del día, si hay algo nuevo.'},
+            'hora_del_resumen': {'type': 'string',
+                                 'description': 'A qué hora sale el resumen, «HH:MM» de Panamá (p. ej. «16:30»), o '
+                                                '«al abrir» (la de fábrica: la hora «Desde» del horario laboral).'},
         },
         nivel='construccion', categoria='ventas', grupos=GERENCIA_O_ADMIN,
-        ejemplos=['no me avises cada pregunta, solo el resumen → cambiar_avisos_de_preguntas(aviso_al_momento=false)'],
+        ejemplos=['no me avises cada pregunta, solo el resumen → cambiar_avisos_de_preguntas(aviso_al_momento=false)',
+                  'mándame el resumen a las 4:30 de la tarde → hora_del_resumen="16:30"'],
     )
-    def _h_cambiar_avisos_de_preguntas(self, aviso_al_momento=None, resumen_diario=None):
+    def _h_cambiar_avisos_de_preguntas(self, aviso_al_momento=None, resumen_diario=None, hora_del_resumen=None):
         valores = {}
         for clave, campo, valor in (('aviso_al_momento', 'preguntas_aviso_al_momento', aviso_al_momento),
                                     ('resumen_diario', 'preguntas_resumen_diario', resumen_diario)):
@@ -358,102 +334,18 @@ class BrianHerramientasPreguntas(models.AbstractModel):
                 if not isinstance(valor, bool):
                     raise BrianError(f'«{clave}» es true (encender) o false (apagar).')
                 valores[campo] = valor
+        if hora_del_resumen is not None:
+            valores['preguntas_resumen_hora'] = leer_hora_del_resumen(hora_del_resumen)
         if not valores:
-            raise BrianError('Dime qué cambiar: aviso_al_momento o resumen_diario (true o false).')
+            raise BrianError('Dime qué cambiar: aviso_al_momento, resumen_diario (true o false) o hora_del_resumen.')
         # Con sudo (``obtener``), como quien llama: el historial de Ajustes de Juan dice quién lo cambió. La herramienta
         # ya es solo de Gerencia y administradores (como cambiar_recompra).
-        self.env['dcasa.juan.ajustes'].obtener().write(valores)
-        return {'cambiado': True, **self._preguntas_avisos()}
-
-    # ------------------------------------------------------------------
-    # responder_en_conversacion
-    # ------------------------------------------------------------------
-
-    @herramienta(
-        nombre='responder_en_conversacion',
-        descripcion='El asistente de clientes le escribe a la clienta en esa conversación, con su voz y de usted: '
-                    '«en la 21 dile que somos 100 % en línea». Queda anotado quién lo pidió. Con «y apréndelo», llama '
-                    'también a ensenar_a_caleb.',
-        parametros={
-            'conversacion': PARAM_CONVERSACION,
-            'nombre': PARAM_NOMBRE,
-            'texto': PARAM_TEXTO,
-        },
-        requeridos=['texto'],
-        # Lo que recibe la clienta: lo confirma una persona (tarjeta con el texto exacto). En la auditoría, que no se
-        # borra, no quedan el mensaje ni el nombre (privado).
-        nivel='sensible', categoria='ventas', grupos=VENTAS, privado=True,
-        ejemplos=['en la 21 dile que somos 100 % en línea → responder_en_conversacion(conversacion=21, texto="Le '
-                  'cuento que somos una tienda 100 % en línea: le enviamos su pedido a domicilio.")',
-                  'en la 21 dile que somos 100 % en línea y apréndelo → responder_en_conversacion(conversacion=21, '
-                  'texto=…) y ensenar_a_caleb(tema="Tienda 100 % en línea", respuesta=…, conversacion=21)'],
-    )
-    def _h_responder_en_conversacion(self, texto, conversacion=None, nombre=None):
-        texto = leer_texto_para_la_clienta(texto)
-        conv = self._preguntas_conversacion(conversacion, nombre, escritura=True)
-        self._preguntas_exigir_que_se_pueda(conv)
-        asistente = conv._asistente()
-        devuelta = conv.estado == 'humano'
-        if devuelta:
-            try:
-                # La ruta del botón «Devolver al asistente»: el cliente de otra vendedora que está trabajando, no.
-                self.env['dcasa.conversacion'].devolver(conv.id, None)
-            except (AccessError, UserError) as error:
-                raise BrianError(error.args[0] if error.args else str(error)) from None
-        conv._aviso(self.env._('%(quien)s le pidió a %(asistente)s que le escribiera esto a la clienta (por Brian).',
-                               quien=self.env.user.name, asistente=asistente))
-        conv._dcasa_escribir_como_asistente(texto)
-        datos = {
-            'conversacion': conv.id,
-            'cliente': {'nombre': conv._aviso_cliente(), 'canal': conv._aviso_canal()},
-            'hecho': f'Listo: {asistente} se lo escribe ahora en la conversación {conv.id}; en el hilo quedó que lo '
-                     'pediste tú.',
-            'texto': texto,
-        }
-        if devuelta:
-            datos['devuelta'] = f'La atendía una persona: se la devolví a {asistente} para que siga él.'
-        pendientes = self.env['dcasa.pregunta_pendiente'].search(
-            [('conversacion_ids', 'in', conv.id), ('estado', '=', 'nueva')])
-        if pendientes:
-            datos['sigue_en_la_lista'] = {
-                'preguntas': pendientes.ids,
-                'para_sacarla': f'Para que lo sepa la próxima vez: ensenar_a_caleb(tema=…, respuesta=…, conversacion='
-                                f'{conv.id}). Si no hace falta enseñarlo: resolver_pregunta(conversacion={conv.id}).'}
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        ajustes.write(valores)
+        datos = {'cambiado': True, **self._preguntas_avisos()}
+        if ajustes.preguntas_resumen_hora:
+            hoy = H.a_local(fields.Datetime.now(), ajustes.horario())
+            if ajustes._preguntas_hora_del_resumen(hoy) == ajustes.horario().inicio:
+                datos['nota'] = ('Esa hora cae fuera del horario laboral (o es la de abrir): el resumen sale al abrir, '
+                                 'a la hora «Desde» de Ajustes de Juan.')
         return datos
-
-    @api.model
-    def _preguntas_exigir_que_se_pueda(self, conv):
-        """Que el mensaje pueda salir ya por ese canal (canal encendido y, en WhatsApp oficial, Instagram y Messenger,
-        dentro de las 24 h de su último mensaje). Si no, el error dice qué hacer."""
-        if not conv._dcasa_puede_escribir_ya(self.env['dcasa.juan.ajustes'].obtener()):
-            raise BrianError(f'Ahora no se le puede escribir por {conv._aviso_canal()}: el canal está apagado en '
-                             'Ajustes de Juan o pasaron más de 24 horas desde su último mensaje (Meta no deja escribir '
-                             'sin una plantilla). Escríbele desde el teléfono o espera a que vuelva a escribir.')
-
-
-class BrianPoliticaPreguntas(models.AbstractModel):
-    _inherit = 'brian.politica'
-
-    def _verificar_responder_en_conversacion(self, argumentos):
-        """Lo que no puede salir no llega ni a la tarjeta «¿Lo hago?»: sin texto, sin permiso o sin canal abierto."""
-        leer_texto_para_la_clienta(argumentos.get('texto'))
-        herramientas = self.env['brian.herramientas']
-        conv = herramientas._preguntas_conversacion(argumentos.get('conversacion'), argumentos.get('nombre'),
-                                                    escritura=True)
-        herramientas._preguntas_exigir_que_se_pueda(conv)
-
-    def _resumir_responder_en_conversacion(self, argumentos):
-        """La tarjeta «¿Lo hago?»: a quién, por dónde y el mensaje exacto. Sin la marca «Conversación n.º» de los avisos
-        de clientes: responderle a esta tarjeta no debe convertirse en un mensaje a la clienta."""
-        conv = self.env['brian.herramientas']._preguntas_conversacion(
-            argumentos.get('conversacion'), argumentos.get('nombre'), escritura=True)
-        asistente = conv._asistente()
-        lineas = [f'Que {asistente} le escriba a {sin_referencia(conv._aviso_cliente())} ({conv._aviso_canal()}) en la '
-                  f'conversación {conv.id}:',
-                  f'«{sin_referencia(str(argumentos.get("texto") or "").strip())}»']
-        if conv.estado == 'humano':
-            quien = conv.asignada_a.name or 'una persona del equipo'
-            lineas.append(f'Ojo: ahora la atiende {quien}; al confirmar, se la devuelvo a {asistente}.')
-        if conv.sudo().partner_id.dcasa_no_contactar:
-            lineas.append('Ojo: esta clienta pidió que no la contactemos.')
-        return '\n'.join(lineas)

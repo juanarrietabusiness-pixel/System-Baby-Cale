@@ -19,3 +19,10 @@ def frase(texto, maximo=MAX_EN_EL_AVISO, punto=True):
     if punto and limpio and limpio[-1] not in '.!?…':
         limpio = f'{limpio}.'
     return limpio
+
+
+def sin_referencia(texto):
+    """Un texto que no escribió el sistema (lo de la clienta, un mensaje que propone Brian), sin la marca de los avisos
+    de clientes («Conversación n.º 12»): la consola de Telegram la busca en el mensaje al que se responde y desviaría la
+    respuesta a esa conversación."""
+    return str(texto or '').replace('n.º', 'nº').replace('N.º', 'Nº')

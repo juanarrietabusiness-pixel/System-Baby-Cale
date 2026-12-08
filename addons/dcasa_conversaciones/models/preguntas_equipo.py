@@ -4,12 +4,14 @@ La lista («Conversaciones › Preguntas sin respuesta», ``dcasa.pregunta_pendi
 conversación y lo que preguntó la clienta tal cual (sin correos ni números largos):
 
 * ``sin_respuesta``: lo que el asistente no supo contestar (su herramienta ``registrar_pregunta_sin_respuesta``). Desde
-  el 2.5 ya no pasa la conversación por eso: dice que lo confirma con el equipo, lo anota y sigue vendiendo.
+  el 2.5 ya no pasa la conversación por eso: dice que el equipo se lo confirma, lo anota y sigue vendiendo.
 * ``pase``: pasó la conversación a una persona y no era un comprobante de pago (``_pasar_a_vendedora``; el comprobante
-  se reconoce por la palabra «comprobante» en el motivo, que es el que el asistente usa siempre para eso).
+  se reconoce por la palabra «comprobante» en el motivo, que es el que el asistente usa siempre para eso). Lo que pasa
+  Brian o un agente de IA por el MCP (``pasar_a_persona``) no cuenta: no es algo que el asistente no resolvió.
 * ``correccion``: alguien del equipo le escribió a la clienta mientras la atendía el asistente (desde Odoo, Telegram o
   el teléfono): contestó en su lugar o lo corrigió. Lo que escribió queda como borrador para enseñárselo. La respuesta
-  automática de WhatsApp Business (``toma: False``) no cuenta.
+  automática de WhatsApp Business (``toma: False``) no cuenta, ni lo que sale por Brian o un agente de IA
+  (``responder_conversacion``, marca ``CONTEXTO_IA``): quien lo pidió ya lo sabe y puede enseñarlo en el mismo pedido.
 
 Sale de la lista al enseñarla (``ensenar_a_caleb`` con ``pregunta_id`` o ``conversacion``, o «Convertir en
 conocimiento») o al marcarla resuelta o descartada (``resolver_pregunta`` o los botones de la pantalla).
@@ -17,21 +19,27 @@ conocimiento») o al marcarla resuelta o descartada (``resolver_pregunta`` o los
 Avisos a Gerencia por Telegram (solo a quien lo tiene vinculado), los dos configurables en *Ajustes de Juan*:
 
 * al momento, cuando el asistente no supo algo, dentro del horario laboral (de noche espera al resumen);
-* un resumen al día, en la primera pasada del cron dentro del horario (al abrir), solo si hay algo nuevo desde el
-  anterior.
+* un resumen al día, dentro del horario laboral, solo si hay algo nuevo desde el anterior. Sale a la hora de
+  *Hora del resumen* (de fábrica 0:00, que quiere decir «al abrir»: la hora «Desde» del horario laboral); si esa hora
+  cae fuera del horario de ese día, sale al abrir. El cron pasa cada 30 minutos, así que sale en la primera pasada
+  desde esa hora.
 
 Ninguno lleva el pie «Conversación n.º …» de los avisos de clientes: responderle a uno no le quita la conversación al
-asistente, va a Brian, que la contesta con ``responder_en_conversacion`` (y la enseña con ``ensenar_a_caleb``). Lo
-que viene de la clienta se limpia de esa marca, para que nadie pueda desviar una respuesta a otra conversación.
+asistente, va a Brian, que la contesta con ``responder_conversacion`` (con ``que_siga_el_asistente``) y la enseña con
+``ensenar_a_caleb``. Lo que viene de la clienta se limpia de esa marca, para que nadie pueda desviar una respuesta a
+otra conversación.
 
 Nada de esto hace fallar al asistente ni a la persona que escribe: un error aquí queda en el registro y nada más.
 """
 import logging
 
 from odoo import api, fields, models
+from odoo.exceptions import ValidationError
 
 from . import conocimiento_texto as C
 from . import horario as H
+from .agentes_ia import CONTEXTO_IA
+from .avisos_texto import sin_referencia
 from .conocimiento import MAX_PREGUNTA
 from .publico import normalizar
 
@@ -47,12 +55,6 @@ TITULOS_DEL_RESUMEN = {
     'pase': 'Pasó a una persona (no era un comprobante):',
     'correccion': 'Contestó alguien del equipo en su lugar:',
 }
-
-
-def sin_referencia(texto):
-    """Lo que viene de la clienta, sin la marca de los avisos de clientes («Conversación n.º 12»): la consola de
-    Telegram la busca en el mensaje al que se responde y desviaría la respuesta a esa conversación."""
-    return str(texto or '').replace('n.º', 'nº').replace('N.º', 'Nº')
 
 
 def recortar(texto, maximo=MAX_LETRAS_EN_AVISO):
@@ -78,12 +80,35 @@ class JuanAjustesPreguntas(models.Model):
              'sin quitarle la conversación al asistente. De noche espera al resumen del día.')
     preguntas_resumen_diario = fields.Boolean(
         'Resumen diario de lo que no resolvió solo', default=True, tracking=True,
-        help='Al abrir (horario laboral), Gerencia recibe por Telegram lo nuevo de «Preguntas sin respuesta»: lo que '
-             'no supo, los pases a una persona que no eran un comprobante y lo que el equipo contestó en su lugar. '
-             'Solo si hay algo nuevo desde el resumen anterior.')
+        help='Una vez al día, en horario laboral, Gerencia recibe por Telegram lo nuevo de «Preguntas sin respuesta»: '
+             'lo que no supo, los pases a una persona que no eran un comprobante y lo que el equipo contestó en su '
+             'lugar. Solo si hay algo nuevo desde el resumen anterior.')
+    preguntas_resumen_hora = fields.Float(
+        'Hora del resumen', default=0.0, tracking=True,
+        help='A qué hora sale el resumen diario (hora de Panamá). De fábrica 0:00, que quiere decir «al abrir»: a la '
+             'hora «Desde» del horario laboral, para empezar el día con lo pendiente. Si la hora que pongas cae fuera '
+             'del horario de ese día, sale al abrir. Se revisa cada 30 minutos: sale en la primera revisión desde esa '
+             'hora.')
     preguntas_resumen_en = fields.Datetime(
         'Último resumen de preguntas', readonly=True, copy=False,
         help='Cuándo se revisó por última vez la lista para el resumen diario (lo nuevo se cuenta desde aquí).')
+
+    @api.constrains('preguntas_resumen_hora')
+    def _check_preguntas_resumen_hora(self):
+        for registro in self:
+            if not 0 <= registro.preguntas_resumen_hora < 24:
+                raise ValidationError(self.env._('La hora del resumen va de 0:00 a 23:59 (0:00 = al abrir).'))
+
+    def _preguntas_hora_del_resumen(self, dia_local):
+        """La hora (``time``) a la que toca el resumen ese día: la de *Hora del resumen* si cae dentro del horario de
+        ese día; si no (o con 0:00, el de fábrica), la de abrir."""
+        self.ensure_one()
+        horario = self.horario()
+        if self.preguntas_resumen_hora:
+            hora = H.float_a_hora(self.preguntas_resumen_hora)
+            if horario.inicio <= hora < horario.fin_del_dia(H.dia_js(dia_local)):
+                return hora
+        return horario.inicio
 
 
 class DcasaPreguntaPendienteEquipo(models.Model):
@@ -125,7 +150,7 @@ class DcasaPreguntaPendienteEquipo(models.Model):
         if self.veces > 1:
             lineas.append(f'Ya la preguntaron {self.veces} veces.')
         lineas += [
-            'Le dijo que lo confirma con el equipo y sigue atendiendo.',
+            'Le dijo que el equipo se lo confirma y sigue atendiendo.',
             f'Para contestarle sin quitarle la conversación, dime: «en la {conv.id} dile que…» (y «apréndelo», para '
             'que lo sepa la próxima vez).',
         ]
@@ -144,7 +169,7 @@ class DcasaPreguntaPendienteEquipo(models.Model):
             referencia = conversaciones[:1]._referencia_para_brian()
         elif ids:
             referencia = ('Son de las conversaciones con clientes n.º ' + ', '.join(map(str, ids))
-                          + ' (el número es para ver_conversacion_cliente y responder_en_conversacion).')
+                          + ' (el número es para ver_conversacion_cliente y responder_conversacion).')
         else:
             referencia = ''
         enviados = 0
@@ -166,8 +191,9 @@ class DcasaPreguntaPendienteEquipo(models.Model):
 
     @api.model
     def _cron_resumen_diario(self):
-        """Una vez al día, en la primera pasada dentro del horario laboral: lo nuevo de la lista desde la revisión
-        anterior, a Gerencia por Telegram. Sin nada nuevo no se manda nada. Devuelve si salió."""
+        """Una vez al día, en la primera pasada dentro del horario laboral desde la *Hora del resumen* (de fábrica, al
+        abrir): lo nuevo de la lista desde la revisión anterior, a Gerencia por Telegram. Sin nada nuevo no se manda
+        nada. Devuelve si salió."""
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         if not ajustes.preguntas_resumen_diario:
             return False
@@ -175,8 +201,11 @@ class DcasaPreguntaPendienteEquipo(models.Model):
         ahora = fields.Datetime.now()
         if not H.dentro_de_horario(ahora, horario):
             return False
+        local = H.a_local(ahora, horario)
+        if local.time() < ajustes._preguntas_hora_del_resumen(local):
+            return False   # todavía no es la hora de hoy
         ultimo = ajustes.preguntas_resumen_en
-        if ultimo and H.a_local(ultimo, horario).date() >= H.a_local(ahora, horario).date():
+        if ultimo and H.a_local(ultimo, horario).date() >= local.date():
             return False   # hoy ya se revisó
         pendientes = self.sudo().search([('estado', '=', 'nueva')], order='ultima_vez desc, id desc')
         nuevas = pendientes.filtered(lambda p: not ultimo or (p.ultima_vez or p.create_date) > ultimo)
@@ -235,7 +264,8 @@ class DcasaConversacionPreguntas(models.Model):
 
     def _pasar_a_vendedora(self, motivo, urgencia='normal'):
         resultado = super()._pasar_a_vendedora(motivo, urgencia)
-        if PALABRA_DE_COMPROBANTE not in normalizar(motivo or ''):
+        # Ni un comprobante ni lo que pasa Brian o un agente de IA por el MCP (``pasar_a_persona``).
+        if PALABRA_DE_COMPROBANTE not in normalizar(motivo or '') and not self.env.context.get(CONTEXTO_IA):
             self._lista_anotar('pase', self.env._('Motivo: %s', ' '.join(str(motivo or '—').split())))
         return resultado
 
@@ -255,10 +285,11 @@ class DcasaConversacionPreguntas(models.Model):
         return resultado
 
     def _tomar_al_enviar(self, mensaje, texto, usuario, ahora):
-        """Lo que se escribe desde Odoo o Telegram: si la atendía el asistente, va a la lista."""
+        """Lo que se escribe desde Odoo o Telegram: si la atendía el asistente, va a la lista. Lo que sale por Brian o
+        un agente de IA (``responder_conversacion``, con ``CONTEXTO_IA``) no: quien lo pidió ya lo sabe."""
         estado_antes = self.sudo().estado
         resultado = super()._tomar_al_enviar(mensaje, texto, usuario, ahora)
-        if estado_antes == 'bot':
+        if estado_antes == 'bot' and not self.env.context.get(CONTEXTO_IA):
             self._lista_anotar('correccion', self.env._(
                 '%(quien)s le escribió mientras atendía %(asistente)s.', quien=usuario.name,
                 asistente=self._asistente()), respuesta=mensaje, usuario=usuario)

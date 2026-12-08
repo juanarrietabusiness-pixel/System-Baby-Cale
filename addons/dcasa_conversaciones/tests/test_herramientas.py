@@ -1019,6 +1019,7 @@ class TestConocimientoYAprendizaje(HerramientasCase):
         datos = self.salida('buscar_conocimiento', {'consulta': 'garantía de los colchones'})
         self.assertEqual(datos['encontrados'], 0)
         self.assertIn('registrar_pregunta_sin_respuesta', datos['nota'])
+        self.assertIn('el equipo se lo confirma por aquí', datos['nota'])   # 2.5: no pasa la conversación
         self.assertNotIn('Ley 45', json.dumps(datos))
 
     def test_consulta_sin_palabras(self):
@@ -1029,7 +1030,10 @@ class TestConocimientoYAprendizaje(HerramientasCase):
                                                                  'resumen': 'Hablaban de una cama king'})
         self.assertTrue(datos['registrada'] and datos['es_nueva'])
         self.assertEqual(datos['veces'], 1)
-        self.assertIn('una vendedora', datos['mensaje'])
+        # 2.5 (pedido del jefe, 2026-12-04): el equipo se lo confirma por aquí y el asistente sigue; no la pasa.
+        self.assertIn('el equipo se lo confirma por aquí', datos['mensaje'])
+        self.assertIn('no pases la conversación', datos['mensaje'])
+        self.assertNotIn('vendedora', datos['mensaje'])
         pregunta = self.env['dcasa.pregunta_pendiente'].search([])
         self.assertEqual((pregunta.texto, pregunta.resumen, pregunta.conversacion_id),
                          ('¿Instalan los muebles?', 'Hablaban de una cama king', self.conv))

@@ -51,7 +51,7 @@
         </field>
     </record>
 
-    <!-- Ajustes de Juan: los avisos a Gerencia por Telegram (los dos vienen encendidos). -->
+    <!-- Ajustes de Juan: los avisos a Gerencia por Telegram (los dos vienen encendidos; el resumen, al abrir). -->
     <record id="view_dcasa_juan_ajustes_form_preguntas" model="ir.ui.view">
         <field name="name">dcasa.juan.ajustes.form.preguntas</field>
         <field name="model">dcasa.juan.ajustes</field>
@@ -61,11 +61,13 @@
                 <group string="Preguntas sin respuesta (avisos a Gerencia)" name="preguntas_avisos">
                     <field name="preguntas_aviso_al_momento"/>
                     <field name="preguntas_resumen_diario"/>
+                    <field name="preguntas_resumen_hora" widget="float_time" invisible="not preguntas_resumen_diario"/>
                     <field name="preguntas_resumen_en" invisible="not preguntas_resumen_diario"/>
                     <div class="text-muted" colspan="2">
                         Por Telegram, solo a Gerencia que lo tiene vinculado y en horario laboral. Traen el número de la
-                        conversación y lo que preguntó la clienta. Para contestarle sin quitarle la conversación al
-                        asistente, dile a Brian «en la 21 dile que…» (y «apréndelo», para que lo sepa la próxima vez).
+                        conversación y lo que preguntó la clienta. La hora del resumen en 0:00 quiere decir «al abrir».
+                        Para contestarle sin quitarle la conversación al asistente, dile a Brian «en la 21 dile que…» (y
+                        «apréndelo», para que lo sepa la próxima vez).
                     </div>
                 </group>
             </xpath>

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <!-- El resumen diario de «Preguntas sin respuesta» a Gerencia por Telegram (pedido del jefe, 2026-12-04, 2.4).
-         Pasa cada 30 minutos, pero solo manda en la primera pasada dentro del horario laboral de cada día (al abrir), solo
-         si hay algo nuevo desde el resumen anterior y solo si «Resumen diario» está encendido en Ajustes de Juan. -->
+         Pasa cada 30 minutos, pero manda una vez al día: en la primera pasada dentro del horario laboral desde la «Hora
+         del resumen» de Ajustes de Juan (de fábrica, al abrir), solo si hay algo nuevo desde el resumen anterior y solo
+         si «Resumen diario» está encendido. -->
     <record id="ir_cron_resumen_preguntas" model="ir.cron">
         <field name="name">Juan: resumen diario de lo que el asistente no resolvió solo</field>
         <field name="model_id" ref="model_dcasa_pregunta_pendiente"/>

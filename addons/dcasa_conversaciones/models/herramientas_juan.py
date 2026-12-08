@@ -680,8 +680,8 @@ class BrianHerramientasJuan(models.AbstractModel):
             return {'encontrados': 0, 'resultados': [],
                     # 2.5 (pedido del jefe, 2026-12-04): un dato que falta no pasa la conversación; se anota y sigue.
                     'nota': 'El equipo no ha escrito nada sobre eso. No inventes: si el cliente necesita la '
-                            'respuesta, usa registrar_pregunta_sin_respuesta, dile que lo confirmas con el equipo y '
-                            'sigue atendiendo (no pases la conversación por eso).'}
+                            'respuesta, usa registrar_pregunta_sin_respuesta, dile que el equipo se lo confirma por '
+                            'aquí y sigue atendiendo (no pases la conversación por eso).'}
         return {
             'encontrados': len(encontrados),
             'resultados': [{
@@ -717,8 +717,8 @@ class BrianHerramientasJuan(models.AbstractModel):
         registro, nueva = self.env['dcasa.pregunta_pendiente']._registrar(
             pregunta, resumen, self._j_conversacion())
         return {'registrada': True, 'es_nueva': nueva, 'veces': registro.veces,
-                'mensaje': 'Quedó anotada y el equipo ya lo sabe: le contesta por esta conversación. Dile al cliente '
-                           'que lo confirmas con el equipo, sin inventar la respuesta, y sigue atendiendo lo demás '
+                'mensaje': 'Quedó anotada para el equipo, que le contesta por esta conversación. Dile al cliente que '
+                           'el equipo se lo confirma por aquí, sin inventar la respuesta, y sigue atendiendo lo demás '
                            '(no pases la conversación por esto).'}
 
     # ------------------------------------------------------------------

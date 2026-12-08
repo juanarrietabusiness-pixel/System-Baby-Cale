@@ -311,8 +311,9 @@ class BrianHerramientasConocimiento(models.AbstractModel):
         nivel='construccion', categoria='ventas', grupos=GERENCIA,
         ejemplos=['enséñale a Caleb que los envíos salen de lunes a sábado → ensenar_a_caleb(tema="Días de envío", '
                   'como_preguntan="qué días envían, envían sábado", respuesta=…)',
-                  'en la 21 dile que somos 100 % en línea y apréndelo → responder_en_conversacion(conversacion=21, '
-                  'texto=…) y ensenar_a_caleb(tema="Tienda 100 % en línea", respuesta=…, conversacion=21)'],
+                  'en la 21 dile que somos 100 % en línea y apréndelo → responder_conversacion(conversacion=21, '
+                  'texto=…, que_siga_el_asistente=true) y ensenar_a_caleb(tema="Tienda 100 % en línea", respuesta=…, '
+                  'conversacion=21)'],
     )
     def _h_ensenar_a_caleb(self, tema, respuesta, como_preguntan=None, pregunta_id=None, conversacion=None):
         Conocimiento = self._conocimiento_modelo('write')
