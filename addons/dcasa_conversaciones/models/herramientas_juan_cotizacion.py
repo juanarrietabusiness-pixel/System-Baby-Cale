@@ -43,10 +43,10 @@ _logger = logging.getLogger(__name__)
 MAX_LINEAS_AUTOMATICAS = 10
 TOPE_NUEVAS_POR_DIA = 5
 VIGENCIA_PARA_REUTILIZAR = timedelta(hours=2)
-NOTA_DE_COTIZACION = ('Es una cotización: no es una venta ni reserva nada. Los precios son sin ITBMS y el 7 % se suma '
-                      'en el total. El costo del envío lo dices solo con lo que devuelva cotizar_envio (y, si el '
-                      'cliente quiere, lo sumas con agregar_envio); la fecha de entrega, el financiamiento, el '
-                      'apartado o un descuento de esta compra los confirma una vendedora.')
+NOTA_DE_COTIZACION = ('Es una cotización: no es una venta ni reserva nada. Las cifras son las de «cotizacion» (Odoo): '
+                      'no calcules nada. La cotización lleva siempre el envío (se suma solo en cuanto se sabe a dónde '
+                      'va); su costo lo dices solo con lo que devuelvan las herramientas. La fecha de entrega, el '
+                      'financiamiento o un descuento de esta compra los confirma una vendedora.')
 NOTA_DEL_PDF = ' El PDF sale junto con tu respuesta: no lo anuncies como enviado, di que va adjunto.'
 DI_EL_RESUMEN = ('Mándale a la clienta el resumen («resumen_para_el_cliente») tal cual: puedes darle formato, sin '
                  'cambiar ningún producto, cantidad ni cifra. No le mandes ni le prometas un PDF: solo si lo pide, '
@@ -394,6 +394,27 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
     # La herramienta
     # ------------------------------------------------------------------
 
+    @api.model
+    def _j_cotizar_pago_y_envio(self, respuesta, conv, orden, envio, como):
+        """El final de ``cotizar``: el enlace de pago si ya lleva el envío y, si no, que no dé ese total."""
+        datos = respuesta['cotizacion']
+        pago = self._j_pago_con_el_resumen(conv, orden, datos)
+        if pago:
+            respuesta['pago'] = pago
+            respuesta['instruccion'] += (' Al final del mismo mensaje, la frase de «pago» (el enlace de Yappy y el '
+                                         'total exacto), sin cambiar el enlace ni el total.')
+        elif not datos['envio']:
+            respuesta['instruccion'] += (' Ese total todavía no lleva el envío: no se lo des como el total a pagar. '
+                                         'Pregúntale en qué barriada o sector se lo entregamos (si es al interior, a '
+                                         'qué ciudad) y cotízalo con cotizar_envio (al interior, envio_por_agencia): '
+                                         'el envío se suma solo a esta cotización y con él va el enlace de pago.')
+        if envio['estado'] == 'sumado':
+            respuesta['instruccion'] += (' El envío que ya le habías dado se sumó solo: va en el resumen; no le '
+                                         'preguntes si lo sumas.')
+        if como == 'actualizada':
+            respuesta['instruccion'] += (' Es la MISMA cotización, actualizada con lo que pidió ahora: dile que se la '
+                                         'actualizaste, no que es otra.')
+
     @herramienta(
         nombre=PREFIJO + 'cotizar',
         descripcion='Arma o actualiza la cotización de ESTA conversación (una por pedido) y devuelve el resumen '
@@ -434,10 +455,14 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         if not orden:
             return como
         lead = conv._ligar_cotizacion(orden)   # pedir una cotización es interés concreto: oportunidad y temperatura
+        # La cotización lleva siempre el envío (decisión del dueño, 2026-12-08): el que ya se eligió aquí se suma solo.
+        envio = self._j_asegurar_envio(conv, orden)
         datos = self._j_cotizacion_como_dict(orden)
         respuesta = {'creada': True, 'reutilizada': como == 'reutilizada', 'actualizada': como == 'actualizada',
                      'cotizacion': datos, 'resumen_para_el_cliente': self._j_resumen_de_cotizacion(datos),
                      'nota': NOTA_DE_COTIZACION}
+        if datos['envio']:
+            respuesta['respaldo_envio'] = self._j_respaldo_de_la_cotizacion(orden)   # para la guardia del Worker
         if con_pdf is True:
             pdf = self._j_pdf_de_cotizacion(orden)
             if not pdf:
@@ -457,18 +482,7 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
                 'en Ventas sin confirmar.', n=orden.name, total=datos['total_texto'],
                 hizo=self.env._('actualizó') if como == 'actualizada' else self.env._('armó')))
             respuesta['instruccion'] = DI_EL_RESUMEN
-        pago = self._j_pago_con_el_resumen(conv, orden, datos)
-        if pago:
-            respuesta['pago'] = pago
-            respuesta['instruccion'] += (' Al final del mismo mensaje, la frase de «pago» (el enlace de Yappy y el '
-                                         'total exacto), sin cambiar el enlace ni el total.')
-        elif not datos['envio']:
-            respuesta['instruccion'] += (' Ese total todavía no lleva el envío: pregúntale a dónde se lo entregamos y '
-                                         'súmalo (cotizar_envio y agregar_envio); el resumen con el envío trae el '
-                                         'enlace de pago.')
-        if como == 'actualizada':
-            respuesta['instruccion'] += (' Es la MISMA cotización, actualizada con lo que pidió ahora: dile que se la '
-                                         'actualizaste, no que es otra.')
+        self._j_cotizar_pago_y_envio(respuesta, conv, orden, envio, como)
         if orden.state == 'draft':
             orden.sudo().action_quotation_sent()   # recién ahora es cierto que se envió
         if lead:

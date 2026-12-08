@@ -84,6 +84,15 @@ class TestDatosDeTransferencia(EnviosJuanCase):
     def test_da_los_datos_tal_cual_y_el_total_que_calcula_odoo(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
         (orden,) = self.ordenes()
+        # Sin el envío (2026-12-08: el total es siempre productos más envío): los datos sí, como hoy; el total, no.
+        sin_envio = self.transferir()
+        self.assertEqual((sin_envio['estado'], sin_envio['datos']), ('sin_envio', DATOS))
+        self.assertIn(DATOS, sin_envio['frase_para_el_cliente'])
+        self.assertNotIn('total', sin_envio)
+        self.assertNotIn('$', json.dumps(sin_envio))
+        self.assertIn('cotizar_envio', sin_envio['instruccion'])
+        self.assertNotIn('pasar_a_vendedora', sin_envio['instruccion'])
+        self.sumar(self.costa)
         datos = self.transferir()
         self.assertEqual(datos['estado'], 'listo')
         self.assertEqual(datos['datos'], DATOS)
@@ -96,8 +105,8 @@ class TestDatosDeTransferencia(EnviosJuanCase):
         self.assertNotRegex(frase.lower(), r'\b(tú|tienes|puedes|transfiere|envíanos|tu)\b', 'de usted, siempre')
         self.assertIn('sin cambiar ni un dígito', datos['instruccion'])
         self.assertIn('nunca le digas que está pagado', datos['instruccion'])
-        self.assertIs(datos['envio_incluido'], False)
-        self.assertIn('no lleva el envío', datos['instruccion'])
+        self.assertIs(datos['envio_incluido'], True)
+        self.assertNotIn('no lleva el envío', datos['instruccion'])
         aviso = self.conv.mensaje_ids.filtered(lambda m: m.tipo == 'aviso' and 'transferencia' in (m.texto or ''))
         self.assertTrue(aviso, 'el equipo ve en el hilo que se le dieron los datos')
         self.assertIn(datos['total_texto'], aviso[-1].texto)
@@ -119,7 +128,7 @@ class TestDatosDeTransferencia(EnviosJuanCase):
         self.assertIn(DATOS, datos['frase_para_el_cliente'])
         self.assertNotIn('total', datos)
         self.assertNotIn('$', json.dumps(datos))
-        for palabra in ('talla', 'cantidad', 'cotizar', 'agregar_envio', 'datos_de_transferencia'):
+        for palabra in ('talla', 'cantidad', 'cotizar', 'el envío va siempre', 'datos_de_transferencia'):
             self.assertIn(palabra, datos['instruccion'])
         self.assertNotIn('pasar_a_vendedora', datos['instruccion'], 'no es motivo para pasar la conversación')
 
@@ -132,6 +141,7 @@ class TestDatosDeTransferencia(EnviosJuanCase):
         self.assertEqual({c['numero'] for c in datos['cotizaciones']}, {primera.name, segunda.name})
         self.assertNotIn('datos', datos)
         self.assertIn('datos_de_transferencia', datos['instruccion'])
+        self.envio(lugar_id=self.costa.id)      # el envío que se le dio se suma solo a la que elige
         elegida = self.transferir(cotizacion=segunda.name.lower())
         self.assertEqual((elegida['estado'], elegida['cotizacion']), ('listo', segunda.name))
         self.assertEqual(elegida['total'], round(segunda.amount_total, 2))
@@ -151,6 +161,7 @@ class TestDatosDeTransferencia(EnviosJuanCase):
         recuerda con ese enlace. La transferencia no programa otro."""
         self.startPatcher(patch.object(H, 'dentro_de_horario', return_value=True))
         self.cotizar({'codigo': 'ZZ-SOFA'})
+        self.sumar(self.costa)
         self.assertEqual(self.salida('enlace_de_pago', {})['estado'], 'listo')
         self.assertTrue(self.conv.recordatorio_pago_en, 'con el enlace queda programado')
         self.assertEqual(self.transferir()['estado'], 'listo')
@@ -164,6 +175,7 @@ class TestDatosDeTransferencia(EnviosJuanCase):
 
     def test_el_enlace_de_pago_dice_que_la_transferencia_es_solo_si_no_puede_con_yappy(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
+        self.sumar(self.costa)
         instruccion = self.salida('enlace_de_pago', {})['instruccion']
         self.assertIn('solo si no puede o no quiere pagar con Yappy, o pide transferencia, llama a '
                       'datos_de_transferencia', instruccion)

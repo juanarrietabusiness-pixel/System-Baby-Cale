@@ -293,7 +293,9 @@ class TestCotizarEnvio(EnviosJuanCase):
                          "de noviembre, como tu compra pasa de $200 sin ITBMS, te regalamos el envío: te sale "
                          "gratis (te ahorras $45). La promoción es hasta el 30 de noviembre; después, el envío vuelve "
                          "a su precio normal.")
-        self.assertIn('¿Quieres que te lo sume a la cotización?', datos['instruccion'])
+        # La cotización lleva siempre el envío (2026-12-08): se suma sin preguntarle.
+        self.assertIn('sin preguntarle si lo sumas', datos['instruccion'])
+        self.assertNotIn('¿Quieres que te lo sume', datos['instruccion'])
         self.assertIn(f'agregar_envio con lugar_id={self.costa.id}', datos['instruccion'])
 
     def test_compra_chica_o_con_colchon_no_tiene_promocion(self):
@@ -389,14 +391,16 @@ class TestAgregarEnvio(EnviosJuanCase):
         self.cotizar({'codigo': 'ZZ-SOFA'}, conv=otra)
         self.assertEqual(self.sumar(self.costa)['motivo'], 'sin_cotizacion')
         self.assertFalse(self.ordenes(otra).order_line.filtered('is_delivery'))
-        # Confirmada: nunca.
+        # Confirmada: nunca. (Al armarla, el envío que ya se le dio se sumó solo: 2026-12-08.)
         self.cotizar({'codigo': 'ZZ-MESA'})
         (orden,) = self.ordenes().filtered(lambda o: o != ajena)
+        envio = orden.order_line.filtered('is_delivery').mapped(lambda linea: (linea.id, linea.price_unit))
         orden.action_confirm()
         resultado = self.sumar(self.costa)
         self.assertEqual(resultado['motivo'], 'confirmada')
         self.assertIn('pasar_a_vendedora', resultado['instruccion'])
-        self.assertFalse(orden.order_line.filtered('is_delivery'))
+        self.assertEqual(orden.order_line.filtered('is_delivery').mapped(lambda linea: (linea.id, linea.price_unit)),
+                         envio)
 
     def test_el_envio_que_puso_una_vendedora_no_se_cambia(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})

@@ -21,7 +21,8 @@ RAIZ = '/dcasa/juan/v1'
 PUBLICAS = {'buscar_productos', 'ver_producto', 'listar_categorias', 'reglas_socios', 'horario_y_tienda',
             'saldo_puntos', 'crear_oportunidad', 'anotar_conversacion', 'pasar_a_vendedora',
             'buscar_conocimiento', 'registrar_pregunta_sin_respuesta', 'etiquetar_conversacion', 'cotizar',
-            'cotizar_envio', 'agregar_envio', 'enlace_de_pago', 'datos_de_transferencia', 'anotar_fecha_de_pago'}
+            'cotizar_envio', 'agregar_envio', 'enlace_de_pago', 'datos_de_transferencia', 'anotar_fecha_de_pago',
+            'envio_por_agencia', 'pagar_con_tarjeta'}
 # Las que agregan otros módulos cuando están instalados (dcasa_camila: el correo del cliente y el «no» a las novedades;
 # dcasa_ubicacion: el enlace de un solo uso para marcar la ubicación).
 DE_OTROS_MODULOS = {'guardar_correo', 'no_quiere_novedades', 'enlace_de_ubicacion', 'guardar_indicaciones',
