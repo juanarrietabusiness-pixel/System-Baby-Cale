@@ -23,8 +23,8 @@ class BrianHerramientasCorreo(models.AbstractModel):
 
     @herramienta(
         nombre='enviar_factura_por_correo',
-        descripcion="Le manda al cliente su factura publicada en PDF por correo, con la marca de D'CASA. Si todavía "
-                    'debe algo, sale como abono: lo que pagó, lo que le falta y hasta cuándo.',
+        descripcion='Le manda al cliente su factura publicada en PDF por correo, con la marca de la empresa. Si '
+                    'todavía debe algo, sale como abono: lo que pagó, lo que le falta y hasta cuándo.',
         parametros={'factura': PARAM_FACTURA}, requeridos=['factura'],
         nivel='construccion', categoria='contabilidad', grupos=FACTURACION,
         ejemplos=['mándale por correo la factura INV/2026/00012', 'envíale a Ana su factura por correo'],
@@ -42,7 +42,7 @@ class BrianHerramientasCorreo(models.AbstractModel):
     @herramienta(
         nombre='enviar_cotizacion_por_correo',
         descripcion="Le manda al cliente la cotización (borrador o enviada) en PDF por correo, con la marca de "
-                    "D'CASA. Si estaba en borrador, pasa a «Enviada»; no se confirma.",
+                    "la empresa. Si estaba en borrador, pasa a «Enviada»; no se confirma.",
         parametros={'venta': PARAM_VENTA}, requeridos=['venta'],
         nivel='construccion', categoria='ventas', grupos=VENTAS,
         ejemplos=['mándale la cotización S00012 por correo'],

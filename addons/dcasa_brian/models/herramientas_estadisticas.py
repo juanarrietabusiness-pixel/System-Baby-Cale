@@ -252,8 +252,8 @@ class BrianHerramientasEstadisticas(models.AbstractModel):
             'limite': c.PARAM_LIMITE,
         },
         nivel='lectura', categoria='catalogo', grupos=INVENTARIO_O_ADMIN,
-        ejemplos=['¿qué movimientos tuvo el SOF-001? → producto=SOF-001',
-                  '¿cuándo entró la cama queen? → producto=cama queen, tipo=compra',
+        ejemplos=['¿qué movimientos tuvo el NAT-M? → producto=NAT-M',
+                  '¿cuándo entraron las toallitas? → producto=toallitas, tipo=compra',
                   'últimos movimientos del inventario → (sin producto)'],
     )
     def _h_movimientos_de_producto(self, producto=None, desde=None, hasta=None, tipo=None, limite=10):

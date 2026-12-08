@@ -54,10 +54,10 @@ class BrianHerramientasImportacion(models.AbstractModel):
                                                          'p. ej. «Catalogo_LTSC-07.xlsx».'},
             'hoja': {'type': 'string', 'description': 'Hoja del Excel. Opcional: por defecto la de los productos.'},
             'columna_precio': {'type': 'string', 'description': 'Columna con el precio de venta, por letra o '
-                                                                'encabezado, p. ej. «E» o «Precio cama sola». '
+                                                                'encabezado, p. ej. «E» o «Precio unitario». '
                                                                 'Opcional: por defecto la primera que dice «precio».'},
             'modo_itbms': {'type': 'string', 'enum': ['mas_itbms', 'incluido'],
-                           'description': 'mas_itbms (D\'CASA, por defecto): el precio del Excel es sin ITBMS y va '
+                           'description': 'mas_itbms (por defecto): el precio del Excel es sin ITBMS y va '
                                           'tal cual. incluido: el precio ya trae el ITBMS y se le quita.'},
         },
         requeridos=['adjunto'],

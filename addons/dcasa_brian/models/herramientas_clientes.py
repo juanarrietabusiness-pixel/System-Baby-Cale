@@ -134,7 +134,7 @@ class BrianHerramientasClientes(models.AbstractModel):
         },
         requeridos=['texto'],
         nivel='lectura', categoria='clientes', grupos=INTERNO,
-        ejemplos=['busca al cliente con celular 6123-4567', 'proveedores de colchones'],
+        ejemplos=['busca al cliente con celular 6123-4567', 'proveedores de pañales'],
     )
     def _h_buscar_clientes(self, texto, tipo='todos', limite=10):
         dominio = [('parent_id', '=', False), '|', '|', ('display_name', 'ilike', texto), ('email', 'ilike', texto),

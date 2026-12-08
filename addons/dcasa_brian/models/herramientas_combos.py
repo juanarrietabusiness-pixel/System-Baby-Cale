@@ -4,6 +4,10 @@ Las reglas viven en dcasa_catalogo (``models/combo_armable.py``): el colchón va
 Gerencia, por medida) solo si en la misma venta va una cama de su misma medida; sin precio en combo, a precio normal.
 Brian usa el mismo panel que la vendedora (``dcasa_combo_*`` de la cotización) y corre como quien le habla: el tope de
 descuento y «cada vendedora ve solo lo suyo» le valen igual.
+
+Son de mueblería (D'CASA): en un negocio sin camas ni colchones (Baby Caleb vende pañales) no se ofrecen, ni por el chat
+ni por MCP (lote del jefe, 3.12, 2026-12-04). Aparecen solas en cuanto un producto vendible es cama o colchón
+(«Para armar combos», ``dcasa_tipo_combo``): no se borra nada ni hay que encender nada.
 """
 from odoo import api, models
 
@@ -18,8 +22,23 @@ PARAM_COLCHON = {'type': 'string',
                  'description': 'El colchón con su medida: nombre o código, p. ej. «colchón flex king» o «T112».'}
 
 
+HERRAMIENTAS_DE_COMBOS = frozenset({'colchones_para_cama', 'armar_combo', 'cambiar_combo', 'poner_precio_en_combo'})
+
+
 class BrianHerramientasCombos(models.AbstractModel):
     _inherit = 'brian.herramientas'
+
+    @api.model
+    def _disponible(self, spec):
+        if spec['nombre'] in HERRAMIENTAS_DE_COMBOS and not self._b_hay_camas_o_colchones():
+            return False
+        return super()._disponible(spec)
+
+    @api.model
+    def _b_hay_camas_o_colchones(self):
+        """¿Hay en el catálogo alguna cama o colchón vendible para armar combos? (sin eso, las de combos no salen)."""
+        return bool(self.env['product.template'].sudo().search_count(
+            [('dcasa_tipo_combo', 'in', ('cama', 'colchon')), ('sale_ok', '=', True)], limit=1))
 
     @api.model
     def _b_cama_o_colchon(self, texto, tipo):

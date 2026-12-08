@@ -286,12 +286,12 @@ class BrianHerramientasMarketing(models.AbstractModel):
             'estado': {'type': 'string', 'enum': list(FILTROS_DE_FOTOS),
                        'description': 'faltan (sin foto o con una sola, por defecto), sin_foto, una_foto o todos.'},
             'texto': {'type': 'string', 'description': 'Nombre, código o código de barras. Opcional.'},
-            'categoria': {'type': 'string', 'description': 'Solo una categoría, p. ej. «Colchones». Opcional.'},
+            'categoria': {'type': 'string', 'description': 'Solo una categoría, p. ej. «Pañales». Opcional.'},
             'limite': c.PARAM_LIMITE,
         },
         nivel='lectura', categoria='catalogo', grupos=INTERNO,
         ejemplos=['¿qué productos no tienen foto? → estado=sin_foto',
-                  '¿a qué colchones les faltan fotos? → categoria=Colchones'],
+                  '¿a qué pañales les faltan fotos? → categoria=Pañales'],
     )
     def _h_fotos_que_faltan(self, estado='faltan', texto=None, categoria=None, limite=10):
         if estado not in FILTROS_DE_FOTOS:

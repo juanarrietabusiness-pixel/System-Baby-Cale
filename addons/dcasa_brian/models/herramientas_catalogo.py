@@ -8,8 +8,8 @@ from .registro import BrianError, herramienta
 INTERNO = ('base.group_user',)
 GERENTE_VENTAS = ('sales_team.group_sale_manager',)
 GERENTE_INVENTARIO = ('stock.group_stock_manager',)
-PARAM_PRODUCTO = {'type': 'string', 'description': 'Nombre o código del producto, p. ej. «SOF-001» o «colchón queen».'}
-PARAM_CATEGORIA = {'type': 'string', 'description': 'Categoría, p. ej. «Colchones» o «Salas».'}
+PARAM_PRODUCTO = {'type': 'string', 'description': 'Nombre o código del producto, p. ej. «NAT-M» o «pañal talla M».'}
+PARAM_CATEGORIA = {'type': 'string', 'description': 'Categoría, p. ej. «Pañales» o «Toallitas».'}
 CAMPOS_EDITABLES = {'precio': 'list_price', 'nombre': 'name', 'descripcion': 'description_sale',
                     'medidas': 'dcasa_medidas', 'codigo': 'default_code'}
 
@@ -102,7 +102,7 @@ class BrianHerramientasCatalogo(models.AbstractModel):
         descripcion='Busca productos por nombre o código, categoría, rango de precio y disponibilidad.',
         parametros={
             'texto': {'type': 'string',
-                      'description': 'Palabras del nombre o el código, p. ej. «sofá gris». Opcional.'},
+                      'description': 'Palabras del nombre o el código, p. ej. «pañal talla M». Opcional.'},
             'categoria': PARAM_CATEGORIA,
             'precio_min': {'type': 'number', 'description': 'Precio mínimo (sin ITBMS), p. ej. 100.'},
             'precio_max': {'type': 'number', 'description': 'Precio máximo (sin ITBMS), p. ej. 500.'},
@@ -110,7 +110,7 @@ class BrianHerramientasCatalogo(models.AbstractModel):
                                'description': 'Solo con existencias o solo agotados. Por defecto «todos».'},
         },
         nivel='lectura', categoria='catalogo', grupos=INTERNO, agentes=True,
-        ejemplos=['colchones de menos de $300 → categoria=Colchones, precio_max=300', '¿qué sofás están agotados?'],
+        ejemplos=['pañales de menos de $30 → categoria=Pañales, precio_max=30', '¿qué tallas están agotadas?'],
     )
     def _h_buscar_productos(self, texto=None, categoria=None, precio_min=None, precio_max=None,
                             disponibilidad='todos'):
@@ -140,7 +140,7 @@ class BrianHerramientasCatalogo(models.AbstractModel):
                     'existencias por almacén.',
         parametros={'producto': PARAM_PRODUCTO}, requeridos=['producto'],
         nivel='lectura', categoria='catalogo', grupos=INTERNO, agentes=True,
-        ejemplos=['¿cuánto mide el sofá SOF-001?', '¿cuántos colchones queen hay?'],
+        ejemplos=['¿qué trae la caja del NAT-M?', '¿cuántos pañales talla M hay?'],
     )
     def _h_ver_producto(self, producto):
         return self._b_ficha_producto(self._b_plantilla(producto))
@@ -234,10 +234,10 @@ class BrianHerramientasCatalogo(models.AbstractModel):
                     'en la web; para publicarlo usa publicar_producto_web.',
         parametros={
             'nombre': {'type': 'string',
-                       'description': 'Nombre que distingue el mueble, p. ej. «Sofá 3 puestos gris».'},
+                       'description': 'Nombre que distingue el producto, p. ej. «Pañales talla 3 paquete grande».'},
             'precio': {'type': 'number', 'description': 'Precio de venta sin ITBMS (se suma el 7 %), p. ej. 499.99.'},
             'categoria': PARAM_CATEGORIA,
-            'codigo': {'type': 'string', 'description': 'Código interno o del proveedor, p. ej. «SOF-120». Opcional.'},
+            'codigo': {'type': 'string', 'description': 'Código interno o del proveedor, p. ej. «PAN-T3». Opcional.'},
             'medidas': {'type': 'string', 'description': 'Medidas, p. ej. «Ancho × Fondo × Alto: 200 × 90 × 85 cm».'},
         },
         requeridos=['nombre', 'precio'],
