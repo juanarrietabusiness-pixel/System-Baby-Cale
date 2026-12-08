@@ -91,6 +91,25 @@ function recortarParaElModelo(texto: string): string {
   return texto.length > MAX_LETRAS_DE_UN_MENSAJE_PARA_EL_MODELO ? `${texto.slice(0, MAX_LETRAS_DE_UN_MENSAJE_PARA_EL_MODELO)} […mensaje muy largo, el resto no se muestra]` : texto;
 }
 
+/** Una burbuja como se compara con lo ya enviado: sin mayúsculas ni espacios de más. */
+const burbujaComparable = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * ¿Estas burbujas ya salieron, seguidas, en la última tanda del bot (lo que mandó después de lo último del cliente o de una vendedora)?
+ * Candado del punto 3.4 (pedido del jefe, 2026-12-04): el mismo texto nunca sale dos veces seguidas. Pasaba cuando el cliente escribía
+ * mientras el bot pensaba: el turno siguiente volvía a contestar lo mismo, palabra por palabra. Si el cliente escribió en medio (aunque
+ * su mensaje quede antes en el historial, por llegar mientras el bot pensaba), se mira solo lo que el bot mandó después.
+ */
+export function repiteLoUltimoDelBot(burbujas: readonly string[], filas: readonly Pick<FilaMensaje, "rol" | "texto">[]): boolean {
+  const nuevas = burbujas.map(burbujaComparable).filter(Boolean);
+  if (nuevas.length === 0) return false;
+  let inicio = filas.length;
+  while (inicio > 0 && filas[inicio - 1].rol === "bot") inicio--;
+  const tanda = filas.slice(inicio).map((f) => burbujaComparable(f.texto));
+  for (let k = 0; k + nuevas.length <= tanda.length; k++) if (nuevas.every((b, i) => tanda[k + i] === b)) return true;
+  return false;
+}
+
 /** Lo citado se recuerda (y se le muestra al modelo) recortado: basta para saber a qué se refiere «este». */
 const MAX_LETRAS_DE_UNA_CITA = 300;
 const textoDeCita = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, MAX_LETRAS_DE_UNA_CITA);
@@ -2023,6 +2042,9 @@ export class MotorConversacion {
    */
   private mensajesParaElModelo(ahora: number[] = []): ModelMessage[] {
     let filas = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO);
+    // Lo que el cliente escribió MIENTRAS este turno se preparaba sigue pendiente: lo contesta su propio turno, justo después. Si este
+    // también lo viera, los dos lo contestarían (y a veces con el mismo texto: punto 3.4, 2026-12-04).
+    if (ahora.length > 0) filas = filas.filter((f) => !f.pendiente || ahora.includes(f.id));
     let fin = filas.length;
     while (fin > 0 && filas[fin - 1].rol === "bot") fin--;
     const cola = filas.slice(fin);
@@ -2384,10 +2406,14 @@ export class MotorConversacion {
 
     for (const [codigo, f] of registro.fotos) this.fotos.guardar(codigo, f.url, f.nombre, ahora);
     const ultimoIdAntes = this.mensajes.ultimos(1)[0]?.id ?? 0;
+    // Candado (3.4): si el texto es el mismo que el bot acaba de mandar, no sale otra vez; los archivos del turno, si hay, sí.
+    const repetido = repiteLoUltimoDelBot(partirEnBurbujas(texto), this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO));
+    if (repetido) this.log("warn", "la respuesta repetía palabra por palabra la anterior del bot: no se envía otra vez");
     // El botón «Enviar ubicación» acompaña al enlace de `enlace_de_ubicacion` (si Odoo lo pidió); nunca a una respuesta descartada.
-    const pedirUbicacion = registro.pedirUbicacion && texto !== TEXTO_FUGA ? TEXTO_BOTON_UBICACION : undefined;
+    const pedirUbicacion = registro.pedirUbicacion && texto !== TEXTO_FUGA && !repetido ? TEXTO_BOTON_UBICACION : undefined;
     try {
-      await this.responder(cfg, texto, registro.medios, modelo, pedirUbicacion);
+      if (!repetido) await this.responder(cfg, texto, registro.medios, modelo, pedirUbicacion);
+      else if (registro.medios.length > 0) await this.emitir({ burbujas: [], medios: registro.medios, autor: "bot", registrar: true, modelo });
     } catch (e) {
       // La respuesta ya estaba lista (y pagada) pero no salió: no se pierde en silencio.
       await this.alFallarElEnvio(cfg, ids, e, ultimoIdAntes);

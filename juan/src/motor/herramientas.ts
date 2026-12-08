@@ -20,6 +20,8 @@
 //     modelo recibe que la atienda él (`TRASPASO_FRENADO`). Un comprobante de pago siempre pasa (el pago lo valida una persona).
 //   · `enlace_de_pago` (2026-12-02, cerrar la venta con Yappy): el enlace que devuelve Odoo tiene que ser el de la configuración
 //     (`OpcionesHerramientas.enlacePago`); si no, no llega al modelo y el cobro lo hace una vendedora. El total lo calcula Odoo.
+//   · `cotizar` y `agregar_envio` (2026-12-04, punto 1.1: el resumen en vez del PDF) traen, con el envío sumado, el enlace de pago en
+//     `pago`: vale lo mismo que en `enlace_de_pago`. Si no es el de la configuración, se cambia solo `pago` por `sin_enlace`.
 //   · `datos_de_transferencia` (2026-12-04, solo si no puede o no quiere Yappy, o pide transferencia): igual, los datos que devuelve Odoo
 //     tienen que ser los de la configuración (`OpcionesHerramientas.datosTransferencia`); si no, no llegan al modelo. Con el pedido cambiado
 //     después de cotizar, tampoco va hasta volver a cotizar (como el enlace: el total sería el de antes).
@@ -196,6 +198,16 @@ const SIN_DATOS_DE_TRANSFERENCIA = {
 export function conElEnlaceDePago(resultado: unknown, configurado: string | undefined): unknown {
   if (!esObjeto(resultado) || !("enlace" in resultado)) return resultado;
   return configurado && resultado.enlace === configurado ? resultado : { ...SIN_ENLACE_DE_PAGO };
+}
+
+/**
+ * `cotizar` y `agregar_envio` (punto 1.1, 2026-12-04): con el envío sumado, el resumen trae el enlace de pago en `pago`. Vale lo mismo que
+ * en `enlace_de_pago`: si no es exactamente el de la configuración, `pago` se cambia por `sin_enlace` (el resumen y el total se quedan).
+ */
+export function conElPagoDelResumen(resultado: unknown, configurado: string | undefined): unknown {
+  if (!esObjeto(resultado) || !("pago" in resultado)) return resultado;
+  const pago = resultado.pago;
+  return esObjeto(pago) && configurado && pago.enlace === configurado ? resultado : { ...resultado, pago: { ...SIN_ENLACE_DE_PAGO } };
 }
 
 /**
@@ -779,6 +791,7 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         if (def.nombre === "enlace_de_ubicacion") resultado = tomarBotonDeUbicacion(resultado, registro, otraCasa);
         if (noEstaAhi) resultado = sinLaUbicacionDeAntes(resultado);
         if (def.nombre === "enlace_de_pago") resultado = conElEnlaceDePago(resultado, op.enlacePago);
+        if (def.nombre === "cotizar" || def.nombre === "agregar_envio") resultado = conElPagoDelResumen(resultado, op.enlacePago);
         if (def.nombre === "datos_de_transferencia") resultado = conLosDatosDeTransferencia(resultado, op.datosTransferencia);
         return { ok: true, resultado: acotar(anotarConsulta(def.nombre, resultado, registro, op.sitio)) };
       }),

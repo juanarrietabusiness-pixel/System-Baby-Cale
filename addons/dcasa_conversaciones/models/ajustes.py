@@ -29,6 +29,11 @@ MAX_ENLACE_PAGO = 300
 # UN recordatorio de pago después de darle el enlace (decisión del dueño, 2026-12-02): a los 75 minutos, que se cambian
 # en Ajustes de Juan. Siempre antes del primer seguimiento (5 h): nunca chocan.
 RECORDATORIO_PAGO_MINUTOS = 75
+# Cancelación de las cotizaciones del asistente (pedido del dueño, 2026-12-04, punto 1.8): a los 5 días; las que tienen
+# fecha de pago (la quincena), 2 días después de esa fecha.
+COTIZACION_DIAS_ABIERTA = 5
+COTIZACION_DIAS_TRAS_FECHA_PAGO = 2
+MAX_DIAS_TRAS_FECHA_PAGO = 15
 RECORDATORIO_PAGO_MINIMO = 15
 RECORDATORIO_PAGO_MAXIMO = 240
 # Los datos para transferencia (decisión del dueño, 2026-12-04: «Transferencia: ¿Caleb puede dar los datos de la
@@ -370,11 +375,19 @@ class JuanAjustes(models.Model):
              'una vendedora. Si lo apagas, Juan pasa a una vendedora cada vez que le pregunten por el costo del envío. '
              '(La dueña dio su «sí», 2026-11-12.)')
     cotizacion_dias_abierta = fields.Integer(
-        'Días que queda abierta una cotización del chatbot o de la web', default=3, tracking=True,
-        help='Las cotizaciones que arma Juan y las de la página web que nadie confirmó se cancelan solas pasados '
-             'estos días (decisión de la dueña, 2026-11-03: por defecto 3). No se borran: quedan canceladas, con una '
-             'nota, y se pueden reabrir con «Establecer como cotización». La cotización dice «válida hasta» esa '
-             'fecha. Las de las vendedoras no se tocan, ni una que tenga un pago en curso. 0 = nunca; máximo 60.')
+        'Días que queda abierta una cotización del chatbot o de la web', default=COTIZACION_DIAS_ABIERTA, tracking=True,
+        help='Las cotizaciones que arma el asistente y las de la página web que nadie confirmó se cancelan solas '
+             'pasados estos días (pedido del dueño, 2026-12-04: por defecto 5; antes 3). El último día, en horario '
+             'laboral, el asistente le manda a la clienta UN último mensaje con el total y el enlace de pago, sin '
+             'presión. Si quedó una fecha de pago (la quincena), se le escribe ese día y no se cancela hasta los días '
+             'de abajo después de esa fecha. No se borran: quedan canceladas, con una nota, y se pueden reabrir con '
+             '«Establecer como cotización». Las de las vendedoras no se tocan, ni una con un pago en curso, ni una en '
+             'la que la clienta mandó un archivo (puede ser el comprobante). 0 = nunca; máximo 60.')
+    cotizacion_dias_tras_fecha_pago = fields.Integer(
+        'Días que espera una cotización con fecha de pago', default=COTIZACION_DIAS_TRAS_FECHA_PAGO, tracking=True,
+        help='Si la clienta dijo que paga en una fecha (la quincena, el día 30…), el asistente la anota, le escribe '
+             'ese día con el total y el enlace, y la cotización no se cancela hasta estos días después de esa fecha '
+             '(pedido del dueño, 2026-12-04: 2). De 0 a 15.')
     crm_automatico = fields.Boolean(
         'El CRM se ajusta solo', default=True, tracking=True,
         help='Las oportunidades que nacen de una conversación se mueven solas con hechos que Odoo ya sabe: pasan a '
@@ -668,6 +681,13 @@ class JuanAjustes(models.Model):
                 raise ValidationError(self.env._(
                     'Los días que queda abierta una cotización del chatbot o de la web son de 0 (nunca se cancelan) '
                     'a 60.'))
+
+    @api.constrains('cotizacion_dias_tras_fecha_pago')
+    def _check_cotizacion_dias_tras_fecha_pago(self):
+        for registro in self:
+            if not 0 <= registro.cotizacion_dias_tras_fecha_pago <= MAX_DIAS_TRAS_FECHA_PAGO:
+                raise ValidationError(self.env._(
+                    'Los días que espera una cotización con fecha de pago son de 0 a %s.', MAX_DIAS_TRAS_FECHA_PAGO))
 
     @api.constrains('crm_dias_para_perdida')
     def _check_crm_dias_para_perdida(self):

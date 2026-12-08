@@ -23,8 +23,12 @@ from . import herramientas_juan_pago
 from . import recordatorio_pago
 # El origen «Chatbot» de las cotizaciones de Juan (y de sus facturas).
 from . import sale_origen
+# El último aviso antes de cancelar y los pedidos para la quincena (pedido del jefe, 2026-12-04, 1.8 y 3.6).
+from . import cierre_cotizacion
 # Brian lee el Resumen, el Reparto y las cotizaciones que vencen solas (2026-11-06).
 from . import herramientas_conversaciones
+# Quincena y cancelación de las cotizaciones del asistente por herramienta (pedido del jefe, 2026-12-04).
+from . import herramientas_cierre
 # Brian/MCP carga los contactos del CRM viejo sin duplicar (2026-12-02).
 from . import herramientas_importar_contactos
 # «Volver a pedir»: el asistente le escribe a quien compró, a los 20 días del pago (2026-12-02).

@@ -125,7 +125,7 @@ class TestDatosDeTransferencia(EnviosJuanCase):
 
     def test_con_dos_cotizaciones_pregunta_cual(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
-        self.cotizar({'codigo': 'ZZ-MESA'})
+        self.cotizacion_de_una_vendedora('ZZ-MESA')
         primera, segunda = self.ordenes()
         datos = self.transferir()
         self.assertEqual(datos['estado'], 'cual_cotizacion')

@@ -71,6 +71,7 @@ from . import test_avisos_brian
 from . import test_importar_contactos
 from . import test_recompra
 from . import test_pago_yappy
+from . import test_cierre_venta
 from . import test_conocimiento_brian
 from . import test_pago_transferencia
 from . import test_historial_previo

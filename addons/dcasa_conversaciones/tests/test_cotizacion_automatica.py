@@ -1,4 +1,5 @@
-"""La herramienta ``cotizar`` de Juan: arma la cotización sola, la deja en PDF y respeta el interruptor de Ajustes."""
+"""La herramienta ``cotizar`` de Juan: arma la cotización sola, le da el resumen a la clienta (el PDF solo si lo pide,
+``con_pdf``; pedido del jefe, 2026-12-04, 1.1) y respeta el interruptor de Ajustes."""
 import json
 import re
 import shutil
@@ -24,8 +25,19 @@ class CotizarCase(HerramientasCase):
         self.pdf = self.parche_pdf.start()
         self.addCleanup(self.parche_pdf.stop)
 
-    def cotizar(self, *lineas, conv=None):
-        return self.salida('cotizar', {'lineas': list(lineas)}, conv=conv)
+    def cotizar(self, *lineas, conv=None, con_pdf=None):
+        argumentos = {'lineas': list(lineas)}
+        if con_pdf is not None:
+            argumentos['con_pdf'] = con_pdf
+        return self.salida('cotizar', argumentos, conv=conv)
+
+    def cotizacion_de_una_vendedora(self, codigo, conv=None):
+        """Otra cotización abierta en la conversación, armada por una vendedora (Caleb arma la suya aparte)."""
+        conv = conv or self.conv
+        producto = self.env['product.product'].search([('default_code', '=', codigo)], limit=1)
+        return self.env['sale.order'].with_user(self.vendedora).create({
+            'partner_id': conv.partner_id.id, 'origin': f'Conversación {conv.name or conv.id_externo}',
+            'order_line': [(0, 0, {'product_id': producto.id, 'product_uom_qty': 1})]})
 
     def ordenes(self, conv=None):
         return self.env['sale.order'].search([('partner_id', '=', (conv or self.conv).partner_id.id)], order='id')
@@ -103,7 +115,7 @@ class TestCotizarAutomatica(CotizarCase):
         self.assertEqual(self.ordenes(otra).user_id, self.vendedora)
 
     def test_el_pdf_queda_en_un_aviso_del_hilo_con_url_firmada_de_vida_corta(self):
-        datos = self.cotizar({'codigo': 'ZZ-CAMA'})
+        datos = self.cotizar({'codigo': 'ZZ-CAMA'}, con_pdf=True)
         (orden,) = self.ordenes()
         documento = datos['documento']
         self.assertEqual((documento['tipo'], documento['mime']), ('documento', 'application/pdf'))
@@ -129,27 +141,33 @@ class TestCotizarAutomatica(CotizarCase):
     def test_la_misma_cotizacion_pedida_otra_vez_se_reutiliza(self):
         primera = self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': 2}, {'codigo': 'ZZ-CAMA'})
         # Mismas líneas aunque lleguen en otro orden o repartidas: es la misma cotización.
-        segunda = self.cotizar({'codigo': 'ZZ-CAMA'}, {'codigo': 'ZZ-SOFA', 'cantidad': 1}, {'codigo': 'ZZ-SOFA'})
+        segunda = self.cotizar({'codigo': 'ZZ-CAMA'}, {'codigo': 'ZZ-SOFA', 'cantidad': 1}, {'codigo': 'ZZ-SOFA'},
+                               con_pdf=True)
         self.assertEqual(len(self.ordenes()), 1)
         self.assertTrue(segunda['reutilizada'])
         self.assertEqual(segunda['cotizacion']['numero'], primera['cotizacion']['numero'])
         self.assertTrue(segunda['documento']['url'])
-        # Otras cantidades: es otra cotización.
+        # Otras cantidades: es el mismo pedido cambiado (una cotización por pedido, 2026-12-04): se actualiza.
         tercera = self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': 3})
         self.assertFalse(tercera['reutilizada'])
-        self.assertEqual(len(self.ordenes()), 2)
+        self.assertTrue(tercera['actualizada'])
+        self.assertEqual(tercera['cotizacion']['numero'], primera['cotizacion']['numero'])
+        self.assertEqual(len(self.ordenes()), 1)
 
-    def test_una_cotizacion_vieja_o_confirmada_no_se_reutiliza(self):
+    def test_la_abierta_de_la_conversacion_sigue_siendo_la_del_pedido_y_una_confirmada_no_se_toca(self):
+        """Una cotización por pedido: la abierta de la conversación se reutiliza aunque sea de hace días; la
+        confirmada ya es una compra y lo nuevo va en otra."""
         self.cotizar({'codigo': 'ZZ-SOFA'})
         (vieja,) = self.ordenes()
         self.env.cr.execute("UPDATE sale_order SET create_date = create_date - interval '3 hours' WHERE id = %s",
                             [vieja.id])
         self.env.invalidate_all()
+        self.assertTrue(self.cotizar({'codigo': 'ZZ-SOFA'})['reutilizada'])
+        self.assertEqual(len(self.ordenes()), 1)
+        vieja.action_confirm()
         self.assertFalse(self.cotizar({'codigo': 'ZZ-SOFA'})['reutilizada'])
-        nueva = self.ordenes()[-1]
-        nueva.action_confirm()
-        self.assertFalse(self.cotizar({'codigo': 'ZZ-SOFA'})['reutilizada'])
-        self.assertEqual(len(self.ordenes()), 3)
+        self.assertEqual(len(self.ordenes()), 2)
+        self.assertEqual(vieja.order_line.product_uom_qty, 1, 'la confirmada no se tocó')
 
     def test_las_de_otro_cliente_nunca_se_mezclan(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
@@ -159,14 +177,19 @@ class TestCotizarAutomatica(CotizarCase):
         self.assertNotEqual(self.ordenes()[0], self.ordenes(otra)[0])
 
     def test_tope_de_cotizaciones_nuevas_por_cliente_y_por_dia(self):
+        # Cada una confirmada (ya es una compra): la siguiente es nueva.
         for cantidad in range(1, TOPE_NUEVAS_POR_DIA + 1):
             self.assertTrue(self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': cantidad})['creada'])
+            self.ordenes()[-1].action_confirm()
         pasada = self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': TOPE_NUEVAS_POR_DIA + 1})
         self.assertEqual((pasada['creada'], pasada['motivo']), (False, 'tope_diario'))
         self.assertIn('pasar_a_vendedora', pasada['mensaje'])
         self.assertEqual(len(self.ordenes()), TOPE_NUEVAS_POR_DIA)
-        # Repetir una que ya existe no cuenta como nueva: se sigue pudiendo mandar de nuevo.
-        self.assertTrue(self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': 1})['reutilizada'])
+        # Actualizar la abierta no cuenta como nueva: se sigue pudiendo cambiar el pedido.
+        self.ordenes()[-1]._action_cancel()
+        self.ordenes()[-1].action_draft()
+        self.assertTrue(self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': 9})['actualizada'])
+        self.assertEqual(len(self.ordenes()), TOPE_NUEVAS_POR_DIA)
 
     def test_cada_uso_queda_auditado_a_nombre_de_juan(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
@@ -277,7 +300,7 @@ class TestCotizarSinPdf(CotizarCase):
 
     def test_si_el_pdf_no_sale_no_se_cae_y_se_avisa_a_las_vendedoras(self):
         with patch(RENDER, return_value=(b'<html>no es pdf</html>', 'html')):
-            datos = self.cotizar({'codigo': 'ZZ-SOFA'})
+            datos = self.cotizar({'codigo': 'ZZ-SOFA'}, con_pdf=True)
         self.assertEqual((datos['creada'], datos['motivo']), (False, 'sin_pdf'))
         self.assertNotIn('documento', datos)
         self.assertEqual(datos['cotizacion']['numero'], self.ordenes().name)
@@ -288,7 +311,7 @@ class TestCotizarSinPdf(CotizarCase):
     @mute_logger('odoo.addons.dcasa_conversaciones.models.herramientas_juan_cotizacion')
     def test_si_el_motor_de_pdf_revienta_tampoco(self):
         with patch(RENDER, side_effect=RuntimeError('wkhtmltopdf murió')):
-            datos = self.cotizar({'codigo': 'ZZ-SOFA'})
+            datos = self.cotizar({'codigo': 'ZZ-SOFA'}, con_pdf=True)
         self.assertEqual(datos['motivo'], 'sin_pdf')
 
 
@@ -299,7 +322,7 @@ class TestCotizarPdfDeVerdad(HttpCase, HerramientasCase):
     @skipUnless(shutil.which('wkhtmltopdf') and _pypdf2_compatible(),
                 'Falta wkhtmltopdf, o el PyPDF2 instalado no es el que pide Odoo (< 3)')
     def test_el_documento_se_baja_con_la_url_firmada_y_es_un_pdf(self):
-        datos = self.salida('cotizar', {'lineas': [{'codigo': 'ZZ-CAMA'}]})
+        datos = self.salida('cotizar', {'lineas': [{'codigo': 'ZZ-CAMA'}], 'con_pdf': True})
         ruta = re.sub(r'^https?://[^/]+', '', datos['documento']['url'])
         respuesta = self.url_open(ruta)
         self.assertEqual(respuesta.status_code, 200)

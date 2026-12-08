@@ -545,18 +545,19 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
 
     @herramienta(
         nombre=PREFIJO + 'agregar_envio',
-        descripcion='Suma el envío (y su promoción) a la cotización de ESTA conversación y rearma el PDF, que sale con '
-                    'tu respuesta. Solo si el cliente dijo que sí, con el lugar_id de cotizar_envio. No confirma '
-                    'ninguna venta.',
+        descripcion='Suma el envío (y su promoción) a la cotización de ESTA conversación y devuelve el resumen con el '
+                    'total y el enlace de pago. El PDF solo si lo pide (con_pdf). Solo si el cliente dijo que sí, con '
+                    'el lugar_id de cotizar_envio. No confirma ninguna venta.',
         parametros={
             'lugar_id': {'type': 'integer', 'description': 'El lugar_id que devolvió cotizar_envio.'},
             'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número '
                                                             'de la que eligió el cliente (p. ej. S00042).'},
+            'con_pdf': {'type': 'boolean', 'description': 'true SOLO si el cliente pidió el PDF de la cotización.'},
         },
         requeridos=['lugar_id'], nivel='construccion', categoria='ventas', grupos=GRUPOS,
         ejemplos=['«sí, súmalo» (después de cotizar_envio) → agregar_envio(lugar_id=…)'],
     )
-    def _juan_agregar_envio(self, lugar_id, cotizacion=None):
+    def _juan_agregar_envio(self, lugar_id, cotizacion=None, con_pdf=False):
         conv = self._j_conversacion()
         apagado = self._j_envios_encendidos()
         if apagado:
@@ -602,6 +603,25 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             'frase_para_el_cliente': (f'{listo} {datos["frase_para_el_cliente"]} El total de la cotización queda en '
                                       f'{cotizacion["total_texto"]}.'),
         }
+        # El resumen corto (pedido del jefe, 2026-12-04, 1.1): con el envío ya sumado, con el enlace de pago.
+        respuesta['resumen_para_el_cliente'] = self._j_resumen_de_cotizacion(cotizacion)
+        pago = self._j_pago_con_el_resumen(conv, orden, cotizacion)
+        if pago:
+            respuesta['pago'] = pago
+        if con_pdf is not True:
+            conv._aviso(self.env._('El asistente sumó el envío a %(lugar)s a la cotización %(n)s (total %(total)s) '
+                                   'y le manda el resumen a la clienta. Está en Ventas sin confirmar.',
+                                   lugar=tarjeta['nombre'], n=orden.name, total=cotizacion['total_texto']))
+            if orden.state == 'draft':
+                orden.sudo().action_quotation_sent()
+            respuesta['instruccion'] = (
+                'Dile al cliente la frase del envío (puedes acortarla, sin cambiar ninguna cifra ni la condición), '
+                'después el resumen («resumen_para_el_cliente») tal cual'
+                + (' y, al final del mismo mensaje, la frase de «pago» (el enlace de Yappy y el total exacto).'
+                   if pago else '.')
+                + ' No le mandes ni le prometas un PDF: solo si lo pide, con con_pdf=true. Es una cotización: no es '
+                  'una venta ni reserva nada. ' + FECHA_DE_ENTREGA)
+            return respuesta
         pdf = self._j_pdf_de_cotizacion(orden)
         if not pdf:
             conv._aviso(self.env._('Juan sumó el envío a la cotización %s pero no pudo generar el PDF. Ábrela en '
@@ -617,7 +637,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             orden.sudo().action_quotation_sent()
         respuesta['instruccion'] = ('Dile al cliente la frase tal cual (puedes acortarla, sin cambiar ninguna cifra) y '
                                     'que el PDF va adjunto. Es una cotización: no es una venta ni reserva nada. '
-                                    + FECHA_DE_ENTREGA)
+                                    + FECHA_DE_ENTREGA
+                                    + (' Al final del mismo mensaje, la frase de «pago» (el enlace de Yappy y el '
+                                       'total exacto).' if pago else ''))
         return respuesta
 
     @api.model

@@ -217,6 +217,7 @@ class BrianHerramientasJuanPago(models.AbstractModel):
                                          'sumaste el envío, primero confirma su ubicación y súmalo (cotizar_envio y '
                                          'agregar_envio) y vuelve a llamar a datos_de_transferencia.')
         self._j_transferencia_sin_recordatorio(conv)
+        orden._dcasa_marcar_datos_de_pago()   # un archivo después puede ser el comprobante (cierre_cotizacion.py)
         conv._aviso(self.env._('🏦 El asistente le dio los datos para transferencia por %(total)s (cotización %(n)s). '
                                'Falta la captura del comprobante.', total=total_texto, n=orden.name))
         return respuesta

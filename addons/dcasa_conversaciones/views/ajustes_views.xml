@@ -23,6 +23,7 @@
                             <field name="cotizacion_automatica"/>
                             <field name="cotizar_envios"/>
                             <field name="cotizacion_dias_abierta"/>
+                            <field name="cotizacion_dias_tras_fecha_pago" invisible="not cotizacion_dias_abierta"/>
                             <field name="enlace_pago_yappy" widget="url" placeholder="https://link.yappy.com.pa/…"/>
                             <field name="datos_transferencia"
                                    placeholder="Banco, tipo de cuenta, número y titular (vacío: la coordina una vendedora)"/>

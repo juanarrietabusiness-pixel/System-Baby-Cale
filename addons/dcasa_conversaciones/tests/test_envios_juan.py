@@ -317,10 +317,10 @@ class TestCotizarEnvio(EnviosJuanCase):
 class TestAgregarEnvio(EnviosJuanCase):
 
     def test_suma_el_envio_y_la_promocion_y_rearma_el_pdf(self):
-        self.cotizar({'codigo': 'ZZ-SOFA'})
+        self.cotizar({'codigo': 'ZZ-SOFA'}, con_pdf=True)
         (orden,) = self.ordenes()
         self.assertEqual(len(self.avisos_con_pdf()), 1)
-        datos = self.sumar(self.costa)
+        datos = self.sumar(self.costa, con_pdf=True)
         self.assertTrue(datos['sumado'])
         envio = orden.order_line.filtered('is_delivery')
         self.assertEqual(sorted(envio.mapped('price_unit')), [-45.0, 45.0])
@@ -409,7 +409,7 @@ class TestAgregarEnvio(EnviosJuanCase):
     def test_sin_pdf_avisa_a_las_vendedoras_y_el_envio_queda(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
         self.pdf.return_value = (b'no es un pdf', 'html')
-        datos = self.sumar(self.costa)
+        datos = self.sumar(self.costa, con_pdf=True)
         self.assertTrue(datos['sumado'])
         self.assertFalse(datos['pdf_adjunto'])
         self.assertNotIn('documento', datos)
@@ -438,7 +438,7 @@ class TestAgregarEnvio(EnviosJuanCase):
         """Revisión adversarial (I6): sofá $800 y, aparte, una mesa $90. Ni la promoción se mide con la más reciente ni
         el envío se suma a una sin que el cliente diga cuál."""
         self.cotizar({'codigo': 'ZZ-SOFA'})
-        self.cotizar({'codigo': 'ZZ-MESA'})
+        self.cotizacion_de_una_vendedora('ZZ-MESA')
         sofa, mesa = self.ordenes()
         datos = self.envio(lugar='Costa Inventada')
         self.assertIsNone(datos['cotizacion'])

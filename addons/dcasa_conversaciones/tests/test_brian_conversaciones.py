@@ -76,8 +76,8 @@ class TestBrianConversaciones(CotizarCase):
         self.assertNotIn(bloqueada.name, numeros, 'el cron no cancela una bloqueada')
         fila = next(c for c in datos['cotizaciones'] if c['numero'] == web.name)
         self.assertEqual(fila['origen'], 'Web')
-        self.assertEqual(fila['valida_hasta'], (hoy_en_panama() + timedelta(days=3)).strftime('%d/%m/%Y'))
-        self.assertEqual(datos['dias_que_queda_abierta'], 3)
+        self.assertEqual(fila['valida_hasta'], (hoy_en_panama() + timedelta(days=5)).strftime('%d/%m/%Y'))
+        self.assertEqual(datos['dias_que_queda_abierta'], 5)
         # Con 1 día de margen, la de 3 días todavía no sale.
         self.assertNotIn(web.name, [c['numero'] for c in self.brian(self.gerente, 'cotizaciones_que_vencen',
                                                                       {'dias': 1})['cotizaciones']])
