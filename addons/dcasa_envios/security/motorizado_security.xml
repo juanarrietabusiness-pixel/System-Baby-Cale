@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Cada quien ve los envíos por pagar al motorizado de sus empresas. -->
+    <record id="regla_envio_motorizado_empresa" model="ir.rule">
+        <field name="name">Envíos por pagar al motorizado: de las empresas del usuario</field>
+        <field name="model_id" ref="model_dcasa_envio_motorizado"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

@@ -30,11 +30,16 @@ envío en la página web.
   aplica con colchón; una sola vigente a la vez y con historial. Los precios de envío no cambian: la cuenta la hace el
   motor (``motor/promocion.py``). Juan suma el envío (y la promoción) a la cotización por el mismo camino que «Agregar
   envío» (``sale.order._dcasa_envio_poner``). Viene cargada la de noviembre de 2026.
+* **El envío no es venta y se le paga al motorizado** (el dueño, 2026-12-08; Envíos › Pagos al motorizado y Ajustes
+  del motorizado, Gerencia y contabilidad): con la cuenta de pasivo de los envíos por pagar puesta (vacía de fábrica:
+  la escoge la contadora), el envío de la factura va ahí y no a ventas. Al despachar, queda el envío por pagar; una
+  persona lo confirma (botón o «Permitir» en Telegram) y se hacen la factura del proveedor y su pago, una sola vez por
+  venta. Por Brian y el MCP: ``envios_por_pagar``, ``pagar_envio_al_motorizado`` y los ajustes.
 * Los datos (los lugares y los precios) **no** van en el repositorio: Gerencia sube el archivo.
 
 Ver docs/ENVIOS.md.
 """,
-    'version': '19.0.1.3.0',
+    'version': '19.0.1.4.0',
     'category': 'Inventory/Delivery',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
@@ -44,9 +49,11 @@ Ver docs/ENVIOS.md.
                 'mail'],
     'data': [
         'security/ir.model.access.csv',
+        'security/motorizado_security.xml',
         'views/lugar_views.xml',
         'views/tarifa_views.xml',
         'views/promocion_views.xml',
+        'views/motorizado_views.xml',
         'views/choferes_templates.xml',
         'wizard/importar_views.xml',
         'views/menus.xml',

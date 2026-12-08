@@ -5,6 +5,7 @@ from . import (  # noqa: F401
     test_importar,
     test_menu,
     test_motor,
+    test_motorizado,
     test_navegador,
     test_permisos,
     test_promocion,

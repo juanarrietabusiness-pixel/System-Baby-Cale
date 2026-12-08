@@ -21,4 +21,10 @@
               action="accion_tarifa" sequence="3" groups="dcasa_base.group_gerencia,base.group_system"/>
     <menuitem id="menu_envios_promocion" name="Promoción de envío" parent="dcasa_contabilidad.menu_envios_root"
               action="accion_promocion" sequence="4" groups="dcasa_base.group_gerencia,base.group_system"/>
+    <!-- Pagarle el envío al motorizado y sus ajustes (el dueño, 2026-12-08): Gerencia y contabilidad. -->
+    <menuitem id="menu_envios_motorizado" name="Pagos al motorizado" parent="dcasa_contabilidad.menu_envios_root"
+              action="accion_envios_motorizado" sequence="5" groups="account.group_account_user"/>
+    <menuitem id="menu_envios_motorizado_ajustes" name="Ajustes del motorizado"
+              parent="dcasa_contabilidad.menu_envios_root" action="accion_motorizado_ajustes" sequence="6"
+              groups="account.group_account_user"/>
 </odoo>

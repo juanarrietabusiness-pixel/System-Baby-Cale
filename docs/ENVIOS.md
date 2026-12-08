@@ -404,6 +404,37 @@ Gerencia toque **«Marcar revisado»** en su ficha (queda quién y cuándo; filt
 kilómetros y la provincia de un lugar solo los cambian Gerencia y los administradores. La migración `19.0.1.2.0` dejó
 «Por revisar» los lugares que ya había agregado el equipo; los de la tabla cargada nacen revisados.
 
+## El envío no es venta: se le paga al motorizado (2026-12-08)
+
+Pedido del dueño: lo que la clienta paga por el envío es del motorizado, no es venta. Archivos:
+`models/motorizado.py` y `models/herramientas_motorizado.py`; pruebas: `tests/test_motorizado.py`.
+
+* **Tres ajustes de la empresa**, vacíos de fábrica (Envíos › Ajustes del motorizado; solo Gerencia y contabilidad,
+  `account.group_account_user`; cada cambio deja una nota con quién lo hizo en la ficha de la empresa):
+  - **Cuenta de los envíos por pagar al motorizado**: solo de pasivo (corriente o no corriente; «por pagar» no, porque
+    Odoo la usa para el saldo de los proveedores). **El número lo escoge la contadora: PENDIENTE.**
+  - **Contacto del motorizado**: a nombre de quién sale la factura del proveedor.
+  - **Diario con que se le paga**: banco o efectivo.
+* **La factura sigue llevando el envío** (la clienta paga y ve productos y envío). Con la cuenta puesta, las líneas de
+  envío (las de `_dcasa_es_envio()`: el envío y, si la hay, la línea de la promoción) van a esa cuenta y no a ventas
+  (`sale.order.line._prepare_invoice_line`, heredado). El estado de resultados ya no lo cuenta como venta. **Con la
+  cuenta vacía, el envío se factura como venta, como siempre.**
+* **Al despachar:** cuando Bodega valida la salida de una venta (`stock.picking._action_done`) y están los tres
+  ajustes, queda un **envío por pagar** (`dcasa.envio.motorizado`) por lo que las facturas publicadas de la venta
+  llevaron a esa cuenta. Un error aquí **nunca** hace fallar la entrega (savepoint propio). A quienes pueden pagar y
+  tienen Telegram vinculado les llega la tarjeta de la acción sensible `pagar_envio_al_motorizado` con «Permitir» y
+  «Rechazar» (canal `sistema` de `brian.accion`).
+* **Pagar** (Envíos › Pagos al motorizado, botón «Pagar al motorizado»; o «Permitir» en Telegram; o Brian y el MCP):
+  la factura del proveedor al motorizado (una línea contra la misma cuenta de pasivo, que queda en cero) y su pago con
+  el diario del ajuste. Corre como la persona, **sin `sudo` en la contabilidad**. **Una sola vez por venta**: un solo
+  envío por pagar por venta (índice único) y la fila se bloquea antes de pagar; repetir dice «ya se le pagó» y no
+  duplica nada. Al pagar, las tarjetas de Telegram de los demás se cierran.
+* **Brian y el MCP:** `envios_por_pagar` (lectura), `pagar_envio_al_motorizado` (sensible), `ver_ajustes_del_motorizado`
+  (lectura) y `cambiar_ajustes_del_motorizado` (sensible). Ver [BRIAN.md](BRIAN.md).
+* **Lo que no se paga por aquí:** una venta facturada antes de poner la cuenta (su envío quedó como venta), una venta
+  sin factura cuando se despacha (se paga después con `pagar_envio_al_motorizado`, que lo prepara si falta) y un envío
+  gratis por promoción (la factura no le llevó nada a la cuenta).
+
 ## Decisiones pendientes de la dueña / Gerencia
 
 - **Aprobar la tarifa** (y decidir el redondeo, el viático, los honorarios y el peaje): hasta entonces, «en revisión».
@@ -420,3 +451,7 @@ kilómetros y la provincia de un lugar solo los cambian Gerencia y los administr
   choferes; los precios salen cuando la tarifa esté aprobada.
 - ~~**Juan:** que cotice cuando la tarifa esté aprobada~~: hecho (2026-11-12, arriba). Falta saber de la contadora si el
   envío lleva ITBMS (hoy `DCASA-ENTREGA` no lo lleva).
+- **La cuenta de los envíos por pagar al motorizado** (2026-12-08): la escoge la contadora (PENDIENTE); hasta
+  entonces el envío se sigue facturando como venta. También falta decidir, con la contadora: qué se le paga al
+  motorizado cuando hay promoción de envío (hoy, lo que pagó la clienta por el envío: con envío gratis, nada) y, si el
+  envío llegara a llevar ITBMS, que se le paga sin el impuesto.

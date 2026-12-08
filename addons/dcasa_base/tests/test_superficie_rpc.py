@@ -1296,6 +1296,15 @@ LISTA_BLANCA = {
     ('dcasa_envios', 'dcasa.envio.importar', 'action_cargar'):
         ASISTENTE + ' Además exige Gerencia o administrador en el servidor; escribe los lugares y la tarifa como el '
                     'usuario (sin sudo), valida cada dato del archivo y no toca lo agregado en Odoo.',
+    # El pago de envíos al motorizado (el dueño, 2026-12-08).
+    ('dcasa_envios', 'dcasa.envio.motorizado', 'action_pagar'):
+        'Botón «Pagar al motorizado»: exige account.group_account_user (Gerencia o contabilidad) y el ACL de lectura '
+        'en el servidor ANTES de nada; corre la acción sensible de Brian (política, bitácora) como la persona: la '
+        'factura del proveedor y el pago sin sudo; la fila se bloquea y lo pagado no se repite.',
+    ('dcasa_envios', 'dcasa.envio.motorizado.ajustes', 'action_guardar'):
+        ASISTENTE + ' Además exige account.group_account_user (Gerencia o contabilidad) en el servidor ANTES del sudo '
+                    'con que escribe solo los tres ajustes del motorizado en la empresa en que está la persona; la '
+                    'constraint revisa que la cuenta sea de pasivo y el diario de banco o efectivo.',
     # --- dcasa_camila (Camila, la asistente del mail marketing, 2026-11-06) ------------------------------------------
     ('dcasa_camila', 'dcasa.camila', 'panel'): CAMILA,
     ('dcasa_camila', 'dcasa.camila', 'armar'): CAMILA + ' Nunca envía.',

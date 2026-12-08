@@ -13,3 +13,5 @@ access_envio_importar_admin,dcasa.envio.importar administrador,model_dcasa_envio
 access_envio_promocion_equipo,dcasa.envio.promocion equipo,model_dcasa_envio_promocion,base.group_user,1,0,0,0
 access_envio_promocion_gerencia,dcasa.envio.promocion gerencia,model_dcasa_envio_promocion,dcasa_base.group_gerencia,1,1,1,0
 access_envio_promocion_admin,dcasa.envio.promocion administrador,model_dcasa_envio_promocion,base.group_system,1,1,1,1
+access_envio_motorizado_contabilidad,dcasa.envio.motorizado contabilidad,model_dcasa_envio_motorizado,account.group_account_user,1,0,0,0
+access_envio_motorizado_ajustes_contabilidad,dcasa.envio.motorizado.ajustes contabilidad,model_dcasa_envio_motorizado_ajustes,account.group_account_user,1,1,1,0

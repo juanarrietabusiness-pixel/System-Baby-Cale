@@ -609,12 +609,13 @@ son **sensibles** (una sola confirmación: la tarjeta «¿Lo hago?» en el panel
 aprueba una persona) y solo salen a quien factura **y** cobra (equipo de ventas + Facturación + Caja, Gerencia,
 contabilidad o administrador). Corren como esa persona.
 
-* **`validar_pago_y_facturar`** — «El pago de una venta llegó: la confirma, la factura sin el envío, registra el pago
-  (Yappy si no dices otra forma) y le manda a la clienta el comprobante por WhatsApp. Por venta (S00026) o por número
-  de conversación.» Parámetros: `venta` o `conversacion`, y opcionales `forma_pago` (el diario, como en
-  `registrar_pago`) y `monto`. Si el monto dicho no es el total a facturar (productos con ITBMS, sin el envío), la
-  tarjeta lo dice con un ⚠️ y se registra el total de la factura. Sirve para «el pago de S00026 está bien», «valida el
-  pago de S00026» y «ya pagó la de la conversación 27».
+* **`validar_pago_y_facturar`** — «El pago de una venta llegó: la confirma, la factura con el envío, registra el pago
+  (Yappy si no dices otra forma) y le manda a la clienta el comprobante por WhatsApp. No despacha. Por venta (S00026) o
+  por número de conversación.» Parámetros: `venta` o `conversacion`, y opcionales `forma_pago` (el diario, como en
+  `registrar_pago`) y `monto`. Si el monto dicho no es el total a facturar (productos y envío, con su ITBMS), la
+  tarjeta lo dice con un ⚠️ y se registra el total de la factura. Nunca valida la salida de bodega (el dueño,
+  2026-12-08). Sirve para «el pago de S00026 está bien», «valida el pago de S00026» y «ya pagó la de la conversación
+  27».
 * **`pago_no_llego`** — «El pago de un comprobante no aparece: el asistente le escribe a la clienta, de usted, que
   todavía no lo vemos y le pide revisarlo o reenviar el comprobante. No factura nada.» Parámetros: `venta` o
   `conversacion`.
@@ -622,6 +623,28 @@ contabilidad o administrador). Corren como esa persona.
 * **`crear_factura` de cliente** ya no hace una factura **suelta** si la clienta tiene una cotización abierta o una
   venta por facturar: contesta con el número y propone `validar_pago_y_facturar` con esa venta (así nacieron las
   facturas repetidas de la limpieza 1.10).
+* **`confirmar_venta`** no confirma una cotización del asistente (`dcasa_origen = chatbot`) que todavía no tiene pago
+  (el dueño, 2026-12-08: solo «Pago correcto» confirma las ventas del asistente): contesta que el pago se valida con
+  `validar_pago_y_facturar` y lo propone con esa venta. La revisión corre también al confirmar una tarjeta vieja. Las
+  cotizaciones de una vendedora o de la web siguen igual.
+
+## Pagar el envío al motorizado (2026-12-08, `dcasa_envios`)
+
+El envío no es venta: con la cuenta de los envíos por pagar puesta, va a esa cuenta de pasivo y, al despachar, queda
+para pagárselo al motorizado ([ENVIOS.md](ENVIOS.md)). Solo para Gerencia y contabilidad (`account.group_account_user`);
+corren como la persona, sin `sudo` en la contabilidad.
+
+| Herramienta | Nivel | Descripción |
+|---|---|---|
+| `envios_por_pagar` | lectura | «Lo que se le debe al motorizado: cada venta ya despachada cuyo envío falta pagarle, con su entrega, clienta y monto. Con todos=true, también los ya pagados.» |
+| `pagar_envio_al_motorizado` | sensible | «Le paga al motorizado el envío de una venta ya despachada: hace la factura del proveedor contra la cuenta de envíos por pagar y su pago con el diario de los ajustes. Una sola vez por venta.» Parámetro: `entrega` (la entrega o la venta). |
+| `ver_ajustes_del_motorizado` | lectura | «Los ajustes del pago de envíos al motorizado: la cuenta de pasivo de los envíos por pagar, el contacto del motorizado y el diario con que se le paga. Con la cuenta vacía, el envío se factura como venta.» |
+| `cambiar_ajustes_del_motorizado` | sensible | «Cambia los ajustes del pago de envíos al motorizado: la cuenta de pasivo de los envíos por pagar (código), el contacto del motorizado y el diario de pago. Con vaciar=true los deja vacíos.» |
+
+* `pagar_envio_al_motorizado` es la misma acción que el botón «Pagar al motorizado» de la pantalla y que «Permitir» en
+  el aviso de Telegram que llega al despachar (una `brian.accion` con canal `sistema`, preparada para cada persona que
+  puede pagar y tiene Telegram vinculado). Lo que no se puede pagar (la venta no ha salido, faltan los ajustes, la
+  factura no llevó envío a la cuenta, ya se pagó) lo dice antes de la tarjeta.
 
 ## Bodega, nómina y el ZIP de comprobantes (2026-10-22)
 
