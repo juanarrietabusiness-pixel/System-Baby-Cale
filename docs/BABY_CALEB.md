@@ -402,7 +402,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      - 1.10 Limpieza de duplicados (S00018, S00020, S00024, S00026 + borrador #15, S00022/S00025): **primero se muestra
        el plan** y no se toca nada contable sin el «sí».
    - **Parte 2, corregir y enseñar a Caleb sin código:**
-     - 2.1 `responder_en_conversacion` (MCP y Telegram): «en la 21 dile que somos 100 % en línea».
+     - 2.1 `responder_conversacion` (MCP y Telegram; hecho el 2026-12-08, junto con la lista y el resumen diario de 2.4 y la regla 2.5): «en la 21 dile que somos 100 % en línea».
      - 2.2 y 2.3: las herramientas del punto 1 de esta lista. «Dile esto y apréndelo» las combina con 2.1.
      - 2.4 `preguntas_sin_respuesta` (MCP y un resumen diario por Telegram): lo que Caleb no supo, los pases a persona
        que no eran un comprobante y las correcciones humanas, con su conversación. Al enseñarlo, sale de la lista.
