@@ -1,4 +1,5 @@
-"""«Facturar en un toque»: validar el pago de un comprobante (pedido del jefe, 2026-12-04, puntos 1.2 a 1.7 y 3.9).
+"""«Facturar en un toque»: validar el pago de un comprobante (pedido del jefe, 2026-12-04, puntos 1.2 a 1.7 y 3.9, con
+los cambios del dueño del 2026-12-08).
 
 Cuando el asistente pasa una conversación con el motivo «Comprobante recibido…» (``MOTIVO_DEL_COMPROBANTE`` del
 Worker), queda un **comprobante por validar** (``dcasa.pago.validacion``) con la venta que se cree que pagó: la del
@@ -6,28 +7,32 @@ enlace de pago que se le dio o, si no, la única cotización o venta por factura
 botones, en Telegram y en la pantalla de Conversaciones:
 
 * **✅ Pago correcto** (``_pago_correcto``), todo o nada: confirma la cotización (si ya estaba confirmada, sigue),
-  la factura DESDE la venta (unida a ella) con los productos y sin el envío, la publica sin exigir el correo, registra
-  el pago por Yappy (u otra forma, por Brian) por el total de la factura y le manda el PDF («Comprobante de pago») por
-  el mismo chat, a nombre del asistente. Por correo solo si la ficha tiene correo y el correo a clientes está
-  encendido (``_mandar_correo``: aquí no aplica; lo hace ``dcasa_correo``). La entrega queda creada y la mercancía
-  apartada: la valida Bodega al despachar (``dcasa_barras``: solo pedidos con pago).
+  la factura DESDE la venta (unida a ella) con la misma estructura de la cotización, **productos y envío** (decisión
+  del dueño del 2026-12-08: la clienta ve el total con el envío), la publica sin exigir el correo, registra el pago por
+  Yappy (u otra forma, por Brian) por el total de la factura y le manda el PDF («Comprobante de pago») por el mismo
+  chat, a nombre del asistente. Por correo solo si la ficha tiene correo y el correo a clientes está encendido
+  (``_mandar_correo``: aquí no aplica; lo hace ``dcasa_correo``). Por dentro, el envío no es venta: con la cuenta de
+  «envíos por pagar al motorizado» puesta, sus líneas van a esa cuenta de pasivo (``dcasa_envios``, ``motorizado.py``).
+* **La salida de bodega nunca se valida aquí** (el dueño, 2026-12-08): la venta confirmada deja la entrega creada y la
+  mercancía apartada; la valida una persona de Bodega con su panel (``dcasa_barras``: solo pedidos con pago). Las
+  existencias a mano no bajan con «Pago correcto».
 * **❌ No llegó** (``_no_llego``): el asistente le escribe a la clienta, de usted, que todavía no vemos el pago y le
   pide revisarlo o reenviar el comprobante. No se factura nada.
+
+**Solo «Pago correcto» confirma las ventas del asistente** (el dueño, 2026-12-08): el asistente deja cotizaciones y
+ninguna de sus herramientas confirma; ``confirmar_venta`` de Brian no confirma una cotización del chatbot sin pago y
+propone ``validar_pago_y_facturar`` (``herramientas_pago_validacion.py``). Los pagos en línea que ya existían (Yappy y
+Tilopay de la tienda, que confirman al entrar el cobro completo) siguen igual.
 
 Tocar ES la confirmación (una sola) y solo pueden quienes de verdad facturan y cobran (``_puede_validar``): todo corre
 como esa persona, sin ``sudo`` en la contabilidad. Lo hecho se contesta en el mismo aviso (Telegram y pantalla).
 
 Nunca dos veces: la fila se bloquea antes de resolverla y la venta también (dos toques, Telegram y la pantalla a la
 vez, o Brian dos veces). Una venta ya pagada no se repite; una factura **suelta** (sin venta) de la misma clienta y
-el mismo monto frena todo sin tocar la contabilidad (ordenarla es la limpieza 1.10).
+el mismo monto (con el envío o sin él) frena todo sin tocar la contabilidad (ordenarla es la limpieza 1.10).
 
 **Varios comprobantes del mismo pedido = un solo aviso (3.9):** si hay uno sin resolver de esa conversación, el
 comprobante nuevo se suma a ese (se edita el aviso de Telegram) en vez de mandar otro.
-
-**El envío no se factura** (1.3 b): antes de facturar, sus líneas quedan marcadas ``dcasa_no_se_factura``. Esa marca
-pone en cero lo que les falta por facturar y las da por facturadas: así la venta queda «Facturada» y no «por facturar»
-para siempre. Se eligió una marca en la línea (y no cambiar el producto ni la política de facturación) porque solo la
-pone este flujo, no toca las ventas de la tienda ni las de una persona, y queda a la vista en la línea.
 """
 import json
 import logging
@@ -85,6 +90,17 @@ def puede_validar(usuario):
     contabilidad o administrador, ``_dcasa_puede_cobrar``)."""
     return bool(usuario.has_group(GRUPO_VENDEDORA) and usuario.has_group(GRUPO_FACTURACION)
                 and usuario._dcasa_puede_cobrar())
+
+
+def tiene_pago(orden):
+    """¿Entró algún pago de esta venta? Un cobro en línea (Yappy o Tilopay: transacción autorizada o hecha) o una
+    factura publicada con cobro (aunque sea en parte). Para ``confirmar_venta``: una cotización del asistente sin pago
+    no se confirma a mano."""
+    orden = orden.sudo()
+    if orden.transaction_ids.filtered(lambda t: t.state in ('authorized', 'done')):
+        return True
+    return bool(orden.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice' and m.state == 'posted'
+                                           and m.payment_state in ('paid', 'in_payment', 'partial')))
 
 
 class DcasaPagoValidacion(models.Model):
@@ -180,14 +196,15 @@ class DcasaPagoValidacion(models.Model):
     # ------------------------------------------------------------------
 
     def _total_a_facturar(self, orden=None):
-        """Lo que se factura: los productos (con su ITBMS), sin el envío. ``(total, envío)``."""
+        """Lo que se factura: todo lo de la cotización, productos y envío (con su ITBMS, si lleva). ``(total, envío)``:
+        el envío aparte solo para decirlo."""
         orden = (orden or self.orden_id).sudo()
         lineas = orden.order_line.filtered(lambda ln: not ln.display_type)
         envio = lineas.filtered(lambda ln: ln._dcasa_es_envio())
-        return sum((lineas - envio).mapped('price_total')), sum(envio.mapped('price_total'))
+        return sum(lineas.mapped('price_total')), sum(envio.mapped('price_total'))
 
     def _texto_de_la_venta(self):
-        """«🧾 Cotización S00026: se facturan $95.00 (el envío de $5.00 no se factura).» o por qué no se sabe."""
+        """«🧾 Cotización S00026: se facturan $95.00 (con el envío de $5.00).» o por qué no se sabe."""
         self.ensure_one()
         validacion = self.sudo()
         orden = validacion.orden_id
@@ -202,7 +219,7 @@ class DcasaPagoValidacion(models.Model):
         total, envio = self._total_a_facturar(orden)
         tipo = self.env._('Venta') if orden.state == 'sale' else self.env._('Cotización')
         if envio:
-            return self.env._('🧾 %(tipo)s %(n)s: se facturan %(total)s (el envío de %(envio)s no se factura).',
+            return self.env._('🧾 %(tipo)s %(n)s: se facturan %(total)s (con el envío de %(envio)s).',
                               tipo=tipo, n=orden.name, total=moneda(total), envio=moneda(envio))
         return self.env._('🧾 %(tipo)s %(n)s: se facturan %(total)s.', tipo=tipo, n=orden.name, total=moneda(total))
 
@@ -350,8 +367,8 @@ class DcasaPagoValidacion(models.Model):
                     'venta': orden.name}
         lineas.extend(pasos)
         if monto is not None and factura.currency_id.compare_amounts(monto, factura.amount_total):
-            lineas.append(self.env._('⚠️ Dijiste %(dicho)s; se registró %(total)s, el total de la factura (el envío no '
-                                     'se factura).', dicho=moneda(monto), total=moneda(factura.amount_total)))
+            lineas.append(self.env._('⚠️ Dijiste %(dicho)s; se registró %(total)s, el total de la factura (productos '
+                                     'y envío).', dicho=moneda(monto), total=moneda(factura.amount_total)))
         whatsapp, por_que = self._mandar_por_whatsapp(factura, orden)
         lineas.append(self.env._('• Comprobante enviado por WhatsApp en el mismo chat.') if whatsapp
                       else self.env._('• No se mandó por WhatsApp: %s. Mándalo tú desde la factura.', por_que))
@@ -365,8 +382,8 @@ class DcasaPagoValidacion(models.Model):
                 'total': moneda(factura.amount_total), 'whatsapp': whatsapp, 'correo': correo}
 
     def _facturar_y_cobrar(self, orden, forma_pago=None):
-        """Confirma, factura sin el envío, publica y cobra, como la persona. Devuelve ``(factura, pasos)``; con la venta
-        ya pagada, ``(factura, 'ya_pagada')`` sin tocar nada."""
+        """Confirma, factura (productos y envío), publica y cobra, como la persona. Nunca valida la entrega. Devuelve
+        ``(factura, pasos)``; con la venta ya pagada, ``(factura, 'ya_pagada')`` sin tocar nada."""
         self.env.cr.execute('SELECT id FROM sale_order WHERE id = %s FOR UPDATE', [orden.id])
         orden.invalidate_recordset()
         if orden.state == 'cancel':
@@ -375,15 +392,11 @@ class DcasaPagoValidacion(models.Model):
                 'pago.', orden.name))
         sin_correo = orden.with_context(**{CLAVE_CORREO_OPCIONAL: _CORREO_OPCIONAL})
         pasos = []
-        envio = orden.order_line.filtered(lambda ln: not ln.display_type and ln._dcasa_es_envio()
-                                          and not ln.qty_invoiced)
         facturas = orden.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice' and m.state != 'cancel')
         if facturas:
             factura = self._factura_existente(orden, facturas)
             if factura.currency_id.is_zero(factura.amount_residual):
                 return factura, 'ya_pagada'
-            if envio:   # facturada a mano sin el envío: que no quede «por facturar» para siempre
-                envio.sudo().write({'dcasa_no_se_factura': True})
             pasos.append(self.env._('• %(n)s ya estaba facturada (%(f)s): no hice otra factura.', n=orden.name,
                                     f=factura.name))
         else:
@@ -393,8 +406,6 @@ class DcasaPagoValidacion(models.Model):
                 pasos.append(self.env._('• Venta %s confirmada.', orden.name))
             else:
                 pasos.append(self.env._('• %s ya estaba confirmada.', orden.name))
-            if envio:
-                envio.sudo().write({'dcasa_no_se_factura': True})
             factura = sin_correo._create_invoices()
             if not factura:
                 raise UserError(self.env._('%s no tiene productos por facturar.', orden.name))
@@ -402,7 +413,7 @@ class DcasaPagoValidacion(models.Model):
             _total, monto_envio = self._total_a_facturar(orden)
             pasos.append(self.env._('• Factura %(f)s por %(total)s, publicada%(envio)s.', f=factura.name,
                                     total=moneda(factura.amount_total),
-                                    envio=self.env._(' (sin el envío de %s)', moneda(monto_envio))
+                                    envio=self.env._(' (con el envío de %s)', moneda(monto_envio))
                                     if monto_envio else ''))
         diario = self._diario(forma_pago)
         pago = factura.amount_residual
@@ -421,8 +432,7 @@ class DcasaPagoValidacion(models.Model):
                 '%(n)s ya tiene una factura en borrador (%(f)s): revísala y publícala o cancélala. No toqué nada.',
                 n=orden.name, f=', '.join(facturas.filtered(lambda m: m.state == 'draft').mapped('display_name'))))
         pendientes = facturas.filtered(lambda m: not m.currency_id.is_zero(m.amount_residual))
-        if orden.order_line.filtered(lambda ln: ln.invoice_status == 'to invoice' and not ln.display_type
-                                     and not ln._dcasa_es_envio()):
+        if orden.order_line.filtered(lambda ln: ln.invoice_status == 'to invoice' and not ln.display_type):
             raise UserError(self.env._(
                 '%s está facturada solo en parte: revísala en Ventas. No toqué nada.', orden.name))
         if len(pendientes) > 1:
@@ -436,8 +446,9 @@ class DcasaPagoValidacion(models.Model):
 
         Cuenta la suelta sin cobrar (borrador o publicada con saldo), sea de cuando sea, y la ya cobrada si es de estos
         días (``VENTANA_SUELTA`` antes de la cotización, o después): quien compra lo mismo cada mes (pañitos, pañales)
-        no queda frenada por la factura del mes pasado."""
-        total, _envio = self._total_a_facturar(orden)
+        no queda frenada por la factura del mes pasado. «Lo mismo» es el total con el envío o sin él: las sueltas de
+        antes del 2026-12-08 se hacían sin el envío (S00027)."""
+        total, envio = self._total_a_facturar(orden)
         moneda_orden = orden.currency_id
         desde = (orden.create_date or fields.Datetime.now()) - VENTANA_SUELTA
         sueltas = self.env['account.move'].search([
@@ -445,8 +456,9 @@ class DcasaPagoValidacion(models.Model):
             ('commercial_partner_id', '=', orden.partner_id.commercial_partner_id.id),
             '|', '|', ('state', '=', 'draft'), ('payment_state', 'in', ('not_paid', 'partial')),
             ('create_date', '>=', desde)])
-        iguales = sueltas.filtered(lambda m: not moneda_orden.compare_amounts(m.amount_total, total)
-                                   and not m.line_ids.sale_line_ids)
+        montos = {total, total - envio}
+        iguales = sueltas.filtered(lambda m: any(not moneda_orden.compare_amounts(m.amount_total, monto)
+                                                 for monto in montos) and not m.line_ids.sale_line_ids)
         if iguales:
             raise UserError(self.env._(
                 '%(cliente)s ya tiene una factura suelta (sin venta) por %(total)s: %(f)s. No hice otra ni toqué la '
@@ -784,39 +796,6 @@ class SaleOrderPago(models.Model):
         """Una cotización con un comprobante esperando validación no se cancela sola: la clienta ya pagó."""
         return super()._dcasa_dominio_vencidas() + [
             ('dcasa_validacion_pago_ids', 'not any', [('estado', '=', 'pendiente')])]
-
-
-class SaleOrderLinePago(models.Model):
-    _inherit = 'sale.order.line'
-
-    dcasa_no_se_factura = fields.Boolean(
-        'No se factura', copy=False, readonly=True,
-        help='El envío de una venta que se facturó con «Pago correcto»: no va en la factura (solo los productos) y no '
-             'deja la venta «por facturar».')
-
-    @api.depends('dcasa_no_se_factura')
-    def _compute_qty_to_invoice(self):
-        super()._compute_qty_to_invoice()
-        for linea in self.filtered('dcasa_no_se_factura'):
-            linea.qty_to_invoice = 0.0
-
-    @api.depends('dcasa_no_se_factura')
-    def _compute_invoice_status(self):
-        super()._compute_invoice_status()
-        for linea in self.filtered(lambda ln: ln.dcasa_no_se_factura and ln.state == 'sale'):
-            linea.invoice_status = 'invoiced'
-
-    @api.depends('dcasa_no_se_factura')
-    def _compute_untaxed_amount_to_invoice(self):
-        super()._compute_untaxed_amount_to_invoice()
-        for linea in self.filtered('dcasa_no_se_factura'):
-            linea.untaxed_amount_to_invoice = 0.0
-
-    @api.depends('dcasa_no_se_factura')
-    def _compute_amount_to_invoice(self):
-        super()._compute_amount_to_invoice()
-        for linea in self.filtered('dcasa_no_se_factura'):
-            linea.amount_to_invoice = 0.0
 
 
 class ResPartnerCorreoOpcional(models.Model):

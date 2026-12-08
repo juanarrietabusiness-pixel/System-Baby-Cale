@@ -1,16 +1,20 @@
-"""«Facturar en un toque» (pedido del jefe, 2026-12-04, puntos 1.2 a 1.7 y 3.9).
+"""«Facturar en un toque» (pedido del jefe, 2026-12-04, puntos 1.2 a 1.7 y 3.9, con los cambios del dueño del
+2026-12-08).
 
 El asistente pasa la conversación con «Comprobante recibido…» y el aviso trae «✅ Pago correcto» y «❌ No llegó» (en
 Telegram y en la pantalla). Tocar es la confirmación y solo pueden quienes facturan y cobran. «Pago correcto» confirma,
-factura desde la venta sin el envío, publica sin exigir el correo, cobra por Yappy y le manda el comprobante por el
-mismo chat. Lo mismo por Brian y el MCP (``validar_pago_y_facturar``, ``pago_no_llego``).
+factura desde la venta productos y envío, publica sin exigir el correo, cobra por Yappy y le manda el comprobante por
+el mismo chat. Lo mismo por Brian y el MCP (``validar_pago_y_facturar``, ``pago_no_llego``).
 
-Lo que más importa es lo que NO debe pasar: facturar dos veces, facturar el envío, dejar la venta «por facturar» para
-siempre, que lo haga quien no cobra o que una factura suelta de la misma clienta se duplique. Datos inventados.
+Lo que más importa es lo que NO debe pasar: facturar dos veces, despachar (validar la entrega o bajar las existencias)
+al validar el pago, dejar la venta «por facturar» para siempre, que lo haga quien no cobra, que una factura suelta de
+la misma clienta se duplique, o que algo del asistente confirme una venta sin «Pago correcto». Datos inventados.
 """
 import base64
+import re
 from datetime import date
 from itertools import count
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from odoo.addons.dcasa_brian.models import telegram as brian_telegram
@@ -110,7 +114,7 @@ class TestAvisoConBotones(PagoCase):
         self.assertEqual([b['callback_data'] for b in botones[0]],
                          [f'juan:p:{validacion.id}', f'juan:n:{validacion.id}'])
         self.assertIn(f'juan:t:{self.conv.id}', str(botones[1:]), '«Atender» sigue ahí')
-        self.assertIn(f'{orden.name}: se facturan $856.00 (el envío de $45.00 no se factura).', a_caja.args[1])
+        self.assertIn(f'{orden.name}: se facturan $901.00 (con el envío de $45.00).', a_caja.args[1])
         for llamada in self.avisos_a('5551002'):
             self.assertNotIn('juan:p:', str(llamada.kwargs.get('botones')), 'la vendedora no cobra: sin botones')
         # La pantalla: el aviso del hilo lleva el comprobante, con los botones para Caja y la nota para la vendedora.
@@ -147,29 +151,35 @@ class TestAvisoConBotones(PagoCase):
 @tagged('post_install', '-at_install')
 class TestPagoCorrecto(PagoCase):
 
-    def test_pago_correcto_sin_correo_factura_solo_los_productos_cobra_y_manda_el_comprobante(self):
+    def test_pago_correcto_sin_correo_factura_con_el_envio_cobra_y_manda_el_comprobante(self):
         orden = self.cotizacion()
         orden.partner_id.email = False
+        sofa = self.sofa.product_variant_id
+        a_mano = sofa.qty_available
         validacion = self.traspaso()
         r = self.tocar(validacion)
         self.assertTrue(r['ok'], r)
         self.assertEqual(orden.state, 'sale', 'confirmada')
         (factura,) = self.facturas(orden)
         self.assertEqual(factura.state, 'posted', 'publicada aunque la ficha no tiene correo')
-        self.assertAlmostEqual(factura.amount_total, 856.0, places=2)
-        self.assertFalse(factura.invoice_line_ids.filtered(lambda ln: ln.sale_line_ids._dcasa_es_envio()),
-                         'el envío no va en la factura')
+        self.assertAlmostEqual(factura.amount_total, 901.0, places=2, msg='productos ($856) y envío ($45)')
+        envio_facturado = factura.invoice_line_ids.filtered(lambda ln: ln.sale_line_ids._dcasa_es_envio())
+        self.assertAlmostEqual(sum(envio_facturado.mapped('price_total')), 45.0, places=2,
+                               msg='el envío, en la factura')
         self.assertTrue(factura.invoice_line_ids.sale_line_ids, 'facturada DESDE la venta (unida a ella)')
         self.assertIn(factura.payment_state, ('paid', 'in_payment'))
         self.assertEqual(factura.matched_payment_ids.journal_id.code, 'YAPPY', 'Yappy si no se dice otra forma')
-        # La venta no queda «por facturar» por el envío.
+        # Nada queda «por facturar».
         self.assertEqual(orden.invoice_status, 'invoiced')
         envio = orden.order_line.filtered(lambda ln: ln._dcasa_es_envio())
-        self.assertTrue(envio.dcasa_no_se_factura)
         self.assertEqual((envio.qty_to_invoice, envio.amount_to_invoice), (0.0, 0.0))
-        # La entrega queda creada y la mercancía apartada (la valida Bodega al despachar).
+        self.assertNotIn('dcasa_no_se_factura', envio._fields, 'la marca «no se factura» ya no existe')
+        # «Pago correcto» NO despacha: la entrega queda creada, sin validar, y las existencias a mano no bajan.
         self.assertTrue(orden.picking_ids)
-        self.assertEqual(orden.picking_ids.state, 'assigned')
+        self.assertEqual(orden.picking_ids.mapped('state'), ['assigned'], 'apartada; la valida Bodega')
+        self.assertFalse(orden.picking_ids.move_ids.filtered(lambda m: m.state == 'done'))
+        sofa.invalidate_recordset(['qty_available'])
+        self.assertEqual(sofa.qty_available, a_mano, 'las existencias a mano no bajan con «Pago correcto»')
         # El comprobante por el mismo chat, a nombre del asistente, de usted.
         (whatsapp,) = self.mensajes_del_bot().filtered(lambda m: m.adjunto_ids)
         self.assertEqual(whatsapp.estado_envio, 'por_enviar')
@@ -179,10 +189,11 @@ class TestPagoCorrecto(PagoCase):
         # Lo hecho, dicho en el aviso.
         self.assertEqual((validacion.estado, validacion.resuelta_por, validacion.origen, validacion.factura_id),
                          ('pagado', self.caja, 'panel', factura))
-        for frase in (f'Venta {orden.name} confirmada', f'Factura {factura.name} por $856.00',
-                      'sin el envío de $45.00', 'Pago de $856.00 por', 'Comprobante enviado por WhatsApp',
-                      'La entrega quedó creada'):
+        for frase in (f'Venta {orden.name} confirmada', f'Factura {factura.name} por $901.00',
+                      'con el envío de $45.00', 'Pago de $901.00 por', 'Comprobante enviado por WhatsApp',
+                      'La entrega quedó creada', 'Bodega la valida al despacharla'):
             self.assertIn(frase, r['texto'])
+        self.assertNotRegex(r['texto'], r'(?i)stock descontado|sin el env[ií]o|no se factura')
         self.assertIn(validacion.correo, ('no_aplica', 'apagado', 'falta'))
         editados = [c for c in self.api.call_args_list if c.args[0] == 'editMessageText']
         self.assertEqual(len(editados), 2, 'contesta en los dos avisos de Telegram')
@@ -234,6 +245,19 @@ class TestPagoCorrecto(PagoCase):
         self.assertFalse(self.facturas(orden))
         self.assertEqual(suelta.state, 'draft', 'la suelta, intacta (la ordena la limpieza 1.10)')
         self.assertEqual(validacion.estado, 'pendiente')
+
+    def test_una_factura_suelta_de_antes_sin_el_envio_tambien_frena(self):
+        """Antes del 2026-12-08 las sueltas se hacían sin el envío: la de $856 frena una cotización de $901."""
+        orden = self.cotizacion()
+        self.env['account.move'].sudo().create({
+            'move_type': 'out_invoice', 'partner_id': orden.partner_id.id,
+            'invoice_line_ids': [(0, 0, {'product_id': self.sofa.product_variant_id.id, 'quantity': 1,
+                                         'price_unit': 800.0})]})
+        validacion = self.traspaso()
+        with self.assertRaisesRegex(UserError, 'factura suelta'):
+            self.tocar(validacion)
+        self.assertEqual(orden.state, 'sent', 'no se confirmó nada')
+        self.assertFalse(self.facturas(orden))
 
     def test_la_factura_cobrada_de_una_compra_de_hace_un_mes_no_frena(self):
         """Quien compra lo mismo cada mes no queda frenada por la factura (suelta, ya cobrada) del mes pasado."""
@@ -346,11 +370,12 @@ class TestPorBrian(PagoCase):
 
     def test_el_pago_de_la_venta_esta_bien_pide_una_confirmacion_y_factura(self):
         orden = self.cotizacion()
-        respuesta = self.brian('validar_pago_y_facturar', {'venta': orden.name, 'monto': 901})
+        respuesta = self.brian('validar_pago_y_facturar', {'venta': orden.name, 'monto': 856})
         self.assertTrue(respuesta['requiere_confirmacion'], respuesta)
         self.assertFalse(self.facturas(orden), 'nada antes de confirmar')
-        self.assertIn('Se facturan $856.00 (el envío de $45.00 no se factura)', respuesta['resumen'])
-        self.assertIn('⚠️ Dijiste $901.00, pero el total a facturar es $856.00', respuesta['resumen'])
+        self.assertIn('Se facturan $901.00 (con el envío de $45.00)', respuesta['resumen'])
+        self.assertIn('⚠️ Dijiste $856.00, pero el total a facturar es $901.00', respuesta['resumen'])
+        self.assertIn('La salida de bodega no se toca', respuesta['resumen'])
         hecho = self.env['brian.herramientas'].with_user(self.caja).confirmar(respuesta['accion_id'])
         self.assertTrue(hecho['ok'], hecho)
         self.assertEqual(hecho['datos']['venta'], orden.name)
@@ -392,3 +417,63 @@ class TestPorBrian(PagoCase):
         self.assertIn(orden.name, respuesta['error'])
         self.assertIn(f'validar_pago_y_facturar con venta={orden.name}', respuesta['error'])
         self.assertFalse(self.env['account.move'].search([('partner_id', '=', orden.partner_id.id)]))
+
+
+@tagged('post_install', '-at_install')
+class TestSoloPagoCorrectoConfirma(PagoCase):
+    """El dueño, 2026-12-08: solo «Pago correcto» confirma las ventas del asistente."""
+
+    MODULO = Path(__file__).resolve().parent.parent
+
+    def test_nada_del_asistente_confirma_una_cotizacion(self):
+        """Lo que el Worker del asistente puede llamar (las herramientas ``juan_`` y su controlador) nunca confirma."""
+        archivos = sorted(self.MODULO.glob('models/herramientas_juan*.py')) + [
+            self.MODULO / 'models' / 'brian_juan.py', self.MODULO / 'controllers' / 'juan.py']
+        self.assertGreater(len(archivos), 4)
+        for archivo in archivos:
+            with self.subTest(archivo=archivo.name):
+                self.assertNotRegex(archivo.read_text(encoding='utf-8'), re.compile(r'\b_?action_confirm\('),
+                                    'una herramienta del asistente no confirma ventas: lo hace «Pago correcto»')
+        del_asistente = {nombre: spec for nombre, spec in self.env['brian.herramientas']._todas().items()
+                         if nombre.startswith('juan_')}
+        self.assertTrue(del_asistente)
+        self.assertFalse([n for n, spec in del_asistente.items() if spec['nivel'] == 'sensible'],
+                         'ninguna herramienta del asistente es sensible (el Worker no puede confirmar nada)')
+        # Y el camino entero del asistente (cotizar, sumar el envío, pasar el comprobante) deja una cotización.
+        orden = self.cotizacion()
+        self.traspaso()
+        self.assertIn(orden.state, ('draft', 'sent'))
+        self.assertEqual(orden.dcasa_origen, 'chatbot')
+
+    def test_confirmar_venta_no_confirma_una_del_asistente_sin_pago_y_propone_validar(self):
+        orden = self.cotizacion()
+        respuesta = self.env['brian.herramientas'].with_user(self.caja).ejecutar(
+            'confirmar_venta', {'venta': orden.name}, canal='mcp')
+        self.assertFalse(respuesta.get('requiere_confirmacion'), respuesta)
+        self.assertFalse(respuesta['ok'])
+        self.assertIn('todavía no tiene pago', respuesta['error'])
+        self.assertIn(f'validar_pago_y_facturar con venta={orden.name}', respuesta['error'])
+        self.assertIn(orden.state, ('draft', 'sent'), 'sigue siendo cotización')
+
+    def test_una_tarjeta_de_confirmar_se_vuelve_a_revisar_al_confirmarla(self):
+        """Si la venta pasó a ser del asistente sin pago mientras la tarjeta esperaba, al confirmarla no pasa."""
+        orden = self.cotizacion()
+        orden.sudo().dcasa_origen = 'vendedora'
+        respuesta = self.env['brian.herramientas'].with_user(self.caja).ejecutar(
+            'confirmar_venta', {'venta': orden.name}, canal='mcp')
+        self.assertTrue(respuesta['requiere_confirmacion'], respuesta)
+        orden.sudo().dcasa_origen = 'chatbot'
+        hecho = self.env['brian.herramientas'].with_user(self.caja).confirmar(respuesta['accion_id'])
+        self.assertFalse(hecho['ok'], hecho)
+        self.assertIn(orden.state, ('draft', 'sent'))
+
+    def test_confirmar_venta_sigue_igual_para_las_de_una_vendedora(self):
+        orden = self.cotizacion(envio=False)
+        orden.sudo().dcasa_origen = 'vendedora'
+        orden.partner_id.email = 'karen.inventada@example.com'   # confirmar a mano sigue pidiendo el correo
+        respuesta = self.env['brian.herramientas'].with_user(self.caja).ejecutar(
+            'confirmar_venta', {'venta': orden.name}, canal='mcp')
+        self.assertTrue(respuesta['requiere_confirmacion'], respuesta)
+        hecho = self.env['brian.herramientas'].with_user(self.caja).confirmar(respuesta['accion_id'])
+        self.assertTrue(hecho['ok'], hecho)
+        self.assertEqual(orden.state, 'sale')

@@ -52,7 +52,7 @@ class BrianHerramientasContabilidad(models.AbstractModel):
         numeros = ', '.join(abiertas.mapped('name'))
         if 'validar_pago_y_facturar' in self._todas():
             siguiente = (f'Si ya pagó, dime «el pago de {abiertas[0].name} está bien» (validar_pago_y_facturar con '
-                         f'venta={abiertas[0].name}): la factura sale desde la venta, sin el envío, y queda cobrada.')
+                         f'venta={abiertas[0].name}): la factura sale desde la venta, con el envío, y queda cobrada.')
         else:
             siguiente = 'Factúrala desde la venta.'
         raise BrianError(f'{partner.display_name} tiene una cotización o venta abierta ({numeros}): no hice una '

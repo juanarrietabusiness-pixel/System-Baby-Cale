@@ -1295,16 +1295,25 @@ El Worker no cambió: cuando la clienta manda su comprobante, Juan pasa la conve
   sale nada por Telegram: quedan la pantalla y Brian. Tocar **es** la confirmación; todo corre como esa persona, sin
   `sudo` en la contabilidad.
 * **«Pago correcto», todo o nada:** confirma la cotización (si ya estaba confirmada, sigue), la factura **desde la
-  venta** con los productos y **sin el envío**, la publica aunque la ficha no tenga correo, registra el pago por Yappy
-  (diario `YAPPY`) por el total de la factura y le manda el PDF («Comprobante de pago») por el mismo chat, a nombre del
-  asistente y de usted. Por correo solo si la ficha tiene correo y el correo a clientes está encendido (`dcasa_correo`);
-  si la clienta lo da después, se le manda una vez. La entrega queda creada y la mercancía apartada: la valida Bodega al
-  despacharla (`dcasa_barras` solo valida pedidos con pago). El aviso (Telegram y pantalla) dice qué se hizo.
-* **El envío no se factura:** sus líneas quedan marcadas `dcasa_no_se_factura` (solo las marca este flujo), que pone en
-  cero lo que les falta por facturar; así la venta queda «Facturada» y no «por facturar» para siempre.
+  venta** con los productos **y el envío** (el dueño, 2026-12-08: la clienta ve el total que pagó), la publica aunque la
+  ficha no tenga correo, registra el pago por Yappy (diario `YAPPY`) por el total de la factura y le manda el PDF
+  («Comprobante de pago») por el mismo chat, a nombre del asistente y de usted. Por correo solo si la ficha tiene correo
+  y el correo a clientes está encendido (`dcasa_correo`); si la clienta lo da después, se le manda una vez. El aviso
+  (Telegram y pantalla) dice qué se hizo.
+* **«Pago correcto» nunca despacha:** la entrega queda creada y la mercancía apartada, sin validar, y las existencias a
+  mano no bajan; la valida una persona de Bodega al despacharla (`dcasa_barras` solo valida pedidos con pago).
+* **El envío no es venta** (si la contadora ya escogió la cuenta): con la cuenta de «envíos por pagar al motorizado»
+  puesta en Envíos › Ajustes del motorizado, las líneas de envío de la factura van a esa cuenta de pasivo y no a
+  ventas; al despachar, queda el envío por pagarle al motorizado. Vacía, el envío se factura como venta. Ver
+  [ENVIOS.md](ENVIOS.md).
+* **Solo «Pago correcto» confirma las ventas del asistente:** ninguna herramienta `juan_*` confirma una cotización (lo
+  vigila una prueba) y `confirmar_venta` de Brian no confirma una cotización del asistente (`dcasa_origen = chatbot`)
+  sin pago: responde que el pago se valida con `validar_pago_y_facturar` y lo propone. Los cobros en línea de Yappy y
+  Tilopay de la tienda siguen confirmando solos al entrar el pago completo.
 * **Nunca dos veces:** la fila y la venta se bloquean antes de resolver; un segundo toque (o Brian después) dice «ya lo
   resolvió…» o «ya estaba facturada y pagada» sin repetir nada. Una factura **suelta** (sin venta) de la misma clienta y
-  el mismo total frena todo sin tocar la contabilidad. Una factura ya hecha desde la venta: solo se cobra.
+  el mismo total (con el envío o sin él, como se hacían antes) frena todo sin tocar la contabilidad. Una factura ya
+  hecha desde la venta: solo se cobra.
 * **«No llegó»:** Juan le escribe, de usted, que todavía no vemos el pago y le pide revisarlo o reenviar el
   comprobante. No se factura nada.
 * **Varios comprobantes del mismo pedido = un solo aviso:** el nuevo se suma al que espera (se edita el aviso de

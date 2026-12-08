@@ -3,6 +3,9 @@
 * ``validar_pago_y_facturar`` (sensible): «el pago de S00026 está bien», «valida el pago de S00026», «ya pagó la de la
   conversación 27». Hace lo mismo que el botón «✅ Pago correcto» del aviso (``pago_validacion.py``).
 * ``pago_no_llego`` (sensible): lo mismo que «❌ No llegó».
+* ``confirmar_venta`` (de Brian) no confirma una cotización del asistente sin pago (el dueño, 2026-12-08: solo «Pago
+  correcto» confirma las ventas del asistente): responde que el pago se valida con ``validar_pago_y_facturar`` y lo
+  propone. Las demás cotizaciones (de una vendedora o de la web) siguen como antes.
 
 Las dos piden UNA confirmación (la tarjeta «¿Lo hago?» dice qué venta, cuánto se factura y, si el monto que se dijo no
 es el total, lo dice claro) y solo las ven quienes facturan y cobran. Corren como la persona, sin ``sudo`` en la
@@ -13,7 +16,7 @@ from odoo.addons.dcasa_brian.models.herramientas_comun import moneda
 from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
 from odoo.exceptions import AccessError, UserError
 
-from .pago_validacion import puede_validar
+from .pago_validacion import puede_validar, tiene_pago
 
 # Quién: equipo de ventas, Facturación y alguien que cobra (Caja, Gerencia, contabilidad o administrador).
 QUIEN_VALIDA = ('sales_team.group_sale_salesman', 'account.group_account_invoice',
@@ -48,9 +51,9 @@ class BrianHerramientasPagoValidacion(models.AbstractModel):
 
     @herramienta(
         nombre='validar_pago_y_facturar',
-        descripcion='El pago de una venta llegó: la confirma, la factura sin el envío, registra el pago (Yappy si no '
-                    'dices otra forma) y le manda a la clienta el comprobante por WhatsApp. Por venta (S00026) o por '
-                    'número de conversación.',
+        descripcion='El pago de una venta llegó: la confirma, la factura con el envío, registra el pago (Yappy si no '
+                    'dices otra forma) y le manda a la clienta el comprobante por WhatsApp. No despacha. Por venta '
+                    '(S00026) o por número de conversación.',
         parametros={
             'venta': PARAM_VENTA, 'conversacion': PARAM_CONVERSACION,
             'forma_pago': {'type': 'string', 'description': 'Diario del pago si no fue Yappy: «Efectivo», '
@@ -129,8 +132,8 @@ class BrianPoliticaPagoValidacion(models.AbstractModel):
         return orden.sudo(), conv
 
     def _resumir_validar_pago_y_facturar(self, argumentos):
-        """La tarjeta: qué venta, cuánto se factura (sin el envío), con qué se registra y, si el monto dicho no es el
-        total, el aviso claro."""
+        """La tarjeta: qué venta, cuánto se factura (productos y envío), con qué se registra y, si el monto dicho no es
+        el total, el aviso claro."""
         orden, conv = self._resumen_de_la_venta(argumentos)
         if not orden:
             return None
@@ -138,11 +141,11 @@ class BrianPoliticaPagoValidacion(models.AbstractModel):
         forma = argumentos.get('forma_pago') or 'Yappy'
         lineas = [f'Validar el pago de {orden.name} ({orden.partner_id.display_name}).',
                   '• Confirmar la venta si es cotización, facturarla desde la venta y publicar la factura.',
-                  f'• Se facturan {moneda(total)}' + (f' (el envío de {moneda(envio)} no se factura).' if envio
-                                                      else '.'),
+                  f'• Se facturan {moneda(total)}' + (f' (con el envío de {moneda(envio)}).' if envio else '.'),
                   f'• Registrar el pago de {moneda(total)} por {forma}.',
                   '• Mandarle el comprobante por WhatsApp' + (' en su conversación.' if conv else
-                                                             ' (no encontré su conversación: no saldrá).')]
+                                                             ' (no encontré su conversación: no saldrá).'),
+                  '• La salida de bodega no se toca: la valida Bodega al despachar.']
         monto = argumentos.get('monto')
         if isinstance(monto, (int, float)) and orden.currency_id.compare_amounts(monto, total):
             lineas.append(f'⚠️ Dijiste {moneda(monto)}, pero el total a facturar es {moneda(total)}: se registrará '
@@ -155,3 +158,28 @@ class BrianPoliticaPagoValidacion(models.AbstractModel):
         venta = f' de {orden.name}' if orden else ''
         return (f'Decirle a {quien} que el pago{venta} todavía no aparece y pedirle que lo revise o reenvíe el '
                 'comprobante (lo escribe el asistente, de usted). No se factura nada.')
+
+    # ------------------------------------------------------------------
+    # confirmar_venta: las del asistente solo se confirman con el pago
+    # ------------------------------------------------------------------
+
+    def _verificar_confirmar_venta(self, argumentos):
+        """Una cotización del asistente (``dcasa_origen = 'chatbot'``) sin pago no se confirma a mano: la confirma
+        «Pago correcto» (o el cobro en línea de Yappy o Tilopay, que confirma solo). Lo demás, como siempre."""
+        verificar = getattr(super(), '_verificar_confirmar_venta', None)
+        if verificar:
+            verificar(argumentos)
+        venta = argumentos.get('venta')
+        if not venta:
+            return
+        try:
+            orden = self.env['brian.herramientas']._b_venta(venta)
+        except BrianError:
+            return   # lo que no existe lo dice la herramienta misma
+        orden = orden.sudo()
+        if orden.state not in ('draft', 'sent') or orden.dcasa_origen != 'chatbot' or tiene_pago(orden):
+            return
+        raise BrianError(
+            f'{orden.name} es una cotización del asistente y todavía no tiene pago: no la confirmo a mano. Las ventas '
+            f'del asistente se confirman al validar el pago: «el pago de {orden.name} está bien» '
+            f'(validar_pago_y_facturar con venta={orden.name}) la confirma, la factura y registra el cobro.')
