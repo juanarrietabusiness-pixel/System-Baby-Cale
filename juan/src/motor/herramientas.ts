@@ -580,7 +580,7 @@ function anotarConsulta(nombre: string, resultado: unknown, reg: RegistroDelTurn
     return {
       sin_respuesta: true,
       instruccion:
-        "La base de conocimiento no tiene respuesta para esto. NO la inventes ni la deduzcas por parecido. Dile al cliente que lo confirmas con el equipo, " +
+        "La base de conocimiento no tiene respuesta para esto. NO la inventes ni la deduzcas por parecido. Dile al cliente que el equipo se lo confirma por aquí, " +
         "llama a registrar_pregunta_sin_respuesta con su pregunta y, si hay interés de compra, también a crear_oportunidad. No pases la conversación por esto: " +
         "sigue atendiendo lo demás.",
       detalle: procesarResultado(resultado, reg, sitio),

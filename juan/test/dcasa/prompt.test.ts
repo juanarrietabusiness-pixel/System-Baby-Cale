@@ -50,8 +50,8 @@ describe("<fuentes_de_verdad> apunta a las herramientas de Odoo", () => {
     expect(fuentes).toMatch(/Con hay_sin_publicar el producto SÍ se trabaja/);
     // Dicho de forma distinta a como lo dirá Juan de usted («que sí lo trabajamos y que una vendedora se los confirma»): así decirlo no es una fuga.
     expect(fuentes).toMatch(/no des modelos ni precios: explícale que la tienda sí lo maneja y que eso lo confirma una vendedora, y llama a pasar_a_vendedora/);
-    // 2.5 (pedido del jefe, 2026-12-04): lo que no está claro lo confirma con el equipo, sin pasar la conversación.
-    expect(fuentes).toMatch(/Si no está claro .*lo confirmas con el equipo/);
+    // 2.5 (pedido del jefe, 2026-12-04): lo que no está claro lo confirma el equipo, sin pasar la conversación.
+    expect(fuentes).toMatch(/Si no está claro .*«el equipo se lo confirma»/);
     expect(fuentes).toMatch(/Nunca lo ofrezcas por si acaso/);
     // El texto viejo («si no aparece, ese producto NO lo manejamos») le hizo negar los colchones a un cliente.
     expect(prompt).not.toMatch(/ese producto NO lo manejamos|si no aparece: «no lo manejamos»/);
@@ -149,17 +149,17 @@ describe("las 11 reglas de comportamiento del contrato (docs/JUAN.md)", () => {
     // «No lo manejamos» solo con la herramienta; lo que se vende sin publicar nunca se niega (incidente del 2026-11-13).
     expect(r).toContain("«No lo manejamos» solo cuando la herramienta lo diga (no_lo_manejamos)");
     expect(r).toContain("lo que tiene hay_sin_publicar nunca se niega");
-    expect(r).toContain("si no está claro, lo confirmas con el equipo");
+    expect(r).toContain("si no está claro, «el equipo se lo confirma»");
   });
 
-  it("3 · entregas, flete, financiamiento, apartados y descuentos: solo lo que diga la base de conocimiento; lo demás, lo confirma con el equipo", () => {
+  it("3 · entregas, flete, financiamiento, apartados y descuentos: solo lo que diga la base de conocimiento; lo demás, el equipo se lo confirma", () => {
     const r = regla(3);
     for (const x of ["Entregas", "flete", "financiamiento", "apartados", "descuentos"]) expect(r).toContain(x);
     expect(r).toContain("SOLO lo que diga buscar_conocimiento");
-    expect(r).toContain("eso lo confirmas con el equipo");
-    // 2.5: anota lo que pide y sigue; la conversación pasa solo si el cliente pide una persona.
-    expect(r).toContain("anota lo que pide con registrar_pregunta_sin_respuesta");
-    expect(r).toContain("pasa la conversación solo si el cliente pide una persona");
+    expect(r).toContain("«eso el equipo se lo confirma»");
+    // 2.5: lo anota y sigue atendiendo; ya no pasa la conversación por querer seguir con un apartado o un descuento.
+    expect(r).toContain("anota lo que pide con registrar_pregunta_sin_respuesta, dile que el equipo se lo confirma por aquí y sigue atendiendo");
+    expect(r).not.toContain("pasar_a_vendedora");
     expect(r).toMatch(/no haces apartados, ni apruebas créditos, ni das descuentos, ni fijas entregas/);
     expect(r).toContain("crear_oportunidad");
   });
@@ -245,7 +245,7 @@ describe("la voz de la marca", () => {
 
   it("la vendedora se ofrece solo cuando hay algo que hacer (no por un dato que falta), y no se reparten teléfonos", () => {
     expect(voz).toMatch(/Ofreces una vendedora solo cuando hay algo que ella debe hacer y tú no/);
-    expect(voz).toMatch(/Un dato que te falta no es motivo para pasar la conversación/);
+    expect(voz).toMatch(/Un dato que te falta no es motivo para pasar la conversación: el equipo se lo confirma/);
     expect(voz).toMatch(/ni para «confirmar» lo que ya te dijo una herramienta/);
     expect(voz).toMatch(/no mandes al cliente a otro canal ni repartas teléfonos|No mandes al cliente a otro canal ni repartas teléfonos/);
   });

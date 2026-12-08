@@ -87,7 +87,7 @@ describe("para políticas, garantía, pagos y cómo comprar, PRIMERO la base de 
     expect(p).toContain("crear_oportunidad");
     // El costo del envío a un lugar ya no es de la base de conocimiento: sale de cotizar_envio (2026-11-12). El plazo, de una vendedora.
     expect(p).toMatch(/el costo del envío a un lugar sale SOLO de cotizar_envio/);
-    expect(p).toMatch(/el plazo y la fecha de la entrega los confirma una vendedora/);
+    expect(p).toMatch(/el plazo y la fecha de la entrega los confirma el equipo/);
   });
 
   it("con respuesta: el bot contesta con lo que trajo la herramienta, tal cual", async () => {

@@ -457,7 +457,12 @@ interface Redaccion {
   texto: string;
   registro: RegistroDelTurno;
   modelo: string;
+  /** Deja la pregunta del cliente en «Preguntas sin respuesta» (una vez por turno, si el modelo no la anotó). */
+  anotarParaElEquipo: (resumen: string) => void;
 }
+
+/** El contexto de una pregunta que salió con TEXTO_SIN_DATO: lo lee el equipo en «Preguntas sin respuesta». */
+const RESUMEN_SIN_DATO = "Registrada automáticamente: el asistente no tenía con qué contestarlo y le dijo que el equipo se lo confirma por aquí.";
 
 /** Cómo se compara un eco: Messenger e Instagram no entienden la negrita de WhatsApp y la devuelven sin asteriscos (`sinNegritas`). */
 const normalizarEco = (texto: string) => sinNegritas(texto).replace(/\s+/g, " ").trim();
@@ -2344,20 +2349,19 @@ export class MotorConversacion {
     // El gasto se anota aunque la respuesta no llegue a salir (cada modelo con SU precio).
     for (const { sel, uso } of usos.values()) await this.anotarGasto(mes, sel.modelo, uso, cfg);
 
-    // Una pregunta que la base de conocimiento no supo contestar queda registrada para que las vendedoras la completen:
-    // no depende de que el modelo se acuerde de llamar la herramienta.
-    if (registro.busquedasFlojas > 0 && registro.consultasUtiles === 0 && !registro.preguntaRegistrada && defs.some((d) => d.nombre === "registrar_pregunta_sin_respuesta")) {
-      this.cola.agregar(
-        "herramienta",
-        {
-          nombre: "registrar_pregunta_sin_respuesta",
-          argumentos: { pregunta: textoParaElModelo(textoReciente).slice(0, 500), resumen: "Registrada automáticamente: la base de conocimiento no tenía respuesta." },
-        },
-        ahora,
-      );
-    }
+    // Una pregunta que la base de conocimiento no supo contestar queda registrada para que el equipo la complete: no depende de que
+    // el modelo se acuerde de llamar la herramienta. También la que sale con TEXTO_SIN_DATO («el equipo se lo confirma por aquí»,
+    // 2.5): es una promesa, y el equipo tiene que saberlo para cumplirla. Una sola vez por turno.
+    let anotada = registro.preguntaRegistrada || !defs.some((d) => d.nombre === "registrar_pregunta_sin_respuesta");
+    const anotarParaElEquipo = (resumen: string) => {
+      if (anotada) return;
+      anotada = true;
+      this.cola.agregar("herramienta", { nombre: "registrar_pregunta_sin_respuesta", argumentos: { pregunta: textoParaElModelo(textoReciente).slice(0, 500), resumen } }, ahora);
+    };
+    if (registro.busquedasFlojas > 0 && registro.consultasUtiles === 0) anotarParaElEquipo("Registrada automáticamente: la base de conocimiento no tenía respuesta.");
+    if (texto === TEXTO_SIN_DATO) anotarParaElEquipo(RESUMEN_SIN_DATO);
     this.kv.poner("busqueda_floja", registro.busquedasFlojas > 0 || registro.preguntaRegistrada);
-    return { ok: true, r: { texto, registro, modelo: usado.modelo } };
+    return { ok: true, r: { texto, registro, modelo: usado.modelo, anotarParaElEquipo } };
   }
 
   private async turnoDeIA(cfg: Config, pend: FilaMensaje[], ids: number[], epoca0: number): Promise<void> {
@@ -2372,6 +2376,7 @@ export class MotorConversacion {
       // No se avisó a nadie: si el modelo igual dice «ya avisé a una vendedora», eso no sale.
       this.log("info", "recién devuelta por una persona: el asistente la sigue atendiendo (no se pasó otra vez)");
       texto = sinElAvisoDeVendedora(texto) || TEXTO_SIN_DATO;
+      if (texto === TEXTO_SIN_DATO) red.r.anotarParaElEquipo(RESUMEN_SIN_DATO);
     }
     texto = this.sinRepetirElAviso(texto);
     const ahora = this.deps.ahora();
