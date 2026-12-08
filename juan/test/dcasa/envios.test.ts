@@ -486,13 +486,17 @@ describe("el prompt: la regla de envíos", () => {
   const prompt = promptEstable(CONFIG_POR_DEFECTO);
   const como = prompt.split("<como_trabajas>")[1]!.split("</como_trabajas>")[0]!;
 
-  it("pide el lugar sin la dirección exacta, usa cotizar_envio, pregunta cuál y ofrece sumarlo", () => {
+  it("pide el lugar sin la dirección exacta, usa cotizar_envio, pregunta cuál y lo pone en la cotización sin preguntar (2026-12-08)", () => {
     expect(como).toMatch(/pregúntale el barrio, el PH o un punto de referencia \(nunca la dirección exacta/);
     expect(como).toContain("cotizar_envio");
     expect(como).toMatch(/Si devuelve varios lugares, pregúntale cuál es/);
     expect(como).toMatch(/frase_para_el_cliente tal cual/);
-    expect(como).toContain("«¿Desea que se lo sume a la cotización?»");
-    expect(como).toMatch(/solo si dice que sí, llama a agregar_envio/);
+    // La cotización lleva siempre el envío (decisión del dueño, 2026-12-08): ya no se pregunta si se suma.
+    expect(prompt).not.toContain("¿Desea que se lo sume a la cotización?");
+    expect(como).toMatch(/La cotización lleva siempre el envío: si hay cotización en la conversación y el envío no está, en ese mismo turno llama a agregar_envio con ese lugar_id, sin preguntarle si lo sumas/);
+    // Al interior por agencia: no se pasa a una persona por eso; un lugar que no está, a una persona una sola vez.
+    expect(como).toMatch(/si buscar_conocimiento dice que ese destino va por agencia, llama a envio_por_agencia[^.]*; eso no se pasa a una vendedora/);
+    expect(como).toContain("pasa a una vendedora una sola vez para que ponga el envío, y no des un total sin él");
     expect(como).toMatch(/La promoción de envío NUNCA la calculas tú/);
     // El día y la hora de llegada siguen con una vendedora; lo único: la condición del mismo día (decisión del dueño, 2026-12-02).
     expect(como).toMatch(/El día y la hora en que le llega los confirma siempre una vendedora; lo único que puedes decir es la condición del mismo día, tal cual la trae buscar_conocimiento/);
@@ -508,7 +512,7 @@ describe("el prompt: la regla de envíos", () => {
     expect(tres).toContain("cuánto cuesta el envío a un lugar: eso lo dice cotizar_envio");
     expect(tres).toContain("qué día le llega");
     expect(tres).toMatch(/no haces apartados, ni apruebas créditos, ni das descuentos, ni fijas entregas/);
-    expect(prompt).toMatch(/el costo del envío y su promoción solo como los dio cotizar_envio, sin calcular nada/);
+    expect(prompt).toMatch(/el costo del envío y su promoción solo como los dio cotizar_envio \(o envio_por_agencia\), sin calcular nada/);
   });
 });
 

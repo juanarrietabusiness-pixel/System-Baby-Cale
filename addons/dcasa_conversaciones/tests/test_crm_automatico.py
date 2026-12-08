@@ -703,7 +703,7 @@ class TestCorreccionesDeLaAuditoria(CrmCase):
     @freeze_time(AHORA)
     def test_si_el_pdf_no_sale_la_cotizacion_sigue_en_borrador_y_la_oportunidad_no_avanza(self):
         with patch(RENDER, return_value=(b'<html>no es pdf</html>', 'html')):
-            datos = self.cotizar({'codigo': 'ZZ-SOFA'})
+            datos = self.cotizar({'codigo': 'ZZ-SOFA'}, con_pdf=True)
         self.assertEqual(datos['motivo'], 'sin_pdf')
         (orden,) = self.ordenes()
         (lead,) = self.env['crm.lead'].search([('partner_id', '=', self.conv.partner_id.id)])

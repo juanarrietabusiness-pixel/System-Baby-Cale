@@ -83,15 +83,18 @@ class TestCotizacionesQueVencen(CotizarCase):
             'partner_id': self.conv.partner_id.id, 'website_id': self.env['website'].search([], limit=1).id,
             'order_line': [(0, 0, {'product_id': self.cama.product_variant_id.id, 'product_uom_qty': 1})]})
 
-    def test_viene_en_3_dias_y_la_cotizacion_dice_valida_hasta(self):
-        self.assertEqual(self.ajustes.cotizacion_dias_abierta, 3)
-        self.assertEqual(self.de_juan().validity_date, hoy_en_panama() + timedelta(days=3))
-        self.assertEqual(self.web().validity_date, hoy_en_panama() + timedelta(days=3))
+    def test_viene_en_5_dias_y_la_cotizacion_dice_valida_hasta(self):
+        """Pedido del jefe (2026-12-04, 1.8): 5 días de fábrica (antes 3)."""
+        self.assertEqual(self.ajustes.cotizacion_dias_abierta, 5)
+        self.assertEqual(self.de_juan().validity_date, hoy_en_panama() + timedelta(days=5))
+        self.assertEqual(self.web().validity_date, hoy_en_panama() + timedelta(days=5))
 
     def test_pasada_su_fecha_se_cancela_sola_con_su_nota_y_no_se_borra(self):
         vieja = self.de_juan()
         self.vencer(vieja)
-        nueva = self.de_juan('ZZ-SOFA')
+        otra = self.conversacion(nombre='Otra', id_externo='50769990001')
+        self.cotizar({'codigo': 'ZZ-SOFA'}, conv=otra)
+        nueva = self.ordenes(otra)
         self.assertEqual(self.cron(), 1)
         self.assertEqual(vieja.state, 'cancel')
         self.assertIn(nueva.state, ('draft', 'sent'), 'la nueva sigue en su plazo')
@@ -113,7 +116,7 @@ class TestCotizacionesQueVencen(CotizarCase):
         self.cron()
         self.assertEqual(orden.state, 'cancel')
         orden.action_draft()
-        self.assertEqual(orden.validity_date, hoy_en_panama() + timedelta(days=3))
+        self.assertEqual(orden.validity_date, hoy_en_panama() + timedelta(days=5))
         self.cron()
         self.assertEqual(orden.state, 'draft', 'no la vuelve a cancelar en la siguiente corrida')
 

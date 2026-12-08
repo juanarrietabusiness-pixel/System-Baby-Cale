@@ -1,0 +1,523 @@
+"""El envío siempre en la cotización, el envío por agencia y el pago con tarjeta (pedido del jefe, 2026-12-04, puntos
+1.1, 3.3 y 3.5, con las decisiones del dueño del 2026-12-08: «cotización y factura con productos + envío» y «¿Caleb ya
+puede ofrecer pagar con tarjeta en la tienda en línea? → Sí, ya»).
+
+* **El envío va siempre en la cotización.** En cuanto el asistente sabe a dónde va (lo último que se decidió en ESTA
+  conversación: el último ``cotizar_envio`` con precio o el último ``envio_por_agencia``) y hay productos, la cotización
+  lleva esa línea, sin preguntarle a la clienta si la suma. ``cotizar`` la pone sola al armar o actualizar la
+  cotización, y ``enlace_de_pago``, ``datos_de_transferencia``, ``pagar_con_tarjeta`` y ``anotar_fecha_de_pago``
+  también (``_j_asegurar_envio``). Si todavía no se sabe a dónde va, ninguna de ellas da un total: el total y el enlace
+  son siempre productos más envío. Un lugar que no está en la calculadora lo pone una persona (desde Ventas, con una
+  línea «Flete / envío a domicilio» con su monto, o por Brian con ``poner_envio_en_cotizacion``).
+* ``envio_por_agencia`` (Juan, 3.5): al interior el pedido va por la agencia de Ajustes de Juan (Ferguson). Lo que el
+  motorizado cobra por llevarlo a la agencia (de Ajustes de Juan, $2.50 de fábrica, lo que dice el conocimiento) va en
+  la cotización como el envío; la tarifa de la agencia la paga la clienta al retirar. No pasa a una persona por eso.
+* ``pagar_con_tarjeta`` (Juan): Yappy va primero; si la clienta quiere tarjeta, el enlace del portal de SU cotización
+  (con su llave de acceso, que ya trae el envío) para pagarla ahí, solo si la empresa tiene una pasarela de tarjeta
+  activa y publicada (Tilopay). Si no, la invita a la tienda en línea. El enlace lo arma Odoo: el asistente nunca lo
+  escribe a mano y la guardia del Worker no deja salir otro.
+* ``ver_envio_por_agencia`` (Brian, Ventas) y ``cambiar_envio_por_agencia`` (Brian, Gerencia; sensible: cambia lo que
+  pagan las clientas, pide confirmación y queda en el historial de Ajustes de Juan).
+* ``poner_envio_en_cotizacion`` (Brian, Ventas; sensible: cambia lo que paga la clienta): el envío a un lugar que no
+  está en la calculadora, con el monto que acordó el equipo. Queda como envío de la persona: el sistema no lo reemplaza
+  solo.
+"""
+import json
+import re
+
+from markupsafe import Markup, escape
+
+from odoo import api, models
+from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
+from odoo.addons.dcasa_envios.models.venta import PONIENDO, PONIENDO_ENVIO
+from odoo.addons.dcasa_envios.motor import buscador
+from odoo.addons.dcasa_envios.motor.texto import dinero
+
+from . import crm_reglas as R
+from .ajustes import MAX_ENVIO_AGENCIA_NOMBRE
+from .herramientas_juan import GRUPOS, PREFIJO
+from .herramientas_juan_envios import A_VENDEDORA, MAX_COTIZACIONES, MAX_LUGAR
+
+VENTAS = ('sales_team.group_sale_salesman',)
+GERENCIA = ('sales_team.group_sale_manager',)
+# Lo que decide a dónde va el envío de la conversación: el último precio de la calculadora o la última agencia.
+HERRAMIENTAS_DEL_LUGAR = (PREFIJO + 'cotizar_envio', PREFIJO + 'envio_por_agencia')
+# Las pasarelas que no son de tarjeta: sin pasarela, la transferencia manual y la de prueba de Odoo.
+NO_SON_DE_TARJETA = ('none', 'custom', 'demo')
+RE_PARA = re.compile(r'\(para (.+)\)\s*$')
+MAX_MONTO_TEXTO = 20
+NUNCA_CONFIRMES = (' El pago lo valida siempre una persona: nunca le digas que está pagado ni que ya quedó; cuando '
+                   'mande la captura, sigue lo de los comprobantes.')
+
+
+def _nombres_de_la_linea(texto):
+    """Los nombres con que el resumen nombra un envío: la descripción y sus partes («Envío a domicilio: Chepo (Chepo,
+    Panamá)» → «Chepo», «Panamá»…), para la guardia del Worker."""
+    primera = (texto or '').split('\n')[0]
+    partes = [primera] + re.split(r'[:(),]', primera)
+    return [p.strip() for p in partes if p.strip()]
+
+
+class BrianHerramientasCierreEnvio(models.AbstractModel):
+    _inherit = 'brian.herramientas'
+
+    # ------------------------------------------------------------------
+    # El envío siempre en la cotización
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _j_envio_elegido(self, conv):
+        """Lo último que se decidió en ESTA conversación sobre a dónde va el envío, según la auditoría de herramientas
+        (``brian.accion``): ``('lugar', lugar)`` (el último ``cotizar_envio`` dio un precio), ``('agencia', destino)``
+        (el último ``envio_por_agencia`` lo anotó o lo sumó) o ``(None, None)``: no hubo ninguno o lo último no fue un
+        precio (otro lugar que no se encontró, se cotiza aparte, falta confirmar la ubicación…)."""
+        if not conv:
+            return None, None
+        accion = self.env['brian.accion'].sudo().search([
+            ('herramienta', 'in', HERRAMIENTAS_DEL_LUGAR), ('dcasa_conversacion_id', '=', conv.id),
+            ('estado', '=', 'hecha')], order='id desc', limit=1)
+        try:
+            datos = json.loads(accion.resultado or '{}') if accion else {}
+        except ValueError:
+            datos = {}
+        if not isinstance(datos, dict):
+            return None, None
+        if accion.herramienta == PREFIJO + 'cotizar_envio' and datos.get('estado') == 'precio':
+            lugar_id = (datos.get('lugar') or {}).get('lugar_id')
+            lugar = self.env['dcasa.envio.lugar'].sudo().browse(lugar_id).exists() \
+                if isinstance(lugar_id, int) and not isinstance(lugar_id, bool) else None
+            return ('lugar', lugar) if lugar and lugar.active else (None, None)
+        if accion.herramienta == PREFIJO + 'envio_por_agencia' and datos.get('estado') in ('anotado', 'sumado'):
+            destino = (datos.get('agencia') or {}).get('destino')
+            return ('agencia', destino) if isinstance(destino, str) and destino.strip() else (None, None)
+        return None, None
+
+    @api.model
+    def _j_asegurar_envio(self, conv, orden):
+        """Pone en ``orden`` el envío que ya se eligió en esta conversación, si todavía no lleva ninguno (decisión del
+        dueño, 2026-12-08: la cotización lleva siempre el envío). ``{'estado': …}``: ``ya`` (ya tenía uno, también el
+        de una persona o «Retiro en tienda»), ``sumado`` (lo puse ahora, con ``tipo``), ``falta`` (no se sabe a dónde
+        va, o ese lugar ya no tiene precio para la clienta) o ``no_se_pudo`` (con ``motivo``)."""
+        orden = orden.sudo()
+        if orden._dcasa_envio_lineas():
+            return {'estado': 'ya'}
+        tipo, eleccion = self._j_envio_elegido(conv)
+        if tipo == 'lugar':
+            if self._j_envios_encendidos():
+                return {'estado': 'falta'}
+            tarjeta = self._j_envio_tarjeta(eleccion)
+            if self._j_envio_sin_precio_para_el_cliente(tarjeta):
+                return {'estado': 'falta'}
+            puesto = orden._dcasa_envio_poner(eleccion, tarjeta['total'])
+        elif tipo == 'agencia':
+            agencia = self.env['dcasa.juan.ajustes'].obtener()._envio_agencia()
+            if not agencia:
+                return {'estado': 'falta'}
+            puesto = orden._dcasa_envio_agencia_poner(agencia[0], eleccion, agencia[1])
+        else:
+            return {'estado': 'falta'}
+        if not puesto['puesto']:
+            return {'estado': 'no_se_pudo', 'motivo': puesto['motivo']}
+        conv._aviso(self.env._('🚚 El asistente sumó a la cotización %(n)s el envío que ya le había dado a la clienta '
+                               '(total %(total)s): la cotización lleva siempre el envío.',
+                               n=orden.name, total=dinero(orden.amount_total)))
+        return {'estado': 'sumado', 'tipo': tipo}
+
+    @staticmethod
+    def _j_sin_envio(herramienta, que='enlace'):
+        """Sin el envío no hay total (2026-12-08): lo que hace el asistente en vez de dar un total o un enlace."""
+        return {
+            'estado': 'sin_envio',
+            'instruccion': 'Su cotización todavía no lleva el envío y el total es siempre productos más envío: no '
+                           f'des ningún {que} ni total todavía. Pregúntale en qué barriada o sector se lo entregamos '
+                           '(si es al interior, a qué ciudad) y cotízalo con cotizar_envio (al interior, con '
+                           'envio_por_agencia, si buscar_conocimiento dice que va por agencia): el envío se suma solo '
+                           f'a su cotización. Después vuelve a llamar a {herramienta}.',
+        }
+
+    @api.model
+    def _j_respaldo_de_la_cotizacion(self, orden):
+        """Lo que la guardia del Worker deja decir del envío que YA está en la cotización (el modelo no lo ve), como el
+        ``respaldo_envio`` de ``agregar_envio``: cada línea de envío con sus nombres y su monto, lo que rebaja la
+        promoción y el total de la cotización. ``None`` si no lleva envío."""
+        orden = orden.sudo()
+        lineas = orden._dcasa_envio_lineas()
+        if not lineas:
+            return None
+        promocion = lineas.filtered('dcasa_promocion_envio_id')
+        ahorro = round(-sum(promocion.mapped('price_subtotal')), 2) if promocion else None
+        lleva_itbms = orden._dcasa_envio_lleva_itbms()
+        lugares = []
+        for envio in lineas - promocion:
+            nombres = _nombres_de_la_linea(envio.name)
+            if envio.dcasa_envio_lugar_id:
+                lugar = envio.dcasa_envio_lugar_id
+                nombres += [lugar.name, lugar.corr, lugar.dist]
+                rebaja = ahorro
+            else:
+                rebaja = None
+            if envio.dcasa_envio_agencia:
+                para = RE_PARA.search((envio.name or '').split('\n')[0])
+                nombres += [envio.dcasa_envio_agencia, para.group(1) if para else '']
+            normal = round(envio.price_subtotal, 2)
+            final = round(normal - rebaja, 2) if rebaja else None
+            lugares.append({
+                'nombres': [n for n in dict.fromkeys(' '.join(str(n or '').split()) for n in nombres) if n],
+                'normal': normal, 'final': final, 'ahorro': rebaja, 'gratis': final == 0,
+                'condicional': False, 'minimo': None, 'compra': None, 'cargos': [], 'lleva_itbms': lleva_itbms,
+            })
+        return {'lugares': lugares, 'total': round(orden.amount_total, 2)}
+
+    # ------------------------------------------------------------------
+    # Juan: envio_por_agencia (3.5)
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _j_agencia_frase(self, agencia, monto):
+        return (f'Al interior se lo enviamos por {agencia}: el motorizado lo lleva a la agencia por {dinero(monto)}, '
+                f'que va en su cotización como el envío, y la tarifa de {agencia} la paga usted al retirarlo allá.')
+
+    @herramienta(
+        nombre=PREFIJO + 'envio_por_agencia',
+        descripcion='Envío al interior por agencia (si buscar_conocimiento dice que ese destino va por agencia): pone '
+                    'en su cotización lo que cobra el motorizado por llevarlo a la agencia; la tarifa de la agencia la '
+                    'paga el cliente al retirar. No pasa a persona.',
+        parametros={
+            'destino': {'type': 'string', 'description': 'La ciudad o el pueblo a donde va, como lo dice el cliente '
+                                                         '(p. ej. «Chitré»). Nunca la dirección exacta.'},
+            'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número de '
+                                                            'la que eligió el cliente (p. ej. S00042).'},
+        },
+        requeridos=['destino'], nivel='construccion', categoria='ventas', grupos=GRUPOS,
+        ejemplos=['«es para Chitré» (al interior, va por agencia) → envio_por_agencia(destino="Chitré")'],
+    )
+    def _juan_envio_por_agencia(self, destino, cotizacion=None):
+        conv = self._j_conversacion()
+        agencia = self.env['dcasa.juan.ajustes'].obtener()._envio_agencia()
+        if not agencia:
+            return {'estado': 'apagado', 'sumado': False,
+                    'frase_para_el_cliente': 'El envío al interior se lo coordina una persona del equipo.',
+                    'instruccion': 'El envío por agencia no está configurado en Ajustes de Juan: no des ninguna cifra '
+                                   'del envío. ' + A_VENDEDORA}
+        destino = R.quitar_direccion_exacta(' '.join(str(destino or '').split()))[:MAX_LUGAR]
+        if not buscador.tokens(destino):
+            raise BrianError('Pregúntale a qué ciudad o pueblo va (nunca la dirección exacta) y vuelve a llamar.')
+        nombre, monto = agencia
+        orden, no = self._j_envio_cotizacion_elegida(conv, cotizacion)
+        lleva_itbms = (orden or self.env['sale.order'])._dcasa_envio_lleva_itbms()
+        respaldo = {'lugares': [{
+            'nombres': [nombre, destino, f'agencia {nombre}'], 'normal': monto, 'final': None, 'ahorro': None,
+            'gratis': False, 'condicional': False, 'minimo': None, 'compra': None, 'cargos': [],
+            'lleva_itbms': lleva_itbms}], 'total': None}
+        base = {'agencia': {'nombre': nombre, 'destino': destino, 'monto': monto, 'monto_texto': dinero(monto)},
+                'frase_para_el_cliente': self._j_agencia_frase(nombre, monto)}
+        if no and no.get('motivo') == 'sin_cotizacion':
+            return {**base, 'estado': 'anotado', 'sumado': False, 'respaldo_envio': respaldo,
+                    'instruccion': 'Dile la frase (puedes acortarla, sin cambiar ninguna cifra). Todavía no hay '
+                                   'cotización: cuando la armes con cotizar, este envío se suma solo.'}
+        if no:
+            return no
+        puesto = orden._dcasa_envio_agencia_poner(nombre, destino, monto)
+        if not puesto['puesto']:
+            porque = {'ajeno': 'Esa cotización ya tiene un envío que puso una persona del equipo: no lo cambio. ',
+                      'confirmada': 'Esa compra ya no es una cotización abierta. '}.get(puesto['motivo'],
+                                                                                        'No pude sumar el envío. ')
+            return {'estado': 'no_sumado', 'sumado': False, 'motivo': puesto['motivo'],
+                    'instruccion': porque + A_VENDEDORA}
+        datos = self._j_cotizacion_como_dict(orden)
+        respaldo['total'] = datos['total']
+        respuesta = {**base, 'estado': 'sumado', 'sumado': True, 'ya_estaba': bool(puesto['ya_estaba']),
+                     'cotizacion': datos, 'resumen_para_el_cliente': self._j_resumen_de_cotizacion(datos),
+                     'respaldo_envio': respaldo}
+        if not puesto['ya_estaba']:
+            conv._aviso(self.env._('🚚 El asistente puso el envío por la agencia %(agencia)s (para %(destino)s, '
+                                   '%(monto)s del motorizado) en la cotización %(n)s (total %(total)s). La tarifa de '
+                                   'la agencia la paga la clienta al retirar.', agencia=nombre, destino=destino,
+                                   monto=dinero(monto), n=orden.name, total=datos['total_texto']))
+        if orden.state == 'draft':
+            orden.sudo().action_quotation_sent()
+        pago = self._j_pago_con_el_resumen(conv, orden, datos)
+        if pago:
+            respuesta['pago'] = pago
+        respuesta['instruccion'] = (
+            'Dile la frase del envío por agencia (puedes acortarla, sin cambiar ninguna cifra) y después el resumen '
+            '(«resumen_para_el_cliente») tal cual'
+            + (', y al final del mismo mensaje la frase de «pago» (el enlace de Yappy y el total exacto).' if pago
+               else '.')
+            + ' Es una cotización: no es una venta ni reserva nada.')
+        return respuesta
+
+    # ------------------------------------------------------------------
+    # Juan: pagar_con_tarjeta
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _j_tarjeta_disponible(self, orden):
+        """¿La empresa cobra con tarjeta en línea? Una pasarela de tarjeta activa y publicada en su compañía (Tilopay,
+        con sus reglas: nunca la de «Modo de prueba» en producción ni la que no se le ofrece a un visitante)."""
+        Proveedor = self.env['payment.provider'].sudo()
+        proveedores = Proveedor.search([
+            *Proveedor._check_company_domain(orden.company_id), ('state', 'in', ('enabled', 'test')),
+            ('is_published', '=', True), ('code', 'not in', NO_SON_DE_TARJETA)])
+
+        def ofrecible(proveedor):
+            if proveedor.code == 'tilopay' and hasattr(proveedor, '_dcasa_tilopay_ofrecible'):
+                return proveedor._dcasa_tilopay_ofrecible() and not proveedor._dcasa_tilopay_solo_para_el_equipo()
+            return proveedor.state == 'enabled'
+        return bool(proveedores.filtered(ofrecible))
+
+    @api.model
+    def _j_enlace_del_portal(self, orden):
+        """El enlace del portal de la cotización, con su llave de acceso (lo arma Odoo), listo para pagarla entera con
+        tarjeta: sin firma y sin abono (no hay apartado ni abono: 3.6)."""
+        orden = orden.sudo()
+        cambios = {}
+        if not orden.require_payment:
+            cambios['require_payment'] = True
+        if orden.prepayment_percent != 1.0:
+            cambios['prepayment_percent'] = 1.0
+        if orden.require_signature:
+            cambios['require_signature'] = False
+        if cambios:
+            orden.write(cambios)
+        return orden.get_base_url().rstrip('/') + orden.get_portal_url()
+
+    @herramienta(
+        nombre=PREFIJO + 'pagar_con_tarjeta',
+        descripcion='Solo si el cliente quiere pagar con tarjeta (Yappy va primero): el enlace de SU cotización, con '
+                    'el envío, para pagarla con tarjeta en la tienda en línea. Si la tienda no cobra con tarjeta, lo '
+                    'dice. Ese enlace solo sale de aquí.',
+        parametros={
+            'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número de '
+                                                            'la que va a pagar (p. ej. S00042).'},
+        },
+        nivel='construccion', categoria='ventas', grupos=GRUPOS,
+        ejemplos=['«¿puedo pagar con tarjeta?» (con su cotización armada) → pagar_con_tarjeta()'],
+    )
+    def _juan_pagar_con_tarjeta(self, cotizacion=None):
+        conv = self._j_conversacion()
+        abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1)
+        if not abiertas:
+            if self._j_cotizacion_de_la_conversacion(conv, estados=('sale',)):
+                return {'estado': 'ya_confirmada',
+                        'instruccion': 'Su compra ya está confirmada: el cobro lo coordina una persona. No des ningún '
+                                       'enlace ni total. ' + A_VENDEDORA}
+            return {'estado': 'sin_cotizacion',
+                    'instruccion': 'Todavía no hay una cotización abierta en esta conversación: no des ningún enlace '
+                                   'ni total. Confirma los productos, la talla, la cantidad y a dónde se entrega, arma '
+                                   'la cotización con cotizar y vuelve a llamar a pagar_con_tarjeta.'}
+        orden, no = self._j_pago_cotizacion_elegida(abiertas, cotizacion, herramienta='pagar_con_tarjeta')
+        if no:
+            return no
+        envio = self._j_asegurar_envio(conv, orden)
+        if envio['estado'] in ('falta', 'no_se_pudo'):
+            return self._j_sin_envio('pagar_con_tarjeta')
+        if not self._j_tarjeta_disponible(orden):
+            return {'estado': 'sin_tarjeta',
+                    'instruccion': 'Por ahora la tienda no cobra con tarjeta en línea por aquí: no des ningún enlace '
+                                   'de pago con tarjeta. Invítala con calidez a comprar en nuestra tienda en línea con '
+                                   'el enlace del producto (el url de buscar_productos o ver_producto) y recuérdale '
+                                   'que por aquí puede pagar con Yappy (enlace_de_pago) o por transferencia.'}
+        enlace = self._j_enlace_del_portal(orden)
+        total = dinero(orden.amount_total)
+        conv._recordatorio_pago_cancelar(self.env._('pidió pagar con tarjeta: se le dio el enlace de su cotización'))
+        conv._aviso(self.env._('💳 El asistente le dio a la clienta el enlace de su cotización %(n)s para pagarla con '
+                               'tarjeta (%(total)s). Si paga, la pasarela lo registra en la venta.',
+                               n=orden.name, total=total))
+        respuesta = {
+            'estado': 'listo', 'enlace': enlace, 'cotizacion': orden.name, 'total': round(orden.amount_total, 2),
+            'total_texto': total, 'envio_incluido': True,
+            'frase_para_el_cliente': (f'Para pagar con tarjeta, abra este enlace de su pedido {orden.name}: {enlace} '
+                                      f'Ahí verá el total, {total} (con el envío), y el botón para pagar con su '
+                                      'tarjeta.'),
+            'instruccion': ('Dale la frase con el enlace tal cual (no lo cambies, no lo acortes y no escribas otro). '
+                            'Puedes acortar el resto, sin cambiar el total.' + NUNCA_CONFIRMES),
+        }
+        if envio['estado'] == 'sumado':
+            datos = self._j_cotizacion_como_dict(orden)
+            respuesta['resumen_para_el_cliente'] = self._j_resumen_de_cotizacion(datos)
+            respuesta['respaldo_envio'] = self._j_respaldo_de_la_cotizacion(orden)
+            respuesta['instruccion'] += (' Le sumé el envío que ya le habías dado: antes de la frase, mándale el '
+                                         'resumen («resumen_para_el_cliente») tal cual.')
+        return respuesta
+
+    # ------------------------------------------------------------------
+    # Brian y MCP: el envío por agencia y el envío que pone una persona
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _agencia_estado(self):
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        agencia = ajustes._envio_agencia()
+        return {
+            'activo': bool(agencia),
+            'agencia': (ajustes.sudo().envio_agencia_nombre or '').strip() or None,
+            'monto_del_motorizado': round(ajustes.sudo().envio_agencia_monto or 0.0, 2),
+            'como_funciona': ('Al interior, el asistente ofrece el envío por esta agencia: lo que cobra el motorizado '
+                              'por llevar el pedido a la agencia va en la cotización como el envío, y la tarifa de la '
+                              'agencia la paga la clienta al retirar. Si cambia, cámbialo también en el conocimiento '
+                              '(«Envíos y delivery»).' if agencia else
+                              'Apagado: el asistente no ofrece el envío por agencia y pasa a una persona.'),
+            'como_cambiarlo': 'Con cambiar_envio_por_agencia (pide confirmación) o en Ajustes de Juan.',
+        }
+
+    @herramienta(
+        nombre='ver_envio_por_agencia',
+        descripcion='El envío al interior por agencia (Ajustes de Juan): qué agencia ofrece el asistente y cuánto va '
+                    'en la cotización por llevar el pedido a la agencia (lo cobra el motorizado).',
+        nivel='lectura', categoria='ventas', grupos=VENTAS,
+        ejemplos=['¿por qué agencia manda el bot al interior?', '¿cuánto cobra el bot por llevarlo a Ferguson?'],
+    )
+    def _h_ver_envio_por_agencia(self):
+        return self._agencia_estado()
+
+    @staticmethod
+    def _agencia_argumentos(agencia=None, monto=None):
+        """Los cambios pedidos, revisados: ``{campo: valor}``. Lo usan la herramienta y su tarjeta de confirmación."""
+        cambios = {}
+        if agencia is not None:
+            nombre = ' '.join(str(agencia).split())
+            if len(nombre) > MAX_ENVIO_AGENCIA_NOMBRE:
+                raise BrianError(f'El nombre de la agencia es de {MAX_ENVIO_AGENCIA_NOMBRE} letras como mucho.')
+            cambios['envio_agencia_nombre'] = nombre
+        if monto is not None:
+            if isinstance(monto, bool):
+                raise BrianError('El monto va en número (p. ej. 2.50).')
+            try:
+                valor = round(float(str(monto).replace('$', '').strip()[:MAX_MONTO_TEXTO]), 2)
+            except ValueError:
+                raise BrianError('El monto va en número (p. ej. 2.50).') from None
+            if valor < 0:
+                raise BrianError('El monto no puede ser negativo (0 apaga el envío por agencia).')
+            cambios['envio_agencia_monto'] = valor
+        if not cambios:
+            raise BrianError('Dime qué cambiar: «agencia» (el nombre; vacío la apaga) o «monto» (lo que cobra el '
+                             'motorizado por llevarlo a la agencia; 0 la apaga).')
+        return cambios
+
+    @herramienta(
+        nombre='cambiar_envio_por_agencia',
+        descripcion='Cambia la agencia del envío al interior o lo que va en la cotización por llevar el pedido a la '
+                    'agencia (vacío o 0 lo apaga). Pide confirmación y queda en el historial de Ajustes de Juan.',
+        parametros={
+            'agencia': {'type': 'string', 'description': 'El nombre de la agencia (p. ej. «Ferguson»). Vacío: no se '
+                                                         'ofrece el envío por agencia.'},
+            'monto': {'type': 'number', 'description': 'Lo que cobra el motorizado por llevarlo a la agencia, en '
+                                                       'dólares (p. ej. 2.50). 0: no se ofrece.'},
+        },
+        nivel='sensible', categoria='ventas', grupos=GERENCIA,
+        ejemplos=['el motorizado ahora cobra 3 por llevarlo a Ferguson → cambiar_envio_por_agencia(monto=3)'],
+    )
+    def _h_cambiar_envio_por_agencia(self, agencia=None, monto=None):
+        cambios = self._agencia_argumentos(agencia, monto)
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        # Como quien pide (sin sudo): solo quien puede editar Ajustes de Juan.
+        ajustes.with_env(self.env).check_access('write')
+        antes = self._agencia_estado()
+        ajustes.write(cambios)
+        nota = self.env._('🚚 %(quien)s cambió el envío por agencia del asistente (por Brian).',
+                          quien=self.env.user.name)
+        ajustes.message_post(body=Markup('<p>%s</p>') % escape(nota), subtype_xmlid='mail.mt_note')
+        return {'cambiado': True, 'antes': {k: antes[k] for k in ('agencia', 'monto_del_motorizado', 'activo')},
+                **self._agencia_estado(),
+                'nota': 'Vale para lo que el asistente cotice desde ahora; las cotizaciones que ya lo llevan lo '
+                        'conservan. Si cambió el monto, cámbialo también en el conocimiento («Envíos y delivery»).'}
+
+    @api.model
+    def _poner_envio_revisado(self, cotizacion, monto, lugar):
+        """``(orden, monto, lugar)`` pedidos, revisados como los ve quien pide. Lo usan la herramienta y su tarjeta."""
+        orden = self._cierre_buscar(cotizacion)
+        if orden.state not in ('draft', 'sent') or orden.locked:
+            raise BrianError(f'{orden.name} ya no es una cotización abierta: el envío no se le cambia.')
+        if isinstance(monto, bool):
+            raise BrianError('El monto va en número (p. ej. 8).')
+        try:
+            valor = round(float(str(monto).replace('$', '').strip()[:MAX_MONTO_TEXTO]), 2)
+        except ValueError:
+            raise BrianError('El monto va en número (p. ej. 8).') from None
+        if valor <= 0:
+            raise BrianError('El monto del envío es mayor que 0 (para quitarlo, quita la línea en Ventas).')
+        donde = R.quitar_direccion_exacta(' '.join(str(lugar or '').split()))[:MAX_LUGAR]
+        if not buscador.tokens(donde):
+            raise BrianError('Dime a dónde va (el barrio, el pueblo o un punto de referencia; sin la dirección '
+                             'exacta).')
+        return orden, valor, donde
+
+    @herramienta(
+        nombre='poner_envio_en_cotizacion',
+        descripcion='Pone el envío en una cotización abierta con el monto que acordó el equipo (un lugar que no está '
+                    'en la calculadora): reemplaza el que tenga y queda como envío de la persona. Pide confirmación: '
+                    'lo paga la clienta.',
+        parametros={
+            'cotizacion': {'type': 'string', 'description': 'El número de la cotización (p. ej. S00042).'},
+            'monto': {'type': 'number', 'description': 'Lo que paga la clienta por el envío, en dólares (más de 0).'},
+            'lugar': {'type': 'string', 'description': 'A dónde va, como se le dirá a la clienta (p. ej. «Chepo»). '
+                                                       'Sin la dirección exacta.'},
+        },
+        requeridos=['cotizacion', 'monto', 'lugar'], nivel='sensible', categoria='ventas', grupos=VENTAS,
+        texto_externo=True,   # el nombre del cliente
+        ejemplos=['el envío de S00042 a Chepo es de 8 → poner_envio_en_cotizacion(cotizacion="S00042", monto=8, '
+                  'lugar="Chepo")'],
+    )
+    def _h_poner_envio_en_cotizacion(self, cotizacion, monto, lugar):
+        orden, valor, donde = self._poner_envio_revisado(cotizacion, monto, lugar)
+        transportista = orden._dcasa_envio_transportista()
+        if not transportista:
+            raise BrianError('No hay un método de entrega a domicilio configurado: agrega el envío en Ventas con una '
+                             'línea «Flete / envío a domicilio».')
+        orden.check_access('write')     # como la vendedora en Ventas
+        # Como la persona (sin sudo): la línea es suya y el sistema no la reemplaza sola. Sin recalcularla con el punto
+        # de la clienta (``dcasa_ubicacion``): el monto es el que acordó el equipo.
+        orden.with_context(**{PONIENDO_ENVIO: PONIENDO}).set_delivery_line(transportista, valor)
+        envio = orden.order_line.filtered(lambda linea: linea.is_delivery and not linea.display_type)[-1:]
+        envio.write({'name': self.env._('Envío a domicilio: %s', donde)})
+        orden.message_post(body=Markup('<p>%s</p>') % escape(self.env._(
+            '🚚 %(quien)s puso el envío a %(lugar)s: %(monto)s (por Brian).', quien=self.env.user.name, lugar=donde,
+            monto=dinero(valor))), subtype_xmlid='mail.mt_note')
+        conv = orden._dcasa_conversacion_de_la_cotizacion()
+        if conv:
+            conv._aviso(self.env._('🚚 %(quien)s puso el envío a %(lugar)s (%(monto)s) en la cotización %(n)s: el '
+                                   'total queda en %(total)s.', quien=self.env.user.name, lugar=donde,
+                                   monto=dinero(valor), n=orden.name, total=dinero(orden.amount_total)))
+        return {'puesto': True, 'cotizacion': orden.name, 'envio': dinero(valor),
+                'total': dinero(orden.amount_total),
+                'nota': 'El envío quedó como de la persona: el asistente no lo cambia solo. Si la conversación vuelve '
+                        'al asistente, su total y su enlace de pago ya lo llevan.'}
+
+
+class BrianPoliticaCierreEnvio(models.AbstractModel):
+    _inherit = 'brian.politica'
+
+    def _verificar_cambiar_envio_por_agencia(self, argumentos):
+        """Un nombre o un monto que no sirven no llegan ni a la tarjeta «¿Lo hago?»."""
+        self.env['brian.herramientas']._agencia_argumentos(argumentos.get('agencia'), argumentos.get('monto'))
+
+    def _resumir_cambiar_envio_por_agencia(self, argumentos):
+        """La tarjeta «¿Lo hago?»: la agencia y el monto de ahora y los nuevos."""
+        herramientas = self.env['brian.herramientas']
+        antes = herramientas._agencia_estado()
+        cambios = herramientas._agencia_argumentos(argumentos.get('agencia'), argumentos.get('monto'))
+        agencia = cambios.get('envio_agencia_nombre', antes['agencia'] or '')
+        monto = cambios.get('envio_agencia_monto', antes['monto_del_motorizado'])
+        nuevo = f'{agencia}, {dinero(monto)}' if agencia and monto > 0 else 'apagado (pasa a una persona)'
+        ahora = (f'{antes["agencia"]}, {dinero(antes["monto_del_motorizado"])}' if antes['activo']
+                 else 'apagado')
+        return ('Cambiar el envío al interior por agencia: lo que va en la cotización por llevar el pedido a la '
+                f'agencia.\n• Ahora: {ahora}\n• Nuevo: {nuevo}\n'
+                'Las clientas pagan ese monto como el envío; cámbialo también en el conocimiento.')
+
+    def _verificar_poner_envio_en_cotizacion(self, argumentos):
+        """Una cotización cerrada, un monto o un lugar que no sirven no llegan ni a la tarjeta «¿Lo hago?»."""
+        self.env['brian.herramientas']._poner_envio_revisado(argumentos.get('cotizacion'), argumentos.get('monto'),
+                                                             argumentos.get('lugar'))
+
+    def _resumir_poner_envio_en_cotizacion(self, argumentos):
+        """La tarjeta «¿Lo hago?»: el envío de ahora y el nuevo, que paga la clienta."""
+        orden, valor, donde = self.env['brian.herramientas']._poner_envio_revisado(
+            argumentos.get('cotizacion'), argumentos.get('monto'), argumentos.get('lugar'))
+        lineas = orden.sudo()._dcasa_envio_lineas()
+        ahora = '; '.join(f'{(linea.name or "").splitlines()[0]} ({dinero(linea.price_subtotal)})' for linea in lineas)
+        return (f'Poner el envío en la cotización {orden.name}: lo paga la clienta con su pedido.\n'
+                f'• Ahora: {ahora or "sin envío"}\n• Nuevo: envío a domicilio a {donde}, {dinero(valor)} (reemplaza '
+                f'el de ahora)\nTotal de ahora: {dinero(orden.amount_total)}. Con el envío nuevo, el asistente le da a '
+                'la clienta el total y el enlace de pago que lo incluyen; no se lo cambia solo.')

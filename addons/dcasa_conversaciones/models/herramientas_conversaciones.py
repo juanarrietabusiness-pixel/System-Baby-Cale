@@ -253,23 +253,32 @@ class BrianHerramientasConversaciones(models.AbstractModel):
                    ('order_line', 'not any', [('invoice_lines.move_id.state', '!=', 'cancel')])]
         if 'dcasa_apartado_vence' in Orden._fields:
             excluir.append(('dcasa_apartado_vence', '=', False))
+        # Ni las retenidas (la clienta mandó un archivo después de los datos de pago: la revisa una persona).
+        excluir += ['|', ('dcasa_aviso_cierre', '=', False), ('dcasa_aviso_cierre', '!=', 'retenida')]
         se_cancelan = Orden.sudo().search(excluir + [('id', 'in', visibles.ids)], order='validity_date asc, id asc')
         ordenes = Orden.browse(se_cancelan[:min(c.limite(limite), MAX_COTIZACIONES)].ids)
         origenes = dict(Orden._fields['dcasa_origen']._description_selection(self.env))
         filas = [{'numero': o.name, 'cliente': o.partner_id.display_name or '',
                   'origen': origenes.get(o.dcasa_origen, o.dcasa_origen), 'total': c.moneda(o.amount_total),
                   'valida_hasta': c.fecha(o.validity_date),
-                  'ya_vencio': o.validity_date < hoy} for o in ordenes]
+                  'ya_vencio': o.validity_date < hoy,
+                  'fecha_de_pago': c.fecha(o.dcasa_fecha_pago_acordada) or None,
+                  'ultimo_aviso_enviado': o.dcasa_aviso_cierre == 'enviado'} for o in ordenes]
         datos = {
             'dias_que_queda_abierta': abierta or 'apagado: no se cancela ninguna sola',
             'vencen_hasta': c.fecha(hoy + timedelta(days=dias)),
             'total': len(se_cancelan),
             'cotizaciones': filas,
             'como_funciona': 'Una cotización del chatbot o de la web queda válida hasta hoy + los días de Ajustes de '
-                             'Juan; cada hora se cancela (nunca se borra) la que pasó esa fecha sin confirmar. No se '
-                             'tocan las de las vendedoras, las bloqueadas, las que tienen factura, pago en curso o '
-                             'apartado, ni las tocadas hace menos de 12 horas. Para darle más días: «Establecer como '
-                             'cotización» (si ya se canceló) o cambiar su fecha de validez.',
+                             'Juan; cada hora se cancela (nunca se borra) la que pasó esa fecha sin confirmar. Antes, '
+                             'a las del asistente se les manda UN último aviso con el total y el enlace (con fecha de '
+                             'pago acordada, ese día, y vence esos días de espera después). No se tocan las de las '
+                             'vendedoras, las bloqueadas, las que tienen factura, pago en curso o apartado, las '
+                             'retenidas (la clienta mandó un archivo después de los datos de pago) ni las tocadas hace '
+                             'menos de 12 horas. Para darle más días: «Establecer como cotización» (si ya se canceló), '
+                             'cambiar su fecha de validez o cambiar_fecha_de_pago.',
+            'dias_tras_la_fecha_de_pago': self.env['dcasa.juan.ajustes'].sudo().obtener()
+            .cotizacion_dias_tras_fecha_pago,
         }
         alcance = c.alcance(self.env, 'cotizaciones')
         if alcance:

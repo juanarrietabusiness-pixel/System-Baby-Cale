@@ -1,4 +1,8 @@
-"""Juan y los envíos: cuánto cuesta el envío, sumarlo a la cotización si el cliente quiere y la promoción del mes.
+"""Juan y los envíos: cuánto cuesta el envío, sumarlo a la cotización y la promoción del mes.
+
+Desde el 2026-12-08 (decisión del dueño: «cotización y factura con productos + envío») el envío ya no se pregunta: en
+cuanto se sabe a dónde va, va en la cotización (``herramientas_cierre_envio.py``). Lo de abajo, sobre preguntarle si lo
+suma, es la historia.
 
 Pedido de la dueña (2026-11-12): «¿Ya Juan puede hacer los cálculos y preguntar bien … cuánto cobrar por estos envíos
 para añadirlos a la cotización…?». Lo acordado: Juan pide el barrio o un punto de referencia, busca el lugar en la
@@ -519,8 +523,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
                 'cotizacion': None,
                 'cotizaciones': self._j_cotizaciones_para_preguntar(abiertas[:MAX_COTIZACIONES]),
                 'instruccion': dilo + 'Tiene más de una cotización abierta: la promoción se confirma con la compra '
-                               'de la cotización a la que se sume el envío. Si quiere que se lo sumes, pregúntale a '
-                               'cuál (con su número y su total, de «cotizaciones») y llama a agregar_envio con '
+                               'de la cotización a la que se sume el envío. Pregúntale para cuál es (con su número y '
+                               'su total, de «cotizaciones») y llama a agregar_envio con '
                                f'lugar_id={tarjeta["id"]} y cotizacion=<el número que elija>. ' + FECHA_DE_ENTREGA,
             }
         if orden:
@@ -528,15 +532,16 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             return {
                 'cotizacion': {'numero': orden.name, 'envio_ya_sumado': bool(ya)},
                 'instruccion': dilo + ('Ese envío ya está en su cotización. ' if ya else
-                                       'Después pregúntale: «¿Quieres que te lo sume a la cotización?». Solo si dice '
-                                       f'que sí, llama a agregar_envio con lugar_id={tarjeta["id"]}. ')
+                                       'La cotización lleva siempre el envío: en este mismo turno llama a '
+                                       f'agregar_envio con lugar_id={tarjeta["id"]}, sin preguntarle si lo sumas, y '
+                                       'mándale el resumen que devuelva. ')
                 + FECHA_DE_ENTREGA,
             }
         return {
             'cotizacion': None,
-            'instruccion': dilo + 'Todavía no hay una cotización en esta conversación: si el cliente quiere '
-                           'cotizar, arma la cotización con cotizar y después pregúntale si le sumas el envío. La '
-                           'promoción solo se confirma con la compra de la cotización. ' + FECHA_DE_ENTREGA,
+            'instruccion': dilo + 'Todavía no hay una cotización en esta conversación: cuando la armes con cotizar, '
+                           'este envío se suma solo (no le preguntes si lo sumas). La promoción solo se confirma con '
+                           'la compra de la cotización. ' + FECHA_DE_ENTREGA,
         }
 
     # ------------------------------------------------------------------
@@ -545,18 +550,19 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
 
     @herramienta(
         nombre=PREFIJO + 'agregar_envio',
-        descripcion='Suma el envío (y su promoción) a la cotización de ESTA conversación y rearma el PDF, que sale con '
-                    'tu respuesta. Solo si el cliente dijo que sí, con el lugar_id de cotizar_envio. No confirma '
-                    'ninguna venta.',
+        descripcion='Pone el envío (y su promoción) en la cotización de ESTA conversación con el lugar_id de '
+                    'cotizar_envio, sin preguntar: la cotización lleva siempre el envío. Devuelve el resumen con el '
+                    'total y el enlace de pago. El PDF solo si lo pide (con_pdf).',
         parametros={
             'lugar_id': {'type': 'integer', 'description': 'El lugar_id que devolvió cotizar_envio.'},
             'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número '
                                                             'de la que eligió el cliente (p. ej. S00042).'},
+            'con_pdf': {'type': 'boolean', 'description': 'true SOLO si el cliente pidió el PDF de la cotización.'},
         },
         requeridos=['lugar_id'], nivel='construccion', categoria='ventas', grupos=GRUPOS,
-        ejemplos=['«sí, súmalo» (después de cotizar_envio) → agregar_envio(lugar_id=…)'],
+        ejemplos=['cotizar_envio dio el precio y ya hay cotización → agregar_envio(lugar_id=…)'],
     )
-    def _juan_agregar_envio(self, lugar_id, cotizacion=None):
+    def _juan_agregar_envio(self, lugar_id, cotizacion=None, con_pdf=False):
         conv = self._j_conversacion()
         apagado = self._j_envios_encendidos()
         if apagado:
@@ -576,8 +582,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         if previa is None:
             return _no_sumado('sin_cotizar_envio', 'No le has dado al cliente el precio de ese lugar: no sumé nada. '
                                                    'Llama primero a cotizar_envio con el lugar que dijo el cliente, '
-                                                   'dile la frase y, si quiere, suma el envío con el lugar_id que '
-                                                   'devuelva.')
+                                                   'dile la frase y suma el envío con el lugar_id que devuelva.')
         puesto = orden._dcasa_envio_poner(lugar, tarjeta['total'])
         if not puesto['puesto']:
             if puesto['motivo'] == 'ajeno':
@@ -602,6 +607,25 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             'frase_para_el_cliente': (f'{listo} {datos["frase_para_el_cliente"]} El total de la cotización queda en '
                                       f'{cotizacion["total_texto"]}.'),
         }
+        # El resumen corto (pedido del jefe, 2026-12-04, 1.1): con el envío ya sumado, con el enlace de pago.
+        respuesta['resumen_para_el_cliente'] = self._j_resumen_de_cotizacion(cotizacion)
+        pago = self._j_pago_con_el_resumen(conv, orden, cotizacion)
+        if pago:
+            respuesta['pago'] = pago
+        if con_pdf is not True:
+            conv._aviso(self.env._('El asistente sumó el envío a %(lugar)s a la cotización %(n)s (total %(total)s) '
+                                   'y le manda el resumen a la clienta. Está en Ventas sin confirmar.',
+                                   lugar=tarjeta['nombre'], n=orden.name, total=cotizacion['total_texto']))
+            if orden.state == 'draft':
+                orden.sudo().action_quotation_sent()
+            respuesta['instruccion'] = (
+                'Dile al cliente la frase del envío (puedes acortarla, sin cambiar ninguna cifra ni la condición), '
+                'después el resumen («resumen_para_el_cliente») tal cual'
+                + (' y, al final del mismo mensaje, la frase de «pago» (el enlace de Yappy y el total exacto).'
+                   if pago else '.')
+                + ' No le mandes ni le prometas un PDF: solo si lo pide, con con_pdf=true. Es una cotización: no es '
+                  'una venta ni reserva nada. ' + FECHA_DE_ENTREGA)
+            return respuesta
         pdf = self._j_pdf_de_cotizacion(orden)
         if not pdf:
             conv._aviso(self.env._('Juan sumó el envío a la cotización %s pero no pudo generar el PDF. Ábrela en '
@@ -617,7 +641,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             orden.sudo().action_quotation_sent()
         respuesta['instruccion'] = ('Dile al cliente la frase tal cual (puedes acortarla, sin cambiar ninguna cifra) y '
                                     'que el PDF va adjunto. Es una cotización: no es una venta ni reserva nada. '
-                                    + FECHA_DE_ENTREGA)
+                                    + FECHA_DE_ENTREGA
+                                    + (' Al final del mismo mensaje, la frase de «pago» (el enlace de Yappy y el '
+                                       'total exacto).' if pago else ''))
         return respuesta
 
     @api.model
@@ -630,9 +656,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             if self._j_cotizacion_de_la_conversacion(conv, estados=('sale',)):
                 return Orden, _no_sumado('confirmada', 'La compra de este cliente ya está confirmada: el envío lo '
                                                        'agrega una vendedora. ' + A_VENDEDORA)
-            return Orden, _no_sumado('sin_cotizacion', 'No hay una cotización abierta en esta conversación. Si el '
-                                                       'cliente quiere, ármala primero con cotizar y después suma el '
-                                                       'envío.')
+            return Orden, _no_sumado('sin_cotizacion', 'No hay una cotización abierta en esta conversación: cuando '
+                                                       'la armes con cotizar, el envío que ya le diste se suma solo.')
         numero = ' '.join(str(cotizacion or '').split()).upper()
         if not numero and len(abiertas) == 1:
             return abiertas, None

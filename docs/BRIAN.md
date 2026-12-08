@@ -649,6 +649,31 @@ corren como la persona, sin `sudo` en la contabilidad.
   puede pagar y tiene Telegram vinculado). Lo que no se puede pagar (la venta no ha salido, faltan los ajustes, la
   factura no llevó envío a la cuenta, ya se pagó) lo dice antes de la tarjeta.
 
+## Cerrar la venta: fecha de pago, días de la cotización y el envío (2026-12-08, `dcasa_conversaciones`)
+
+Baby Caleb, decisiones del dueño del 2026-12-08: el asistente cierra la venta él mismo, la cotización lleva siempre el
+envío y se cancela sola a los días de los ajustes ([JUAN.md](JUAN.md), «Cerrar la venta»). Archivos
+`models/herramientas_cierre.py` y `models/herramientas_cierre_envio.py`; pruebas en `tests/test_cierre_venta.py` y
+`tests/test_cierre_envio.py`. Lo que cambia lo que paga la clienta o lo que le llega es sensible.
+
+| Herramienta | Nivel | Quién | Descripción |
+|---|---|---|---|
+| `ver_fecha_de_pago` | lectura | Ventas | «Las cotizaciones del asistente con fecha de pago acordada (la quincena): cuándo paga la clienta, hasta cuándo es válida y si ya salió su último aviso. Con «cotizacion», solo esa.» |
+| `cambiar_fecha_de_pago` | construcción | Ventas | «Cambia o quita la fecha de pago acordada de una cotización abierta del asistente: ese día se le escribe a la clienta con el total y el enlace, y no se cancela antes. Queda en su historial.» |
+| `cambiar_dias_de_cotizacion` | sensible | Gerencia o administradores | «A los cuántos días se cancelan solas las cotizaciones del asistente y de la web sin pagar (0 a 60; 0 = nunca) y cuántos días espera una con fecha de pago (0 a 15). Pide confirmación y queda en el historial de Ajustes de Juan.» |
+| `ver_envio_por_agencia` | lectura | Ventas | «El envío al interior por agencia (Ajustes de Juan): qué agencia ofrece el asistente y cuánto va en la cotización por llevar el pedido a la agencia (lo cobra el motorizado).» |
+| `cambiar_envio_por_agencia` | sensible | Gerencia | «Cambia la agencia del envío al interior o lo que va en la cotización por llevar el pedido a la agencia (vacío o 0 lo apaga). Pide confirmación y queda en el historial de Ajustes de Juan.» |
+| `poner_envio_en_cotizacion` | sensible | Ventas | «Pone el envío en una cotización abierta con el monto que acordó el equipo (un lugar que no está en la calculadora): reemplaza el que tenga y queda como envío de la persona. Pide confirmación: lo paga la clienta.» |
+
+* La tarjeta «¿Lo hago?» dice lo de ahora y lo nuevo: «5 → 7» días; la agencia y su monto de ahora y el nuevo; el envío de
+  la cotización de ahora, el nuevo (lugar sin la dirección exacta y monto) y el total de ahora. Una cotización cerrada, un
+  monto o un lugar que no sirven no llegan ni a la tarjeta.
+* El envío que pone una persona (aquí o en Ventas con la línea «Flete / envío a domicilio») queda como suyo: el asistente
+  no lo cambia (`agregar_envio` contesta `ya_tiene_envio`) y con él da el total y el enlace.
+* Las de Juan (`juan_*`, solo para su usuario técnico): `juan_envio_por_agencia` y `juan_pagar_con_tarjeta` (nuevas) y
+  `juan_anotar_fecha_de_pago`; `juan_cotizar`, `juan_agregar_envio`, `juan_enlace_de_pago` y
+  `juan_datos_de_transferencia` suman el envío que ya se eligió y no dan un total sin él.
+
 ## Bodega, nómina y el ZIP de comprobantes (2026-10-22)
 
 Archivo `models/herramientas_bodega_nomina.py` (usan modelos de `dcasa_existencias`, `dcasa_nomina` y

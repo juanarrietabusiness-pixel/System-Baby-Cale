@@ -3,8 +3,9 @@ todas las ventas se cierran por WhatsApp).
 
 * Ajustes de Juan › «Enlace de pago (Yappy comercial)»: solo ``https://link.yappy.com.pa/…``; llega al Worker en
   ``GET /config`` (``enlace_pago_yappy``).
-* ``enlace_de_pago`` (Juan): el enlace y el TOTAL de la cotización abierta de la conversación, calculado por Odoo (con
-  el envío si se sumó). Sin cotización, que la arme; sin enlace, a una vendedora.
+* ``enlace_de_pago`` (Juan): el enlace y el TOTAL de la cotización abierta de la conversación, calculado por Odoo:
+  siempre productos más envío (2026-12-08; sin el envío, ningún total). Sin cotización, que la arme; sin enlace, a una
+  vendedora.
 * ``ver_enlace_de_pago`` y ``cambiar_enlace_de_pago`` (Brian y MCP, solo Gerencia): cambiarlo pide confirmación y queda
   en la auditoría y en el historial.
 
@@ -77,7 +78,7 @@ class TestEnlaceDePago(EnviosJuanCase):
     def test_sin_cotizacion_que_confirme_y_la_arme(self):
         datos = self.pagar()
         self.assertEqual(datos['estado'], 'sin_cotizacion')
-        for palabra in ('talla', 'cantidad', 'ubicación', 'cotizar', 'agregar_envio'):
+        for palabra in ('talla', 'cantidad', 'a dónde se le entrega', 'cotizar', 'el envío va siempre'):
             self.assertIn(palabra, datos['instruccion'])
         self.assertNotIn('enlace', datos)
         self.assertNotIn('pasar_a_vendedora', datos['instruccion'], 'no es motivo para pasar la conversación')
@@ -85,6 +86,14 @@ class TestEnlaceDePago(EnviosJuanCase):
     def test_da_el_enlace_y_el_total_que_calcula_odoo(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
         (orden,) = self.ordenes()
+        # Sin el envío no hay total (decisión del dueño, 2026-12-08: siempre productos más envío).
+        sin_envio = self.pagar()
+        self.assertEqual(sin_envio['estado'], 'sin_envio')
+        self.assertNotIn('enlace', sin_envio)
+        self.assertNotIn('$', json.dumps(sin_envio))
+        self.assertIn('cotizar_envio', sin_envio['instruccion'])
+        self.assertFalse(self.conv.recordatorio_pago_en, 'sin enlace, sin recordatorio')
+        self.sumar(self.costa)
         datos = self.pagar()
         self.assertEqual(datos['estado'], 'listo')
         self.assertEqual(datos['enlace'], ENLACE)
@@ -95,8 +104,8 @@ class TestEnlaceDePago(EnviosJuanCase):
         self.assertIn('captura del comprobante', datos['instruccion'])
         self.assertIn('ponga ese monto exacto en Yappy', datos['instruccion'])
         self.assertIn('nunca le digas que está pagado', datos['instruccion'])
-        self.assertIs(datos['envio_incluido'], False)
-        self.assertIn('no lleva el envío', datos['instruccion'])
+        self.assertIs(datos['envio_incluido'], True)
+        self.assertNotIn('no lleva el envío', datos['instruccion'])
         aviso = self.conv.mensaje_ids.filtered(lambda m: m.tipo == 'aviso' and 'enlace de pago' in (m.texto or ''))
         self.assertTrue(aviso, 'el equipo ve en el hilo que se le dio el enlace')
         self.assertNotIn('precio', json.dumps(list(datos)), 'ninguna clave dice «precio» (el Worker pondría + ITBMS)')
@@ -115,14 +124,18 @@ class TestEnlaceDePago(EnviosJuanCase):
 
     def test_con_dos_cotizaciones_pregunta_cual(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
-        self.cotizar({'codigo': 'ZZ-MESA'})
+        self.cotizacion_de_una_vendedora('ZZ-MESA')
         primera, segunda = self.ordenes()
         datos = self.pagar()
         self.assertEqual(datos['estado'], 'cual_cotizacion')
         self.assertEqual({c['numero'] for c in datos['cotizaciones']}, {primera.name, segunda.name})
         self.assertNotIn('enlace', datos)
+        self.envio(lugar_id=self.costa.id)      # el envío que se le dio se suma solo a la que elige
         elegida = self.pagar(cotizacion=primera.name.lower())
         self.assertEqual((elegida['estado'], elegida['cotizacion']), ('listo', primera.name))
+        self.assertTrue(primera.order_line.filtered('dcasa_envio_lugar_id'))
+        self.assertFalse(segunda.order_line.filtered('is_delivery'), 'a la otra no se le toca')
+        self.assertIn(primera.name, elegida['resumen_para_el_cliente'], 'con el envío recién sumado, el resumen')
         self.assertEqual(elegida['total'], round(primera.amount_total, 2))
         self.assertEqual(self.pagar(cotizacion='S99999')['estado'], 'cotizacion_no_encontrada')
 
@@ -217,6 +230,7 @@ class TestRecordatorioDePago(EnviosJuanCase):
 
     def dar_enlace(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
+        self.sumar(self.costa)          # el total es siempre productos más envío
         datos = self.salida('enlace_de_pago', {})
         self.assertEqual(datos['estado'], 'listo')
         return datos

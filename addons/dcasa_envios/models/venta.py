@@ -38,6 +38,12 @@ porque cambió la compra cuenta como cualquier rebaja.
 
 **Al duplicar** una cotización (M4) la línea de la promoción no se copia: la copia trae el envío del sistema y la
 promoción se vuelve a calcular con la promoción de hoy y la compra de la copia (o queda una nota con el porqué no).
+
+**Envío por agencia** (pedido del jefe, 2026-12-04, punto 3.5; entrada «Envíos y delivery» del conocimiento): al
+interior el pedido va por una agencia (Ferguson). El motorizado lo lleva a la agencia y cobra por eso un monto fijo (de
+Ajustes de Juan): ese monto va en la cotización como el envío (``_dcasa_envio_agencia_poner``, la misma línea de envío
+de «Agregar envío») y la tarifa de la agencia la paga la clienta al retirar. La línea queda marcada con la agencia
+(``dcasa_envio_agencia``), una marca más del servidor: es del sistema (se puede reemplazar) mientras nadie la cambie.
 """
 from markupsafe import Markup, escape
 
@@ -55,9 +61,11 @@ from ..motor.texto import dinero
 ESTADOS_EDITABLES = ('draft', 'sent')
 # Cambiar esto en una línea puesta por el sistema la vuelve de la persona que la cambió (en ese mismo cambio).
 CAMPOS_DE_LA_PERSONA = {'price_unit', 'discount', 'product_id', 'product_uom_qty', 'product_uom_id', 'tax_ids',
-                        'order_id', 'dcasa_envio_lugar_id'}
+                        'order_id', 'dcasa_envio_lugar_id', 'dcasa_envio_agencia'}
 # Las marcas del sistema: solo las escribe el servidor.
-MARCAS = ('dcasa_envio_lugar_id', 'dcasa_promocion_envio_id', 'dcasa_promocion_terminos')
+MARCAS = ('dcasa_envio_lugar_id', 'dcasa_promocion_envio_id', 'dcasa_promocion_terminos', 'dcasa_envio_agencia')
+# Las que dicen de dónde salió el envío (un lugar de la tabla o una agencia): quien no es el servidor no las escribe.
+MARCAS_DEL_ENVIO = ('dcasa_envio_lugar_id', 'dcasa_envio_agencia')
 SIN_MARCAS = dict.fromkeys(MARCAS, False)
 # Lo que cambia si la promoción sigue valiendo y no pasa ya por la medición del tope (``CAMPOS_TOTAL``).
 CAMPOS_DE_LA_PROMOCION = {'tax_ids', 'is_delivery', 'display_type', *MARCAS}
@@ -88,6 +96,10 @@ class SaleOrderLine(models.Model):
         'Términos de la promoción', readonly=True, copy=False,
         help='Con qué se sumó la promoción (cuál, el mínimo, si es gratis o un abono y de cuánto, la regla del colchón '
              'y el día): mientras la cotización no venza, se respeta eso aunque la promoción cambie después.')
+    dcasa_envio_agencia = fields.Char(
+        'Envío por agencia', readonly=True,
+        help='El envío lo puso el sistema para llevar el pedido a esta agencia (al interior): es lo que cobra el '
+             'motorizado por llevarlo. La tarifa de la agencia la paga la clienta al retirar.')
 
     @api.model
     def _dcasa_es_el_servidor(self):
@@ -98,9 +110,8 @@ class SaleOrderLine(models.Model):
         if not self._dcasa_es_el_servidor():
             if any(vals.get('dcasa_promocion_envio_id') or vals.get('dcasa_promocion_terminos') for vals in vals_list):
                 self._dcasa_exigir_servidor_para_la_promocion()
-            # El lugar del envío lo marca solo el servidor: una línea creada a mano es de quien la crea.
-            vals_list = [dict(vals, dcasa_envio_lugar_id=False) if vals.get('dcasa_envio_lugar_id') else vals
-                         for vals in vals_list]
+            # El lugar (o la agencia) del envío lo marca solo el servidor: una línea creada a mano es de quien la crea.
+            vals_list = [dict(vals, **{m: False for m in MARCAS_DEL_ENVIO if vals.get(m)}) for vals in vals_list]
         return super().create(vals_list)
 
     def write(self, vals):
@@ -110,8 +121,7 @@ class SaleOrderLine(models.Model):
         campos = set(vals)
         del_sistema = self.browse()
         if not servidor and CAMPOS_DE_LA_PERSONA & campos:
-            if 'dcasa_envio_lugar_id' in vals:
-                vals = dict(vals, dcasa_envio_lugar_id=False)
+            vals = dict(vals, **{m: False for m in MARCAS_DEL_ENVIO if m in vals})
             del_sistema = self.filtered(lambda linea: linea._dcasa_envio_del_sistema())
         if del_sistema:
             # En el MISMO cambio: el tope mide «antes» con la marca (exenta) y «después» sin ella, así que lo que la
@@ -146,11 +156,11 @@ class SaleOrderLine(models.Model):
         """¿Es una línea de envío o flete (del transportista, el producto de flete, o la promoción del envío)?"""
         self.ensure_one()
         return bool(self.is_delivery or self.dcasa_envio_lugar_id or self.dcasa_promocion_envio_id
-                    or lineas.es_flete(self.product_id))
+                    or self.dcasa_envio_agencia or lineas.es_flete(self.product_id))
 
     def _dcasa_envio_del_sistema(self):
         self.ensure_one()
-        return bool(self.dcasa_envio_lugar_id or self.dcasa_promocion_envio_id)
+        return bool(self.dcasa_envio_lugar_id or self.dcasa_promocion_envio_id or self.dcasa_envio_agencia)
 
     def _dcasa_es_retiro(self):
         """La línea de «Retiro en tienda» que pone «Agregar envío»: de envío (``is_delivery``), en $0 y con un método de
@@ -574,6 +584,38 @@ class SaleOrder(models.Model):
                            subtype_xmlid='mail.mt_note')
         return {'puesto': True, 'ya_estaba': False, 'linea_envio': envio, 'linea_promocion': promocion_linea,
                 'resultado': resultado, 'terminos': terminos}
+
+    def _dcasa_envio_agencia_poner(self, agencia, destino, precio):
+        """Pone (o reemplaza) el envío por agencia (punto 3.5): el monto fijo que cobra el motorizado por llevar el
+        pedido a ``agencia``, por el mismo camino que «Agregar envío» (``set_delivery_line``), sin promoción de envío
+        (esa es para los lugares de la tabla). La tarifa de la agencia la paga la clienta al retirar: no va aquí. Si ya
+        tiene ese mismo envío, no se toca. Corre con ``sudo`` (lo llama el servidor).
+
+        Devuelve ``{'puesto': True, 'ya_estaba', 'linea_envio'}`` o ``{'puesto': False, 'motivo'}`` con los motivos
+        de ``_dcasa_envio_poner`` (``confirmada``, ``ajeno`` o ``sin_transportista``)."""
+        self.ensure_one()
+        if self.state not in ESTADOS_EDITABLES or self.locked:
+            return {'puesto': False, 'motivo': 'confirmada'}
+        if any(linea._dcasa_envio_ajeno() for linea in self.order_line):
+            return {'puesto': False, 'motivo': 'ajeno'}
+        transportista = self._dcasa_envio_transportista()
+        if not transportista:
+            return {'puesto': False, 'motivo': 'sin_transportista'}
+        orden = self.sudo()
+        nombre = self.env._('Envío a la agencia %(agencia)s (para %(destino)s)', agencia=agencia, destino=destino)
+        moneda = orden.currency_id or orden.company_id.currency_id
+        actual = orden.order_line.filtered(lambda linea: linea.is_delivery and not linea.display_type)
+        if len(actual) == 1 and actual.dcasa_envio_agencia == agencia and actual.name == nombre \
+                and not moneda.compare_amounts(actual.price_unit, precio):
+            return {'puesto': True, 'ya_estaba': True, 'linea_envio': actual}
+        orden.with_context(**{PONIENDO_ENVIO: PONIENDO}).set_delivery_line(transportista, precio)
+        envio = orden.order_line.filtered(lambda linea: linea.is_delivery and not linea.dcasa_promocion_envio_id)[-1:]
+        envio.write({'name': nombre, 'dcasa_envio_agencia': agencia})
+        orden.message_post(body=Markup('<p>%s</p>') % escape(self.env._(
+            'Envío por la agencia %(agencia)s (para %(destino)s) sumado: %(precio)s, lo que cobra el motorizado por '
+            'llevarlo a la agencia. La tarifa de la agencia la paga la clienta al retirar.',
+            agencia=agencia, destino=destino, precio=dinero(precio))), subtype_xmlid='mail.mt_note')
+        return {'puesto': True, 'ya_estaba': False, 'linea_envio': envio}
 
     def _dcasa_envio_nombre_promocion(self, resultado, terminos):
         """«Promoción Envío Gratis Todo Noviembre: envío gratis» o «Promoción de envío: abono de $20» (en una zona con

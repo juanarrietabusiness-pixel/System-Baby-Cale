@@ -527,8 +527,9 @@ class TestBrianCostosDeJuan(PagosCase):
                 self.assertIn('no tienes permiso', respuesta['error'])
         # Pagar y deshacer el pago de la IA no son de Brian: no hay herramienta que los haga. Las del motorizado
         # (dcasa_envios, 2026-12-08) pagan otra cosa, el envío de una venta, y se nombran una por una: cualquier otra
-        # herramienta nueva que «pague» sigue frenando aquí hasta que alguien mire qué paga.
-        pagan_otra_cosa = {'envios_por_pagar', 'pagar_envio_al_motorizado'}
+        # herramienta nueva que «pague» sigue frenando aquí hasta que alguien mire qué paga. La de Juan para la tarjeta
+        # (2026-12-08) no paga nada: le da a la clienta el enlace del portal de su cotización para que pague ella.
+        pagan_otra_cosa = {'envios_por_pagar', 'pagar_envio_al_motorizado', 'juan_pagar_con_tarjeta'}
         self.assertFalse([n for n in Brian._todas() if n not in pagan_otra_cosa
                           and ('pagar' in n or ('deshacer' in n and 'pago' in n))])
 

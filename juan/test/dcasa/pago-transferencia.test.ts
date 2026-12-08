@@ -242,15 +242,17 @@ describe("el prompt: Yappy primero; la transferencia solo si no puede o no quier
     expect(p).toContain("Un número de cuenta sale solo de datos_de_transferencia: nunca escribas otro.");
     expect(p).toContain("Con transferencia también, el pago lo valida el equipo con la captura del comprobante.");
     expect(p).not.toContain("Nunca des números de cuenta");
-    // El cierre no cambia: el paso (5) sigue siendo el enlace de Yappy.
-    expect(p).toMatch(/\(5\) llama a enlace_de_pago y mándale el enlace con su frase/);
+    // El cierre sigue siendo Yappy: el resumen trae su enlace y, con «sí» o «dale», enlace_de_pago en el mismo mensaje (3.3).
+    expect(p).toMatch(/si después del resumen dice «sí», «dale», «listo» o «¿cómo pago\?», llama a enlace_de_pago y dale en ese mismo mensaje el total y el enlace/);
   });
 
   it("el ejemplo de tono y el último recordatorio", () => {
     expect(p).toContain(
       "Cliente: no tengo Yappy, ¿le puedo transferir?\nTú (con la cotización y el envío ya sumados, después de datos_de_transferencia): [frase_para_el_cliente con el total y los datos de la cuenta]",
     );
-    expect(p).toContain("el total a pagar, el enlace de pago y los datos de la cuenta solo como los dieron enlace_de_pago y datos_de_transferencia, y nunca des un pago por confirmado");
+    expect(p).toContain(
+      "el total a pagar, el enlace de pago y los datos de la cuenta solo como los dieron enlace_de_pago, pagar_con_tarjeta, datos_de_transferencia o el resumen de la cotización, y nunca des un pago por confirmado",
+    );
   });
 
   it("el seguimiento nunca escribe datos de una cuenta", () => {

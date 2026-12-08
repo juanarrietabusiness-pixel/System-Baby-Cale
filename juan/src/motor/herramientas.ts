@@ -7,8 +7,9 @@
 //   · se agrega `precio_texto` («$499.00 + ITBMS») para que copie el precio ya correcto;
 //   · se anotan los precios y cifras conocidas (la guardia de salida las usa para rechazar inventos);
 //   · se recuerdan las fotos que devolvió `ver_producto`, que son las únicas que `enviar_foto_producto` puede enviar;
-//   · de `cotizar_envio` / `agregar_envio` se toma su `respaldo_envio` (cada lugar con sus cifras y su papel, y el total de la
-//     cotización si se sumó el envío): solo eso deja decir el costo del envío en este turno. El modelo no lo ve.
+//   · de cualquier herramienta (`cotizar_envio`, `agregar_envio`, `envio_por_agencia`, `cotizar` y las de pago, que suman solas el envío ya
+//     elegido: 2026-12-08) se toma su `respaldo_envio` (cada lugar con sus cifras y su papel, y el total de la cotización si se sumó el
+//     envío): solo eso deja decir el costo del envío en este turno. El modelo no lo ve.
 //   · de `enlace_de_ubicacion` se toma `boton_whatsapp` (Odoo lo pone en el WhatsApp de la API oficial): con él, la respuesta lleva
 //     al final el botón nativo «Enviar ubicación» (`RegistroDelTurno.pedirUbicacion`). Es una señal para el Worker: el modelo no la ve.
 //     Con `para_otra_casa` (un parámetro del Worker: el pedido va a otra persona u otro lugar) no hay botón.
@@ -20,9 +21,14 @@
 //     modelo recibe que la atienda él (`TRASPASO_FRENADO`). Un comprobante de pago siempre pasa (el pago lo valida una persona).
 //   · `enlace_de_pago` (2026-12-02, cerrar la venta con Yappy): el enlace que devuelve Odoo tiene que ser el de la configuración
 //     (`OpcionesHerramientas.enlacePago`); si no, no llega al modelo y el cobro lo hace una vendedora. El total lo calcula Odoo.
+//   · `cotizar` y `agregar_envio` (2026-12-04, punto 1.1: el resumen en vez del PDF) traen, con el envío sumado, el enlace de pago en
+//     `pago`: vale lo mismo que en `enlace_de_pago`. Si no es el de la configuración, se cambia solo `pago` por `sin_enlace`.
 //   · `datos_de_transferencia` (2026-12-04, solo si no puede o no quiere Yappy, o pide transferencia): igual, los datos que devuelve Odoo
 //     tienen que ser los de la configuración (`OpcionesHerramientas.datosTransferencia`); si no, no llegan al modelo. Con el pedido cambiado
 //     después de cotizar, tampoco va hasta volver a cotizar (como el enlace: el total sería el de antes).
+//   · `pagar_con_tarjeta` (2026-12-08, solo si pide tarjeta: Yappy va primero): el enlace del portal de SU cotización lo arma Odoo, con su
+//     llave de acceso. Se anota en el registro (`enlacesPortal`): solo ese enlace del portal puede salir en este turno (la guardia de
+//     salida rechaza cualquier otro). Si no es https con llave de acceso, no llega al modelo.
 //   · `buscar_conocimiento` que trae el horario del mismo día (`RegistroDelTurno.mismoDia`): solo entonces la guardia deja decir «si el
 //     pago entra antes de …, sale hoy», con la condición y la hora de la herramienta.
 
@@ -59,6 +65,8 @@ export class RegistroDelTurno {
   cotizacionPreparada = false;
   /** Odoo dijo en este turno que hay productos así que se venden sin estar publicados en la tienda en línea: negarlos es falso. */
   haySinPublicar = false;
+  /** Los enlaces del portal (pagar con tarjeta) que devolvió `pagar_con_tarjeta` en este turno: los únicos que la guardia deja salir. */
+  readonly enlacesPortal: string[] = [];
   /** Lo que la herramienta de envíos respaldó en este turno: cada lugar con sus cifras y su papel, y el total si sumó el envío. */
   readonly envio: { lugares: LugarDeEnvio[]; total: number | null } = { lugares: [], total: null };
   /**
@@ -159,14 +167,28 @@ export const VOLVER_A_COTIZAR = {
   ok: false,
   estado: "volver_a_cotizar",
   instruccion:
-    "El cliente cambió el pedido después de la última cotización: ese total ya no sirve. No des ningún total ni enlace todavía. Confírmale lo que lleva ahora, vuelve a armar la cotización con cotizar (y suma el envío con agregar_envio si ya lo había elegido) y después llama otra vez a enlace_de_pago.",
+    "El cliente cambió el pedido después de la última cotización: ese total ya no sirve. No des ningún total ni enlace todavía. Confírmale lo que lleva ahora, vuelve a armar la cotización con cotizar (el envío ya elegido se suma solo) y después llama otra vez a enlace_de_pago.",
 } as const;
 
 /** Lo mismo para `datos_de_transferencia`: con el pedido cambiado, ni total ni datos hasta volver a cotizar. */
 export const VOLVER_A_COTIZAR_TRANSFERENCIA = {
   ...VOLVER_A_COTIZAR,
   instruccion:
-    "El cliente cambió el pedido después de la última cotización: ese total ya no sirve. No des ningún total ni datos de cuenta todavía. Confírmale lo que lleva ahora, vuelve a armar la cotización con cotizar (y suma el envío con agregar_envio si ya lo había elegido) y después llama otra vez a datos_de_transferencia.",
+    "El cliente cambió el pedido después de la última cotización: ese total ya no sirve. No des ningún total ni datos de cuenta todavía. Confírmale lo que lleva ahora, vuelve a armar la cotización con cotizar (el envío ya elegido se suma solo) y después llama otra vez a datos_de_transferencia.",
+} as const;
+
+/** Lo mismo para `pagar_con_tarjeta` (2026-12-08): el enlace de una cotización vieja cobraría el pedido de antes. */
+export const VOLVER_A_COTIZAR_TARJETA = {
+  ...VOLVER_A_COTIZAR,
+  instruccion:
+    "El cliente cambió el pedido después de la última cotización: esa cotización ya no sirve. No des ningún total ni enlace todavía. Confírmale lo que lleva ahora, vuelve a armar la cotización con cotizar (el envío ya elegido se suma solo) y después llama otra vez a pagar_con_tarjeta.",
+} as const;
+
+/** Lo mismo para `anotar_fecha_de_pago` (3.6): ese día se le escribe con el total de la cotización, que tiene que ser la de ahora. */
+export const VOLVER_A_COTIZAR_FECHA = {
+  ...VOLVER_A_COTIZAR,
+  instruccion:
+    "El cliente cambió el pedido después de la última cotización: esa cotización ya no sirve. No anotes la fecha ni des un total todavía. Confírmale lo que lleva ahora, vuelve a armar la cotización con cotizar (el envío ya elegido se suma solo) y después llama otra vez a anotar_fecha_de_pago.",
 } as const;
 
 /** Las herramientas que dan el total a pagar: con el pedido cambiado después de cotizar, no van hasta volver a cotizar en el turno. */
@@ -174,7 +196,15 @@ type VolverACotizar = { readonly ok: false; readonly estado: "volver_a_cotizar";
 const DAN_EL_TOTAL: ReadonlyMap<string, VolverACotizar> = new Map<string, VolverACotizar>([
   ["enlace_de_pago", VOLVER_A_COTIZAR],
   ["datos_de_transferencia", VOLVER_A_COTIZAR_TRANSFERENCIA],
+  ["pagar_con_tarjeta", VOLVER_A_COTIZAR_TARJETA],
+  ["anotar_fecha_de_pago", VOLVER_A_COTIZAR_FECHA],
 ]);
+
+/** Las herramientas que arman (o vuelven a armar) la cotización con el pedido de ahora: después de una, el total ya es el nuevo. */
+export const ARMAN_LA_COTIZACION: ReadonlySet<string> = new Set(["cotizar", "agregar_envio", "envio_por_agencia"]);
+
+/** Las que traen el resumen de la cotización con el enlace de pago en `pago` (el de Yappy de la configuración, o nada). */
+export const TRAEN_EL_PAGO_DEL_RESUMEN: ReadonlySet<string> = new Set(["cotizar", "agregar_envio", "envio_por_agencia"]);
 
 const SIN_ENLACE_DE_PAGO = {
   estado: "sin_enlace",
@@ -199,6 +229,16 @@ export function conElEnlaceDePago(resultado: unknown, configurado: string | unde
 }
 
 /**
+ * `cotizar`, `agregar_envio` y `envio_por_agencia` (punto 1.1, 2026-12-04): con el envío sumado, el resumen trae el enlace de pago en `pago`. Vale lo mismo que
+ * en `enlace_de_pago`: si no es exactamente el de la configuración, `pago` se cambia por `sin_enlace` (el resumen y el total se quedan).
+ */
+export function conElPagoDelResumen(resultado: unknown, configurado: string | undefined): unknown {
+  if (!esObjeto(resultado) || !("pago" in resultado)) return resultado;
+  const pago = resultado.pago;
+  return esObjeto(pago) && configurado && pago.enlace === configurado ? resultado : { ...resultado, pago: { ...SIN_ENLACE_DE_PAGO } };
+}
+
+/**
  * `datos_de_transferencia`: los datos que devuelve Odoo tienen que ser exactamente los de la configuración (Ajustes de Juan, ya validados:
  * `config.datosDeTransferencia`). Si no coinciden (o el Worker no tiene ninguno), al modelo no le llegan ni los datos ni la frase: la
  * transferencia la coordina una vendedora. Así una cuenta cambiada en un solo lado nunca sale.
@@ -206,6 +246,32 @@ export function conElEnlaceDePago(resultado: unknown, configurado: string | unde
 export function conLosDatosDeTransferencia(resultado: unknown, configurados: string | undefined): unknown {
   if (!esObjeto(resultado) || !("datos" in resultado)) return resultado;
   return configurados && resultado.datos === configurados ? resultado : { ...SIN_DATOS_DE_TRANSFERENCIA };
+}
+
+const SIN_ENLACE_DE_TARJETA = {
+  estado: "sin_enlace",
+  instruccion:
+    "No hay un enlace para pagar con tarjeta que se pueda dar ahora: no des ningún enlace ni escribas uno. Ofrécele pagar con Yappy (enlace_de_pago) o por transferencia (datos_de_transferencia).",
+};
+
+/**
+ * `pagar_con_tarjeta` (2026-12-08): el enlace del portal de SU cotización, que arma Odoo. Tiene que ser https y traer su llave de acceso; si
+ * no, al modelo no le llega ni el enlace ni la frase. El bueno se anota en el registro del turno: es el único enlace del portal que la
+ * guardia de salida deja salir (`ContextoRevision.enlacesPortal`).
+ */
+export function conElEnlaceDelPortal(resultado: unknown, reg: RegistroDelTurno): unknown {
+  if (!esObjeto(resultado) || !("enlace" in resultado)) return resultado;
+  const enlace = typeof resultado.enlace === "string" ? resultado.enlace.trim() : "";
+  let bueno = false;
+  try {
+    const u = new URL(enlace);
+    bueno = u.protocol === "https:" && !!u.searchParams.get("access_token") && !/\s/.test(enlace);
+  } catch {
+    bueno = false;
+  }
+  if (!bueno) return { ...SIN_ENLACE_DE_TARJETA };
+  reg.enlacesPortal.push(enlace);
+  return resultado;
 }
 
 /** Lo que el Worker sabe del turno cuando una persona acaba de devolverle la conversación al asistente (ver `recienDevuelta`). */
@@ -258,7 +324,7 @@ export function tomarBotonDeUbicacion(resultado: unknown, reg: RegistroDelTurno,
 }
 
 /** Las herramientas de envíos de Odoo: lo que devuelven respalda el costo del envío en la guardia de salida. */
-export const HERRAMIENTAS_DE_ENVIO: ReadonlySet<string> = new Set(["cotizar_envio", "agregar_envio"]);
+export const HERRAMIENTAS_DE_ENVIO: ReadonlySet<string> = new Set(["cotizar_envio", "agregar_envio", "envio_por_agencia"]);
 
 /** Herramientas de LECTURA: dan lo mismo para los mismos argumentos durante un rato, así que se guardan 60 s. Nunca saldo_puntos ni las de escritura. */
 export const HERRAMIENTAS_DE_LECTURA: ReadonlySet<string> = new Set([
@@ -533,7 +599,7 @@ function lugarDeEnvio(v: unknown): LugarDeEnvio | null {
 }
 
 /**
- * `respaldo_envio` (de `cotizar_envio` y `agregar_envio`): `{lugares: [{nombres, normal, final, ahorro, gratis, condicional, minimo, compra,
+ * `respaldo_envio` (de `cotizar_envio`, `agregar_envio`, `envio_por_agencia` y de las que suman solas el envío): `{lugares: [{nombres, normal, final, ahorro, gratis, condicional, minimo, compra,
  * cargos, lleva_itbms}], total}`, armado por Odoo con el motor de la tarifa y de la promoción. Se anota en el registro del turno y se quita
  * de lo que ve el modelo (es para la guardia, no para él).
  */
@@ -704,7 +770,7 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         if (def.nombre === "cotizar_envio" && (noEstaAhi || !declara(def, PARAMETRO_CONFIRMADA))) delete argumentos[PARAMETRO_CONFIRMADA];
         // Un total viejo nunca sale: si cambió el pedido después de la última cotización, primero se vuelve a cotizar en este turno.
         const volverACotizar = DAN_EL_TOTAL.get(def.nombre);
-        if (volverACotizar && !registro.llamadas.some((l) => l.ok && (l.nombre === "cotizar" || l.nombre === "agregar_envio"))) {
+        if (volverACotizar && !registro.llamadas.some((l) => l.ok && ARMAN_LA_COTIZACION.has(l.nombre))) {
           const despues = op.textoDespuesDeCotizar?.() ?? "";
           if (despues && cambiaElPedido(despues)) {
             registro.llamadas.push({ nombre: def.nombre, ok: true });
@@ -775,11 +841,14 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         if (def.nombre === "registrar_pregunta_sin_respuesta") registro.preguntaRegistrada = true;
         if (clave) op.cache!.guardar(clave, r.resultado);
         let resultado = def.nombre === "cotizar" ? tomarDocumentoDeLaCotizacion(r.resultado, registro) : r.resultado;
-        if (HERRAMIENTAS_DE_ENVIO.has(def.nombre)) resultado = tomarRespaldoDeEnvio(resultado, registro);
+        // El respaldo del envío viene de la herramienta que lo puso en la cotización, sea cual sea (2026-12-08: se suma solo).
+        resultado = tomarRespaldoDeEnvio(resultado, registro);
         if (def.nombre === "agregar_envio") resultado = tomarDocumentoDeLaCotizacion(resultado, registro, true);
         if (def.nombre === "enlace_de_ubicacion") resultado = tomarBotonDeUbicacion(resultado, registro, otraCasa);
         if (noEstaAhi) resultado = sinLaUbicacionDeAntes(resultado);
         if (def.nombre === "enlace_de_pago") resultado = conElEnlaceDePago(resultado, op.enlacePago);
+        if (TRAEN_EL_PAGO_DEL_RESUMEN.has(def.nombre)) resultado = conElPagoDelResumen(resultado, op.enlacePago);
+        if (def.nombre === "pagar_con_tarjeta") resultado = conElEnlaceDelPortal(resultado, registro);
         if (def.nombre === "datos_de_transferencia") resultado = conLosDatosDeTransferencia(resultado, op.datosTransferencia);
         return { ok: true, resultado: acotar(anotarConsulta(def.nombre, resultado, registro, op.sitio)) };
       }),

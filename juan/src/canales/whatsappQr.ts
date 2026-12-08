@@ -30,6 +30,7 @@ import {
   type Saliente,
   type SaludCanal,
   type TipoAdjunto,
+  EnvioDudosoError,
   EnvioParcialError,
   MAX_FOTO_DE_PERFIL_BYTES,
 } from "./tipos";
@@ -248,7 +249,8 @@ export function crearWhatsappQr(op: OpcionesWhatsappQr = {}): AdaptadorCanal {
         // Mandarle texto a `status@broadcast` es PUBLICAR un estado con el número del negocio.
         throw new Error(`whatsapp_qr: ${salida.para} no es el chat de una persona; no se envía.`);
       }
-      const r = await llamarAlPuente(env, "/api/enviar", {
+      // Sin PUENTE o sin WA_TOKEN lanza aquí mismo: eso seguro no salió.
+      const pedido = llamarAlPuente(env, "/api/enviar", {
         method: "POST",
         body: JSON.stringify({
           para: salida.para,
@@ -258,12 +260,22 @@ export function crearWhatsappQr(op: OpcionesWhatsappQr = {}): AdaptadorCanal {
             : {}),
         }),
       });
+      let r: Response;
+      try {
+        r = await pedido;
+      } catch (e) {
+        // El puente no contestó: pudo haberlo entregado igual. Reintentar podría repetirle el mensaje al cliente (3.4).
+        throw new EnvioDudosoError(`puente /api/enviar: no contestó (${e instanceof Error ? e.name : "error"})`);
+      }
       if (!r.ok) {
         const texto = await r.text().catch(() => "");
         const mensaje = `puente /api/enviar → ${r.status} ${texto.slice(0, 200)}`;
         // El puente dice qué alcanzó a salir (`enviados`, `ids`): eso no se repite al reintentar.
         const parcial = enviadoSegunElPuente(texto, salida);
-        throw parcial ? new EnvioParcialError(mensaje, parcial) : new Error(mensaje);
+        if (parcial) throw new EnvioParcialError(mensaje, parcial);
+        // «El contenedor no contestó»: se cayó o se cortó a mitad del envío, quizás después de mandarlo. No se sabe: no se reintenta.
+        if (r.status === 502 && /contenedor no contest/i.test(texto)) throw new EnvioDudosoError(mensaje);
+        throw new Error(mensaje);
       }
       return { ids: [] };
     },

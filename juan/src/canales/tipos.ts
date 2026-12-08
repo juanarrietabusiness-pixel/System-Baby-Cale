@@ -176,6 +176,18 @@ export interface ResultadoEnvio {
 }
 
 /**
+ * No se sabe si el envío salió (punto 3.4, 2026-12-08): el canal no contestó a tiempo y pudo haberlo entregado igual (el contenedor del
+ * puente de WhatsApp se cayó a mitad, la conexión se cortó). Reintentarlo podría mandarle al cliente el mismo mensaje dos veces: no se
+ * reintenta y una persona lo revisa.
+ */
+export class EnvioDudosoError extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = "EnvioDudosoError";
+  }
+}
+
+/**
  * El envío se cortó a la mitad: ya salieron `burbujas` textos y `medios` archivos (en el orden de `Saliente`).
  * Quien reintente manda SOLO lo que falta; si no, el cliente recibiría dos veces lo mismo.
  */

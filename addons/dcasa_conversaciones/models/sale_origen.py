@@ -5,7 +5,9 @@ después le cambie no le quita el origen.
 Las cotizaciones del chatbot y de la web que nadie confirmó se cancelan solas (decisión de la dueña, 2026-11-03):
 
 * Al crearse (y al reabrirlas con «Establecer como cotización») quedan **válidas hasta** hoy (de Panamá) + los días de
-  Ajustes de Juan (``cotizacion_dias_abierta``, 3 por defecto). Es lo que dice el PDF.
+  Ajustes de Juan (``cotizacion_dias_abierta``, 5 por defecto desde el pedido del jefe del 2026-12-04; antes 3). Es lo
+  que dice el PDF. Con fecha de pago acordada (la quincena), hasta esa fecha + sus días de espera.
+* Las del asistente reciben antes UN último aviso con el total y el enlace (``cierre_cotizacion.py``).
 * El cron cancela (nunca borra) las que pasaron esa fecha. Si una vendedora mueve la fecha, manda la fecha.
 * No toca: las de las vendedoras, las bloqueadas, las que tienen una factura o un pago en curso (la web: transferencia
   por confirmar), los apartados de la web (``dcasa_apartado_vence``, que tienen su propio vencimiento) ni las que
@@ -47,11 +49,13 @@ class SaleOrderOrigenJuan(models.Model):
         return resultado
 
     def _dcasa_poner_vencimiento(self):
-        """«Válida hasta» = hoy (Panamá) + los días de Ajustes de Juan, para las del chatbot y la web abiertas."""
-        dias = self.env['dcasa.juan.ajustes'].sudo().obtener().cotizacion_dias_abierta
+        """«Válida hasta» = hoy (Panamá) + los días de Ajustes de Juan, para las del chatbot y la web abiertas (con
+        fecha de pago acordada, al menos esa fecha + sus días de espera: ``cierre_cotizacion.py``)."""
+        ajustes = self.env['dcasa.juan.ajustes'].sudo().obtener()
         abiertas = self.filtered(lambda o: o.dcasa_origen in ORIGENES_QUE_VENCEN and o.state in ('draft', 'sent'))
-        if dias and abiertas:
-            abiertas.sudo().write({'validity_date': hoy_en_panama() + timedelta(days=dias)})
+        if ajustes.cotizacion_dias_abierta:
+            for orden in abiertas:
+                orden.sudo().write({'validity_date': orden._dcasa_vence_el(ajustes)})
 
     @api.model
     def _dcasa_dominio_vencidas(self):
@@ -64,22 +68,31 @@ class SaleOrderOrigenJuan(models.Model):
         ]
         if 'dcasa_apartado_vence' in self._fields:     # website_dcasa: el apartado tiene su propio vencimiento
             dominio.append(('dcasa_apartado_vence', '=', False))
+        # La retenida (la clienta mandó un archivo después de los datos de pago) la revisa una persona.
+        dominio += ['|', ('dcasa_aviso_cierre', '=', False), ('dcasa_aviso_cierre', '!=', 'retenida')]
         return dominio
 
     @api.model
     def _cron_dcasa_cancelar_vencidas(self):
         """Cancela (nunca borra) las cotizaciones del chatbot y de la web que pasaron su «válida hasta». Cada una en
         su savepoint: si una falla, las demás siguen. Las exclusiones van en la búsqueda: lo que no toca cancelar no
-        ocupa lugar en la corrida."""
-        dias = self.env['dcasa.juan.ajustes'].sudo().obtener().cotizacion_dias_abierta
+        ocupa lugar en la corrida. Antes, el último aviso a la clienta (y el del día de pago acordado), que sale
+        aunque los días estén en 0; una del asistente sin su aviso todavía espera (``cierre_cotizacion.py``)."""
+        self._cron_dcasa_avisos_de_cierre()
+        ajustes = self.env['dcasa.juan.ajustes'].sudo().obtener()
+        dias = ajustes.cotizacion_dias_abierta
         if not dias:
             return 0
         ordenes = self.sudo().search(self._dcasa_dominio_vencidas(), order='validity_date asc, id asc',
                                      limit=POR_CORRIDA)
         canceladas = 0
+        ahora, hoy = fields.Datetime.now(), hoy_en_panama()
         for orden in ordenes:
             try:
                 with self.env.cr.savepoint():
+                    del_aviso = orden._dcasa_cierre_puede_cancelar(ahora, ajustes, hoy)
+                    if del_aviso is None:
+                        continue
                     vencio = orden.validity_date
                     orden._action_cancel()
                     orden.message_post(
@@ -89,7 +102,7 @@ class SaleOrderOrigenJuan(models.Model):
                             'cotización»: vuelve con %(dias)s día(s) más.',
                             fecha=vencio.strftime('%d/%m/%Y'), dias=dias,
                             origen=self.env._('del chatbot') if orden.dcasa_origen == 'chatbot'
-                            else self.env._('de la web')),
+                            else self.env._('de la web')) + (f' {del_aviso}' if del_aviso else ''),
                         subtype_xmlid='mail.mt_note')
                 canceladas += 1
             except Exception:   # noqa: BLE001 — una cotización rara no detiene a las demás

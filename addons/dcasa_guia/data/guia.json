@@ -2899,11 +2899,11 @@
    "categoria": "tienda",
    "grupo": "Conversaciones",
    "titulo": "Elegir cuántos días queda abierta una cotización de Juan o de la web",
-   "logras": "Cambias en Ajustes de Juan los días que una cotización del chatbot o de la página web puede quedar sin confirmar antes de cancelarse sola.",
+   "logras": "Cambias en Ajustes de Juan los días que una cotización del chatbot o de la página web puede quedar sin confirmar antes de cancelarse sola, y cuántos días espera después de la fecha en que la clienta dijo que paga (la quincena).",
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
    },
-   "nota": "Viene en 3 días. No se borra: queda cancelada con una nota y se reabre con «Establecer como cotización». Las cotizaciones de las vendedoras no se tocan. 0 = nunca se cancelan.",
+   "nota": "Viene en 5 días, y en 2 después de la fecha de pago acordada. Antes de cancelarla, el asistente le manda a la clienta un último mensaje, de usted y sin presión, con el total y el enlace de pago (solo si su cotización lleva el envío). Nunca se cancela sola una cotización con un pago en curso o con un comprobante por validar. No se borra: queda cancelada con una nota y se reabre con «Establecer como cotización». Las cotizaciones de las vendedoras no se tocan. 0 = nunca se cancelan. También se cambia con Brian o por MCP (pide confirmación).",
    "brian": "¿Qué cotizaciones de Juan o de la web vencen pronto?",
    "palabras": [
     "cotizacion vencida",
@@ -2936,6 +2936,51 @@
     "cuenta bancaria",
     "datos de la cuenta",
     "ach"
+   ]
+  },
+  {
+   "id": "juan-envio-agencia",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Elegir la agencia y el cobro del envío al interior que da el asistente",
+   "logras": "Pones en Ajustes de Juan la agencia por la que van los pedidos al interior y lo que cobra el motorizado por llevarlos a la agencia. Cuando una clienta del interior quiere comprar, el asistente pone ese monto en su cotización como el envío y le explica que la tarifa de la agencia la paga ella al retirar.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
+   },
+   "nota": "Viene con la agencia y el monto que dice el conocimiento («Envíos y delivery»). Solo Gerencia lo cambia y cada cambio queda en el historial; también con Brian o por MCP (pide confirmación). Si cambias el monto, cámbialo también en el conocimiento. Con el nombre vacío o el monto en 0, el asistente no ofrece la agencia y pasa la conversación a una persona.",
+   "brian": "¿Por qué agencia manda el bot al interior y cuánto cobra por llevarlo?",
+   "palabras": [
+    "agencia",
+    "ferguson",
+    "interior",
+    "envio al interior",
+    "encomienda",
+    "retirar en la agencia",
+    "motorizado"
+   ]
+  },
+  {
+   "id": "envio-fuera-de-la-calculadora",
+   "categoria": "vender",
+   "tambien": [
+    "tienda"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Poner el envío de un lugar que no está en la calculadora",
+   "logras": "Cuando el asistente no encuentra el lugar de la clienta (o ese lugar se cotiza aparte), te pasa la conversación una sola vez. Acuerdas el envío con ella y lo pones en su cotización: desde ahí, el total y el enlace de pago ya lo llevan y el asistente no lo cambia.",
+   "destino": {
+    "menu": "sale.menu_sale_quotations"
+   },
+   "nota": "En la cotización, agrega una línea «Flete / envío a domicilio» con el monto acordado. O pídeselo a Brian (también por MCP), con el número de la cotización, el lugar y el monto. La cotización lleva siempre el envío: sin él, el asistente no le da un total a la clienta.",
+   "brian": "Pon el envío de la cotización S00042 a Chepo con el monto que acordamos",
+   "palabras": [
+    "envio",
+    "flete",
+    "lugar que no esta",
+    "cotiza aparte",
+    "poner envio",
+    "envio manual",
+    "delivery"
    ]
   },
   {
@@ -3369,7 +3414,7 @@
      "destino": null
     }
    ],
-   "nota": "Viene apagado. Si algo no coincide (entorno, claves o el interruptor), Tilopay simplemente no aparece en la tienda y la pantalla dice por qué. Esta pantalla es del administrador.",
+   "nota": "Viene apagado. Si algo no coincide (entorno, claves o el interruptor), Tilopay simplemente no aparece en la tienda y la pantalla dice por qué. Esta pantalla es del administrador. Encendido, si una clienta del chat quiere pagar con tarjeta, el asistente le da el enlace de su propia cotización (ya con el envío) para pagarla ahí; Yappy sigue siendo lo primero que ofrece. Apagado, la invita a la tienda en línea.",
    "palabras": [
     "tilopay",
     "tarjeta",

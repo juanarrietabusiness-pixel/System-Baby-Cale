@@ -81,6 +81,11 @@ export interface ContextoRevision {
    */
   enlacePago?: string;
   /**
+   * Los enlaces del portal de una cotización que devolvió `pagar_con_tarjeta` EN ESTE TURNO (lo arma Odoo, con su llave de acceso): los
+   * ÚNICOS enlaces para pagar con tarjeta que pueden salir (decisión del dueño, 2026-12-08). Sin ellos, ninguno sale.
+   */
+  enlacesPortal?: readonly string[];
+  /**
    * Los datos para transferencia de la configuración (Ajustes de Juan; decisión del dueño, 2026-12-04): sus números de cuenta son los
    * ÚNICOS que pueden salir, con los mismos dígitos (`cuentasAjenas`). Sin ellos, ningún número de cuenta sale.
    */
@@ -365,6 +370,33 @@ export function enlacesDePagoAjenos(texto: string, permitido?: string): string[]
     }
     if (!SITIO_DE_PAGO.test(host)) continue;
     if (permitido && url === permitido) continue;
+    salida.push(url);
+  }
+  return salida;
+}
+
+// El enlace de una cotización o una factura en la tienda en línea, con su llave de acceso (pagar con tarjeta, 2026-12-08): solo sale el que
+// devolvió `pagar_con_tarjeta` en este turno (`ctx.enlacesPortal`), tal cual. Uno escrito por la IA o de otra conversación abre otra compra.
+// Una persona del equipo (`escribePersona`) sí puede compartir el enlace de una cotización desde Odoo.
+const RUTA_DEL_PORTAL = /^\/(?:my\/(?:orders|invoices)|payment\/pay|invoice\/pay|shop\/payment)(?:\/|$|\?)/i;
+
+/** Los enlaces del portal (con llave de acceso o a una cotización, una factura o un pago) que no devolvió `pagar_con_tarjeta`. */
+export function enlacesDelPortalAjenos(texto: string, permitidos: readonly string[] = []): string[] {
+  const salida: string[] = [];
+  for (const m of texto.matchAll(URL_EN_TEXTO)) {
+    const url = m[0].replace(/[.,;:!?)\]]+$/, "");
+    let ruta = "";
+    let llave = false;
+    try {
+      const u = new URL(url);
+      ruta = u.pathname;
+      llave = u.searchParams.has("access_token");
+    } catch {
+      ruta = url;
+      llave = /[?&]access_token=/i.test(url);
+    }
+    if (!llave && !RUTA_DEL_PORTAL.test(ruta)) continue;
+    if (permitidos.includes(url)) continue;
     salida.push(url);
   }
   return salida;
@@ -1163,6 +1195,7 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   for (const p of ctx.haySinPublicar || ctx.hayParecidos ? detectarNiegaProducto(limpio).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
   for (const o of oraciones(limpio)) if (mismoDiaSinRespaldo(o, ctx)) graves.push({ tipo: "promesa", detalle: "plazo de entrega" });
   for (const u of enlacesDePagoAjenos(limpio, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
+  for (const u of ctx.escribePersona ? [] : enlacesDelPortalAjenos(limpio, ctx.enlacesPortal)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const c of cuentasAjenas(limpio, ctx.datosTransferencia)) graves.push({ tipo: "cuenta_bancaria", detalle: c });
 
   return { limpio, graves };
@@ -1200,6 +1233,7 @@ function analizarOracion(o: string, ctx: ContextoRevision): { graves: Problema[]
   for (const p of ctx.haySinPublicar || ctx.hayParecidos ? detectarNiegaProducto(o).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
   if (mismoDiaSinRespaldo(o, ctx)) graves.push({ tipo: "promesa", detalle: "plazo de entrega" });
   for (const u of enlacesDePagoAjenos(o, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
+  for (const u of ctx.escribePersona ? [] : enlacesDelPortalAjenos(o, ctx.enlacesPortal)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   return { graves };
 }
 
@@ -1219,7 +1253,9 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
       "decir que no manejamos algo que SÍ trabajamos (la herramienta encontró productos así: si encontró parecidos o con otra palabra, como " +
       "«Pampers» por pañales, ofrécele lo que encontró; si dijo que hay sin publicar en la tienda en línea, di que sí lo trabajamos y que una " +
       "vendedora le confirma modelos y precios, sin dar ninguno, y pásale la conversación)",
-    enlace_de_pago: "un enlace de pago que no es el de la tienda (el único es el que devuelve enlace_de_pago, tal cual)",
+    enlace_de_pago:
+      "un enlace de pago que no es el de la tienda (los únicos son el que devuelve enlace_de_pago y, para pagar con tarjeta, el que devuelve " +
+      "pagar_con_tarjeta en esta respuesta, tal cual)",
     cuenta_bancaria:
       "un número de cuenta que no es el de la tienda o con algún dígito cambiado (los únicos datos de cuenta son los que devuelve " +
       "datos_de_transferencia, tal cual, sin cambiar ni un dígito)",
