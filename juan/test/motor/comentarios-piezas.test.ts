@@ -118,8 +118,8 @@ describe("la clase con salida cerrada", () => {
 
 describe("la respuesta pública de Ajustes (nunca con el nombre de nadie)", () => {
   it("la de fábrica, tal cual; un «{nombre}» de antes se quita limpio, sin dejar la frase rota", () => {
-    expect(TEXTO_PUBLICO_POR_DEFECTO).toBe("¡Hola! Te escribimos por mensaje directo con los detalles.");
-    expect(textoPublico(TEXTO_PUBLICO_POR_DEFECTO)).toBe("¡Hola! Te escribimos por mensaje directo con los detalles.");
+    expect(TEXTO_PUBLICO_POR_DEFECTO).toBe("¡Hola! Le escribimos por mensaje directo con los detalles.");
+    expect(textoPublico(TEXTO_PUBLICO_POR_DEFECTO)).toBe("¡Hola! Le escribimos por mensaje directo con los detalles.");
     expect(textoPublico("¡Hola, {nombre}! Te escribimos por mensaje directo con los detalles.")).toBe("¡Hola! Te escribimos por mensaje directo con los detalles.");
     expect(textoPublico("{nombre}, te escribimos al privado.")).toBe("Te escribimos al privado.");
     expect(textoPublico("{nombre}: te escribimos por mensaje directo.")).toBe("Te escribimos por mensaje directo.");
@@ -156,7 +156,7 @@ describe("el mensaje privado en UNO", () => {
 
 describe("los ajustes de comentarios que manda Odoo", () => {
   it("de fábrica: apagados, las dos redes marcadas, el texto de la dueña y 30 por hora", () => {
-    expect(CONFIG_POR_DEFECTO.comentarios).toEqual({ activo: false, facebook: true, instagram: true, texto_publico: "¡Hola! Te escribimos por mensaje directo con los detalles.", tope_por_hora: 30, publicas_por_persona: 1, privadas_por_persona: 3, privadas_por_hora: 60 });
+    expect(CONFIG_POR_DEFECTO.comentarios).toEqual({ activo: false, facebook: true, instagram: true, texto_publico: "¡Hola! Le escribimos por mensaje directo con los detalles.", tope_por_hora: 30, publicas_por_persona: 1, privadas_por_persona: 3, privadas_por_hora: 60 });
     expect(normalizarConfig({}).comentarios).toEqual(CONFIG_POR_DEFECTO.comentarios);
   });
 

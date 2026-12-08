@@ -60,7 +60,7 @@ describe("una pregunta en un comentario: corto en público y lo demás por priva
     expect(m.canal.privadas[0].texto).toBe(`Buenas, un gusto atenderle. Somos Baby Caleb.\n\n${RESPUESTA_SOFA}`);
     expect(m.canal.salidas).toHaveLength(0);
     // La pública, sin nombre: en Instagram nunca va el @usuario (Meta ya la pone debajo del comentario).
-    expect(m.canal.publicas.map((p) => p.texto)).toEqual(["¡Hola! Te escribimos por mensaje directo con los detalles."]);
+    expect(m.canal.publicas.map((p) => p.texto)).toEqual(["¡Hola! Le escribimos por mensaje directo con los detalles."]);
 
     // En Odoo: el aviso antes de la respuesta (así queda en el hilo) y el resultado en el mismo aviso; el comentario NO es un mensaje del cliente.
     expect(m.odoo.orden).toEqual(["comentario:pendiente", "mensaje:bot", "comentario:respondida"]);
@@ -87,7 +87,7 @@ describe("una pregunta en un comentario: corto en público y lo demás por priva
     for (let i = 0; i < 3; i++) pasos.push(PREGUNTA, { texto: "Te escribo por tu comentario. ¿Cuál mueble te interesa?" });
     m.guion(pasos);
     for (const nombre of ["Ana María López", "https://spam.example", "Estafadores Unidos"]) await comentar(m, comentario(m, "Info del comedor por favor", {}, { nombre }));
-    expect(m.canal.publicas.map((p) => p.texto)).toEqual(Array(3).fill("¡Hola! Te escribimos por mensaje directo con los detalles."));
+    expect(m.canal.publicas.map((p) => p.texto)).toEqual(Array(3).fill("¡Hola! Le escribimos por mensaje directo con los detalles."));
     expect(m.odoo.comentarios.at(-1)).toMatchObject({ canal: "messenger", red: "facebook" });
   });
 

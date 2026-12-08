@@ -172,6 +172,8 @@ export const QUE_SE_QUITO: Record<TipoProblema, string> = {
   niega_producto: "decir que no manejamos algo que sí se vende aunque no esté publicado en la tienda en línea",
   enlace_de_pago: "un enlace de pago que no es el de la tienda",
   cuenta_bancaria: "un número de cuenta (los datos para transferencia están en Ajustes de Juan)",
+  tienda_fisica: "una invitación a un local, a pasar a buscar o «cómo llegar» (se vende solo en línea, con entrega a domicilio)",
+  ofrece_vendedora: "una oferta de pasarle con una vendedora",
 };
 
 /** Lo que dice la revisión de un borrador. */
@@ -465,6 +467,7 @@ export async function sugerir(p: PeticionSugerir, d: DepsSugerir): Promise<{ sta
     textoDelPrompt: promptParaFugas(cfg),
     escribePersona: true, // el borrador lo revisa, lo edita y lo envía una vendedora: ahí «soy vendedora» es cierto
     marca: marcaDe(cfg.nombre_publico),
+    soloEnLinea: Boolean(cfg.venta_solo_en_linea),
   });
   let revision = revisarBorrador(salida.texto, contexto());
   diagnostico.revision = revision.graves;

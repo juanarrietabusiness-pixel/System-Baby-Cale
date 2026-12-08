@@ -36,6 +36,7 @@ import { firmarUrlMedio } from "./mediosUrl";
 import { esComprobante, esProductoSeguro, type LectorDeImagenes, type LecturaImagen } from "./vision";
 import type { Sql } from "./sql";
 import { bloqueDeEnvioPorUbicacion, estadoDeUbicacion, notaDeUbicacion } from "./ubicacion";
+import { transcripcionLegible } from "./transcribir";
 import { MARCA_BOTON_UBICACION, TEXTO_BOTON_UBICACION, type UbicacionEntrante } from "../canales/ubicacion";
 
 // ── Constantes ──────────────────────────────────────────────────────────────
@@ -57,6 +58,13 @@ const NOTA_DEL_COMPROBANTE =
   "horario de los envíos, la condición del mismo día tal cual («si su pago entró antes de …, sale hoy»), nunca una hora de llegada; y solo si su ficha " +
   "no tiene correo, pídele su correo para mandarle el comprobante de compra. En este mismo turno llama a pasar_a_vendedora con el motivo " +
   "«Comprobante recibido: validar pago y despachar», sin esperar el correo.]";
+/**
+ * Una nota de voz sin texto: la transcripción está apagada, falló, salió vacía o no se entiende (`transcripcionLegible`; caso real, la
+ * conversación 22). Se le pide que lo escriba, con amabilidad, sin pasar la conversación a una vendedora por eso (lote del jefe, 2026-12-04).
+ */
+const NOTA_DE_VOZ_SIN_TEXTO =
+  "[El cliente mandó una nota de voz que no puedes escuchar o que no se entendió. Pídele con amabilidad que te lo escriba, por ejemplo: " +
+  "«Disculpe, no logré entender bien su nota de voz. ¿Me lo puede escribir, por favor?». No pases la conversación a una vendedora por esto.]";
 /**
  * Un mensaje del teléfono del negocio (WhatsApp por QR, `fromMe`) solo cuenta como una persona tomando la conversación si contesta al
  * cliente como lo haría alguien: entre `TOMA_DESDE_MS` y `TOMA_HASTA_MS` después del último mensaje del cliente. Antes es la respuesta
@@ -1004,8 +1012,11 @@ export class MotorConversacion {
         }
         if (leerConIa && a.tipo === "audio" && this.deps.transcribir) {
           try {
-            const t = await this.deps.transcribir(a.bytes, mime);
-            if (t) transcripciones.push(t.trim());
+            // Vacía o sin entenderse (caso real, la conversación 22): no se le pasa al modelo como si la clienta lo hubiera dicho; el
+            // modelo recibe la nota de «pídele que lo escriba» (`notaDeAdjuntosParaElModelo`).
+            const t = transcripcionLegible(await this.deps.transcribir(a.bytes, mime));
+            if (t) transcripciones.push(t);
+            else this.log("info", "nota de voz sin transcripción legible: se le pide que lo escriba");
           } catch (err) {
             this.log("warn", "no se pudo transcribir la nota de voz", String(err));
           }
@@ -2109,7 +2120,7 @@ export class MotorConversacion {
       } else if (a.tipo === "imagen" && esComprobante(a.lectura)) {
         notas.push(NOTA_DEL_COMPROBANTE);
       } else if (a.tipo === "audio") {
-        if (!/\(nota de voz\)/.test(f.texto)) notas.push("[El cliente mandó una nota de voz que no puedes escuchar. Pídele con amabilidad que lo escriba, o dile que una vendedora la escucha.]");
+        if (!/\(nota de voz\)/.test(f.texto)) notas.push(NOTA_DE_VOZ_SIN_TEXTO);
       } else {
         notas.push(
           `[El cliente adjuntó ${a.tipo === "imagen" ? "una imagen" : a.tipo === "video" ? "un video" : "un documento"}. NO lo ves y no puedes describirlo: ya quedó anotado para una vendedora, que lo revisa. ` +
@@ -2350,6 +2361,7 @@ export class MotorConversacion {
       datosTransferencia: cfg.datos_transferencia,
       mismoDia: registro.mismoDia,
       hayParecidos: registro.hayParecidos,
+      soloEnLinea: Boolean(cfg.venta_solo_en_linea),
     });
     let analisis = analizar(salida.texto, contextoDeRevision());
     const reparables = analisis.graves.filter((g) => g.tipo !== "fuga");
@@ -2891,6 +2903,9 @@ export class MotorConversacion {
       palabrasProhibidas: cfg.palabras_prohibidas,
       textoDelPrompt: promptParaFugas(cfg),
       marca: marcaDe(cfg.nombre_publico),
+      // El seguimiento retoma la compra: no ofrece una vendedora ni contradice que se vende solo en línea (2026-12-04).
+      sinOfrecerPersona: true,
+      soloEnLinea: Boolean(cfg.venta_solo_en_linea),
     };
     const a = analizar(r.salida.texto, ctx);
     const texto = a.graves.length ? quitarGraves(a.limpio, ctx) : a.limpio;

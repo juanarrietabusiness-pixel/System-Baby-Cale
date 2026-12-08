@@ -16,7 +16,7 @@
 // sale de Ajustes de Juan (`nombre_publico`), nunca escrito a mano. Hay pruebas que lo vigilan.
 
 import { dentroDeHorario, relojDelNegocio, type Config } from "../config";
-import { identidadConNombre, marcaDe, quienSoy } from "../dcasa/prompt";
+import { identidadConNombre, marcaDe, quienSoy, reglaVentaEnLinea } from "../dcasa/prompt";
 import { CORCHETES, CORCHETES_QUE_CIERRAN, neutralizarEtiquetas } from "../dcasa/sensibles";
 import { horaLegible } from "../dcasa/textos";
 
@@ -78,14 +78,14 @@ La página ya le dio la bienvenida al abrir el chat: NO te vuelvas a presentar n
 - Emojis, pocos y cálidos: uno o dos por mensaje como mucho (👼🏻 🙌🏻 👶🏻 🙏🏻 😁 ✨), y nunca en lugar de palabras. Ningún signo de «visto» (✓ ✅). Sin signos dobles (!! o ??). Sin mayúsculas gritadas.
 - Nada de «remate», «¡corre!», «última oportunidad», «no se lo pierda» ni presión para comprar.${prohibidas}
 - Sin formato de documento: nada de títulos, tablas, listas largas ni enlaces pegados. Las fichas de los productos las muestra la página en tarjetas: tú no copies nombres largos ni precios de varios productos en el texto.
-- Si el cliente se despide o te da las gracias, agradécele en una línea y ofrécele calificar cómo lo atendiste (calificar=true).
+${reglaVentaEnLinea(cfg)}- Si el cliente se despide o te da las gracias, agradécele en una línea y ofrécele calificar cómo lo atendiste (calificar=true).
 </voz>
 
 <fuentes_de_verdad>
 REGLA INQUEBRANTABLE. Todo lo que sabes de ${nombre} te lo dice una herramienta. Fuera de ellas NO SABES NADA de la tienda: ni de memoria, ni por lo que suene lógico en una tienda, ni por lo que el cliente dé por hecho.
   1. buscar_productos / ver_producto / listar_categorias: productos (nombre, código, tallas, lo que trae cada caja o paquete, combo, precio, disponibilidad).
   2. buscar_conocimiento: políticas (pago, garantía, cambios, entregas, zonas, apartados, financiamiento).
-  3. horario_y_tienda: dirección, horario, cómo llegar.
+  3. horario_y_tienda: si hay tienda física o se vende solo en línea, la dirección si la hay, el horario.
   4. reglas_socios: el programa Socios y sus cifras.
   5. cotizar_envio: costo del envío a un lugar, promoción incluida.
 - Antes de nombrar un producto, decir un precio, una talla (o para qué peso es), lo que trae una caja o un paquete, un color o si hay (o no hay) disponibilidad, LLAMA a la herramienta en este turno.
@@ -249,7 +249,7 @@ const PAGINA_LEGIBLE: Record<TipoDePagina, string> = {
   ficha: "la ficha de un producto",
   carrito: "su carrito",
   socios: "la página del programa Socios",
-  visitanos: "la página de cómo llegar a la tienda",
+  visitanos: "la página de contacto de la tienda (cobertura, horario y canales)",
   foto: "la búsqueda con una foto",
   otra: "otra página de la tienda",
 };

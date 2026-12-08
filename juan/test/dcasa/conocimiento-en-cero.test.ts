@@ -98,7 +98,10 @@ describe("ningún prompt trae lo que el negocio es: eso lo dicen las herramienta
     expect(p).toMatch(/REGLA INQUEBRANTABLE/);
     expect(p).toContain("buscar_conocimiento");
     expect(p).toContain("registrar_pregunta_sin_respuesta");
-    expect(p).toContain("horario_y_tienda: dirección, horario de atención, WhatsApp, cómo llegar");
-    expect(promptTienda(normalizarConfig({ brian_tienda: { activo: true } }))).toContain("horario_y_tienda: dirección, horario, cómo llegar.");
+    // 3.1 (2026-12-04): la herramienta dice si hay tienda física o se vende solo en línea; ya no promete «cómo llegar».
+    expect(p).toContain("horario_y_tienda: si hay tienda física o se vende solo en línea, la dirección si la hay, el horario del equipo, WhatsApp");
+    expect(promptTienda(normalizarConfig({ brian_tienda: { activo: true } }))).toContain(
+      "horario_y_tienda: si hay tienda física o se vende solo en línea, la dirección si la hay, el horario.",
+    );
   });
 });

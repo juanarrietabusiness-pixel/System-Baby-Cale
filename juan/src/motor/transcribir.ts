@@ -1,6 +1,7 @@
 // Notas de voz → texto con Whisper de Workers AI. Se enciende con TRANSCRIBIR_AUDIO=1 Y el binding `ai` de wrangler.jsonc
-// (docs/JUAN.md §12). Si falta cualquiera de los dos, no hay transcriptor y el bot le pide al cliente que escriba,
-// o le dice que una vendedora la escucha. El audio no sale de la cuenta de Cloudflare del negocio.
+// (docs/JUAN.md §12). Si falta cualquiera de los dos, o la transcripción sale vacía o no se entiende (`transcripcionLegible`), el bot
+// le pide al cliente con amabilidad que lo escriba, sin pasar la conversación a una vendedora (lote del jefe, 2026-12-04; caso real, la
+// conversación 22). La vendedora igual la puede oír en Odoo. El audio no sale de la cuenta de Cloudflare del negocio.
 //
 // Lo usan las notas de voz de WhatsApp (`transcriptorDe`) y las de Andrés y Brian del panel (motor/voz.ts, con `whisperDe`, que
 // además dice cuánto duró el audio para cobrarlo y para no devolver el texto de un audio más largo que el tope).
@@ -15,11 +16,47 @@ export const MODELO_WHISPER = "@cf/openai/whisper-large-v3-turbo";
 /**
  * Lo más largo que se transcribe de WhatsApp (revisión adversarial, 2026-11-16): 10 minutos de lo que de verdad se decodifica. Más,
  * o un audio que no se puede medir con certeza, no se transcribe: Juan hace lo de siempre cuando no puede escuchar una nota (le pide
- * con amabilidad que lo escriba, o le dice que una vendedora la escucha) y la vendedora la oye en Odoo.
+ * con amabilidad que lo escriba) y la vendedora la oye en Odoo.
  */
 export const MAX_SEGUNDOS_WHATSAPP = 600;
 /** El renglón de «Costos de IA» para lo que cobra Cloudflare por transcribir las notas de WhatsApp (aparte del gasto de Juan). */
 export const CONCEPTO_VOZ_WHATSAPP = "cloudflare:notas-de-voz-whatsapp";
+
+/**
+ * Lo que Whisper «oye» en un audio sin voz (ruido, silencio, música): frases de los subtítulos con que se entrenó, no lo que dijo la
+ * clienta. Si la transcripción es solo eso, no se entendió.
+ */
+const ALUCINACIONES_DE_WHISPER = [
+  /subtitulos? (?:realizados|hechos|creados) por/,
+  /amara\.org/,
+  /^(?:gracias(?: por (?:ver|mirar|su atencion))?(?: el video)?|thank you(?: for watching)?|thanks for watching|musica|music|aplausos|risas|silencio|sonido|ruido|\.+)$/,
+  /^\[[^\]]*\]$|^\([^)]*\)$/,
+  /suscribete|suscribanse|subscribe to/,
+];
+
+/**
+ * La transcripción si se entiende; null si vino vacía o no se entiende (caso real, la conversación 22): sin letras, de menos de dos
+ * letras, con letras de otros alfabetos (cirílico, chino, árabe…) o letras raras que Whisper pone con ruido («þ», «ð», «æ»), o solo una
+ * de sus frases de relleno («Subtítulos realizados por la comunidad de Amara.org», «[Música]»). Con null, el bot le pide que lo escriba.
+ */
+export function transcripcionLegible(t: string | null | undefined): string | null {
+  const texto = (t ?? "").replace(/\s+/g, " ").trim();
+  if (!texto) return null;
+  const letras = texto.match(/\p{L}/gu) ?? [];
+  if (letras.length < 2) return null;
+  // Solo el alfabeto latino del español y del inglés (con sus acentos): lo demás es ruido mal transcrito o otro idioma que no se atiende.
+  const ajenas = letras.filter((l) => !/[a-zA-ZáéíóúüñÁÉÍÓÚÜÑàèìòùÀÈÌÒÙçÇ]/.test(l));
+  if (ajenas.length > 0) return null;
+  const bajo = texto
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[¡!¿?.,;:…"'«»]+$/g, "")
+    .trim();
+  const sinPuntos = bajo.replace(/^[¡!¿?.,;:…"'«»\s]+|[¡!¿?.,;:…"'«»\s]+$/g, "");
+  if (ALUCINACIONES_DE_WHISPER.some((re) => re.test(bajo) || re.test(sinPuntos))) return null;
+  return texto;
+}
 
 export interface Transcripcion {
   /** El texto, sin espacios sobrantes; null si Whisper no entendió nada. */
