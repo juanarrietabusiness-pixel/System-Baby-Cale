@@ -2536,3 +2536,21 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Los ayudantes pueden nacer en la carpeta de otro repositorio.** Las carpetas de trabajo de esta sesión se crearon
   dentro de `D_Casa_new_word` (el directorio de trabajo de ese momento) aunque el código era de Baby Caleb. No se sube
   nada desde ahí: se traen los commits con `git fetch <carpeta> <rama>` al repositorio de Baby Caleb y se borra la carpeta.
+
+## Lo que enseñó juntar el lote del jefe (2026-12-08)
+
+- **Un `try/except` con `savepoint()` se traga los errores de quien llama.** `cr.savepoint()` primero hace `cr.flush()`,
+  que corre los precommit pendientes de QUIEN LLAMA (el seguimiento de una venta, por ejemplo) **adentro** del `try`: si
+  la base los rechaza, el `except Exception` de «nunca hace fallar el guardado» se los traga y la transacción queda
+  abortada (`InFailedSqlTransaction` en la siguiente consulta). Pasó con el correo tardío de «Pago correcto»
+  (`dcasa_correo/models/pago_validacion.py`, al guardar el correo de una ficha) y lo cazaron dos pruebas de Camila en la
+  integración continua, no las del propio módulo. Regla: antes del `try`, `self.env.cr.flush()` (no `env.flush_all()`),
+  como en `dcasa_camila/models/permiso.py`. Para probarlo no sirve `assertRaises`: su savepoint corre el precommit antes
+  de la acción; se usa `try/except psycopg2.Error` (ver `test_pago_validacion.py`).
+- **Las pruebas locales con pocos módulos dan fallas falsas.** `dcasa_correo` `TestRevision` espera «Ver en Mi cuenta», que
+  solo sale con `dcasa_mi_cuenta` instalado: sin él fallan 2 subpruebas que en la integración continua pasan. Y al revés:
+  las pruebas de otros módulos (Camila, ubicación) cazan cosas que la suite del módulo tocado no ve. Antes de desplegar
+  manda la integración continua completa (8183 pruebas); la local sirve para ir rápido.
+- **Un cambio de lo que devuelve una herramienta rompe pruebas de módulos que la usan.** `agregar_envio` dejó de armar
+  el PDF (1.1: resumen corto, el PDF solo con `con_pdf=true`) y `dcasa_ubicacion` esperaba `documento`. Al cambiar la
+  forma de una respuesta, buscar el nombre de la herramienta en `addons/*/tests/` de todos los módulos.
