@@ -157,6 +157,8 @@ class TestTelegramMenu(PagoCase):
                              set(acciones.mapped('herramienta')), 'por las herramientas de Brian, con su registro')
 
     def test_un_boton_que_falla_no_tumba_el_chat(self):
-        with patch.object(type(self.Enlace), '_menu_ventas', side_effect=RuntimeError('se cayó')):
+        with patch.object(type(self.Enlace), '_menu_ventas', side_effect=RuntimeError('se cayó')), \
+                self.assertLogs('odoo.addons.dcasa_conversaciones.models.telegram_menu', level='ERROR') as registro:
             (llamada,) = self.escribir(ETIQUETA['ventas'], chat_id='5551003')
+        self.assertIn('falló el botón «ventas»', registro.output[0], 'queda en el registro para revisarlo')
         self.assertIn('No pude traer eso ahora', llamada.args[1])
