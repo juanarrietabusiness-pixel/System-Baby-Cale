@@ -150,9 +150,9 @@ class BrianHerramientasMeta(models.AbstractModel):
     @api.model
     @herramienta(
         nombre='estado_de_meta',
-        descripcion='Cómo va Meta (Facebook e Instagram): si el catálogo para anuncios está encendido y cuántos '
-                    'productos entran o quedan fuera; el píxel y las ventas que se reportan a Meta: las últimas, '
-                    'si llegaron y, si no se enviaron, el motivo; y las facturas de la web aún sin pagar.',
+        descripcion='Cómo va Meta (Facebook e Instagram): el catálogo para anuncios (cuántos productos entran), el '
+                    'píxel y las ventas reportadas a Meta (las últimas, si llegaron o por qué no) y las facturas de '
+                    'la web aún sin pagar.',
         nivel='lectura', categoria='catalogo', grupos=GERENCIA_O_ADMIN,
         ejemplos=['¿cómo va Meta?', '¿cuántos productos hay en el catálogo de Facebook?',
                   '¿se están reportando las ventas a Meta?', '¿por qué no le llegó a Meta la última venta?'],
