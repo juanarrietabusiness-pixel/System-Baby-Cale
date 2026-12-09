@@ -12,8 +12,8 @@ después: **cada punto de programación necesita su «sí»**. En Baby Caleb hoy
 (`estado_de_meta`); el código es el mismo de D'CASA.
 
 **Lo que se enciende a mano, en este orden:**
-1. Traer la sección de privacidad de Meta (ver «Programar», punto 9) y que el abogado la apruebe. Sin ella Odoo no
-   deja encender nada; hoy `/privacidad` dice «No usamos cookies de publicidad».
+1. **Hecho el 2026-12-09:** la sección de privacidad de Meta está publicada (el texto de D'CASA con los datos de Baby
+   Caleb, sin tienda física; el dueño pidió subirla ese día). Ver «Texto de privacidad», más abajo.
 2. Generar el token de la Conversions API y guardarlo como secreto `META_CAPI_TOKEN` del despliegue (nunca por el
    chat). Odoo solo lo lee con una **imagen nueva**.
 3. Verificar el dominio `babycaleb.com` en Meta.
@@ -38,11 +38,10 @@ Aquí la factura sale sola al pagar en línea, así que la compra llega a Meta m
 6. Quitar el `PageView` doble de las fichas (`fbq.disablePushState = true`).
 7. Pruebas del camino completo «pago en línea → factura → compra».
 8. Todo ajuste nuevo, también por MCP (`estado_de_meta`).
-9. Traer de D'CASA la sección «Anuncios y medición con Meta» de la política (su PR #146 del 2026-12-05) con los datos
-   de Baby Caleb, la fecha y sus pruebas.
+9. **Hecho el 2026-12-09:** la sección «Anuncios y medición con Meta» de la política, traída de D'CASA (su PR #146 del
+   2026-12-05) con los datos de Baby Caleb, la fecha y sus pruebas.
 
-El aviso «Hallazgo previo» de más abajo (Ajustes que no se podían guardar) ya está arreglado en esta copia
-(`website_dcasa/models/res_config_settings.py`); queda por quitarlo del texto.
+Con eso, Baby Caleb queda igual que D'CASA en el código de Meta: lo que falta son los pasos a mano de arriba (2 a 7).
 
 ## En corto (para la dueña)
 
@@ -78,13 +77,11 @@ Dos cambios de lugar respecto del diseño, para que cada quien lo vea de verdad:
   eCommerce**, para que Gerencia también la vea (la Guía la encuentra por su `xmlid`,
   `dcasa_meta_eventos.menu_meta_eventos`).
 
-**Hallazgo previo, no de este módulo (comprobado en una base de pruebas con todos los módulos y SIN este módulo):**
-un administrador sin «Editor y diseñador» no puede **guardar** ninguna pantalla de Ajustes: Odoo responde «Error de
-acceso: No tienes permiso para modificar registros "Sitio web"». La causa: el campo `group_gmc_feed` de `website_sale`
-(«Google Merchant Center») es a la vez un grupo y un campo relacionado con `website.enabled_gmc_src`; como es un
-grupo, siempre viaja al guardar, y su escritura en el sitio pide «Editor y diseñador», que `dcasa_interfaz` le quita a
-todos. Mientras no se arregle (por ejemplo, en `dcasa_interfaz`: no escribir `group_gmc_feed` si no cambió), tampoco se
-pueden guardar los Ajustes de Meta ni usar el botón «Enviar evento de prueba» desde la pantalla.
+**Ajustes que no se podían guardar (arreglado):** un administrador sin «Editor y diseñador» no podía guardar ninguna
+pantalla de Ajustes (el campo `group_gmc_feed` de `website_sale`, «Google Merchant Center», viajaba siempre al guardar
+y su escritura pedía ese grupo). Ya está arreglado en esta copia (`website_dcasa/models/res_config_settings.py`, con
+su prueba `tests/test_ajustes_sin_disenador.py`): los Ajustes de Meta y el botón «Enviar evento de prueba» se usan
+desde la pantalla.
 
 ## Cómo funciona
 
@@ -209,52 +206,60 @@ duplicar una ficha no se copia.
 ## Paso a paso para encenderlo (la dueña, con nosotros)
 
 1. Terminar la verificación del negocio en Meta (ya pendiente por Juan).
-2. En **Administrador de eventos**, conectar un origen «Web» y crear el píxel «D'CASA web». Copiar su número en Odoo ›
+2. En **Administrador de eventos**, el píxel de Baby Caleb ya existe (`1339346164908302`). Copiar su número en Odoo ›
    Sitio web › Configuración › Meta: píxel y ventas › «ID del píxel». **No** encender nada todavía. En el píxel ›
    Configuración, dejar **apagada la «Coincidencia avanzada automática»** (si está encendida, el píxel lee el correo y
    el celular de los formularios; el aviso de cookies no lo dice y el diseño lo deja para cuando el abogado lo
    permita).
 3. En el píxel › Configuración › Conversions API › «Generar token de acceso». **No mandarlo por el chat**: guardarlo
-   en GitHub como `META_CAPI_TOKEN` y avisarnos para desplegar. Ajustes pasará a decir «Token de Meta: cargado».
+   en GitHub como `META_CAPI_TOKEN` (Settings › Secrets and variables › Actions; vale como secreto del repositorio o
+   del entorno `production`) y avisarnos para desplegar: Odoo lo lee del despliegue siguiente. Ajustes pasará a decir
+   «Token de Meta: cargado».
 4. En Administrador de eventos › **Probar eventos**, copiar el código de prueba, pegarlo en Ajustes y apretar
    **«Enviar evento de prueba»**: tiene que aparecer en Meta (Odoo dice «Meta recibió el evento de prueba» y el
    número de rastreo).
-5. Cuando el abogado apruebe la sección de privacidad y la publiquemos (un paso aparte que edita
-   `website_dcasa/views/legal_templates.xml`), encender en este orden: el píxel, «Ventas de la web» y, al final,
-   «Ventas de la tienda». Antes de eso Odoo no deja encender nada («Todavía no se puede encender…»).
+5. **La sección de privacidad ya está publicada** (2026-12-09, en `website_dcasa/views/legal_templates.xml`, con
+   `id="privacidad-meta"`). Encender en este orden: el píxel y «Ventas de la web». **«Ventas de la tienda» se queda
+   apagado** en Baby Caleb: no hay tienda física y las ventas por WhatsApp saldrían como «tienda física». Si alguien
+   quita la sección de la política, Odoo vuelve a no dejar encender nada («Todavía no se puede encender…»).
 6. Mirar Sitio web › eCommerce › Eventos enviados a Meta los primeros días.
 
-## Borrador de privacidad (para el abogado; NO está publicado)
+## Texto de privacidad (PUBLICADO el 2026-12-09)
 
-Va en `website_dcasa/views/legal_templates.xml` como una sección nueva con `id="privacidad-meta"`, quitando la frase
-«No usamos cookies de publicidad ni de analítica de terceros» y cambiando la fecha «actualizado». Mientras no se
-publique, el módulo no deja encender el píxel ni las ventas.
+Está en `website_dcasa/views/legal_templates.xml` como una sección con `id="privacidad-meta"`: el texto que D'CASA
+publicó el 2026-12-05 (su abogado lo aprobó), con los datos de Baby Caleb y **sin tienda física** (la casilla es la de
+la compra en la web o el permiso dado por WhatsApp, que la vendedora marca en la ficha). Se quitó la frase «No usamos
+cookies de publicidad ni de analítica de terceros» (la de Cookies ahora dice que las de Meta solo se usan si las
+aceptas) y la fecha «Última actualización» pasó a «9 de diciembre de 2026» (`PAGINAS_LEGALES` en
+`website_dcasa/controllers/main.py`; otros módulos la avanzan si tienen una más nueva, nunca la atrasan). Si se quita la
+sección, el módulo no deja encender el píxel ni las ventas. Para las pruebas de «compuerta cerrada» está
+`retirar_privacidad()` en `dcasa_meta_eventos/tests/common.py`. El texto, tal cual se publicó:
 
 > **Anuncios y medición con Meta**
 >
 > **Qué usamos.** El píxel de Meta en nuestra web y su Conversions API desde nuestro sistema, para medir y mostrar
-> anuncios de nuestros muebles en Facebook e Instagram.
+> anuncios de nuestros productos en Facebook e Instagram.
 >
 > **Qué datos, solo si aceptas.** Identificadores de cookie de Meta (`_fbp`, `_fbc`), las páginas y productos que
-> viste, tu carrito, tu dirección IP y tu navegador. Si marcas la casilla (en la web o en la tienda): tus compras,
-> con tu correo y tu celular cifrados con SHA-256 (no viajan en claro).
+> viste, tu carrito, tu dirección IP y tu navegador. Si marcas la casilla al comprar en la web (o nos das ese permiso
+> por WhatsApp): tus compras, con tu correo y tu celular cifrados con SHA-256 (no viajan en claro).
 >
 > **A quién y dónde.** A Meta Platforms, fuera de Panamá (Estados Unidos).
 >
 > **Base.** Tu consentimiento, con fecha registrada.
 >
-> **Cómo retirarlo.** En «Preferencias de cookies», en el pie de página; en la tienda, o escribiendo a
-> info@dcasapty.com. Ahí mismo ejerces tus derechos de acceso, rectificación, cancelación, oposición y portabilidad.
+> **Cómo retirarlo.** En «Preferencias de cookies», en el pie de página, o escribiendo a babycalebpanama@gmail.com o
+> por WhatsApp. Ahí mismo ejerces tus derechos de acceso, rectificación, cancelación, oposición y portabilidad.
 >
 > **Conservación.** Los datos técnicos se guardan en nuestro sistema solo hasta enviarlos, y como máximo 30 días.
 
-Textos cortos (ya puestos en el sitio, también borradores):
+Textos cortos (ya puestos en el sitio):
 
 - Aviso de cookies: «Usamos cookies propias para que la tienda funcione. Si aceptas, también usamos las de Meta
-  (Facebook e Instagram) para medir y mostrarte anuncios de nuestros muebles. [Aceptar] [Solo las necesarias] ·
+  (Facebook e Instagram) para medir y mostrarte anuncios de nuestros productos. [Aceptar] [Solo las necesarias] ·
   Política de privacidad».
-- Casilla del checkout y guion de la ficha: «Acepto que D'CASA comparta mis compras con Meta (Facebook e Instagram),
-  con mi correo y celular cifrados, para medir sus anuncios. Puedo retirarlo cuando quiera».
+- Casilla del checkout y guion de la ficha: «Acepto que Baby Caleb comparta mis compras con Meta (Facebook e
+  Instagram), con mi correo y celular cifrados, para medir sus anuncios. Puedo retirarlo cuando quiera».
 
 ### Preguntas para el abogado (diseño §9.4)
 

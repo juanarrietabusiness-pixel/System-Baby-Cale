@@ -40,6 +40,25 @@ class TestPaginasLegales(HttpCase):
         self.assertRegex(html, r'notas de voz\s+y lee las fotos')
         self.assertIn('id="cookies"', html)
 
+    def test_privacidad_dice_lo_de_meta_y_no_lo_contrario(self):
+        """Anuncios y medición con Meta (2026-12-09, el texto de D'CASA del 2026-12-05 con los datos de Baby Caleb): la
+        sección existe (la compuerta de dcasa_meta_eventos la exige para encender el píxel y las ventas), no habla de
+        una tienda física y la política ya no dice que no hay cookies de publicidad."""
+        html = ' '.join(self.url_open('/privacidad').text.split())
+        self.assertIn('id="privacidad-meta"', html)
+        self.assertIn('Anuncios y medición con Meta', html)
+        self.assertIn('Si marcas la casilla al comprar en la web', html)
+        self.assertIn('Tu consentimiento, con fecha registrada', html)
+        self.assertIn('nuestros productos en Facebook e Instagram', html)
+        seccion = html[html.index('id="privacidad-meta"'):]
+        seccion = seccion[:seccion.index('</div>')]
+        self.assertIn(f'href="mailto:{CORREO}"', seccion)
+        self.assertNotIn('tienda', seccion, 'Baby Caleb no tiene tienda física')
+        self.assertNotIn('muebles', seccion)
+        self.assertNotIn('No usamos cookies de publicidad', html)
+        self.assertIn('Solo si las aceptas en el aviso de cookies', html)
+        self.assertIn('Última actualización: 9 de diciembre de 2026', html)
+
     def test_terminos(self):
         respuesta = self.url_open('/terminos')
         self.assertEqual(respuesta.status_code, 200)

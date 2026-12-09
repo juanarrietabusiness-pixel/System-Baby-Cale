@@ -3374,7 +3374,7 @@
    "destino": {
     "menu": "dcasa_meta_eventos.menu_dcasa_meta_ajustes"
    },
-   "nota": "Todo viene apagado y no se puede encender hasta que el abogado apruebe la parte de Meta de la política de privacidad y la publiquemos. La clave de Meta (el token) nunca se pega aquí ni se manda por el chat: se guarda como secreto META_CAPI_TOKEN. Esta pantalla es del administrador.",
+   "nota": "Todo viene apagado. La parte de Meta de la política de privacidad ya está publicada: con el número del píxel se enciende el píxel, y con la clave de Meta cargada, las ventas de la web. Las ventas de la tienda se quedan apagadas: Baby Caleb no tiene tienda física. La clave de Meta (el token) nunca se pega aquí ni se manda por el chat: se guarda como secreto META_CAPI_TOKEN. Esta pantalla es del administrador.",
    "palabras": [
     "pixel",
     "pixel de meta",

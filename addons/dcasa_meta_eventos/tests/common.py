@@ -40,6 +40,17 @@ def publicar_privacidad(env):
     })
 
 
+def retirar_privacidad(env):
+    """Quita la sección de Meta de la política (ya viene en ``website_dcasa``): para probar la compuerta cerrada, lo que
+    pasaba antes de que se publicara."""
+    return env['ir.ui.view'].create({
+        'name': 'Prueba: sin la sección de Meta en la política',
+        'type': 'qweb',
+        'inherit_id': env.ref('website_dcasa.privacidad_cuerpo').id,
+        'arch': '<xpath expr="//*[@id=\'privacidad-meta\']" position="replace"/>',
+    })
+
+
 def entorno(**variables):
     """``patch.dict`` de os.environ: produccion por defecto y SIN token salvo que se pida."""
     valores = {'DCASA_ENTORNO': 'produccion', 'DCASA_PIN_PEPPER': 'pimienta-de-prueba'}
@@ -114,6 +125,8 @@ class MetaCase(TransactionCase):
         """Lo que quedaría tras el visto bueno del abogado: política publicada, ID, token e interruptores."""
         if privacidad:
             publicar_privacidad(self.env)
+        else:
+            retirar_privacidad(self.env)
         if token:
             self.con_token()
         self.ICP.set_param('dcasa_meta.pixel_id', PIXEL)

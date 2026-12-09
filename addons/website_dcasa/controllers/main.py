@@ -28,7 +28,7 @@ PAGINAS_LEGALES = {
         'titulo': 'Política de privacidad',
         'descripcion': 'Qué datos guarda Baby Caleb, para qué los usa, con quién los comparte '
                        '(incluida la inteligencia artificial) y cómo ejercer tus derechos.',
-        'actualizado': '1 de octubre de 2026',
+        'actualizado': '9 de diciembre de 2026',  # sección de Meta (píxel y ventas); la fecha solo avanza
         'cuerpo': 'website_dcasa.privacidad_cuerpo',
     },
     '/terminos': {

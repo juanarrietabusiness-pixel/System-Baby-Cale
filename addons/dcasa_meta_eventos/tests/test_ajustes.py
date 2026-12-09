@@ -6,7 +6,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.service.model import call_kw
 from odoo.tests import tagged
 
-from .common import CODIGO, PIXEL, TOKEN, MetaCase, publicar_privacidad, respuesta
+from .common import CODIGO, PIXEL, TOKEN, MetaCase, publicar_privacidad, respuesta, retirar_privacidad
 
 
 @tagged('post_install', '-at_install')
@@ -40,7 +40,19 @@ class TestAjustes(MetaCase):
         self.assertIn('falta', ajustes.dcasa_meta_token_estado)
         self.assertFalse(self.website.cookies_bar, 'El aviso de cookies tampoco se enciende solo')
 
+    def test_la_politica_publicada_ya_trae_la_seccion_y_el_pixel_se_enciende_sin_poner_nada_mas(self):
+        """En producción ya no hay que publicar nada: basta el ID del píxel (y, para las ventas, el token)."""
+        self.assertTrue(self.env['website']._dcasa_meta_privacidad_lista(self.website.id))
+        html = ' '.join(str(self.env['ir.qweb']._render('website_dcasa.privacidad_cuerpo', {})).split())
+        self.assertIn('id="privacidad-meta"', html)
+        self.assertIn('Anuncios y medición con Meta', html)
+        self.assertIn('A Meta Platforms, fuera de Panamá', html)
+        self.assertNotIn('No usamos cookies de publicidad', html, 'La política ya no dice lo contrario de lo que hace')
+        self.ajustes(dcasa_meta_pixel_id=PIXEL, dcasa_meta_pixel_activo=True).execute()
+        self.assertTrue(self.ICP.get_param('dcasa_meta.pixel_activo'))
+
     def test_el_pixel_no_se_enciende_sin_id_ni_sin_la_seccion_de_privacidad(self):
+        retirar_privacidad(self.env)
         with self.assertRaisesRegex(UserError, 'ID del píxel'):
             self.ajustes(dcasa_meta_pixel_activo=True).execute()
         with self.assertRaisesRegex(UserError, 'solo números'):
@@ -70,6 +82,7 @@ class TestAjustes(MetaCase):
         self.assertTrue(self.ICP.get_param('dcasa_meta.capi_tienda'))
 
     def test_las_ventas_tampoco_sin_la_seccion_de_privacidad(self):
+        retirar_privacidad(self.env)
         self.con_token()
         with self.assertRaisesRegex(UserError, 'política de privacidad'):
             self.ajustes(dcasa_meta_pixel_id=PIXEL, dcasa_meta_capi_tienda=True).execute()

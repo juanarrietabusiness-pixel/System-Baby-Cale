@@ -114,9 +114,33 @@
                 acudir a la Autoridad Nacional de Transparencia y Acceso a la Información (ANTAI).</p>
 
             <h2 id="cookies">Cookies</h2>
-            <p>Usamos solo cookies técnicas, necesarias para que el sitio funcione: tu sesión (si entras a tu cuenta
-                o a Socios), el carrito y el idioma. Cloudflare puede poner cookies de seguridad. No usamos cookies de
-                publicidad ni de analítica de terceros.</p>
+            <p>Usamos cookies técnicas, necesarias para que el sitio funcione: tu sesión (si entras a tu cuenta
+                o a Socios), el carrito y el idioma. Cloudflare puede poner cookies de seguridad. Solo si las aceptas
+                en el aviso de cookies, usamos también las de Meta para medir y mostrar anuncios (ver «Anuncios y
+                medición con Meta», más abajo). Sin tu aceptación no se usan.</p>
+
+            <!-- Sección de Meta (píxel y ventas): la compuerta de dcasa_meta_eventos exige este id="privacidad-meta" en
+                 la política publicada antes de dejar encender el píxel o las ventas (docs/META_EVENTOS.md). Es el
+                 texto que D'CASA publicó el 2026-12-05 (aprobado por su abogado), con los datos de Baby Caleb: sin
+                 tienda física (la casilla es la de la compra en la web o el permiso dado por WhatsApp). El dueño
+                 pidió publicarlo el 2026-12-09. -->
+            <div id="privacidad-meta">
+                <h2>Anuncios y medición con Meta</h2>
+                <p><strong>Qué usamos.</strong> El píxel de Meta en nuestra web y su Conversions API desde nuestro
+                    sistema, para medir y mostrar anuncios de nuestros productos en Facebook e Instagram.</p>
+                <p><strong>Qué datos, solo si aceptas.</strong> Identificadores de cookie de Meta (<code>_fbp</code>,
+                    <code>_fbc</code>), las páginas y productos que viste, tu carrito, tu dirección IP y tu navegador.
+                    Si marcas la casilla al comprar en la web (o nos das ese permiso por WhatsApp): tus compras, con tu
+                    correo y tu celular cifrados con SHA-256 (no viajan en claro).</p>
+                <p><strong>A quién y dónde.</strong> A Meta Platforms, fuera de Panamá (Estados Unidos).</p>
+                <p><strong>Base.</strong> Tu consentimiento, con fecha registrada.</p>
+                <p><strong>Cómo retirarlo.</strong> En «Preferencias de cookies», en el pie de página, o escribiendo a
+                    <a href="mailto:babycalebpanama@gmail.com">babycalebpanama@gmail.com</a> o por
+                    <a href="/whatsapp" target="_blank" rel="noopener nofollow">WhatsApp</a>. Ahí mismo ejerces tus
+                    derechos de acceso, rectificación, cancelación, oposición y portabilidad.</p>
+                <p><strong>Conservación.</strong> Los datos técnicos se guardan en nuestro sistema solo hasta enviarlos, y
+                    como máximo 30 días.</p>
+            </div>
 
             <h2>Cambios</h2>
             <p>Si cambiamos esta política, publicamos aquí la versión nueva con su fecha.</p>

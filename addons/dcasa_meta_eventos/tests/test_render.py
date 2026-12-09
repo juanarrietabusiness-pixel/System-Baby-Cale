@@ -10,7 +10,7 @@ from odoo import Command
 from odoo.tests import HttpCase, new_test_user, tagged
 
 from ..models import meta_api
-from .common import PIXEL, TOKEN, entorno, publicar_privacidad
+from .common import PIXEL, TOKEN, entorno, publicar_privacidad, retirar_privacidad
 
 FBP = 'fb.1.1700000000000.1234567890'
 UA = 'Mozilla/5.0 (Prueba Meta)'
@@ -148,7 +148,18 @@ class TestRender(SitioMetaCase):
         # (Odoo sí nombra facebook.com en la lista de dominios que su vigilante bloquea sin consentimiento.)
         self.assertNotIn('Meta (Facebook e Instagram)', ' '.join(html.split()), 'Sin píxel, el aviso no habla de Meta')
 
+    def test_la_pagina_de_privacidad_real_trae_la_seccion_de_meta(self):
+        """Sin vistas de prueba: lo que ve el público en /privacidad (la sección que abre la compuerta)."""
+        html = ' '.join(self.url_open('/privacidad').text.split())
+        self.assertIn('id="privacidad-meta"', html)
+        self.assertIn('Anuncios y medición con Meta', html)
+        self.assertIn('Si marcas la casilla', html)
+        self.assertIn('como máximo 30 días', html)
+        self.assertNotIn('No usamos cookies de publicidad', html)
+        self.assertIn('Solo si las aceptas en el aviso de cookies', html, 'La sección de Cookies habla de Meta')
+
     def test_sin_la_seccion_de_privacidad_no_hay_pixel(self):
+        retirar_privacidad(self.env)
         self.ICP.set_param('dcasa_meta.pixel_id', PIXEL)
         self.ICP.set_param('dcasa_meta.pixel_activo', 'True')
         self.website.cookies_bar = True
