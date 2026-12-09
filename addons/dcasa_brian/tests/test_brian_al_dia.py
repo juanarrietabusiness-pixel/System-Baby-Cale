@@ -336,3 +336,51 @@ class TestBrianAlDia(TransactionCase):
         evento.invalidate_recordset(['create_date'])
         datos = self.datos(self.gerencia, 'estado_de_meta')
         self.assertEqual(datos['pixel_y_ventas']['ultimo_error']['cuando'], '05/11/2026 22:00')
+
+    def test_estado_de_meta_dice_por_que_no_se_envio_cada_venta(self):
+        """2026-12-09: la dueña vio «No se envía» en Brian sin el porqué; ahora va venta por venta, con el motivo."""
+        if not self.instalado('dcasa_meta_eventos'):
+            self.skipTest('dcasa_meta_eventos no está instalado')
+        Evento = self.env['dcasa.meta.evento'].sudo()
+        ahora = fields.Datetime.now()
+        Evento.create({'event_name': 'Purchase', 'event_id': 'brianzeta-omitido', 'event_time': ahora,
+                       'estado': 'omitido', 'valor': 1.0, 'motivo': 'Sin consentimiento de la persona'})
+        Evento.create({'event_name': 'Purchase', 'event_id': 'brianzeta-enviado', 'event_time': ahora,
+                       'estado': 'enviado', 'valor': 300.0, 'fbtrace_id': 'AbCdTrace123'})
+        Evento.create({'event_name': 'PageView', 'event_id': 'brianzeta-prueba', 'event_time': ahora,
+                       'estado': 'enviado', 'es_prueba': True})
+        eventos = self.datos(self.gerencia, 'estado_de_meta')['pixel_y_ventas']
+        self.assertEqual(eventos['por_que_no_se_envian'], {'Sin consentimiento de la persona': 1})
+        por_estado = {fila['estado']: fila for fila in eventos['ultimas_ventas']}
+        self.assertEqual(len(eventos['ultimas_ventas']), 2, 'el botón de prueba no es una venta')
+        self.assertEqual(por_estado['No se envía']['motivo'], 'Sin consentimiento de la persona')
+        self.assertEqual(por_estado['No se envía']['valor_sin_itbms'], '$1.00')
+        self.assertEqual(por_estado['Enviado']['rastreo_de_meta'], 'AbCdTrace123')
+        self.assertNotIn('motivo', por_estado['Enviado'])
+        self.assertIn('nunca salió', eventos['como_leerlo'])
+
+    def test_estado_de_meta_avisa_las_facturas_de_la_web_sin_pagar(self):
+        """Facturar no basta: a Meta se le avisa al quedar pagada (S02752 de D'CASA, 2026-12-09)."""
+        if not self.instalado('dcasa_meta_eventos'):
+            self.skipTest('dcasa_meta_eventos no está instalado')
+        producto = self.env['product.product'].create({
+            'name': 'Brianzeta Cuna Meta', 'type': 'consu', 'list_price': 10.0, 'taxes_id': [Command.clear()]})
+        cliente = self.env['res.partner'].create({'name': 'Brianzeta Cliente Meta'})
+        pedido = self.env['sale.order'].create({
+            'partner_id': cliente.id, 'website_id': self.env.ref('website.default_website').id,
+            'order_line': [Command.create({'product_id': producto.id, 'product_uom_qty': 1,
+                                           'tax_ids': [Command.clear()]})]})
+        pedido.action_confirm()
+        factura = pedido._create_invoices()
+        factura.action_post()
+        sin_pagar = self.datos(self.gerencia, 'estado_de_meta')['pixel_y_ventas']['facturas_web_sin_pagar']
+        self.assertIn(factura.name, [f['factura'] for f in sin_pagar['facturas']])
+        self.assertIn('pagada por completo', sin_pagar['nota'])
+        diario = self.env['account.journal'].search(
+            [('type', 'in', ('cash', 'bank')), ('company_id', '=', factura.company_id.id)], limit=1)
+        self.env['account.payment.register'].with_context(active_model='account.move', active_ids=factura.ids).create(
+            {'payment_date': fields.Date.today(), 'journal_id': diario.id})._create_payments()
+        self.assertIn(factura.payment_state, ('paid', 'in_payment'))
+        eventos = self.datos(self.gerencia, 'estado_de_meta')['pixel_y_ventas']
+        self.assertNotIn(factura.name, [f['factura'] for f in eventos.get('facturas_web_sin_pagar', {}).get(
+            'facturas', [])], 'pagada: ya no está en la lista de sin pagar')
