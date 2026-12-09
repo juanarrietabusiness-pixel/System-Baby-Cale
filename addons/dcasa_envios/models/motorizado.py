@@ -139,15 +139,10 @@ class DcasaTableroEnvios(models.AbstractModel):
         return lineas.filtered(lambda linea: linea._dcasa_es_envio(de_flete))
 
     @api.model
-    def _fuera_de_ingresos(self, ids):
-        """Lo que cada factura mandó a la cuenta de los envíos por pagar (no a ingresos), con su signo."""
-        cuentas = self.env.companies.sudo().dcasa_envio_cuenta_pasivo_id
-        if not ids or not cuentas:
-            return {}
-        grupos = self.env['account.move.line'].sudo()._read_group(
-            [('move_id', 'in', list(ids)), ('account_id', 'in', cuentas.ids), ('display_type', '=', 'product')],
-            ['move_id'], ['balance:sum'])
-        return {asiento.id: -(saldo or 0.0) for asiento, saldo in grupos}
+    def _cuentas_fuera_de_ingresos(self):
+        """La cuenta de los envíos por pagar: lo que la factura manda ahí no es venta (la lectura de los asientos la
+        hace ``dcasa_interfaz``, solo sobre facturas de cliente)."""
+        return super()._cuentas_fuera_de_ingresos() | self.env.companies.sudo().dcasa_envio_cuenta_pasivo_id
 
 
 class DcasaEnvioMotorizado(models.Model):

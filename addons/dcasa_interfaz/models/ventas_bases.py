@@ -535,9 +535,23 @@ class DcasaTableroBases(models.AbstractModel):
 
     @api.model
     def _fuera_de_ingresos(self, ids):
-        """``{documento_id: monto}``: lo que esas facturas no mandaron a ingresos aunque esté en su subtotal (con la
-        cuenta de los envíos por pagar puesta, el envío; ``dcasa_envios``). Para cuadrar con Contabilidad."""
-        return {}
+        """``{documento_id: monto}``: lo que esas facturas y notas de crédito de cliente no mandaron a ingresos aunque
+        esté en su subtotal (con la cuenta de los envíos por pagar puesta, el envío; ``dcasa_envios``), con su signo.
+        Para cuadrar con Contabilidad. Qué cuentas: ``_cuentas_fuera_de_ingresos``."""
+        cuentas = self._cuentas_fuera_de_ingresos()
+        if not ids or not cuentas:
+            return {}
+        grupos = self.env['account.move.line'].sudo()._read_group(
+            [('move_id', 'in', list(ids)), ('move_id.move_type', 'in', ('out_invoice', 'out_refund')),
+             ('account_id', 'in', cuentas.ids), ('display_type', '=', 'product')],
+            ['move_id'], ['balance:sum'])
+        return {asiento.id: -(saldo or 0.0) for asiento, saldo in grupos}
+
+    @api.model
+    def _cuentas_fuera_de_ingresos(self):
+        """Las cuentas de una línea de producto de factura que no son venta. Aquí ninguna; ``dcasa_envios`` pone la de
+        los envíos por pagar."""
+        return self.env['account.account']
 
     @api.model
     def _costo_unitario(self, linea):
