@@ -17,8 +17,8 @@ después: **cada punto de programación necesita su «sí»**. En Baby Caleb hoy
 2. Generar el token de la Conversions API y guardarlo como secreto `META_CAPI_TOKEN` del despliegue (nunca por el
    chat). Odoo solo lo lee con una **imagen nueva**.
 3. Verificar el dominio `babycaleb.com` en Meta.
-4. En Odoo (Sitio web › Configuración › Meta: píxel y ventas): pegar el píxel `1339346164908302` (el que ya existe para
-   Baby Caleb), pegar el código de «Probar eventos» de Meta y tocar «Enviar evento de prueba».
+4. En Odoo (Sitio web › Configuración › Meta: píxel y ventas): pegar el píxel `4428756544056880` («BABY CALEB ODOO», el que
+   creó el dueño el 2026-12-09), pegar el código de «Probar eventos» de Meta y tocar «Enviar evento de prueba».
 5. Encender **el píxel** y **«Ventas de la web»**. **«Ventas de la tienda» se queda apagado**: Baby Caleb no tiene
    tienda física y las ventas por WhatsApp saldrían como «tienda física».
 6. Dejar **apagada** la «coincidencia avanzada automática» del píxel (hoy lo está).
@@ -206,7 +206,8 @@ duplicar una ficha no se copia.
 ## Paso a paso para encenderlo (la dueña, con nosotros)
 
 1. Terminar la verificación del negocio en Meta (ya pendiente por Juan).
-2. En **Administrador de eventos**, el píxel de Baby Caleb ya existe (`1339346164908302`). Copiar su número en Odoo ›
+2. En **Administrador de eventos**, el píxel de Baby Caleb es «BABY CALEB ODOO» (`4428756544056880`, creado por el
+   dueño el 2026-12-09; el viejo `1339346164908302` ya no se usa). Copiar su número en Odoo ›
    Sitio web › Configuración › Meta: píxel y ventas › «ID del píxel». **No** encender nada todavía. En el píxel ›
    Configuración, dejar **apagada la «Coincidencia avanzada automática»** (si está encendida, el píxel lee el correo y
    el celular de los formularios; el aviso de cookies no lo dice y el diseño lo deja para cuando el abogado lo

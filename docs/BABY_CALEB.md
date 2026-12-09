@@ -422,8 +422,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   de Meta «falta» y 0 eventos. CI con staging en verde; subió solo Odoo (Juan no cambió). **Falta del dueño** (pasos en
   [META_EVENTOS.md](META_EVENTOS.md)): generar el token y guardarlo como secreto `META_CAPI_TOKEN` en GitHub (nunca en
   el chat) y pedir un redespliegue corto con la misma imagen; verificar el dominio babycaleb.com en Meta; pegar el
-  píxel 1339346164908302 en *Sitio web › Configuración › Meta: píxel y ventas*; mandar el evento de prueba; encender el
-  píxel y «Ventas de la web». El píxel puede ir antes que el token.
+  píxel 4428756544056880 («BABY CALEB ODOO», el nuevo del 2026-12-09) en *Sitio web › Configuración › Meta: píxel
+  y ventas*; mandar el evento de prueba; encender el píxel y «Ventas de la web». El píxel puede ir antes que el token.
+  **Ojo (2026-12-09):** el redespliegue con la misma imagen no bastó; el contenedor solo lee el secreto nuevo con una
+  imagen nueva, y esa salió con 3216e6c.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
