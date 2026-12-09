@@ -164,6 +164,10 @@ class BrianHerramientasVentas(models.AbstractModel):
                 'itbms': c.moneda(actual['itbms']),
                 'total_con_itbms': c.moneda(actual['total']),
             }
+            if actual.get('envios'):
+                # El envío es del delivery, no es venta (el dueño, 2026-12-09): lo vendido de verdad son los productos.
+                respuesta['ventas_de_hoy']['productos_sin_itbms'] = c.moneda(actual['productos'])
+                respuesta['ventas_de_hoy']['envios_sin_itbms'] = c.moneda(actual['envios'])
             if panel['base'] == BASE_FACTURADO:
                 respuesta['ventas_de_hoy']['de_un_pedido'] = self._b_de_un_pedido(actual)
             if actual.get('notas'):

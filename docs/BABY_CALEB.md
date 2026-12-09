@@ -464,8 +464,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      «Estado»). Los otros puntos de programación de [META_EVENTOS.md](META_EVENTOS.md) esperan su «sí».
    - **Comprobar en producción** que la dirección del sitio (`web.base.url`) sea https: si no, el enlace de la tarjeta
      no sale (el Worker no deja salir uno http).
-   - **Lote B** (menús con botones en Telegram, notas de voz del equipo, gastos) y **Lote C** (el seguimiento que propone
-     Sofía, automático y con interruptor): por programar, cada uno con su MCP.
+   - **Lote B:** los **botones de Telegram** quedaron programados el 2026-12-09 (seis botones fijos abajo del chat; ver
+     [BRIAN.md](BRIAN.md), «Botones fijos»), junto con **productos y envíos por separado** en el Inicio, en
+     `reporte_del_dia` (MCP) y en «Ventas de hoy». Faltan las notas de voz del equipo y los gastos. **Lote C** (el
+     seguimiento que propone Sofía, automático y con interruptor): por programar, con su MCP.
 5. **Lo que falta del lado del dueño:** reiniciar el puente (*Conexiones › Reiniciar*, sin QR), pegar el enlace de
    Yappy en *Ajustes de Juan › Enlace de pago*, escribir los *Datos para transferencia* (el campo ya existe), poner el
    Yappy Comercial de los documentos y apagar las respuestas automáticas de WhatsApp Business.

@@ -152,11 +152,15 @@ class SaleOrderLine(models.Model):
     def _dcasa_pagada_por_el_programa(self):
         return super()._dcasa_pagada_por_el_programa() or self._dcasa_promocion_coherente()
 
-    def _dcasa_es_envio(self):
-        """¿Es una línea de envío o flete (del transportista, el producto de flete, o la promoción del envío)?"""
+    def _dcasa_es_envio(self, de_flete=None):
+        """¿Es una línea de envío o flete (del transportista, el producto de flete, o la promoción del envío)?
+
+        ``de_flete``: los productos de flete ya buscados (``lineas.productos_de_flete``) cuando se revisan muchas líneas
+        a la vez (el Inicio), para no hacer dos consultas por línea."""
         self.ensure_one()
-        return bool(self.is_delivery or self.dcasa_envio_lugar_id or self.dcasa_promocion_envio_id
-                    or self.dcasa_envio_agencia or lineas.es_flete(self.product_id))
+        if self.is_delivery or self.dcasa_envio_lugar_id or self.dcasa_promocion_envio_id or self.dcasa_envio_agencia:
+            return True
+        return self.product_id in de_flete if de_flete is not None else lineas.es_flete(self.product_id)
 
     def _dcasa_envio_del_sistema(self):
         self.ensure_one()

@@ -331,6 +331,12 @@
                                 <t t-else="" t-out="d.ventas.actual.cuantas === 1 ? ' factura' : ' facturas'"/>
                                 <t t-if="d.ventas.actual.notas"> · <t t-out="d.ventas.actual.notas"/>
                                     <t t-out="d.ventas.actual.notas === 1 ? ' nota de crédito' : ' notas de crédito'"/></t></span>
+                            <!-- Productos y envíos por separado (el dueño, 2026-12-09): el envío es del delivery, no es
+                                 venta. Solo si hubo envíos; el número de arriba sigue siendo lo facturado. -->
+                            <span t-if="d.ventas.actual.envios" class="o_dcasa_productos_envios">
+                                <span>Productos <strong t-out="dinero(d.ventas.actual.productos)"/></span>
+                                <span>Envíos <strong t-out="dinero(d.ventas.actual.envios)"/></span>
+                            </span>
                             <!-- Ticket promedio (K1): ventas sin ITBMS ÷ N.º de ventas, el mismo de Comparar; sin ventas, «—». -->
                             <span class="o_dcasa_ticket">Ticket promedio <strong
                                     t-out="d.ventas.actual.ticket === null ? '—' : dinero(d.ventas.actual.ticket)"/></span>

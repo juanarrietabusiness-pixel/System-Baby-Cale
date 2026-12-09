@@ -81,3 +81,4 @@ from . import test_pago_validacion
 from . import test_preguntas_equipo
 from . import test_cierre_envio
 from . import test_venta_en_linea
+from . import test_telegram_menu

@@ -20,6 +20,7 @@ import logging
 
 from odoo import Command, api, fields, models
 from odoo.addons.dcasa_brian.models.herramientas_comun import moneda
+from odoo.addons.dcasa_invoice.models import lineas as lineas_factura
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 _logger = logging.getLogger(__name__)
@@ -114,6 +115,39 @@ class SaleOrderLineMotorizado(models.Model):
             if cuenta:
                 valores['account_id'] = cuenta.id
         return valores
+
+
+class DcasaTableroEnvios(models.AbstractModel):
+    """El Inicio, Brian y Telegram muestran los productos y los envíos por separado (el dueño, 2026-12-09)."""
+    _inherit = 'dcasa.tablero'
+
+    @api.model
+    def _lineas_de_envio(self, lineas):
+        """Además del método de entrega: el envío por zona, el de agencia, la promoción del envío y el producto de
+        flete (``_dcasa_es_envio``), también en una factura hecha a mano sin venta."""
+        de_flete = lineas_factura.productos_de_flete(lineas.product_id | lineas.sale_line_ids.product_id)
+
+        def es(linea):
+            if linea.product_id in de_flete:
+                return True
+            return any(venta._dcasa_es_envio(de_flete) for venta in linea.sale_line_ids)
+        return lineas.filtered(es)
+
+    @api.model
+    def _lineas_de_venta_de_envio(self, lineas):
+        de_flete = lineas_factura.productos_de_flete(lineas.product_id)
+        return lineas.filtered(lambda linea: linea._dcasa_es_envio(de_flete))
+
+    @api.model
+    def _fuera_de_ingresos(self, ids):
+        """Lo que cada factura mandó a la cuenta de los envíos por pagar (no a ingresos), con su signo."""
+        cuentas = self.env.companies.sudo().dcasa_envio_cuenta_pasivo_id
+        if not ids or not cuentas:
+            return {}
+        grupos = self.env['account.move.line'].sudo()._read_group(
+            [('move_id', 'in', list(ids)), ('account_id', 'in', cuentas.ids), ('display_type', '=', 'product')],
+            ['move_id'], ['balance:sum'])
+        return {asiento.id: -(saldo or 0.0) for asiento, saldo in grupos}
 
 
 class DcasaEnvioMotorizado(models.Model):

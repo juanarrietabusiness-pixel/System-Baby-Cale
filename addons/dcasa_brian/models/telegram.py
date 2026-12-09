@@ -136,6 +136,9 @@ class BrianTelegramEnlace(models.Model):
     fecha = fields.Datetime(string='Vinculado el', default=fields.Datetime.now, readonly=True)
     conversacion_id = fields.Many2one('brian.conversacion', string='Conversación activa', ondelete='set null')
     ultimo_update = fields.Integer(readonly=True)
+    # La versión del menú de botones que ya le llegó a este chat (``_menu_version``; el menú lo arma
+    # ``dcasa_conversaciones``). 0: ninguno.
+    menu_version = fields.Integer('Versión del menú que tiene', default=0, readonly=True)
 
     _chat_unico = models.Constraint('unique(chat_id)', 'Ese chat de Telegram ya está vinculado.')
 
@@ -203,8 +206,12 @@ class BrianTelegramEnlace(models.Model):
         return (self.env.company.name or '').strip() or 'la empresa'
 
     @api.model
-    def _enviar(self, chat_id, texto, botones=None):
+    def _enviar(self, chat_id, texto, botones=None, teclado=None):
         """Texto plano (sin parse_mode: nada que escapar), partido en trozos de 4096.
+
+        ``botones``: los del mensaje (``inline_keyboard``). ``teclado``: el menú fijo de abajo del chat (filas de
+        ``{'text': …}``, ``_teclado``); se queda puesto hasta que llegue otro. Un mensaje lleva uno u otro, nunca
+        los dos (Telegram admite un solo ``reply_markup``): con botones, el teclado no se manda.
 
         Con lista de chats permitidos, a un chat que no está en ella no se le manda nada."""
         if not self._chat_permitido(chat_id):
@@ -214,10 +221,33 @@ class BrianTelegramEnlace(models.Model):
         resultado = None
         for i, trozo in enumerate(trozos):
             datos = {'chat_id': chat_id, 'text': trozo, 'disable_web_page_preview': True}
-            if botones and i == len(trozos) - 1:
-                datos['reply_markup'] = {'inline_keyboard': botones}
+            if i == len(trozos) - 1:
+                if botones:
+                    datos['reply_markup'] = {'inline_keyboard': botones}
+                elif teclado:
+                    datos['reply_markup'] = {'keyboard': teclado, 'resize_keyboard': True, 'is_persistent': True}
             resultado = self._api('sendMessage', datos)
         return resultado
+
+    # ------------------------------------------------------------------
+    # El menú fijo (puntos de extensión: lo arma ``dcasa_conversaciones``)
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _teclado(self):
+        """PUNTO DE EXTENSIÓN. Las filas del menú fijo de abajo del chat (``[[{'text': …}, …], …]``), o ``None``:
+        sin menú, Brian funciona como siempre (solo se le escribe)."""
+        return None
+
+    @api.model
+    def _menu_version(self):
+        """PUNTO DE EXTENSIÓN. La versión del menú: cuando sube, le llega otra vez a cada chat vinculado."""
+        return 0
+
+    @api.model
+    def _ayuda(self):
+        """PUNTO DE EXTENSIÓN. El texto de /ayuda (y del saludo al vincularse)."""
+        return AYUDA.format(empresa=self._empresa())
 
     @api.model
     def _descargar(self, file_id):
@@ -415,7 +445,8 @@ class BrianTelegramEnlace(models.Model):
         if _limitar(_mensajes, chat_id, MAX_MENSAJES_MINUTO, 60):
             return self._enviar(chat_id, 'Vas muy rápido. Espera un minuto y vuelve a escribirme.')
         if comando in ('/start', '/ayuda', '/help'):
-            return self._enviar(chat_id, f'Hola, {enlace.user_id.name}. {AYUDA.format(empresa=self._empresa())}')
+            enlace.sudo().menu_version = self._menu_version()
+            return self._enviar(chat_id, f'Hola, {enlace.user_id.name}. {self._ayuda()}', teclado=self._teclado())
         if comando == '/nuevo':
             enlace.conversacion_id = False
             return self._enviar(chat_id, 'Listo, empezamos una conversación nueva.')
@@ -467,7 +498,7 @@ class BrianTelegramEnlace(models.Model):
         if remitente.get('username'):
             nombre = f'{nombre} (@{remitente["username"]})'.strip()
         valores = {'user_id': usuario.id, 'nombre': nombre or chat_id, 'activo': True,
-                   'fecha': fields.Datetime.now(), 'conversacion_id': False}
+                   'fecha': fields.Datetime.now(), 'conversacion_id': False, 'menu_version': self._menu_version()}
         enlace = self.sudo().search([('chat_id', '=', chat_id)], limit=1)
         if enlace:
             enlace.write(valores)
@@ -476,7 +507,7 @@ class BrianTelegramEnlace(models.Model):
         with _candado:
             _intentos.pop(chat_id, None)
         return self._enviar(chat_id, f'Listo, {usuario.name}: este chat quedó vinculado a su usuario. '
-                                            f'{AYUDA.format(empresa=self._empresa())}')
+                                            f'{self._ayuda()}', teclado=self._teclado())
 
     def _enlace_vigente(self, chat_id):
         """El enlace activo del chat, o vacío. Si la persona ya no puede usar Brian (usuario archivado, o ya no es

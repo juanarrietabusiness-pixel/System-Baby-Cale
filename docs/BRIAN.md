@@ -407,7 +407,9 @@ Ejemplos: «¿cuánto se facturó el martes?» → `ventas_por_dia(dia=el martes
 
 `reporte_del_dia` le da a Gerencia las ventas de hoy como su Inicio (`ventas_de_hoy`, en «Facturado», con
 `de_un_pedido`) en lugar de «Vendido hoy», que sigue siendo la cifra de la vendedora; lo más vendido de los 30 días es
-también el del Inicio de Gerencia («Facturado»). Ejemplos: «¿cómo vamos contra septiembre?» →
+también el del Inicio de Gerencia («Facturado»). Si hubo envíos trae también `productos_sin_itbms` y `envios_sin_itbms`
+(el dueño, 2026-12-09: el envío es del delivery, no es venta; el Inicio muestra lo mismo debajo de la cifra, y con la
+cuenta de los envíos por pagar puesta el cuadre con Contabilidad ya no lo cuenta como diferencia). Ejemplos: «¿cómo vamos contra septiembre?» →
 `comparar_ventas(comparacion=mes, b=septiembre)`; «¿cómo va Ana este mes?» →
 `comparar_ventas(comparacion=mes_a_la_fecha, vendedora=Ana)`.
 
@@ -857,6 +859,32 @@ Se pueden mandar fotos y documentos (hasta 10 MB): se guardan como adjuntos de l
 Las acciones sensibles llegan con el detalle exacto y botones **Permitir / Rechazar** (sin
 «Siempre»); solo el dueño del chat vinculado puede pulsarlos. Un chat no vinculado solo recibe las instrucciones para vincularse.
 Para cortar el acceso: `/desvincular` en el chat, o *Brian → Telegram* → *Desvincular*.
+
+**Botones fijos (Baby Caleb, Lote B, 2026-12-09; `dcasa_conversaciones/models/telegram_menu.py`).** La persona que
+lleva el Telegram pidió «comandos rápidos» sin complicarse. Abajo del chat queda un teclado fijo
+(`reply_markup.keyboard`, `is_persistent`) con seis botones: 💰 Pagos por revisar, 💬 Clientas esperando, 📦 Por
+despachar, 📊 Ventas de hoy, 📋 Pendientes de hoy y ❓ Ayuda. También son comandos (`/menu`, `/pagos`, `/clientas`,
+`/despachar`, `/ventas`, `/pendientes`), registrados con `setMyCommands` en el botón «Menú» de Telegram.
+
+* **No pasan por la IA**: contestan al instante y no cuestan. Corren **como la persona**, por las herramientas de Brian
+  (`brian.herramientas.ejecutar(..., canal='telegram')`: política, grupos y registro en `brian.accion`) o con los
+  permisos de Conversaciones. Todo lo del menú ya existe por MCP: `comprobantes_pendientes`,
+  `validar_pago_y_facturar` / `pago_no_llego`, `resumen_de_conversaciones`, `entregas_por_despachar`,
+  `reporte_del_dia` y `pendientes_de_hoy`.
+* **Pagos por revisar**: cada pago con los mismos botones del aviso («✅ Pago correcto» / «❌ No llegó», `juan:p` /
+  `juan:n`), solo a quien `puede_validar`; los demás lo ven sin botones. El mensaje queda anotado como una salida más
+  del aviso (`_anotar_salida`), así que al pulsar se edita igual que el aviso original.
+* **Clientas esperando**: las conversaciones en manos de una persona cuya clienta escribió último (24 h), con
+  «Atender» y «Que siga {asistente}» (`juan:t` / `juan:d`). Responder al mensaje le escribe a la clienta (`PIE_DE_AVISO`).
+* **Por despachar**: las entregas de Bodega con un botón 📍 por entrega que abre la ruta del motorizado
+  (`dcasa_ubicacion`: el enlace https de `_dcasa_entrega_motorizado()._url()`).
+* **Ventas de hoy**: lo de `reporte_del_dia`, con productos y envíos por separado cuando hay envíos.
+* Lo escrito a mano, las respuestas a un aviso, las fotos y los documentos siguen yendo a Brian o a la consola de Juan
+  como siempre (`_clave_del_menu`). Un botón que falla contesta «No pude traer eso ahora…» y no tumba el chat.
+* **Reparto**: el cron de mantenimiento de Conversaciones (`_menu_repartir`) le manda el teclado una vez a cada chat
+  vinculado con `menu_version` menor que `MENU_VERSION` (20 por pasada) y registra los comandos una vez por versión
+  (`dcasa_conversaciones.telegram_comandos_version`). Sin `TELEGRAM_BOT_TOKEN` no hace nada. Para mandar un teclado
+  nuevo a todos, subir `MENU_VERSION`.
 
 **El mismo bot lleva los avisos de Juan (2026-12-02).** Lo que pasó en producción: tras «🙋 Un cliente pide una
 persona…», el dueño le preguntó a Brian por el aviso y Brian contestó «no te dije eso»; «véndele tú» → Brian quiso

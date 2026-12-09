@@ -432,12 +432,14 @@ class DcasaTablero(models.AbstractModel):
              ('company_id', 'in', self.env.companies.ids)], ['move_id'], ['balance:sum'])
         de_contabilidad = {asiento.id: -(saldo or 0.0) for asiento, saldo in grupos}
         contables = round(sum(de_contabilidad.values()), 2)
-        diferencia = round(contables - sin_itbms, 2)
+        # Lo que la factura cobra pero no es ingreso (el envío, con su cuenta de pasivo puesta) no es diferencia.
+        fuera = self._fuera_de_ingresos([fila['id'] for fila in filas])
+        diferencia = round(contables - (sin_itbms - sum(fuera.get(fila['id'], 0.0) for fila in filas)), 2)
         if abs(diferencia) < 0.01:
             return None
         del_inicio = {}
         for fila in filas:
-            del_inicio[fila['id']] = del_inicio.get(fila['id'], 0.0) + fila['sin_itbms']
+            del_inicio[fila['id']] = del_inicio.get(fila['id'], 0.0) + fila['sin_itbms'] - fuera.get(fila['id'], 0.0)
         explican = sorted(asiento for asiento in set(de_contabilidad) | set(del_inicio)
                           if abs(de_contabilidad.get(asiento, 0.0) - del_inicio.get(asiento, 0.0)) >= 0.005)
         return {

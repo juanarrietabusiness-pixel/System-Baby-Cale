@@ -879,6 +879,8 @@ class DcasaConversacion(models.Model):
         self._avisar_clientes_esperando()
         self.env['dcasa.presencia']._limpiar()
         self.env['dcasa.telegram_borrador']._purgar_vencidos()
+        # El menú de botones de Telegram, a los chats que todavía no lo tienen (telegram_menu.py; nunca falla).
+        self.env['brian.telegram.enlace']._menu_repartir()
 
     @api.model
     def _avisar_clientes_esperando(self):

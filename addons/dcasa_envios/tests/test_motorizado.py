@@ -393,3 +393,54 @@ class TestAjustesDelMotorizado(MotorizadoComun):
         orden.action_confirm()
         valores = [linea._prepare_invoice_line() for linea in orden.order_line]
         self.assertFalse([v for v in valores if v.get('account_id') == self.cuenta.id])
+
+
+@tagged('post_install', '-at_install')
+class TestProductosYEnviosAparte(MotorizadoComun):
+    """El Inicio, Brian (``reporte_del_dia``, también por el MCP) y Telegram muestran los productos y los envíos por
+    separado (el dueño, 2026-12-09), y con la cuenta de los envíos puesta el Inicio sigue cuadrando con Contabilidad."""
+
+    def tarjeta(self, dia):
+        return self.env['dcasa.tablero'].with_user(self.gerencia).ventas_del_periodo('rango', str(dia), str(dia))
+
+    def vender(self, con_cuenta):
+        if con_cuenta:
+            self.poner_ajustes()
+        dia = fields.Date.context_today(self.env.user)
+        antes = self.tarjeta(dia)
+        _orden, factura = self.venta_facturada()
+        self.assertEqual(factura.date, dia)
+        return antes, self.tarjeta(dia)
+
+    def assertSeparado(self, antes, despues):
+        def cuanto(clave):
+            return round(despues['actual'][clave] - antes['actual'][clave], 2)
+        self.assertEqual((cuanto('sin_itbms'), cuanto('productos'), cuanto('envios')), (195.0, 150.0, 45.0),
+                         'lo facturado es todo; lo vendido, el sofá; el envío, aparte')
+
+        def diferencia(tarjeta):
+            return (tarjeta['cuadre'] or {}).get('diferencia', 0.0)
+        self.assertEqual(diferencia(despues), diferencia(antes), 'el envío no abre una diferencia con Contabilidad')
+
+    def test_sin_la_cuenta_el_inicio_ya_separa_el_envio(self):
+        self.assertSeparado(*self.vender(con_cuenta=False))
+
+    def test_con_la_cuenta_separa_y_sigue_cuadrando_con_contabilidad(self):
+        self.assertSeparado(*self.vender(con_cuenta=True))
+
+    def test_brian_y_el_mcp_dicen_productos_y_envios(self):
+        self.poner_ajustes()
+        self.venta_facturada()
+        respuesta = self.env['brian.herramientas'].with_user(self.gerencia).ejecutar('reporte_del_dia')
+        self.assertTrue(respuesta['ok'], respuesta)
+        hoy = respuesta['datos']['ventas_de_hoy']
+        self.assertIn('45.00', hoy['envios_sin_itbms'])
+        self.assertIn('150.00', hoy['productos_sin_itbms'])
+
+    def test_una_venta_sin_envio_no_suma_envios(self):
+        dia = fields.Date.context_today(self.env.user)
+        antes = self.tarjeta(dia)
+        self.venta_facturada(envio=None)
+        despues = self.tarjeta(dia)
+        self.assertEqual(round(despues['actual']['envios'] - antes['actual']['envios'], 2), 0.0)
+        self.assertEqual(round(despues['actual']['productos'] - antes['actual']['productos'], 2), 150.0)

@@ -3023,6 +3023,27 @@
    "brian": "¿Qué no supo contestar el asistente?"
   },
   {
+   "id": "telegram-botones",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Usar los botones del Telegram de Brian para lo de todos los días",
+   "logras": "Abajo del chat de Telegram tienes seis botones fijos: Pagos por revisar (con «Pago correcto» y «No llegó» en cada uno), Clientas esperando (con «Atender» y «Que siga el asistente»), Por despachar (con el botón de la ruta para el motorizado), Ventas de hoy (productos y envíos por separado), Pendientes de hoy y Ayuda. Contestan al instante y no gastan en la inteligencia artificial.",
+   "nota": "Cada botón muestra solo lo que tu usuario puede ver: los botones de pago solo le salen a Caja, Gerencia y contabilidad. Si no ves los botones, escríbele «/menu» al bot. Lo que escribas con tus palabras le sigue llegando a Brian como siempre.",
+   "destino": {
+    "menu": "dcasa_brian.menu_brian_telegram"
+   },
+   "palabras": [
+    "telegram",
+    "botones",
+    "menu de telegram",
+    "pagos por revisar",
+    "clientas esperando",
+    "por despachar",
+    "ventas de hoy",
+    "comandos rapidos"
+   ]
+  },
+  {
    "id": "juan-preguntas-avisos",
    "categoria": "tienda",
    "grupo": "Conversaciones",

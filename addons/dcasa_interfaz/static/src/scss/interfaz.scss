@@ -636,6 +636,17 @@
     color: var(--dc-azul-800);
 }
 
+// Productos y envíos por separado (2026-12-09): dos cifras cortas debajo del número de Ventas; en el teléfono se
+// acomodan una debajo de la otra si no caben.
+.o_dcasa_productos_envios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    font-size: .9rem;
+    color: var(--dc-tinta-2);
+    strong { color: var(--dc-azul-800); font-weight: 600; }
+}
+
 // Ticket promedio (K1, 2026-10-18): una línea corta debajo del número de Ventas.
 .o_dcasa_ticket {
     font-size: .85rem;
