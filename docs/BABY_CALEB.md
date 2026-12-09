@@ -88,6 +88,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-08 | Conocimiento corregido tras la auditoría | El envío va **siempre** en la cotización (sin preguntar «¿desea que se lo sume?»; el código se cambia en el lote). Tabla de pesos de Nateen de cierre confirmada (RN 4–11 lb, S 6–13, M 8–19, XL 26–55, XXL +55; la L descontinuada). Apagadas la 22 (precio en el catálogo) y la 23 (apartado con abono: sigue apagado). Aprobado y aplicado en producción: Formas de pago con tarjeta en la web y sin efectivo; Factura con envío; «Delivery fuera de la calculadora» (la persona que responde agrega el envío; sin la cifra de 28 km); Ferguson (también Darién y Chepo) con los $2.50 del motorizado en la cotización; nueva «Cuándo se pasa a una persona» (comprobante, la piden, queja o problema, envío fuera de la calculadora una vez, transferencia sin datos cargados); en lo demás «el equipo lo confirma», se anota como pregunta sin respuesta y se sigue vendiendo; catálogo = la web |
 | 2026-12-08 | Subir el lote sin esperar otro «sí» | «Tan pronto tengas todo esto listo, súbelo a staging. Si algo falla, corrígelo y vuelve y súbelo. La meta es llevar esto a producción. Tienes mi sí absoluto y rotundo para que, si todo está sano, lo subas a producción lo antes posible.» Vale para el lote del jefe con lo del 2026-12-08 (código). Los cambios de datos en producción que piden mostrar antes (Ajustes de Juan antes/después, borrar restos de D'CASA con ventas, lo contable) se siguen mostrando |
 | 2026-12-08 | Los tres cuidados del conocimiento, también aquí | «Sí, pásalo también a Baby Caleb y súbelo», tras subirlos en D'CASA (`31f767f7`). Vale solo para ese cambio (código): no toca datos de producción |
+| 2026-12-09 | Meta (píxel y ventas) como en D'CASA | «Empieza a trabajar para que Baby Caleb lo tenga y esté al día y que solo tenga que hacer lo mismo que en D'CASA… Llévalo a producción lo antes posible.» y «yo después en babycaleb le generaré el token, pero tiene que ya estar en producción todo listo». Vale para publicar la parte de Meta de la política de privacidad y subirla. Los interruptores los enciende el dueño; «Ventas de la tienda» se queda apagado (no hay tienda física) |
 
 ## Estado
 
@@ -413,10 +414,20 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   conocimiento:** no lo enseña, no lo cambia ni lo borra (se lo propone a Gerencia). CI con staging en verde, `main`
   avanzó sin unir y subió solo Odoo (Juan no cambió). El conocimiento vivo se revisó antes: ninguna entrada choca con
   la regla nueva.
+- **Meta (píxel y ventas) al día con D'CASA, en producción el 2026-12-09 (`a673fe2`).** La política de privacidad ya
+  trae la parte «Anuncios y medición con Meta» (`id="privacidad-meta"`, el texto de D'CASA del 2026-12-05 con los datos
+  de Baby Caleb; última actualización 9 de diciembre de 2026) y el párrafo de cookies ya no dice que no se usan las de
+  publicidad. Con eso la puerta del módulo se abre: el píxel se puede encender con solo poner su número. Comprobado en
+  vivo: `/dcasa/salud` con `a673fe28b294` y `/privacidad` con la sección; `estado_de_meta` dice todo apagado, la clave
+  de Meta «falta» y 0 eventos. CI con staging en verde; subió solo Odoo (Juan no cambió). **Falta del dueño** (pasos en
+  [META_EVENTOS.md](META_EVENTOS.md)): generar el token y guardarlo como secreto `META_CAPI_TOKEN` en GitHub (nunca en
+  el chat) y pedir un redespliegue corto con la misma imagen; verificar el dominio babycaleb.com en Meta; pegar el
+  píxel 1339346164908302 en *Sitio web › Configuración › Meta: píxel y ventas*; mandar el evento de prueba; encender el
+  píxel y «Ventas de la web». El píxel puede ir antes que el token.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
-### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-08; mandan sobre lo de abajo)
+### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-09; mandan sobre lo de abajo)
 
 1. **Hecho:** conocimiento por MCP en producción (a988355) y cargadas el 2026-12-07 las 4 entradas aprobadas («Formas
    de pago» la reescribió el dueño ese día); los tres cuidados de D'CASA (2,000 letras, sin cifras de Socios, los agentes
@@ -448,9 +459,9 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      un saludo puede quedar anotado como pregunta; el contacto con nombre de mueblería; plantillas de Sofía y frases de
      la calculadora a «usted»; el 7 % de ITBMS de `crear_producto`; si se usa el chat de la web (allí sigue «¿se lo
      sumo?»).
-   - **Píxel de Meta (revisado el 2026-12-08, sin programar):** el dueño pidió dejar escrito lo que se enciende a mano
-     y lo que hay que programar; está en [META_EVENTOS.md](META_EVENTOS.md), «Recordatorio del 2026-12-08». Todo
-     sigue apagado; cada punto de programación espera su «sí».
+   - **Píxel de Meta:** la parte de la política está publicada desde el 2026-12-09 (`a673fe2`); lo que falta lo hace el
+     dueño (token como secreto y redespliegue, dominio, número del píxel, evento de prueba, interruptores; ver
+     «Estado»). Los otros puntos de programación de [META_EVENTOS.md](META_EVENTOS.md) esperan su «sí».
    - **Comprobar en producción** que la dirección del sitio (`web.base.url`) sea https: si no, el enlace de la tarjeta
      no sale (el Worker no deja salir uno http).
    - **Lote B** (menús con botones en Telegram, notas de voz del equipo, gastos) y **Lote C** (el seguimiento que propone
