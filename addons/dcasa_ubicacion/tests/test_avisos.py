@@ -133,6 +133,26 @@ class TestPedirUbicacionAlComprar(AvisosCase):
         orden._dcasa_pedir_ubicacion_al_confirmar()
         self.assertEqual(len(self.del_bot(conv)), 1)
 
+    def test_si_el_equipo_le_esta_escribiendo_no_sale_el_enlace_solo(self):
+        """Producción 2026-12-10: «márquela aquí» llegó después de «el motorizado va en camino»."""
+        conv = self.conversacion(id_externo='50761231009')
+        self.configurar_worker()
+        conv.sudo()._crear_mensaje_de_odoo('El motorizado va en camino', usuario=self.vendedora_avisos)
+        orden = self.venta(conv.partner_id)
+        orden.action_confirm()
+        self.assertFalse(self.del_bot(conv).filtered(lambda m: '/u/' in (m.texto or '')), 'no le mandó el enlace')
+        self.assertFalse(self.Enlace.search([('orden_id', '=', orden.id)]))
+        aviso = self.env['dcasa.mensaje'].sudo().search([('conversacion_id', '=', conv.id), ('tipo', '=', 'aviso')],
+                                                         order='id desc', limit=1)
+        self.assertIn(f'{orden.name} va a domicilio', aviso.texto)
+        self.assertIn('el equipo le estaba escribiendo', self.notas(orden))
+        # Se puede pedir a mano igual, y lo escrito hace más de media hora no cuenta.
+        self.assertEqual(orden._dcasa_pedir_ubicacion()['como'], 'chat')
+        self.env.cr.execute("UPDATE dcasa_mensaje SET ts = ts - interval '31 minutes' WHERE conversacion_id = %s",
+                            [conv.id])
+        self.env['dcasa.mensaje'].invalidate_model(['ts'])
+        self.assertFalse(orden._dcasa_equipo_atendiendo(conv))
+
     def test_whatsapp_oficial_solo_dentro_de_las_24_horas(self):
         self.ajustes.canal_whatsapp_cloud = True
         ahora = fields.Datetime.now()

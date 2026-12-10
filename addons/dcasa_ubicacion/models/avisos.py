@@ -29,6 +29,7 @@ Nada de esto hace fallar una venta ni un pago (va en un savepoint; el error qued
 venta). Las coordenadas no salen nunca: ni en los textos, ni en las notas, ni en las actividades, ni en el registro.
 """
 import logging
+from datetime import timedelta
 
 from markupsafe import Markup, escape
 
@@ -44,6 +45,10 @@ from odoo.tools import float_compare
 from ..motor import geo
 
 _logger = logging.getLogger(__name__)
+
+# Si una persona del equipo le escribió a la clienta en este rato, ya está atendiendo la entrega: el enlace del mapa no
+# sale solo al confirmar (el dueño, 2026-12-10: llegó «márquela aquí» después de «el motorizado va en camino»).
+EQUIPO_ATENDIENDO = timedelta(minutes=30)
 
 TIPO_PEDIR_UBICACION = 'dcasa_ubicacion.actividad_pedir_ubicacion'
 GRUPO_VENTAS = 'sales_team.group_sale_salesman'
@@ -279,9 +284,26 @@ class SaleOrderAvisos(models.Model):
                 destino = orden._dcasa_destino()
                 if not destino or destino._dcasa_ubic_confiable():
                     return
+                conv, _motivo = orden._dcasa_conversacion_para_avisar()
+                if conv and orden._dcasa_equipo_atendiendo(conv):
+                    conv._aviso(self.env._(
+                        '📍 La venta %s va a domicilio y la dirección no tiene un punto confiable. No le mandé el '
+                        'enlace del mapa porque el equipo le está escribiendo; si hace falta, pídaselo con «Pedir '
+                        'ubicación» o con Brian.', orden.name))
+                    orden._dcasa_avisos_nota(self.env._(
+                        '📍 No se le pidió el punto en el mapa al confirmar: el equipo le estaba escribiendo a la '
+                        'clienta. Si hace falta, «Pedir ubicación».'))
+                    return
                 orden._dcasa_pedir_ubicacion(automatico=True)
         except Exception:   # noqa: BLE001 — la venta ya se confirmó; pedir la ubicación es un extra
             _logger.exception('Avisos: no se pudo pedir la ubicación de la venta %s.', self.id)
+
+    def _dcasa_equipo_atendiendo(self, conv):
+        """True si una persona del equipo le escribió a la clienta por ese chat hace menos de ``EQUIPO_ATENDIENDO``
+        (desde Odoo o desde el teléfono de la tienda: los dos quedan como mensaje saliente de «vendedora»)."""
+        return bool(self.env['dcasa.mensaje'].sudo().search_count([
+            ('conversacion_id', '=', conv.id), ('tipo', '=', 'mensaje'), ('direccion', '=', 'saliente'),
+            ('autor', '=', 'vendedora'), ('ts', '>=', fields.Datetime.now() - EQUIPO_ATENDIENDO)], limit=1))
 
     def _dcasa_pedir_ubicacion(self, automatico=False):
         """Le pide a la clienta que marque su casa. Devuelve ``{'como', 'canal', 'motivo', 'url_whatsapp'}``:
