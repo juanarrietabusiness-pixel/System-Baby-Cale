@@ -232,8 +232,9 @@ class TestLaQueReemplazaALaCancelada(ComprobanteCase):
         # Se dice en el mismo aviso de Telegram, con los botones otra vez, y en el hilo.
         editados = [c for c in self.api.call_args_list if c.args[0] == 'editMessageText']
         self.assertEqual(len(editados), 2)
-        self.assertIn('No validé nada', editados[0].args[1]['text'])
-        self.assertIn(f'juan:p:{validacion.id}', str(editados[0].args[1]['reply_markup']))
+        self.assertTrue(all('No validé nada' in c.args[1]['text'] for c in editados))
+        (a_caja,) = [c for c in editados if c.args[1]['chat_id'] == '5551001']
+        self.assertIn(f'juan:p:{validacion.id}', str(a_caja.args[1]['reply_markup']), 'quien cobra tiene sus botones')
         self.assertIn('No validé nada', self.conv.mensaje_ids.filtered(lambda m: m.tipo == 'aviso')
                       .sorted('id')[-1].texto)
         # Ya lo vio: al tocar otra vez, se valida esa.

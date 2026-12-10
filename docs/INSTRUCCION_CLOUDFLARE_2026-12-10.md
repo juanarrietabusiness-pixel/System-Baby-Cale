@@ -127,6 +127,12 @@ Ten en cuenta que en la rama `claude/nifty-keller-k8rcmz` de Baby Caleb ya viene
 - arranque de uno en uno;
 - salida limpia ante llaves viejas;
 - detector de «sordo» con reinicio y aviso;
-- tope de memoria y autolimpieza.
+- tope de memoria y autolimpieza;
+- reintento a mano de los mensajes apartados, también por MCP (`reintentar_mensajes_apartados`).
+
+Si ya están desplegados (míralo en `estado_del_whatsapp`), cuenta también las salidas propias del contenedor: el
+código **75** es «llaves sin guardar: releo la sesión» y el **76** es «memoria alta: me limpio». Muchas 76 en pocos
+días, o una 137 aun con el tope, apuntan a pasar a `basic` (lo decide el dueño; ver `docs/JUAN_PUENTE.md`,
+apartados G y H).
 
 Di si lo que encuentres los confirma o si hace falta algo más.

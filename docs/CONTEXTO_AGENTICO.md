@@ -2611,3 +2611,23 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   confirmó a mano a las 12:33, cuando el equipo ya había escrito «el motorizado va en camino».
 - **Las pruebas se corren con el Python del entorno virtual** (`$SP/odoo-venv/bin/python`): el del sistema no tiene
   `babel`. Una factura publicada no deja cambiar su `invoice_date`; en una prueba se cambia por SQL.
+- **Un revisor independiente encontró un fallo grave en el arreglo del mismo día.** «Seguir a la que la reemplazó»
+  tomaba la única venta por cobrar de la clienta, sin ver si venía de la cancelada: podía confirmar, facturar y cobrar
+  otra venta. Ahora la sigue solo si se creó después y su total cuadra (con el de la cancelada o con el monto dicho).
+  Lo que toca dinero pasa por revisión antes de desplegar, aunque las pruebas estén en verde.
+- **Los ayudantes en paralelo se cortan por el mismo límite de uso que la sesión.** El 2026-12-10 los dos se
+  detuvieron a media tarea (error 429). Su trabajo queda en el árbol: se guarda como «A medias» (el gancho de cierre
+  lo pide) y se les escribe con SendMessage para que sigan donde quedaron, en vez de lanzar ayudantes nuevos.
+- **Fallos que son del entorno, no del código, en corridas parciales de `scripts/test.sh`:** «El panel de Bodega no
+  está instalado» (Telegram), las tareas de planilla de la Guía (sin `dcasa_nomina`) y `TestBrianGuia` (sin
+  `dcasa_guia`). Se confirman con la CI completa (`workflow_dispatch` con `desplegar_en=ninguno` sobre la rama), que
+  instala todo.
+- **«Las ventas» no deben llevar el envío en ningún lado.** Además del Inicio, Por día, Comparar, Estadísticas,
+  Brian y Telegram, lo sumaban las ventas atribuidas a Caleb (panel de Juan; arreglado). Siguen sumándolo, a la espera
+  de lo que diga el dueño: el bono por meta (`dcasa_nomina`), la comisión de vendedores (`vend_comision.py`) y el valor
+  del Purchase que se manda a Meta (`dcasa_meta_eventos`). El criterio de «línea de envío» es uno solo: la línea de
+  la venta con `is_delivery` (`dcasa.tablero._lineas_de_envio`).
+- **Lo del puente que solo se ve con WhatsApp de verdad** (los ilegibles reales, cuánto tarda en recuperarse tras
+  una salida 75, la memoria de un día con el tope de 128 MB) se mira en staging y después en `estado_del_whatsapp`.
+  `containerFetch` de `@cloudflare/containers` 0.3.7 **devuelve** un 500/503 cuando el arranque falla, no lanza: un
+  `try/catch` alrededor no lo ve (ver JUAN_PUENTE.md, apartado H).

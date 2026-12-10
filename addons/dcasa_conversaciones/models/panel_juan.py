@@ -411,7 +411,8 @@ class DcasaJuanPanel(models.AbstractModel):
         como del asistente aunque la conversación sea de antes de la ventana o el cliente de la factura sea otro
         contacto (revisión adversarial, 2026-11-03). «Y una persona» no mira quién habló primero.
 
-        Es atribución por conversación, no causalidad. El monto va sin ITBMS. Quien ve solo lo suyo («Cada vendedora ve
+        Es atribución por conversación, no causalidad. El monto va sin ITBMS y sin el envío (es del motorizado, no es
+        venta; el dueño, 2026-12-10). Quien ve solo lo suyo («Cada vendedora ve
         solo sus documentos», ``res.users._dcasa_solo_lo_suyo``) cuenta solo sus facturas y las que no tienen vendedora,
         como en el resto del sistema (la consulta va por SQL y no pasa por las reglas de registro). Los días son de
         Panamá (UTC−5, sin horario de verano).
@@ -419,7 +420,16 @@ class DcasaJuanPanel(models.AbstractModel):
         solo_lo_suyo = self.env.user._dcasa_solo_lo_suyo()
         self.env.cr.execute("""
             WITH f AS (
-                SELECT m.id, m.amount_untaxed_signed AS monto, m.commercial_partner_id AS cliente,
+                -- Sin el envío (el dueño, 2026-12-10: las ventas no se inflan con el delivery): se restan las
+                -- líneas que vienen de una línea de envío de la venta (``is_delivery``, el mismo criterio que
+                -- ``dcasa.tablero._lineas_de_envio``); un envío gratis por promoción ya se compensa en esa suma.
+                SELECT m.id, m.amount_untaxed_signed - COALESCE((
+                           SELECT SUM(-l.balance) FROM account_move_line l
+                            WHERE l.move_id = m.id AND l.display_type = 'product'
+                              AND EXISTS (SELECT 1 FROM sale_order_line_invoice_rel r
+                                            JOIN sale_order_line s ON s.id = r.order_line_id
+                                           WHERE r.invoice_line_id = l.id AND s.is_delivery)), 0) AS monto,
+                       m.commercial_partner_id AS cliente,
                        COALESCE(m.dcasa_origen = 'chatbot', FALSE) AS de_juan,
                        (m.invoice_date - %(ventana)s)::timestamp + interval '5 hours' AS desde,
                        (m.invoice_date + 1)::timestamp + interval '5 hours' AS hasta

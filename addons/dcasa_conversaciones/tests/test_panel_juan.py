@@ -233,6 +233,38 @@ class TestResumen(JuanCase):
         self.assertEqual((r['facturas'], r['monto']), (1, 100.0), 'Sin ITBMS')
         self.assertEqual(pagada.payment_state in ('paid', 'in_payment'), True)
 
+    def test_ventas_atribuidas_van_sin_el_envio(self):
+        """El dueño (2026-12-10): las ventas no se inflan con el delivery. Una venta de $100 con $4 de envío le cuenta
+        $100 al asistente; un envío gratis por promoción (la línea en negativo) no le resta nada a la venta."""
+        conv = self.hablan('50761000001', panama(2026, 10, 7, 9, 0), panama(2026, 10, 7, 9, 1), nombre='Ana')
+        cama = self.env['product.product'].create({'name': 'Zzcama atribuida', 'list_price': 100.0,
+                                                    'taxes_id': [Command.clear()]})
+        envio = self.env['product.product'].create({'name': 'Zzenvío atribuido', 'type': 'service',
+                                                     'list_price': 4.0, 'taxes_id': [Command.clear()]})
+
+        def vender(*lineas_de_envio):
+            orden = self.env['sale.order'].create({'partner_id': conv.partner_id.id, 'order_line': [
+                Command.create({'product_id': cama.id, 'product_uom_qty': 1, 'price_unit': 100.0,
+                                'tax_ids': [Command.clear()]}),
+                *[Command.create({'product_id': envio.id, 'product_uom_qty': 1, 'price_unit': precio,
+                                  'tax_ids': [Command.clear()], 'is_delivery': True})
+                  for precio in lineas_de_envio]]})
+            orden.action_confirm()
+            factura = orden._create_invoices()
+            factura.invoice_date = fields.Date.today()
+            factura.action_post()
+            self.env['account.payment.register'].with_context(
+                active_model='account.move', active_ids=factura.ids,
+            ).create({'payment_date': factura.invoice_date})._create_payments()
+            return factura
+
+        self.assertEqual(vender(4.0).amount_untaxed, 104.0, 'la factura lleva el envío')
+        r = self.panel.resumen('7_dias')['ventas']
+        self.assertEqual((r['facturas'], r['monto']), (1, 100.0), 'al asistente le cuenta la venta, sin el envío')
+        vender(4.0, -4.0)                                                   # envío gratis por promoción
+        r = self.panel.resumen('7_dias')['ventas']
+        self.assertEqual((r['facturas'], r['monto']), (2, 200.0))
+
     def test_una_factura_de_antes_de_que_el_asistente_hablara_no_se_le_atribuye(self):
         conv = self.hablan('50761000001', panama(2026, 10, 9, 9, 0), panama(2026, 10, 9, 9, 1))
         self.factura(conv.partner_id, 100.0, pagar=True, fecha=date(2026, 10, 3))
