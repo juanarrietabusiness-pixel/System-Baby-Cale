@@ -243,7 +243,8 @@ class TestResumen(JuanCase):
                                                      'list_price': 4.0, 'taxes_id': [Command.clear()]})
 
         def vender(*lineas_de_envio):
-            orden = self.env['sale.order'].create({'partner_id': conv.partner_id.id, 'order_line': [
+            orden = self.env['sale.order'].create({'partner_id': conv.partner_id.id, 'user_id': self.vendedora.id,
+                                                   'order_line': [
                 Command.create({'product_id': cama.id, 'product_uom_qty': 1, 'price_unit': 100.0,
                                 'tax_ids': [Command.clear()]}),
                 *[Command.create({'product_id': envio.id, 'product_uom_qty': 1, 'price_unit': precio,
