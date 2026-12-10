@@ -893,7 +893,8 @@ intentos fallidos · `503` sin token configurado o Odoo arrancando · `500` erro
 
 **Odoo → Worker** (`JUAN_WORKER_TOKEN`): `POST /odoo/enviar` (los adjuntos van con URL **firmada de 15 minutos**, ver más
 abajo), `POST /odoo/estado` (al devolver con nota, trae `nota_para_el_bot`), `POST /odoo/seguimiento`, `GET /odoo/salud` y, para la pantalla, `POST /odoo/sugerir`, `GET /odoo/costos`, `GET /odoo/qr`,
-`POST /odoo/reiniciar` y `POST /odoo/desvincular` (ver «Lo que añadió la pantalla OWL»).
+`POST /odoo/reiniciar`, `POST /odoo/desvincular`, `GET /odoo/whatsapp-apartados` y `POST /odoo/reintentar-apartados` (ver «Lo
+que añadió la pantalla OWL»).
 
 **Usuario técnico:** `juan.asistente`, de portal, con el grupo `Juan (asistente de clientes)` y sin ningún grupo interno ni
 contraseña. Solo ve y ejecuta las herramientas de Juan (todas auditadas en *Brian › Acciones* con canal «Juan (clientes)» y la
@@ -981,6 +982,7 @@ tarda bien por debajo de 1 s (probado en las pruebas del módulo).
 | `dcasa.juan.panel.fijar_fuera_del_reparto(usuario_id, fuera, vuelve=None)` · `fijar_modo_reparto(modo)` | **Solo Gerencia** (se exige en el servidor). Saca a una persona del reparto (o la vuelve a meter; `vuelve`: «AAAA-MM-DD», opcional, después de hoy) sin tocar sus permisos, y enciende o apaga el reparto (`manual`, `parejo`, `turnos`). El primero deja nota en el historial de los ajustes; el segundo, el seguimiento del campo. |
 | `dcasa.juan.panel.resumen(periodo)` | Los seis números del Resumen (`hoy`, `7_dias`, `30_dias`, en la hora de Panamá). |
 | `dcasa.juan.panel.costos()` · `conexiones()` · `qr()` · `reiniciar_puente()` · `desvincular_puente()` | **Solo Gerencia** (se exige en el servidor). Hablan con el Worker por `GET /odoo/salud`, `GET /odoo/costos`, `GET /odoo/qr`, `POST /odoo/reiniciar` y `POST /odoo/desvincular`. Sin `JUAN_URL`/`JUAN_WORKER_TOKEN` contestan `configurado: false` («Falta conectar el bot») sin salir a ninguna parte. `qr()` solo deja pasar un PNG en base64 de hasta 200 KB, y **ni el QR ni las claves se escriben en ningún registro**. Reiniciar y desvincular dejan una nota en el historial de los ajustes. |
+| `dcasa.juan.panel.mensajes_apartados()` · `reintentar_apartados()` | **Gerencia o administradores** (como `estado_whatsapp()`). Los mensajes de clientes que el puente apartó (`GET /odoo/whatsapp-apartados`: `{ok, total, vencidos, apartados}`, filtrado campo por campo) y devolverlos a la fila del puente (`POST /odoo/reintentar-apartados`: `{ok, devueltos, vencidos, sin_lugar, quedan_apartados, pendientes, mensaje}`). Reintentar deja nota en el historial de los ajustes solo si devolvió alguno, y con el Worker o el puente caído da un error claro sin anotar nada. La pantalla Conexiones muestra el aviso y el botón «Reintentar los mensajes apartados» solo si hay; Brian/MCP: `reintentar_mensajes_apartados` (2026-12-10). |
 
 **Rutas nuevas del Worker `juan`** (`juan/src/odoo-panel*.ts`; todas con `Authorization: Bearer <JUAN_WORKER_TOKEN>` comparado en tiempo
 constante, respuestas `Cache-Control: no-store`, errores genéricos sin detalles internos):
@@ -993,6 +995,7 @@ constante, respuestas `Cache-Control: no-store`, errores genéricos sin detalles
 | `POST /odoo/buscar-foto` | «Busca con una foto» de la tienda web (`dcasa_buscar_foto`, no la usa esta pantalla): `{mime, base64, tope_mes_usd}` → solo el registro cerrado del lector de imágenes. Su gasto se ve aquí, en Costos de IA, en su propio renglón «Cloudflare: lector de fotos» (con cuántas fotos): lo cobra Cloudflare, así que no suma en «Por pagar a Meta», en el botón «Pagar», en la diferencia con lo que cobró Meta ni en las respuestas (`GET /odoo/costos` lo manda aparte, en `cloudflare`). Ver [CATALOGO.md › Busca con una foto](CATALOGO.md#busca-con-una-foto). |
 | `GET /odoo/qr` | El QR del puente de WhatsApp (data URL PNG) y su estado: `necesita_qr`, `conectado`, `desconectado`, `desvinculada`, `arrancando`, `apagado`. No imprime el QR en logs. |
 | `POST /odoo/reiniciar` · `POST /odoo/desvincular` | Reinicia o cierra la sesión del puente. |
+| `GET /odoo/whatsapp-apartados` · `POST /odoo/reintentar-apartados` | Los mensajes de clientes que el puente apartó tras fallar 5 veces (solo id, minutos, intentos y si venció; nunca el mensaje ni el número) · devolverlos a la fila del puente para que Juan los reciba en orden (idempotente). 2026-12-10. |
 
 **Tareas programadas** (`data/ir_cron_panel.xml`): «Juan: foto diaria del gasto de IA» (04:50 UTC; si el Worker no responde no pasa nada) y «Juan: limpiar archivos subidos y no
 enviados» (07:10 UTC).

@@ -3990,6 +3990,31 @@
    ]
   },
   {
+   "id": "juan-mensajes-apartados",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "tambien": [
+    "administrar"
+   ],
+   "titulo": "Volver a pasarle a Juan los mensajes de WhatsApp que quedaron apartados",
+   "logras": "Si un mensaje de un cliente por WhatsApp no le pudo llegar a Juan después de varios intentos, se aparta para que no trabe a los demás. En Conexiones, dentro de WhatsApp (QR), sale un aviso con cuántos hay y el botón «Reintentar los mensajes apartados»: vuelven a la fila y Juan los recibe en orden en menos de un minuto. Solo Gerencia.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_panel_conexiones"
+   },
+   "nota": "El aviso solo sale cuando hay mensajes apartados. Si el cliente escribió hace más de 2 horas, Juan lo guarda en la conversación sin contestarlo solo: míralo tú. Los de más de 2 días ya no se entregan. También se lo puedes pedir a Brian.",
+   "brian": "Reintenta los mensajes apartados del WhatsApp",
+   "palabras": [
+    "mensajes apartados",
+    "apartados",
+    "reintentar",
+    "mensajes atascados",
+    "mensaje que no llego",
+    "no le llego a juan",
+    "whatsapp",
+    "conexiones"
+   ]
+  },
+  {
    "id": "juan-disponible",
    "categoria": "tienda",
    "grupo": "Conversaciones",

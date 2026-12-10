@@ -64,6 +64,8 @@ const RUTAS: [string, string][] = [
   ["GET", "/odoo/whatsapp-estado"],
   ["POST", "/odoo/reiniciar"],
   ["POST", "/odoo/desvincular"],
+  ["GET", "/odoo/whatsapp-apartados"],
+  ["POST", "/odoo/reintentar-apartados"],
 ];
 
 describe("las rutas del panel piden el token de Odoo", () => {
@@ -94,7 +96,15 @@ describe("las rutas del panel piden el token de Odoo", () => {
     expect(await qr.json<any>()).toMatchObject({ ok: true, estado: "necesita_qr", qr: QR });
     expect((await m.pedir(req("/odoo/reiniciar", "POST", conToken, {}))).status).toBe(200);
     expect((await m.pedir(req("/odoo/desvincular", "POST", conToken, {}))).status).toBe(200);
-    expect(m.llamadasPuente).toEqual(["GET /api/qr", "POST /api/reiniciar", "POST /api/desvincular"]);
+    expect((await m.pedir(req("/odoo/whatsapp-apartados", "GET", conToken))).status).toBe(200);
+    expect((await m.pedir(req("/odoo/reintentar-apartados", "POST", conToken, {}))).status).toBe(200);
+    expect(m.llamadasPuente).toEqual([
+      "GET /api/qr",
+      "POST /api/reiniciar",
+      "POST /api/desvincular",
+      "GET /api/apartados",
+      "POST /api/apartados/reintentar",
+    ]);
     // /sugerir sin clave de IA en este entorno: dice cuál falta (y no se cae).
     const sugerir = await m.pedir(req("/odoo/sugerir", "POST", conToken, { conversacion_id: 1, canal: "whatsapp_qr", mensajes: [{ autor: "cliente", texto: "Hola" }] }));
     expect(sugerir.status).toBe(503);
@@ -104,6 +114,7 @@ describe("las rutas del panel piden el token de Odoo", () => {
     const m = montar();
     expect((await m.pedir(req("/odoo/qr", "POST", conToken, {}))).status).toBe(405);
     expect((await m.pedir(req("/odoo/reiniciar", "GET", conToken))).status).toBe(405);
+    expect((await m.pedir(req("/odoo/reintentar-apartados", "GET", conToken))).status).toBe(405);
     expect((await m.pedir(req("/odoo/costos", "POST", conToken, {}))).status).toBe(405);
     expect((await m.pedir(req("/odoo/sugerir", "GET", conToken))).status).toBe(405);
     expect(m.llamadasPuente).toEqual([]);

@@ -12,6 +12,8 @@
 //   GET  /odoo/whatsapp-estado → la salud del puente de WhatsApp (memoria, procesador, colas, reconexiones, QR)
 //   POST /odoo/reiniciar   → reiniciar el puente de WhatsApp
 //   POST /odoo/desvincular → desvincular el número de WhatsApp
+//   GET  /odoo/whatsapp-apartados → los mensajes de clientes que el puente apartó (solo id, minutos e intentos)
+//   POST /odoo/reintentar-apartados → devolverlos a la cola del puente para que Juan los reciba
 
 import type { Env } from "./env";
 import { manejarBuscarFoto } from "./odoo-panel-buscar-foto";
@@ -45,6 +47,8 @@ export async function rutasDelPanel(ruta: string, req: Request, env: Env, d: Dep
     case "/odoo/whatsapp-estado":
     case "/odoo/reiniciar":
     case "/odoo/desvincular":
+    case "/odoo/whatsapp-apartados":
+    case "/odoo/reintentar-apartados":
       return manejarConexiones(ruta, req, env);
     default:
       return null;

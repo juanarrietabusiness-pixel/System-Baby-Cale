@@ -1,5 +1,6 @@
 // Tipos compartidos entre el Worker (router) y el Durable Object.
 
+import type { ApartadoVisible } from "./almacen";
 import type { ArchivoDeCopia } from "./respaldo";
 import type { Diario } from "./vigilancia";
 
@@ -94,4 +95,15 @@ export interface PuenteStub {
   podar(): Promise<{ borradas: number; conservadas: number; respaldo: { llaves: number; ultimaPodaEn: string | null } }>;
   deshacerPoda(): Promise<{ restauradas: number; podadaEn: string | null }>;
   recifrar(): Promise<{ revisadas: number; recifradas: number }>;
+  /** Los mensajes apartados, sin el mensaje ni quién lo mandó. */
+  apartados(): Promise<ApartadoVisible[]>;
+  /** Devuelve los apartados a la cola de pendientes (a mano). Solo cuentas y una frase. */
+  reintentarApartados(): Promise<{
+    devueltos: number;
+    vencidos: number;
+    sin_lugar: number;
+    quedan_apartados: number;
+    pendientes: number;
+    mensaje: string;
+  }>;
 }

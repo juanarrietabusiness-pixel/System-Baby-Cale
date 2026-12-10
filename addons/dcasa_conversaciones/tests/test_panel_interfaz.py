@@ -1478,10 +1478,54 @@ class TestPantallasDeJuan(PanelUiCase):
 """, url=ACCION_CONEXIONES, login=GERENTE)
         self.assertEqual(len(self.al_worker('/odoo/desvincular')), 1)
 
+    def test_conexiones_reintentar_los_mensajes_apartados(self):
+        """El aviso de los mensajes que el puente apartó (2026-12-10) sale con cuántos y hace cuánto; «Reintentar» pide
+        confirmación, cancelar no hace nada y confirmar llama al Worker una sola vez."""
+        self.rutas[('GET', '/odoo/whatsapp-apartados')] = ({'ok': True, 'total': 2, 'apartados': [
+            {'id': 7, 'llego_hace_min': 40, 'apartado_hace_min': 20, 'intentos': 5, 'vencido': False},
+            {'id': 9, 'llego_hace_min': 3000, 'apartado_hace_min': 2900, 'intentos': 6, 'vencido': True}]}, 200)
+        self.rutas[('POST', '/odoo/reintentar-apartados')] = ({
+            'ok': True, 'devueltos': 1, 'vencidos': 1, 'sin_lugar': 0, 'quedan_apartados': 1, 'pendientes': 1,
+            'mensaje': '1 mensaje(s) volvieron a la fila: Juan los recibe en menos de un minuto.'}, 200)
+        self.navegador("""
+(async () => {
+    const aviso = await esperar(() => aqui(".o_dcj_p_apartados", "quedaron apartados"), "el aviso de los apartados");
+    const texto = aviso.textContent.replace(/\\s+/g, " ");
+    for (const parte of ["2 mensaje(s)", "hace 40 min", "1 ya tienen más de 48 h"]) {
+        if (!texto.includes(parte)) { throw new Error("al aviso le falta «" + parte + "»: " + texto); }
+    }
+    aqui(".o_dcj_p_apartados button", "Reintentar").click();
+    await esperar(() => aqui(".modal .modal-title", "mensajes apartados"), "la confirmación");
+    aqui(".modal-footer button", "Cancelar").click();
+    await esperar(() => !document.querySelector(".modal"), "cerrar la confirmación");
+    await pausa(300);
+    aqui(".o_dcj_p_apartados button", "Reintentar").click();
+    await esperar(() => aqui(".modal .modal-title", "mensajes apartados"), "la confirmación otra vez");
+    aqui(".modal-footer button", "Reintentar").click();
+    await esperar(() => aqui(".o_notification", "volvieron a la fila"), "el aviso de que volvieron a la fila");
+    console.log("test successful");
+})().catch((e) => console.error(e.message || e));
+""", url=ACCION_CONEXIONES, login=GERENTE)
+        self.assertEqual(len(self.al_worker('/odoo/reintentar-apartados')), 1, 'cancelar no reintenta; confirmar, una vez')
+
+    def test_conexiones_sin_apartados_no_hay_aviso_ni_boton(self):
+        self.rutas[('GET', '/odoo/whatsapp-apartados')] = ({'ok': True, 'total': 0, 'apartados': []}, 200)
+        self.navegador("""
+(async () => {
+    await esperar(() => document.querySelector(".o_dcj_p_acciones"), "las acciones de WhatsApp");
+    await pausa(500);
+    if (document.querySelector(".o_dcj_p_apartados")) { throw new Error("sin apartados no hay aviso"); }
+    console.log("test successful");
+})().catch((e) => console.error(e.message || e));
+""", url=ACCION_CONEXIONES, login=GERENTE)
+        self.assertTrue(self.al_worker('/odoo/whatsapp-apartados', 'GET'))
+        self.assertEqual(self.al_worker('/odoo/reintentar-apartados'), [])
+
     def test_conexiones_y_costos_no_son_para_una_vendedora(self):
         """Los menús de gerencia no aparecen y el servidor tampoco contesta."""
         panel = self.env['dcasa.juan.panel'].with_user(self.vendedora)
-        for metodo in ('costos', 'conexiones', 'qr', 'reiniciar_puente', 'desvincular_puente'):
+        for metodo in ('costos', 'conexiones', 'qr', 'reiniciar_puente', 'desvincular_puente', 'mensajes_apartados',
+                       'reintentar_apartados'):
             with self.subTest(metodo=metodo), self.assertRaises(AccessError):
                 getattr(panel, metodo)()
 

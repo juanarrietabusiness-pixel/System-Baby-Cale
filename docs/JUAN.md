@@ -178,6 +178,14 @@ Meta). El par es único.
      Juan (ver «Gasto de IA»).
    * `GET /odoo/qr` — `{ok, estado, qr?, edad_s?}`; `qr` es un data URL PNG. Nunca se imprime en logs.
    * `POST /odoo/reiniciar` y `POST /odoo/desvincular` — acciones sobre el puente de WhatsApp (Odoo siempre pide confirmación).
+   * `GET /odoo/whatsapp-apartados` — los mensajes de clientes que el puente **apartó** tras fallar 5 veces (puente
+     `GET /api/apartados`): `{ok, total, apartados:[{id, llego_hace_min, apartado_hace_min, intentos, vencido}]}`, campo por
+     campo; nunca el mensaje ni el número.
+   * `POST /odoo/reintentar-apartados` — los devuelve a la fila del puente (`POST /api/apartados/reintentar`) para que Juan
+     los reciba en orden en la próxima vuelta: `{ok, devueltos, vencidos, sin_lugar, quedan_apartados, pendientes, mensaje}`.
+     Idempotente. Un mensaje que llega a Juan más de 2 h después de escrito se guarda sin contestarlo solo
+     (`MENSAJE_VENCIDO_MS`). Odoo: botón «Reintentar los mensajes apartados» en Conexiones y Brian/MCP
+     `reintentar_mensajes_apartados` (2026-12-10).
 
 ### Lo que se reforzó con la auditoría de la ronda 8 (`docs/auditoria/ronda8/crm-juan-brian.md`)
 
@@ -1046,8 +1054,9 @@ Un despliegue nuevo **nunca borra** lo que pegaste en el panel (secretos ni vari
 La versión con más detalle (con staging, tope, estado de la IA y avisos) está en
 `GET /odoo/salud`, que pide `Authorization: Bearer <JUAN_WORKER_TOKEN>`.
 
-La pantalla de Odoo usa además `POST /odoo/sugerir`, `POST /odoo/resumir`, `POST /odoo/revisar` (la guardia de salida para los agentes de IA, sin IA), `POST /odoo/embeber` (huellas de significado, con Workers AI; sin el binding `AI` contesta 503), `POST /odoo/buscar-foto` («Busca con una foto» de la tienda), `GET /odoo/costos`, `GET /odoo/qr`, `POST /odoo/reiniciar` y
-`POST /odoo/desvincular` (`juan/src/odoo-panel*.ts`), con el mismo token. Ninguna imprime el QR ni una clave en los logs, y los errores
+La pantalla de Odoo usa además `POST /odoo/sugerir`, `POST /odoo/resumir`, `POST /odoo/revisar` (la guardia de salida para los agentes de IA, sin IA), `POST /odoo/embeber` (huellas de significado, con Workers AI; sin el binding `AI` contesta 503), `POST /odoo/buscar-foto` («Busca con una foto» de la tienda), `GET /odoo/costos`, `GET /odoo/qr`, `POST /odoo/reiniciar`,
+`POST /odoo/desvincular`, `GET /odoo/whatsapp-estado`, `GET /odoo/whatsapp-apartados` y `POST /odoo/reintentar-apartados`
+(`juan/src/odoo-panel*.ts`), con el mismo token. Ninguna imprime el QR ni una clave en los logs, y los errores
 llegan a Odoo con un texto genérico (sin detalles internos).
 
 ## 5. Qué secreto, en qué Worker, para qué

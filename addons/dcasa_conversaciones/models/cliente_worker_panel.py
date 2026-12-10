@@ -12,6 +12,9 @@ Rutas del Worker (``juan/src/odoo-panel*.ts``), todas con ``Authorization: Beare
   números y palabras cortas; ni el QR, ni claves, ni la sesión).
 * ``POST /odoo/reiniciar``  — reinicia el puente de WhatsApp.
 * ``POST /odoo/desvincular``— desvincula el número de WhatsApp (hay que escanear otro QR).
+* ``GET  /odoo/whatsapp-apartados`` — los mensajes de clientes que el puente apartó tras fallar 5 veces (solo id,
+  minutos e intentos; nunca el mensaje ni el número).
+* ``POST /odoo/reintentar-apartados`` — los devuelve a la cola del puente para que Juan los reciba (idempotente).
 * ``POST /odoo/olvidar``    — el Worker borra su copia de trabajo de UNA conversación (cuando Odoo la elimina).
 
 Igual que ``cliente_worker.py``: nada lanza excepciones por culpa de la red. ``_pedir`` devuelve SIEMPRE el cuerpo que
@@ -170,6 +173,16 @@ class JuanClientePanel(models.AbstractModel):
     @api.model
     def desvincular_puente(self):
         return self._pedir('POST', '/odoo/desvincular', {})
+
+    @api.private
+    @api.model
+    def apartados_whatsapp(self):
+        return self._pedir('GET', '/odoo/whatsapp-apartados')
+
+    @api.private
+    @api.model
+    def reintentar_apartados(self):
+        return self._pedir('POST', '/odoo/reintentar-apartados', {})
 
     @api.private
     @api.model

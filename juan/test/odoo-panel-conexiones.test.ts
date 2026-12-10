@@ -370,3 +370,75 @@ describe("POST /odoo/reiniciar y /odoo/desvincular", () => {
     }
   });
 });
+
+describe("los mensajes apartados del puente (2026-12-10): verlos y reintentarlos a mano", () => {
+  it("GET /odoo/whatsapp-apartados: solo id, minutos, intentos y si venció; nada que el puente mande de más", async () => {
+    const p = puenteFalso(() =>
+      jsonRes({
+        ok: true,
+        total: 2,
+        apartados: [
+          { id: 7, llego_hace_min: 40, apartado_hace_min: 20, intentos: 5, vencido: false, texto: "dato de clienta", de: "50760001111" },
+          { id: 9, llego_hace_min: 3000, apartado_hace_min: 2900, intentos: 6, vencido: true },
+          "basura",
+        ],
+      }),
+    );
+    const res = await pedir("/odoo/whatsapp-apartados", "GET", envCon(p.fetcher));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const j = await res.json<any>();
+    expect(j).toEqual({
+      ok: true,
+      total: 2,
+      apartados: [
+        { id: 7, llego_hace_min: 40, apartado_hace_min: 20, intentos: 5, vencido: false },
+        { id: 9, llego_hace_min: 3000, apartado_hace_min: 2900, intentos: 6, vencido: true },
+      ],
+    });
+    expect(JSON.stringify(j)).not.toMatch(/dato de clienta|50760001111/);
+    expect(p.llamadas.map((l) => [l.metodo, new URL(l.url).pathname])).toEqual([["GET", "/api/apartados"]]);
+    expect(p.llamadas[0].cabeceras["x-wa-token-b64"]).toBe(tokenParaCabecera(WA_TOKEN));
+  });
+
+  it("un puente viejo (sin la ruta) o caído: 502/504 sin repetir lo que contestó", async () => {
+    const viejo = puenteFalso(() => jsonRes({ error: "no existe" }, 404));
+    const r = await pedir("/odoo/whatsapp-apartados", "GET", envCon(viejo.fetcher));
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ ok: false, error: "El puente respondió 404." });
+    const colgado = puenteFalso(() => "colgado");
+    vi.useFakeTimers();
+    const pendiente = pedir("/odoo/reintentar-apartados", "POST", envCon(colgado.fetcher));
+    await vi.advanceTimersByTimeAsync(8100);
+    expect((await pendiente).status).toBe(504);
+  });
+
+  it("POST /odoo/reintentar-apartados le pide al puente /api/apartados/reintentar y pasa solo las cuentas", async () => {
+    const leer = espiarRegistros();
+    const p = puenteFalso(() =>
+      jsonRes({ ok: true, devueltos: 2, vencidos: 1, sin_lugar: 0, quedan_apartados: 1, pendientes: 2, mensaje: "2 mensaje(s) volvieron a la fila.", cuerpo: "dato de clienta" }),
+    );
+    const res = await pedir("/odoo/reintentar-apartados", "POST", envCon(p.fetcher));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, devueltos: 2, vencidos: 1, sin_lugar: 0, quedan_apartados: 1, pendientes: 2, mensaje: "2 mensaje(s) volvieron a la fila." });
+    expect(p.llamadas.map((l) => [l.metodo, new URL(l.url).pathname])).toEqual([["POST", "/api/apartados/reintentar"]]);
+    expect(leer()).not.toContain("dato de clienta");
+  });
+
+  it("cada una con su método: un GET no reintenta nada", async () => {
+    const p = puenteFalso(() => jsonRes({ ok: true }));
+    for (const metodo of ["GET", "PUT", "DELETE"]) expect((await pedir("/odoo/reintentar-apartados", metodo, envCon(p.fetcher))).status).toBe(405);
+    for (const metodo of ["POST", "PUT"]) expect((await pedir("/odoo/whatsapp-apartados", metodo, envCon(p.fetcher))).status).toBe(405);
+    expect(p.llamadas).toHaveLength(0);
+  });
+
+  it("si el puente dice que no, se dice por qué (texto corto) con 502; sin puente, 503", async () => {
+    const p = puenteFalso(() => jsonRes({ error: "El puente todavía no está configurado." }, 503));
+    const res = await pedir("/odoo/reintentar-apartados", "POST", envCon(p.fetcher));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ ok: false, error: "El puente respondió 503: El puente todavía no está configurado." });
+    const sin = await pedir("/odoo/reintentar-apartados", "POST", {} as Env);
+    expect(sin.status).toBe(503);
+    expect((await sin.json<any>()).faltan).toEqual(["PUENTE", "WA_TOKEN"]);
+  });
+});

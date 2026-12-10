@@ -16,7 +16,8 @@
 //   wa_prekeys_podadas  respaldo (cifrado) de las pre-keys que se podaron; se puede deshacer
 //   wa_lectura     mensajes que llegaron y NO se pudieron abrir, y los entregados a Juan, minuto a
 //                  minuto (solo cuentas): el detector de «conectado pero sordo» (src/sordera.ts)
-//   wa_apartados   pendientes que fallaron tantas veces que se apartaron para no tapar la cola
+//   wa_apartados   pendientes que fallaron tantas veces que se apartaron para no tapar la cola (se
+//                  devuelven a la cola solo a mano: `POST /api/apartados/reintentar`)
 //   wa_envios_hechos  el resultado de cada `id_envio` reciente: el mismo pedido repetido no se reenvía
 //
 // El acceso al SQL va por una interfaz mínima (`SqlLike`) para poder probarlo con el
@@ -70,6 +71,16 @@ export const PENDIENTES_MAX = 500;
  * otro pedido (la vendedora lo volvió a mandar a propósito).
  */
 export const ENVIO_HECHO_MS = 15 * 60_000;
+
+/** Un mensaje apartado tal como se puede mostrar: sin el mensaje ni quién lo mandó (ver `listarApartados`). */
+export interface ApartadoVisible {
+  id: number;
+  llego_hace_min: number;
+  apartado_hace_min: number;
+  intentos: number;
+  /** Llegó hace más de 48 h: ya no vuelve a la cola (y la poda lo borra). */
+  vencido: boolean;
+}
 
 export interface FilaCruda {
   clave: string;
@@ -738,6 +749,63 @@ export function crearAlmacen({ sql, transaccion, cifrador, ahora }: DepsAlmacen)
     return filas<{ n: number }>("SELECT COUNT(*) AS n FROM wa_apartados")[0].n;
   }
 
+  /**
+   * Los apartados como se pueden mostrar (`GET /api/apartados`): solo el id, cuánto hace que llegaron y que se apartaron,
+   * cuántas veces fallaron y si ya pasaron las 48 h de la cola. NUNCA el mensaje (sigue cifrado) ni quién lo mandó.
+   */
+  function listarApartados(): ApartadoVisible[] {
+    const t = ahora();
+    const minutos = (desde: number) => Math.max(0, Math.floor((t - desde) / 60_000));
+    return filas<{ id: number; creado_en: number; intentos: number; apartado_en: number }>(
+      "SELECT id, creado_en, intentos, apartado_en FROM wa_apartados ORDER BY id",
+    ).map((f) => ({
+      id: Number(f.id),
+      llego_hace_min: minutos(Number(f.creado_en)),
+      apartado_hace_min: minutos(Number(f.apartado_en)),
+      intentos: Number(f.intentos),
+      vencido: Number(f.creado_en) < t - PENDIENTE_MAX_MS,
+    }));
+  }
+
+  /**
+   * Reintentar a mano (2026-12-10, `POST /api/apartados/reintentar`): los apartados vuelven a la cola de pendientes con su
+   * MISMO id —así van primero, en el orden en que llegaron— y con los intentos en cero; la vigilancia se los entrega a Juan
+   * como a cualquier pendiente. Siguen cifrados: aquí no se abre nada. Los que llegaron hace más de 48 h no vuelven (la cola
+   * tampoco los guardaría) y se quedan hasta la poda; si la cola está llena, los que no caben se quedan apartados.
+   * Idempotente: otra llamada ya no encuentra nada que devolver.
+   */
+  function devolverApartados(): { devueltos: number; vencidos: number; sinLugar: number } {
+    const t = ahora();
+    let devueltos = 0;
+    let vencidos = 0;
+    let sinLugar = 0;
+    transaccion(() => {
+      let lugar = Math.max(0, PENDIENTES_MAX - contarPendientes());
+      for (const a of filas<{ id: number; creado_en: number }>("SELECT id, creado_en FROM wa_apartados ORDER BY id")) {
+        if (Number(a.creado_en) < t - PENDIENTE_MAX_MS) {
+          vencidos += 1;
+          continue;
+        }
+        if (lugar <= 0) {
+          sinLugar += 1;
+          continue;
+        }
+        // Los ids de wa_pendientes no se reusan (AUTOINCREMENT): uno igual en la cola sería este mismo mensaje.
+        if (!filas("SELECT id FROM wa_pendientes WHERE id = ?", a.id).length) {
+          sql.exec(
+            `INSERT INTO wa_pendientes (id, creado_en, intentos, cuerpo)
+               SELECT id, creado_en, 0, cuerpo FROM wa_apartados WHERE id = ?`,
+            a.id,
+          );
+          lugar -= 1;
+        }
+        sql.exec("DELETE FROM wa_apartados WHERE id = ?", a.id);
+        devueltos += 1;
+      }
+    });
+    return { devueltos, vencidos, sinLugar };
+  }
+
   // ── Envíos ya hechos (idempotencia por `id_envio`) ───────────────────────
 
   /** El resultado guardado de ese `id_envio`, si es de hace menos de `ENVIO_HECHO_MS`. */
@@ -804,6 +872,8 @@ export function crearAlmacen({ sql, transaccion, cifrador, ahora }: DepsAlmacen)
     fallarPendiente,
     apartarPendientes,
     contarApartados,
+    listarApartados,
+    devolverApartados,
     anotarLectura,
     lecturaDesde,
     envioHecho,

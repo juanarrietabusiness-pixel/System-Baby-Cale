@@ -125,6 +125,10 @@ class DcasaPagoValidacion(models.Model):
     origen = fields.Selection(ORIGENES, 'Desde', readonly=True)
     resultado = fields.Text('Qué se hizo', readonly=True)
     correo = fields.Selection(CORREO, 'Correo', readonly=True)
+    reemplazo_propuesto_id = fields.Many2one(
+        'sale.order', 'La que parece reemplazar a la cancelada', readonly=True, ondelete='set null',
+        help='La cotización se canceló y la que parece reemplazarla no cuadra con ella: se dijo en el aviso y, si la '
+             'persona vuelve a tocar «Pago correcto» con esta misma, se valida esta.')
 
     _una_pendiente_por_conversacion = models.UniqueIndex(
         "(conversacion_id) WHERE estado = 'pendiente'", 'Esa conversación ya tiene un comprobante por validar.')
@@ -350,29 +354,72 @@ class DcasaPagoValidacion(models.Model):
     # ✅ Pago correcto
     # ------------------------------------------------------------------
 
-    def _seguir_a_la_que_la_reemplazo(self):
-        """Si la cotización del aviso se canceló (el asistente la cambió por otra: otra talla, otro producto), el
-        comprobante sigue a la que la reemplazó: la venta por cobrar de esa clienta, si es una sola (producción,
-        2026-12-10: S00065 cancelada y S00066 nueva; «Pago correcto» no pudo y nadie mandó el comprobante). Devuelve
-        la línea que lo explica, o ``''``."""
+    def _la_que_la_reemplazo(self, monto=None):
+        """Si la cotización del aviso se canceló (el asistente la cambió por otra: otra talla, otro producto), ¿cuál la
+        reemplazó y se puede seguir sola? ``(nueva, sigue)``; ``nueva`` vacía si no hay ninguna. Nunca escribe nada.
+
+        Producción, 2026-12-10: S00065 cancelada y S00066 nueva; «Pago correcto» no pudo y nadie mandó el comprobante.
+        Pero la venta por cobrar de la clienta puede ser OTRA compra sin pagar: solo se sigue sola la que se creó
+        DESPUÉS de la cancelada y por el MISMO total (o por el monto que dijo la persona). Si no cuadra, solo se sigue
+        cuando la persona ya la vio en el aviso (``reemplazo_propuesto_id``) y vuelve a tocar «Pago correcto»."""
+        self.ensure_one()
         validacion = self.sudo()
+        Orden = self.env['sale.order'].sudo()
         vieja = validacion.orden_id
         if not vieja or vieja.state != 'cancel' or not validacion.conversacion_id:
-            return ''
+            return Orden, False
         nueva, _otras = self._orden_probable(validacion.conversacion_id)
-        if not nueva or nueva == vieja:
-            return ''
-        validacion.orden_id = nueva
-        return self.env._('• %(vieja)s se había cancelado: validé la que la reemplazó, %(nueva)s.',
-                          vieja=vieja.name, nueva=nueva.name)
+        if not nueva or nueva == vieja or nueva.id < vieja.id:
+            return Orden, False   # una de antes de la cancelada no es la que la reemplazó
+        total = self._total_a_facturar(nueva)[0]
+        moneda_nueva = nueva.currency_id
+        cuadra = not moneda_nueva.compare_amounts(total, self._total_a_facturar(vieja)[0]) or (
+            monto is not None and not moneda_nueva.compare_amounts(monto, total))
+        return nueva, bool(cuadra or validacion.reemplazo_propuesto_id == nueva)
+
+    def _texto_de_la_que_no_cuadra(self, nueva, monto=None):
+        """Lo que se dice cuando la que parece reemplazar a la cancelada no cuadra: no se valida nada."""
+        self.ensure_one()
+        vieja = self.sudo().orden_id
+        dicho = self.env._(' ni con los %s que dijiste', moneda(monto)) if monto is not None else ''
+        return armar(
+            self.env._('⚠️ No validé nada: %(vieja)s se canceló y la que parece reemplazarla, %(nueva)s, es por '
+                       '%(total)s; no cuadra con los %(antes)s de %(vieja)s%(dicho)s.',
+                       vieja=vieja.name, nueva=nueva.name, total=moneda(self._total_a_facturar(nueva)[0]),
+                       antes=moneda(self._total_a_facturar(vieja)[0]), dicho=dicho),
+            self.env._('Revisa que el pago sea de %s y, si es esa, vuelve a tocar «✅ Pago correcto» (o pídeselo otra '
+                       'vez a Brian): entonces se valida esa.', nueva.name))
+
+    def _proponer_la_que_la_reemplazo(self, nueva, monto=None):
+        """La que parece reemplazar a la cancelada no cuadra: no se toca la contabilidad. Se anota cuál es, se dice en
+        el aviso (Telegram, con sus botones otra vez, y la pantalla) y el comprobante sigue esperando."""
+        self.ensure_one()
+        validacion = self.sudo()
+        texto = self._texto_de_la_que_no_cuadra(nueva, monto)
+        validacion.reemplazo_propuesto_id = nueva
+        validacion._editar_telegram(texto, quitar_botones=False)
+        conv = validacion.conversacion_id
+        if conv:
+            conv._notificar_panel('mensaje', conv._aviso(texto[:2000]))
+        return {'ok': False, 'estado': 'pendiente', 'texto': texto, 'venta': validacion.orden_id.name,
+                'propuesta': nueva.name}
 
     def _pago_correcto(self, origen, forma_pago=None, monto=None):
         self.ensure_one()
-        lineas = [linea for linea in [self._seguir_a_la_que_la_reemplazo()] if linea]
-        orden = self.sudo().orden_id.with_env(self.env)
+        nueva, sigue = self._la_que_la_reemplazo(monto)
+        if nueva and not sigue:
+            return self._proponer_la_que_la_reemplazo(nueva, monto)
+        lineas = []
+        orden = (nueva if sigue else self.sudo().orden_id).with_env(self.env)
         if not orden:
             raise UserError(self._texto_de_la_venta())
         with self.env.cr.savepoint():
+            if sigue:
+                # Aquí dentro: si algo falla al facturar, el comprobante sigue con la cancelada (como estaba).
+                vieja = self.sudo().orden_id
+                self.sudo().write({'orden_id': nueva.id, 'reemplazo_propuesto_id': False})
+                lineas.append(self.env._('• %(vieja)s se había cancelado: validé la que la reemplazó, %(nueva)s.',
+                                         vieja=vieja.name, nueva=nueva.name))
             factura, pasos = self._facturar_y_cobrar(orden, forma_pago)
         if pasos == 'ya_pagada':
             # Ya la facturó y cobró una persona por otro lado: no se repite nada, pero si la clienta todavía no tiene

@@ -37,6 +37,8 @@ function stubFalso(sobre: Partial<Record<keyof PuenteStub, any>> = {}) {
     podar: f({ borradas: 1, conservadas: 1000 }),
     deshacerPoda: f({ restauradas: 1, podadaEn: "2026-11-24T19:00:00.000Z" }),
     recifrar: f({ revisadas: 2, recifradas: 2 }),
+    apartados: f([{ id: 4, llego_hace_min: 30, apartado_hace_min: 12, intentos: 5, vencido: false }]),
+    reintentarApartados: f({ devueltos: 1, vencidos: 0, sin_lugar: 0, quedan_apartados: 0, pendientes: 1, mensaje: "1 mensaje(s) volvieron a la fila." }),
     ...sobre,
   };
   return stub as unknown as PuenteStub & Record<string, ReturnType<typeof vi.fn>>;
@@ -124,6 +126,8 @@ describe("autenticación de /api/* (WA_TOKEN, en tiempo constante)", () => {
     ["POST", "/api/podar"],
     ["POST", "/api/podar/deshacer"],
     ["POST", "/api/recifrar"],
+    ["GET", "/api/apartados"],
+    ["POST", "/api/apartados/reintentar"],
   ];
 
   it.each(rutas)("%s %s sin token → 401, y nada llega al Durable Object", async (metodo, ruta) => {
@@ -290,6 +294,21 @@ describe("/api/*: lo que ve Juan", () => {
     expect(await cuerpo(await api(envBase(), stub, "/api/podar", { method: "POST" }))).toMatchObject({ borradas: 1 });
     expect(await cuerpo(await api(envBase(), stub, "/api/podar/deshacer", { method: "POST" }))).toMatchObject({ ok: true, restauradas: 1 });
     expect(await cuerpo(await api(envBase(), stub, "/api/recifrar", { method: "POST" }))).toMatchObject({ recifradas: 2 });
+  });
+
+  it("apartados: verlos (sin el mensaje) y reintentarlos a mano, cada uno con su método", async () => {
+    const stub = stubFalso();
+    const lista = await cuerpo(await api(envBase(), stub, "/api/apartados"));
+    expect(lista).toEqual({ ok: true, total: 1, apartados: [{ id: 4, llego_hace_min: 30, apartado_hace_min: 12, intentos: 5, vencido: false }] });
+    const r = await api(envBase(), stub, "/api/apartados/reintentar", { method: "POST" });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await cuerpo(r)).toMatchObject({ ok: true, devueltos: 1, quedan_apartados: 0, pendientes: 1 });
+    expect(stub.reintentarApartados).toHaveBeenCalledTimes(1);
+    // Un GET no reintenta nada, ni un POST lista.
+    expect((await api(envBase(), stub, "/api/apartados/reintentar")).status).toBe(404);
+    expect((await api(envBase(), stub, "/api/apartados", { method: "POST" })).status).toBe(404);
+    expect(stub.reintentarApartados).toHaveBeenCalledTimes(1);
   });
 });
 

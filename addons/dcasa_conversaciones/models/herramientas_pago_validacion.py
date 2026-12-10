@@ -131,15 +131,45 @@ class BrianPoliticaPagoValidacion(models.AbstractModel):
             conv = self.env['dcasa.conversacion']._de_la_venta(orden)
         return orden.sudo(), conv
 
+    def _validacion_de_la_cancelada(self, orden, conv):
+        """El comprobante que espera con esa venta (la misma búsqueda que ``_para``, sin crear nada)."""
+        Validacion = self.env['dcasa.pago.validacion'].sudo()
+        pendiente = Validacion.search([('orden_id', '=', orden.id), ('estado', '=', 'pendiente')], limit=1)
+        if not pendiente and conv:
+            pendiente = conv._validacion_pendiente()
+        return pendiente if pendiente.orden_id == orden else Validacion
+
     def _resumir_validar_pago_y_facturar(self, argumentos):
         """La tarjeta: qué venta, cuánto se factura (productos y envío), con qué se registra y, si el monto dicho no es
-        el total, el aviso claro."""
+        el total, el aviso claro. Si la venta se canceló, la que la reemplazó (la que se validaría) o, si no cuadra,
+        que no se validará nada."""
         orden, conv = self._resumen_de_la_venta(argumentos)
         if not orden:
             return None
+        antes = []
+        if orden.state == 'cancel':
+            validacion = self._validacion_de_la_cancelada(orden, conv)
+            if validacion:
+                monto = argumentos.get('monto')
+                monto = monto if isinstance(monto, (int, float)) and not isinstance(monto, bool) else None
+                nueva, sigue = validacion._la_que_la_reemplazo(monto)
+                if nueva and not sigue:
+                    Validacion = self.env['dcasa.pago.validacion']
+                    dicho = f' ni con los {moneda(monto)} que dijiste' if monto is not None else ''
+                    return '\n'.join([
+                        f'⚠️ {orden.name} se canceló y la que parece reemplazarla, {nueva.name}, es por '
+                        f'{moneda(Validacion._total_a_facturar(nueva)[0])}: no cuadra con los '
+                        f'{moneda(Validacion._total_a_facturar(orden)[0])} de {orden.name}{dicho}.',
+                        '• Al confirmar NO se factura ni se cobra nada: se anota en el aviso del comprobante, que '
+                        'sigue esperando.',
+                        f'• Si el pago es de {nueva.name}, pídelo otra vez (o toca «✅ Pago correcto»): entonces se '
+                        'valida esa.'])
+                if nueva:
+                    antes.append(f'{orden.name} se canceló: se valida la que la reemplazó, {nueva.name}.')
+                    orden = nueva
         total, envio = self.env['dcasa.pago.validacion']._total_a_facturar(orden)
         forma = argumentos.get('forma_pago') or 'Yappy'
-        lineas = [f'Validar el pago de {orden.name} ({orden.partner_id.display_name}).',
+        lineas = antes + [f'Validar el pago de {orden.name} ({orden.partner_id.display_name}).',
                   '• Confirmar la venta si es cotización, facturarla desde la venta y publicar la factura.',
                   f'• Se facturan {moneda(total)}' + (f' (con el envío de {moneda(envio)}).' if envio else '.'),
                   f'• Registrar el pago de {moneda(total)} por {forma}.',

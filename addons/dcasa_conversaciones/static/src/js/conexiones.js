@@ -1,6 +1,7 @@
 /**
  * «Conexiones»: el estado en vivo de cada canal, el QR para vincular WhatsApp, reiniciar / desvincular el puente (con
- * confirmación) y qué NOMBRES de claves faltan. Nunca se muestra el valor de una clave. El QR no se escribe en la consola
+ * confirmación), reintentar los mensajes de clientes que el puente apartó (2026-12-10; solo aparece si hay) y qué NOMBRES
+ * de claves faltan. Nunca se muestra el valor de una clave. El QR no se escribe en la consola
  * ni se guarda: viaja de Odoo a esta pantalla y se pinta como imagen.
  */
 import { Component, onMounted, onWillUnmount, useState } from "@odoo/owl";
@@ -48,7 +49,9 @@ export class ConexionesJuan extends Component {
             cargando: true,
             error: null,
             qr: { visible: false, cargando: false, imagen: null, estado: null, mensaje: null, desde: 0, vence: null, restante: null },
-            trabajando: null, // "reiniciar" | "desvincular"
+            trabajando: null, // "reiniciar" | "desvincular" | "reintentar"
+            // Los mensajes de clientes que el puente apartó: solo cuántos y hace cuánto (nunca el mensaje ni el número).
+            apartados: null,
         });
         onMounted(() => {
             this.cargar();
@@ -74,6 +77,7 @@ export class ConexionesJuan extends Component {
             const datos = await (silencioso ? this.orm.silent : this.orm).call("dcasa.juan.panel", "conexiones", []);
             this.state.datos = datos;
             this.state.error = null;
+            await this.cargarApartados(datos);
         } catch (error) {
             if (!silencioso) {
                 this.state.error = mensajeDeError(error);
@@ -81,6 +85,34 @@ export class ConexionesJuan extends Component {
         } finally {
             this.state.cargando = false;
         }
+    }
+
+    /** Los apartados del puente, solo si el WhatsApp por QR está prendido. Si no se pueden leer, no se muestra nada. */
+    async cargarApartados(datos) {
+        const qr = (datos?.canales || []).find((c) => c.id === "whatsapp_qr");
+        if (!datos?.ok || !qr?.activo || !qr?.configurado) {
+            this.state.apartados = null;
+            return;
+        }
+        try {
+            const r = await this.orm.silent.call("dcasa.juan.panel", "mensajes_apartados", []);
+            this.state.apartados = r.ok && r.total > 0 ? r : null;
+        } catch {
+            this.state.apartados = null;
+        }
+    }
+
+    /** «Llegaron hace…»: del más viejo que todavía se puede entregar. */
+    get textoDeApartados() {
+        const a = this.state.apartados;
+        if (!a) {
+            return "";
+        }
+        const vigentes = a.apartados.filter((x) => !x.vencido && typeof x.llego_hace_min === "number");
+        const viejo = vigentes.length ? Math.max(...vigentes.map((x) => x.llego_hace_min)) : null;
+        const hace = viejo === null ? "" : viejo < 120 ? ` El más viejo llegó hace ${viejo} min.` : ` El más viejo llegó hace ${Math.floor(viejo / 60)} h.`;
+        const vencidos = a.vencidos ? ` ${a.vencidos} ya tienen más de 48 h y no se entregan.` : "";
+        return `${a.total} mensaje(s) de clientes no se pudieron entregar a Juan tras varios intentos y quedaron apartados.${hace}${vencidos}`;
     }
 
     /** Cómo se ve cada canal: una palabra + un ícono (nunca solo color). */
@@ -217,11 +249,22 @@ export class ConexionesJuan extends Component {
         });
     }
 
+    confirmarReintentar() {
+        this.dialog.add(ConfirmationDialog, {
+            title: "¿Volver a pasarle a Juan los mensajes apartados?",
+            body: "Vuelven a la fila y Juan los recibe en orden en menos de un minuto. Si el cliente escribió hace menos de 2 horas, Juan le contesta como siempre; si fue hace más, lo guarda en la conversación sin contestarlo solo. Si vuelven a fallar, se apartan otra vez.",
+            confirmLabel: "Reintentar",
+            cancelLabel: "Cancelar",
+            confirm: () => this.accion("reintentar", "reintentar_apartados", (r) => r.mensaje || "Listo."),
+            cancel: () => {},
+        });
+    }
+
     async accion(clave, metodo, exito) {
         this.state.trabajando = clave;
         try {
-            await this.orm.call("dcasa.juan.panel", metodo, []);
-            this.notification.add(exito, { type: "success" });
+            const r = await this.orm.call("dcasa.juan.panel", metodo, []);
+            this.notification.add(typeof exito === "function" ? exito(r || {}) : exito, { type: "success" });
             await this.cargar(true);
             return true;
         } catch (error) {

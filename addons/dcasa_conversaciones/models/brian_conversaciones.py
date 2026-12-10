@@ -729,15 +729,33 @@ class BrianHerramientasAgentesConversaciones(models.AbstractModel):
         adjunto = self.env['ir.attachment'].create({
             'name': A.nombre_seguro(f'{titulo} {movimiento.name}.pdf'), 'raw': pdf, 'mimetype': 'application/pdf',
             'res_model': 'dcasa.conversacion', 'res_id': conv.id, 'public': False})
+        ya_salio = self._ag_comprobante_ya_salio(movimiento)
         resultado = self._ag_enviar(conv, 'enviar_respuesta', texto, [adjunto.id])
-        if movimiento.move_type == 'out_invoice':
-            # Ya la tiene: el mantenimiento no se la vuelve a mandar (comprobante_whatsapp.py).
+        if movimiento.move_type == 'out_invoice' and movimiento.payment_state in ('paid', 'in_payment'):
+            # Ya tiene su comprobante de pago: el mantenimiento no se lo vuelve a mandar (comprobante_whatsapp.py).
+            # Una factura sin pagar no es el comprobante: al pagarse, el comprobante sale igual.
             movimiento._dcasa_comprobante_wa_marcar('enviado')
         movimiento.message_post(body=self.env._('Enviada en PDF por %(canal)s: %(quien)s.', canal=conv._aviso_canal(),
                                                 quien=self._ag_quien()), subtype_xmlid='mail.mt_note')
-        return {**self._ag_resultado(conv, resultado, self.env._('le mandó %(titulo)s %(n)s.', titulo=titulo,
-                                                                    n=movimiento.name)),
-                'factura': movimiento.name, 'titulo_del_pdf': titulo}
+        datos = {**self._ag_resultado(conv, resultado, self.env._('le mandó %(titulo)s %(n)s.', titulo=titulo,
+                                                                     n=movimiento.name)),
+                 'factura': movimiento.name, 'titulo_del_pdf': titulo}
+        if ya_salio:
+            datos['aviso'] = ya_salio
+        return datos
+
+    @api.model
+    def _ag_comprobante_ya_salio(self, factura):
+        """Si el comprobante de pago de esa factura ya había salido por WhatsApp, cuándo (para avisarlo; no frena)."""
+        factura = factura.sudo()
+        if factura.dcasa_comprobante_wa != 'enviado':
+            return ''
+        if not factura.dcasa_comprobante_wa_el:
+            return self.env._('Su comprobante de pago de %s ya había salido por WhatsApp: este es otro envío.',
+                              factura.name)
+        cuando = H.texto_fecha_hora(factura.dcasa_comprobante_wa_el, self._ag_horario())
+        return self.env._('Su comprobante de pago de %(n)s ya había salido por WhatsApp el %(cuando)s: este es otro '
+                          'envío.', n=factura.name, cuando=cuando)
 
     @api.model
     def _ag_preparar_foto(self, argumentos):

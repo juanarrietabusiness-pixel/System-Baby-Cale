@@ -341,6 +341,16 @@ async function rutasDeApi(request: Request, env: Env, s: PuenteStub, ruta: strin
     return json(200, { ok: true, ...(await s.recifrar()) });
   }
 
+  // Los mensajes de clientes que se apartaron tras fallar 5 veces mientras otros sí entraban (src/almacen.ts, wa_apartados):
+  // verlos —solo id, cuánto hace e intentos; nunca el mensaje ni el número— y devolverlos a la cola a mano (idempotente).
+  if (ruta === "/api/apartados" && request.method === "GET") {
+    const apartados = await s.apartados();
+    return json(200, { ok: true, total: apartados.length, apartados });
+  }
+  if (ruta === "/api/apartados/reintentar" && request.method === "POST") {
+    return json(200, { ok: true, ...(await s.reintentarApartados()) });
+  }
+
   return json(404, { error: "no existe" });
 }
 

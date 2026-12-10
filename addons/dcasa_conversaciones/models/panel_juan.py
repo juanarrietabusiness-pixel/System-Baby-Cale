@@ -7,7 +7,8 @@
   gastó el Worker se lee de ``GET /odoo/salud`` y ``GET /odoo/costos``. El Worker solo guarda el acumulado del mes por
   modelo, así que el gasto POR DÍA lo arma Odoo con una foto diaria del acumulado (``dcasa.juan.costo.dia``).
 * **Conexiones** (gerencia): estado en vivo de cada canal, el QR para vincular WhatsApp (nunca se guarda ni se
-  escribe en un registro), reiniciar y desvincular el puente, y qué NOMBRES de claves faltan (jamás valores).
+  escribe en un registro), reiniciar y desvincular el puente, reintentar los mensajes de clientes que el puente apartó
+  (2026-12-10) y qué NOMBRES de claves faltan (jamás valores).
 
 Si el Worker no está configurado, cada pantalla lo dice con claridad («Falta conectar el bot») en vez de fallar.
 """
@@ -48,6 +49,11 @@ CAMPOS_DE_LA_SALUD = {
                 'legibles_ultima_hora', 'entregados_ultima_hora', 'ultimo_ilegible',
                 ('umbral', ('ilegibles', 'minutos')), 'reinicios_por_sordera', 'reiniciado_por_sordera', 'pide_qr'),
 }
+# Los mensajes que el puente apartó (``mensajes_apartados``): solo estos campos de cada uno; nunca el mensaje ni el
+# número.
+CAMPOS_DE_UN_APARTADO = ('id', 'llego_hace_min', 'apartado_hace_min', 'intentos')
+MAX_APARTADOS = 50
+CUENTAS_DEL_REINTENTO = ('devueltos', 'vencidos', 'sin_lugar', 'quedan_apartados', 'pendientes')
 SUELTOS_DE_LA_SALUD = ('estado', 'conectado', 'desconectado_min', 'ocupado', 'contenedor_responde', 'conexion',
                        'vinculando', 'sincronizando', 'ultimo_error', 'reconexiones_ultima_hora', 'pendientes',
                        'pendientes_apartados', 'envios_dudosos', 'saliendo')
@@ -676,18 +682,33 @@ class DcasaJuanPanel(models.AbstractModel):
         return {'ok': True, **_salud_del_puente(respuesta['cuerpo'])}
 
     @api.model
-    def _accion_del_puente(self, nombre, llamar, texto_aviso):
-        self._exigir_gerencia()
+    def _exigir_gerencia_o_admin(self):
+        if not self.env.su and not any(self.env.user.has_group(g) for g in GRUPOS_GERENCIA_O_ADMIN):
+            raise AccessError(self.env._('Solo Gerencia o un administrador ve o reintenta los mensajes apartados del '
+                                         'WhatsApp.'))
+
+    @api.model
+    def _cuerpo_de_la_accion(self, nombre, llamar):
+        """Llama al Worker y devuelve lo que contestó; si no se pudo, un error claro (y nada queda anotado)."""
         respuesta = llamar()
         if respuesta['sin_configurar']:
             raise UserError(self.env._('Falta conectar el bot: no hay dirección o clave del Worker de Juan.'))
         if respuesta['error'] or not respuesta['conectado'] or respuesta['cuerpo'].get('ok') is False:
             raise UserError(self.env._('No se pudo %(accion)s: %(error)s', accion=nombre, error=(
                 respuesta['error'] or str(respuesta['cuerpo'].get('error') or 'el puente no respondió'))[:300]))
-        # Queda en el historial de los ajustes quién lo hizo y cuándo.
-        self.env['dcasa.juan.ajustes'].obtener().sudo().message_post(
-            body=escape(texto_aviso % self.env.user.name), subtype_xmlid='mail.mt_note')
-        return {'ok': True, 'mensaje': str(respuesta['cuerpo'].get('mensaje') or '')[:300] or None}
+        return respuesta['cuerpo']
+
+    @api.model
+    def _anotar_en_los_ajustes(self, texto):
+        """Queda en el historial de los ajustes quién lo hizo y cuándo."""
+        self.env['dcasa.juan.ajustes'].obtener().sudo().message_post(body=escape(texto), subtype_xmlid='mail.mt_note')
+
+    @api.model
+    def _accion_del_puente(self, nombre, llamar, texto_aviso):
+        self._exigir_gerencia()
+        cuerpo = self._cuerpo_de_la_accion(nombre, llamar)
+        self._anotar_en_los_ajustes(texto_aviso % self.env.user.name)
+        return {'ok': True, 'mensaje': str(cuerpo.get('mensaje') or '')[:300] or None}
 
     @api.model
     def reiniciar_puente(self):
@@ -702,3 +723,46 @@ class DcasaJuanPanel(models.AbstractModel):
         return self._accion_del_puente(
             self.env._('desvincular el número'), self.env['dcasa.juan.cliente'].desvincular_puente,
             self.env._('%s desvinculó el número de WhatsApp.'))
+
+    @api.model
+    def mensajes_apartados(self):
+        """Los mensajes de clientes que el puente apartó tras fallar 5 veces mientras otros sí entraban (2026-12-10,
+        ``puente-wa/src/almacen.ts``, ``wa_apartados``): ``{ok, total, vencidos, apartados: [{id, llego_hace_min,
+        apartado_hace_min, intentos, vencido}]}``. Solo cuentas: nunca el mensaje ni el número (el puente y el Worker ya
+        los eligieron campo por campo; aquí se vuelven a filtrar). Para la pantalla de Conexiones y para Brian
+        (``estado_del_whatsapp``). Gerencia o administradores."""
+        self._exigir_gerencia_o_admin()
+        respuesta = self.env['dcasa.juan.cliente'].apartados_whatsapp()
+        if respuesta['sin_configurar']:
+            return {'ok': False, 'estado': 'sin_conectar', 'mensaje': respuesta['error']}
+        if respuesta['error'] or not respuesta['conectado']:
+            return {'ok': False, 'estado': 'sin_respuesta',
+                    'mensaje': respuesta['error'] or 'El Worker de Juan no respondió.'}
+        cuerpo = respuesta['cuerpo']
+        lista = cuerpo.get('apartados') if isinstance(cuerpo.get('apartados'), list) else []
+        apartados = [{**{campo: _numero(a.get(campo)) for campo in CAMPOS_DE_UN_APARTADO},
+                      'vencido': a.get('vencido') is True}
+                     for a in lista if isinstance(a, dict)][:MAX_APARTADOS]
+        total = _numero(cuerpo.get('total'))
+        return {'ok': True, 'total': total if total is not None else len(apartados),
+                'vencidos': sum(1 for a in apartados if a['vencido']), 'apartados': apartados}
+
+    @api.model
+    def reintentar_apartados(self):
+        """Devuelve a la cola del puente los mensajes de clientes que se apartaron (2026-12-10): entran a Juan en orden
+        en la próxima vuelta del puente (menos de un minuto), como cualquier mensaje que esperaba. Los de más de 48 h ya
+        no se entregan. Repetirlo no duplica nada (el puente ya no los tiene apartados). Queda en el historial de los
+        ajustes quién lo hizo, solo con la cuenta. Gerencia o administradores (lo mismo que ``mensajes_apartados``)."""
+        self._exigir_gerencia_o_admin()
+        cuerpo = self._cuerpo_de_la_accion(self.env._('reintentar los mensajes apartados'),
+                                           self.env['dcasa.juan.cliente'].reintentar_apartados)
+        cuentas = {campo: _numero(cuerpo.get(campo)) for campo in CUENTAS_DEL_REINTENTO}
+        if cuentas['devueltos']:
+            self._anotar_en_los_ajustes(self.env._(
+                '%(quien)s devolvió %(n)s mensaje(s) apartado(s) de WhatsApp a la fila de Juan.',
+                quien=self.env.user.name, n=cuentas['devueltos']))
+        mensaje = str(cuerpo.get('mensaje') or '')[:300] or None
+        if not mensaje:
+            mensaje = (self.env._('%s mensaje(s) volvieron a la fila de Juan.', cuentas['devueltos'])
+                       if cuentas['devueltos'] else self.env._('No había mensajes apartados que reintentar.'))
+        return {'ok': True, **cuentas, 'mensaje': mensaje}

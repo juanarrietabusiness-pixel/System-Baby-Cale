@@ -386,6 +386,76 @@ describe("lectura, apartados y envíos hechos (2026-12-10)", () => {
     expect(a.contarApartados()).toBe(0);
   });
 
+  it("listar apartados: solo id, cuánto hace e intentos; nunca el mensaje ni quién lo mandó", async () => {
+    const { almacen: a, reloj } = await montar();
+    const id = await a.encolarPendiente('{"id_mensaje":"A","de":"50760001111","texto":"dato de clienta"}');
+    a.fallarPendiente(id);
+    a.fallarPendiente(id);
+    reloj.t += 20 * 60_000;
+    a.apartarPendientes([id]);
+    reloj.t += 5 * 60_000;
+    const lista = a.listarApartados();
+    expect(lista).toEqual([{ id, llego_hace_min: 25, apartado_hace_min: 5, intentos: 2, vencido: false }]);
+    expect(JSON.stringify(lista)).not.toMatch(/dato de clienta|50760001111|id_mensaje/);
+  });
+
+  it("devolver apartados: vuelven a la cola primero (su mismo id), con los intentos en cero, y se entregan en orden", async () => {
+    const { almacen: a, bd } = await montar();
+    const p1 = await a.encolarPendiente('{"id_mensaje":"A"}');
+    const p2 = await a.encolarPendiente('{"id_mensaje":"B"}');
+    for (let i = 0; i < 5; i++) {
+      a.fallarPendiente(p1);
+      a.fallarPendiente(p2);
+    }
+    a.apartarPendientes([p1, p2]);
+    const p3 = await a.encolarPendiente('{"id_mensaje":"C"}'); // llegó después y sigue en la cola
+    expect(a.devolverApartados()).toEqual({ devueltos: 2, vencidos: 0, sinLugar: 0 });
+    expect(a.contarApartados()).toBe(0);
+    const cola = await a.pendientes(10);
+    expect(cola.map((p) => [p.id, p.intentos, p.cuerpo])).toEqual([
+      [p1, 0, '{"id_mensaje":"A"}'],
+      [p2, 0, '{"id_mensaje":"B"}'],
+      [p3, 0, '{"id_mensaje":"C"}'],
+    ]);
+    // Sigue cifrado en la cola (nunca se guardó en claro al moverlo).
+    expect(bd.volcado("wa_pendientes")).not.toContain("id_mensaje");
+    // Idempotente: otra vez no hay nada que devolver, y la cola queda igual.
+    expect(a.devolverApartados()).toEqual({ devueltos: 0, vencidos: 0, sinLugar: 0 });
+    expect(a.contarPendientes()).toBe(3);
+    // Un pendiente nuevo después no choca con los ids devueltos.
+    const p4 = await a.encolarPendiente('{"id_mensaje":"D"}');
+    expect(p4).toBeGreaterThan(p3);
+  });
+
+  it("devolver apartados: los que llegaron hace más de 48 h no vuelven; si la cola está llena, los que no caben se quedan", async () => {
+    const { almacen: a, reloj } = await montar();
+    const viejo = await a.encolarPendiente('{"id_mensaje":"VIEJO"}');
+    a.apartarPendientes([viejo]);
+    reloj.t += PENDIENTE_MAX_MS - 60_000;
+    const nuevo = await a.encolarPendiente('{"id_mensaje":"NUEVO"}');
+    a.apartarPendientes([nuevo]);
+    reloj.t += 2 * 60_000; // el viejo pasó las 48 h desde que llegó; el nuevo no
+    expect(a.listarApartados().map((x) => [x.id, x.vencido])).toEqual([
+      [viejo, true],
+      [nuevo, false],
+    ]);
+    expect(a.devolverApartados()).toEqual({ devueltos: 1, vencidos: 1, sinLugar: 0 });
+    expect((await a.pendientes(10)).map((p) => p.id)).toEqual([nuevo]);
+    expect(a.listarApartados().map((x) => x.id)).toEqual([viejo]);
+
+    // Cola llena: el apartado espera su turno.
+    const lleno = await montar();
+    const b = lleno.almacen;
+    const atascado = await b.encolarPendiente('{"id_mensaje":"X"}');
+    b.apartarPendientes([atascado]);
+    for (let i = 0; i < PENDIENTES_MAX; i++) await b.encolarPendiente(`{"n":${i}}`);
+    expect(b.devolverApartados()).toEqual({ devueltos: 0, vencidos: 0, sinLugar: 1 });
+    expect(b.contarApartados()).toBe(1);
+    b.borrarPendiente((await b.pendientes(1))[0].id);
+    expect(b.devolverApartados()).toEqual({ devueltos: 1, vencidos: 0, sinLugar: 0 });
+    expect((await b.pendientes(1))[0].id).toBe(atascado);
+  });
+
   it("envíos hechos: se recuerdan ENVIO_HECHO_MS y después se olvidan", async () => {
     const { almacen: a, reloj } = await montar();
     expect(a.envioHecho("x")).toBeNull();

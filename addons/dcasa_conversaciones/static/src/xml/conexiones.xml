@@ -57,6 +57,16 @@
                                             <i class="fa fa-chain-broken" aria-hidden="true"/> Desvincular
                                         </button>
                                     </div>
+                                    <div t-if="state.apartados" class="o_dcj_p_apartados" role="group" aria-label="Mensajes apartados">
+                                        <div class="o_dcj_p_aviso o_dcj_p_aviso_alerta" role="status">
+                                            <i class="fa fa-inbox" aria-hidden="true"/><p t-out="textoDeApartados"/>
+                                        </div>
+                                        <div class="o_dcj_p_acciones">
+                                            <button type="button" class="btn btn-secondary o_dcj_p_boton" t-att-disabled="state.trabajando" t-on-click="confirmarReintentar">
+                                                <i t-attf-class="fa fa-repeat #{state.trabajando === 'reintentar' ? 'fa-spin' : ''}" aria-hidden="true"/> Reintentar los mensajes apartados
+                                            </button>
+                                        </div>
+                                    </div>
                                     <div t-if="state.qr.visible" class="o_dcj_p_qr" role="group" aria-label="Vincular WhatsApp">
                                         <div class="o_dcj_p_qr_imagen">
                                             <img t-if="state.qr.imagen" t-att-src="state.qr.imagen" alt="Código QR para vincular WhatsApp"/>

@@ -83,12 +83,20 @@ def codigo_a_imprimir(empresa, producto, codigo_del_proveedor):
 
     El flete y el envío no llevan código nunca: su referencia (``DCASA-FLETE``, ``DCASA-ENTREGA``) es de la casa, sirve
     para encontrar el producto y no le dice nada al cliente; en una copia del sistema para otra marca, además, saldría
-    el nombre de la empresa de origen en sus facturas (Baby Caleb, 2026-12-10)."""
-    if producto and es_flete(producto):
+    el nombre de la empresa de origen en sus facturas (Baby Caleb, 2026-12-10).
+
+    Se imprime línea por línea: lo que no necesita consultar la base va primero. El flete y el envío de la casa se
+    reconocen por su referencia, sin consultar nada; y si de todos modos la columna queda vacía, no hace falta saber
+    si es flete. Solo lo demás pasa por ``es_flete`` (categoría o transportista)."""
+    if producto and (producto.default_code or '').strip().upper() in CODIGOS_FLETE:
         return ''
-    if not empresa.dcasa_mostrar_codigo_publico:
-        return codigo_del_proveedor
-    return (producto.dcasa_codigo_publico or '') if producto else ''
+    if empresa.dcasa_mostrar_codigo_publico:
+        codigo = (producto.dcasa_codigo_publico or '') if producto else ''
+    else:
+        codigo = codigo_del_proveedor
+    if codigo == '' or not producto:
+        return codigo
+    return '' if es_flete(producto) else codigo
 
 
 def es_flete(producto):

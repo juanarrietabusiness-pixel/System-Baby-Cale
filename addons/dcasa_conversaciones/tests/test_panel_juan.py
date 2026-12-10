@@ -506,7 +506,8 @@ class TestCostos(JuanCase):
 
     def test_solo_gerencia(self):
         for usuario in (self.vendedora, self.interno, self.portal):
-            for metodo in ('costos', 'conexiones', 'qr', 'reiniciar_puente', 'desvincular_puente', 'por_persona'):
+            for metodo in ('costos', 'conexiones', 'qr', 'reiniciar_puente', 'desvincular_puente', 'por_persona',
+                           'mensajes_apartados', 'reintentar_apartados'):
                 with self.subTest(usuario=usuario.login, metodo=metodo), self.assertRaises(AccessError):
                     call_kw(self.env(user=usuario)['dcasa.juan.panel'], metodo, [], {})
 
@@ -733,6 +734,62 @@ class TestConexiones(JuanCase):
             self.panel.desvincular_puente()
         self.assertIn('Falta conectar el bot', str(error.exception))
 
+    # --- Los mensajes que el puente apartó (2026-12-10) -----------------------------------------------------------
+
+    APARTADOS = {'ok': True, 'total': 2, 'apartados': [
+        {'id': 7, 'llego_hace_min': 40, 'apartado_hace_min': 20, 'intentos': 5, 'vencido': False,
+         'texto': 'dato de clienta', 'de': '50760001111'},
+        {'id': 9, 'llego_hace_min': 3000, 'apartado_hace_min': 2900, 'intentos': 6, 'vencido': True},
+        'basura']}
+
+    def test_los_apartados_son_solo_cuentas(self):
+        self.worker.rutas[('GET', '/odoo/whatsapp-apartados')] = self.APARTADOS
+        r = self.panel.mensajes_apartados()
+        self.assertEqual(r, {'ok': True, 'total': 2, 'vencidos': 1, 'apartados': [
+            {'id': 7, 'llego_hace_min': 40, 'apartado_hace_min': 20, 'intentos': 5, 'vencido': False},
+            {'id': 9, 'llego_hace_min': 3000, 'apartado_hace_min': 2900, 'intentos': 6, 'vencido': True}]})
+        self.assertNotIn('dato de clienta', json.dumps(r, ensure_ascii=False))
+        self.assertNotIn('50760001111', json.dumps(r, ensure_ascii=False))
+        # Sin el Worker, o con un puente viejo sin la ruta: se dice, sin inventar una cuenta.
+        self.worker.rutas[('GET', '/odoo/whatsapp-apartados')] = (
+            {'ok': False, 'error': 'El puente respondió 404.'}, 502)
+        self.assertEqual(self.panel.mensajes_apartados()['estado'], 'sin_respuesta')
+        with patch.dict(os.environ, {'JUAN_URL': '', 'JUAN_WORKER_TOKEN': ''}):
+            self.assertEqual(self.panel.mensajes_apartados()['estado'], 'sin_conectar')
+
+    def test_reintentar_los_apartados_deja_historial_solo_con_la_cuenta(self):
+        self.worker.rutas[('POST', '/odoo/reintentar-apartados')] = {
+            'ok': True, 'devueltos': 2, 'vencidos': 1, 'sin_lugar': 0, 'quedan_apartados': 1, 'pendientes': 2,
+            'mensaje': '2 mensaje(s) volvieron a la fila: Juan los recibe en menos de un minuto.'}
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        antes = len(ajustes.message_ids)
+        r = self.panel.reintentar_apartados()
+        self.assertEqual(r, {'ok': True, 'devueltos': 2, 'vencidos': 1, 'sin_lugar': 0, 'quedan_apartados': 1,
+                             'pendientes': 2,
+                             'mensaje': '2 mensaje(s) volvieron a la fila: Juan los recibe en menos de un minuto.'})
+        self.assertEqual(len(ajustes.message_ids), antes + 1)
+        self.assertIn('Gerente Prueba devolvió 2 mensaje(s) apartado(s) de WhatsApp a la fila de Juan',
+                      ajustes.message_ids[0].body)
+        self.assertEqual([(m, r) for m, r, _kw in self.worker.llamadas if m == 'POST'],
+                         [('POST', '/odoo/reintentar-apartados')])
+        # Otra vez: el puente ya no tiene nada apartado; no se anota nada nuevo.
+        self.worker.rutas[('POST', '/odoo/reintentar-apartados')] = {
+            'ok': True, 'devueltos': 0, 'vencidos': 0, 'sin_lugar': 0, 'quedan_apartados': 0, 'pendientes': 0}
+        r = self.panel.reintentar_apartados()
+        self.assertEqual((r['devueltos'], r['mensaje']), (0, 'No había mensajes apartados que reintentar.'))
+        self.assertEqual(len(ajustes.message_ids), antes + 1)
+
+    def test_reintentar_con_el_puente_caido_no_anota_nada_y_lo_dice(self):
+        self.worker.rutas[('POST', '/odoo/reintentar-apartados')] = (
+            {'ok': False, 'error': 'El puente de WhatsApp no contestó.'}, 504)
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        antes = len(ajustes.message_ids)
+        with self.assertRaises(UserError) as error:
+            self.panel.reintentar_apartados()
+        self.assertIn('No se pudo reintentar los mensajes apartados', str(error.exception))
+        self.assertIn('no contestó', str(error.exception))
+        self.assertEqual(len(ajustes.message_ids), antes)
+
 
 SALUD_DEL_PUENTE = {
     'ok': True, 'estado': 'conectado', 'conectado': True, 'desconectado_min': None, 'ocupado': False,
@@ -857,6 +914,57 @@ class TestEstadoDelWhatsapp(JuanCase):
         self.assertEqual(next(iter(datos)), 'aviso')
         self.assertIn('vincular con QR de nuevo', datos['aviso'])
         self.assertTrue(datos['lectura_de_mensajes']['pide_qr'])
+
+    def test_brian_dice_como_reintentar_los_apartados_solo_si_hay(self):
+        self.worker.rutas[('GET', '/odoo/whatsapp-apartados')] = {'ok': True, 'total': 1, 'apartados': [
+            {'id': 7, 'llego_hace_min': 40, 'apartado_hace_min': 20, 'intentos': 5, 'vencido': False,
+             'texto': 'dato de clienta'}]}
+        datos = self.brian(self.gerente)['datos']
+        self.assertIn('reintentar_mensajes_apartados', datos['que_hacer_con_los_apartados'])
+        self.assertEqual(datos['apartados'], [{'llego_hace_minutos': 40, 'intentos': 5, 'ya_no_se_entrega': False}])
+        self.assertNotIn('dato de clienta', json.dumps(datos, ensure_ascii=False))
+        # Si la lista no se puede leer, el estado sale igual (con la pista, sin el detalle).
+        self.worker.rutas[('GET', '/odoo/whatsapp-apartados')] = requests.ConnectionError('sin red')
+        datos = self.brian(self.gerente)['datos']
+        self.assertIn('que_hacer_con_los_apartados', datos)
+        self.assertNotIn('apartados', datos)
+        # Sin apartados, ni pista ni detalle (y no se pregunta por la lista).
+        self.worker.rutas[('GET', '/odoo/whatsapp-estado')] = dict(SALUD_DEL_PUENTE, pendientes_apartados=0)
+        antes = len(self.worker.llamadas)
+        datos = self.brian(self.gerente)['datos']
+        self.assertNotIn('que_hacer_con_los_apartados', datos)
+        self.assertNotIn('/odoo/whatsapp-apartados', [r for _m, r, _kw in self.worker.llamadas[antes:]])
+
+    def test_brian_reintenta_los_apartados_gerencia_y_administradores(self):
+        self.worker.rutas[('POST', '/odoo/reintentar-apartados')] = {
+            'ok': True, 'devueltos': 1, 'vencidos': 0, 'sin_lugar': 0, 'quedan_apartados': 0, 'pendientes': 1,
+            'mensaje': '1 mensaje(s) volvieron a la fila: Juan los recibe en menos de un minuto.'}
+        Brian = self.env['brian.herramientas']
+        catalogo = {e['name']: e for e in Brian.with_user(self.gerente).catalogo()}
+        self.assertEqual(catalogo['reintentar_mensajes_apartados']['nivel'], 'construccion')
+        self.assertIn('reintentar_mensajes_apartados', {e['name'] for e in Brian.with_user(self.admin).catalogo()})
+        self.assertNotIn('reintentar_mensajes_apartados',
+                         {e['name'] for e in Brian.with_user(self.vendedora).catalogo()})
+        negado = Brian.with_user(self.vendedora).ejecutar('reintentar_mensajes_apartados', {})
+        self.assertFalse(negado['ok'])
+        self.assertFalse([m for m, r, _kw in self.worker.llamadas if r == '/odoo/reintentar-apartados'])
+
+        r = Brian.with_user(self.gerente).ejecutar('reintentar_mensajes_apartados', {})
+        self.assertTrue(r['ok'], r)
+        datos = r['datos']
+        self.assertEqual(
+            (datos['volvieron_a_la_fila'], datos['siguen_apartados'], datos['esperando_entregarse_a_juan']), (1, 0, 1))
+        self.assertIn('menos de un minuto', datos['hecho'])
+        self.assertIn('2 horas', datos['ojo'])
+        self.assertEqual(datos['abrir']['titulo'], 'Conexiones')
+        self.assertTrue(Brian.with_user(self.admin).ejecutar('reintentar_mensajes_apartados', {})['ok'])
+        self.assertEqual(len([m for m, r, _kw in self.worker.llamadas if r == '/odoo/reintentar-apartados']), 2)
+
+        # El puente no contesta: Brian lo dice, sin inventar.
+        self.worker.rutas[('POST', '/odoo/reintentar-apartados')] = requests.ConnectionError('sin red')
+        fallo = Brian.with_user(self.gerente).ejecutar('reintentar_mensajes_apartados', {})
+        self.assertFalse(fallo['ok'])
+        self.assertIn('No se pudo reintentar', fallo['error'])
 
     def test_brian_sin_el_puente_lo_dice_sin_cifras(self):
         self.worker.rutas[('GET', '/odoo/whatsapp-estado')] = requests.ConnectionError('sin red')

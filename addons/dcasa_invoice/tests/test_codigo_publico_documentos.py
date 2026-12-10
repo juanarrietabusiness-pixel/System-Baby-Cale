@@ -49,6 +49,33 @@ class TestCodigoPublicoEnDocumentos(DocumentosDePrueba):
         self.assertEqual(lineas.quitar_referencia_delante('[OTRA] COLCHON', 'IM-2001'), '[OTRA] COLCHON')
         self.assertEqual(lineas.quitar_referencia_delante('COLCHON', False), 'COLCHON')
 
+    def test_codigo_a_imprimir_el_flete_de_la_casa_no_consulta_la_base(self):
+        """Se llama línea por línea: el flete por su referencia (o una línea sin producto) no consulta nada; lo demás
+        da lo mismo que antes (el flete por categoría sigue sin código)."""
+        categoria = self.env.ref(lineas.XMLID_CATEGORIA_FLETE)
+        por_categoria = self.env['product.product'].create({
+            'name': 'ENVIO A DOMICILIO', 'default_code': 'ENV-01', 'type': 'service', 'categ_id': categoria.id})
+        sin_producto = self.env['product.product']
+        for encendido in (False, True):
+            self.interruptores(codigo_publico=encendido)
+            with self.subTest(codigo_publico=encendido):
+                self.flete.read(['default_code'])
+                self.company.read(['dcasa_mostrar_codigo_publico'])
+                with self.assertQueryCount(0):
+                    self.assertEqual(lineas.codigo_a_imprimir(self.company, self.flete, 'DCASA-FLETE'), '')
+                    self.assertEqual(lineas.codigo_a_imprimir(self.company, sin_producto, 'ABC'),
+                                     '' if encendido else 'ABC')
+                for codigo in ('ENV-01', '', False):
+                    self.assertEqual(lineas.codigo_a_imprimir(self.company, por_categoria, codigo), '')
+                publico = self.colchon.dcasa_codigo_publico
+                self.assertEqual(lineas.codigo_a_imprimir(self.company, self.colchon, 'IM-2001'),
+                                 publico if encendido else 'IM-2001')
+                sin_codigo = lineas.codigo_a_imprimir(self.company, self.colchon, False)
+                if encendido:
+                    self.assertEqual(sin_codigo, publico)
+                else:
+                    self.assertIs(sin_codigo, False, 'sin código del proveedor, lo mismo que antes')
+
     # --- Factura y cotización --------------------------------------------------------------------------
 
     def test_factura_encendido_muestra_el_codigo_publico(self):

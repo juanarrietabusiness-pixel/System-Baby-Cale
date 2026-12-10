@@ -1,7 +1,8 @@
 """Brian lee las pantallas de Juan (2026-11-06, «Brian al día»): Resumen, Reparto y las cotizaciones que vencen solas.
 Y, desde el 2026-11-12, «Costos de IA» (``costos_de_juan``: cuánto se le debe a Meta), solo Gerencia y administradores.
 Desde el 2026-12-02, también cómo está el WhatsApp por QR (``estado_del_whatsapp``: la salud del puente, solo lectura),
-solo Gerencia y administradores.
+solo Gerencia y administradores. Desde el 2026-12-10, ``reintentar_mensajes_apartados`` vuelve a pasarle al asistente
+los mensajes de clientes que el puente apartó (construcción: el asistente puede contestarlos), los mismos permisos.
 
 Desde el 2026-12-02 (producción: el dueño le dijo «véndele tú» a Brian tras un aviso y Brian le pidió el celular para
 armar la venta él), Brian también ve UNA conversación con un cliente (``ver_conversacion_cliente``, el número de los
@@ -66,7 +67,8 @@ COMO_LEER_EL_PUENTE = (
     'Conexiones). «salidas_propias» cuenta los reinicios que el contenedor hizo a propósito: código 75 es que no pudo '
     'guardar sus llaves, 76 es memoria alta. «envios_dudosos» son mensajes que salieron sin poder guardar sus llaves: '
     'no se reintentan, hay que mirar el chat. «pendientes_apartados» son mensajes de clientes que no se pudieron '
-    'entregar al asistente tras varios intentos: no se reintentan solos (48 h). Varias salidas 76 seguidas, el pico de '
+    'entregar al asistente tras varios intentos: no se reintentan solos (48 h); a mano, con '
+    'reintentar_mensajes_apartados. Varias salidas 76 seguidas, el pico de '
     'memoria cerca del tope o salidas 137 son lo que pediría pasar a «basic» (docs/JUAN_PUENTE.md, apartado H). Pasar '
     'a «basic» cuesta más y lo decide el dueño solo si estas cifras lo piden.'
 )
@@ -75,6 +77,17 @@ AVISO_SORDO_PIDE_QR = (
     'Conectado pero sin poder abrir los mensajes de los clientes, aun después de reiniciarse solo: hace falta vincular '
     'con QR de nuevo (Conversaciones › Conexiones).'
 )
+# Lo que se dice cuando hay mensajes apartados (puente-wa/src/almacen.ts, wa_apartados) y cómo devolverlos.
+QUE_HACER_CON_LOS_APARTADOS = (
+    'Se pueden volver a pasar al asistente con reintentar_mensajes_apartados (o «Reintentar» en Conversaciones › '
+    'Conexiones): entran en orden en menos de un minuto. Los de más de 48 h ya no se entregan.'
+)
+# Lo que hace el asistente con un mensaje que le llega tarde (juan/src/motor/conversacion.ts, MENSAJE_VENCIDO_MS).
+OJO_CON_LOS_REINTENTADOS = (
+    'Si el cliente lo escribió hace menos de 2 horas, el asistente lo contesta como siempre. Si fue hace más, lo '
+    'guarda en la conversación sin contestarlo solo: conviene que alguien del equipo lo mire.'
+)
+MAX_APARTADOS_PARA_BRIAN = 20
 # ``ver_conversacion_cliente``: lo último del hilo, recortado (lo completo está en la pantalla de Conversaciones).
 MENSAJES_DE_LA_CONVERSACION = 10
 MAX_LETRAS_POR_MENSAJE = 500
@@ -511,8 +524,52 @@ class BrianHerramientasConversaciones(models.AbstractModel):
             'reiniciandose_solo_por': d.get('saliendo'),
             'como_leerlo': COMO_LEER_EL_PUENTE,
         }
+        if isinstance(d.get('pendientes_apartados'), int) and d['pendientes_apartados'] > 0:
+            datos['que_hacer_con_los_apartados'] = QUE_HACER_CON_LOS_APARTADOS
+            if detalle := self._apartados_para_brian():
+                datos['apartados'] = detalle
         if (d.get('lectura') or {}).get('pide_qr') is True:
             datos = {'aviso': AVISO_SORDO_PIDE_QR, **datos}
+        return self._con_boton_de_conexiones(datos)
+
+    def _apartados_para_brian(self):
+        """Cuánto hace que llegó cada apartado y cuántas veces falló (sin el mensaje ni el número), o ``None`` si no se
+        pudo leer: el estado del WhatsApp sale igual."""
+        try:
+            r = self.env['dcasa.juan.panel'].mensajes_apartados()
+        except AccessError:
+            return None
+        if not r.get('ok') or not r.get('apartados'):
+            return None
+        return [{'llego_hace_minutos': a['llego_hace_min'], 'intentos': a['intentos'],
+                 'ya_no_se_entrega': a['vencido']} for a in r['apartados'][:MAX_APARTADOS_PARA_BRIAN]]
+
+    @herramienta(
+        nombre='reintentar_mensajes_apartados',
+        descripcion='Vuelve a pasarle al asistente los mensajes de clientes que el WhatsApp por QR apartó tras fallar '
+                    'varias veces (los «apartados» de estado_del_whatsapp). Entran en orden en menos de un minuto; '
+                    'repetirlo no duplica nada.',
+        # Construcción, como devolver_conversacion_al_asistente: el asistente puede contestarle a ese cliente. Se
+        # ejecuta directo y queda en el registro de acciones (y en el historial de los ajustes de Juan).
+        nivel='construccion', categoria='ventas', grupos=GERENCIA_O_ADMIN,
+        ejemplos=['reintenta los mensajes apartados del WhatsApp', 'pásale a Juan los mensajes que se quedaron '
+                  'atascados', '¿se pueden recuperar los mensajes que no le llegaron al asistente?'],
+    )
+    def _h_reintentar_mensajes_apartados(self):
+        try:
+            r = self.env['dcasa.juan.panel'].reintentar_apartados()   # Gerencia o administrador, como quien pide
+        except (AccessError, UserError) as error:
+            raise BrianError(error.args[0] if error.args else str(error)) from None
+        datos = {
+            'hecho': r['mensaje'],
+            'volvieron_a_la_fila': r['devueltos'],
+            'ya_no_se_entregan_por_viejos': r['vencidos'],
+            'no_cupieron_en_la_fila': r['sin_lugar'],
+            'siguen_apartados': r['quedan_apartados'],
+            'esperando_entregarse_a_juan': r['pendientes'],
+        }
+        if r['devueltos']:
+            datos['ojo'] = OJO_CON_LOS_REINTENTADOS
         return self._con_boton_de_conexiones(datos)
 
     def _con_boton_de_conexiones(self, datos):

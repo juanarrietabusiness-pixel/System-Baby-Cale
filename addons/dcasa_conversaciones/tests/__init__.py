@@ -79,6 +79,7 @@ from . import test_agentes_ia
 from . import test_agentes_conversaciones_mcp
 from . import test_pago_validacion
 from . import test_comprobante_whatsapp
+from . import test_revision_factura_al_cliente
 from . import test_preguntas_equipo
 from . import test_cierre_envio
 from . import test_venta_en_linea
