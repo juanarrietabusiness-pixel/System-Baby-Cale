@@ -439,18 +439,31 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   $269.00. La primera CI (48409798072, sobre `13f3d7f`) cayó en 2 pruebas guardianas de permisos por un `sudo()` sobre
   asientos en `motorizado.py`: la lectura pasó a `dcasa_interfaz` filtrada a facturas de cliente (ver
   CONTEXTO_AGENTICO.md). Corte: 8:09 a 8:22 pm.
-- **Auditoría 2 (2026-12-10, programada; falta subirla con el «sí» y la hora del dueño).** No se había desplegado una
-  versión vieja: Odoo, el chatbot y el puente coincidían con `main`, y ninguna rama de GitHub tenía trabajo sin juntar
-  (solo Dependabot y los «A medias» del 2026-12-04, ya en `main`). Arreglos:
-  - el comprobante de pago sale por WhatsApp para **toda** factura pagada, también la cobrada a mano
-    (`comprobante_whatsapp.py`, en el mantenimiento, una vez, solo las nuevas). `ver_factura` (MCP) dice si salió;
-  - «Pago correcto» sigue a la cotización que reemplazó a la cancelada (S00065 → S00066);
-  - Telegram avisa cuando una respuesta parece una orden para el sistema y trae «Es para Brian»;
-  - el flete y el envío ya no imprimen su código (`DCASA-ENTREGA`, el «D'CASA» que veía el dueño en las facturas);
-  - el puente de WhatsApp y las ventas sin el delivery, de dos ayudantes (ver abajo al juntarlos).
-  Queda de la dueña: el comprobante de S00066 (INV/2026/00022) no le llegó a esa clienta; se manda con
-  `enviar_factura_al_cliente` si el dueño lo aprueba. Instrucciones del día: [D'CASA](INSTRUCCION_DCASA_2026-12-10.md)
-  y [Cloudflare](INSTRUCCION_CLOUDFLARE_2026-12-10.md).
+- **Auditoría 2 (2026-12-10, programada en `claude/nifty-keller-k8rcmz`; falta subirla con el «sí» y la hora del
+  dueño).** No se había desplegado una versión vieja: Odoo, el chatbot y el puente coincidían con `main`, y ninguna rama
+  de GitHub tenía trabajo sin juntar (solo Dependabot y los «A medias» del 2026-12-04, ya en `main`). Arreglos:
+  - **Facturas:** el comprobante de pago sale por WhatsApp para **toda** factura pagada, también la cobrada a mano
+    (`comprobante_whatsapp.py`, en el mantenimiento: una vez, solo las nuevas, 2 minutos después del último pago, con
+    3 intentos antes de «no se pudo»). `ver_factura` (MCP) dice si salió. «Pago correcto» y `validar_pago_y_facturar`
+    siguen a la cotización que reemplazó a la cancelada **solo** si es posterior y su total cuadra; si no, no cobran
+    nada y el aviso dice cuál encontró (lo pidió un revisor: antes podía cobrar otra venta de la clienta). El flete y
+    el envío ya no imprimen su código (`DCASA-ENTREGA`, el «D'CASA» que veía el dueño en las facturas).
+  - **Telegram:** avisa cuando una respuesta parece una orden para el sistema y trae «Es para Brian».
+  - **Ubicación:** el enlace del mapa no sale solo al confirmar si el equipo le escribió a la clienta en la última
+    media hora.
+  - **WhatsApp por QR** (`docs/JUAN_PUENTE.md`, apartado H): un solo arranque a la vez, llaves que no se guardaron →
+    reinicio limpio sin QR (salida 75), detector de «conectado pero sordo» con reinicio y aviso, tope de memoria y
+    limpieza ordenada (salida 76), envíos dudosos que no se repiten, y los mensajes apartados se reintentan a mano
+    (botón en Conexiones y `reintentar_mensajes_apartados` por MCP). El tamaño de la caja (`lite`) no cambió: pasar a
+    `basic` lo decide el dueño.
+  - **Ventas sin el delivery:** el Inicio, Por día, Comparar, Estadísticas, Brian (`reporte_del_dia`,
+    `resumen_ventas`, `ventas_por_dia`, `comparar_ventas`), Telegram y las ventas atribuidas a Caleb cuentan la venta
+    sin el envío; el envío sale aparte como «Envíos (del motorizado)». Lo que falta por cobrar sigue siendo la factura
+    entera. Siguen sumando el envío, hasta que el dueño diga: el bono por meta, la comisión de vendedores y el valor
+    del Purchase que se manda a Meta.
+  Queda del dueño: si se le manda a la clienta de S00066 su comprobante (INV/2026/00022), que no le llegó
+  (`enviar_factura_al_cliente`). Instrucciones del día: [D'CASA](INSTRUCCION_DCASA_2026-12-10.md) (en pausa: la única
+  prioridad es Baby Caleb) y [Cloudflare](INSTRUCCION_CLOUDFLARE_2026-12-10.md).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
