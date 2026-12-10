@@ -96,7 +96,14 @@ describe("la sesión: get / set / del / lote", () => {
 
   it("un valor alterado en el almacenamiento se detecta al leerlo", async () => {
     await a.set("creds", "valor");
-    m.bd.db.exec("UPDATE wa_auth SET valor = substr(valor, 1, length(valor) - 2) || 'AA' WHERE clave = 'creds'");
+    // Se cambia un carácter de en medio del cifrado por otro distinto (siempre 6 bits que sí cuentan). Cambiar los dos
+    // últimos por «AA» fallaba de vez en cuando (CI, 2026-12-10): a veces ya eran «AA», o el último solo lleva bits
+    // de relleno que no cambian el byte.
+    m.bd.db.exec(
+      "UPDATE wa_auth SET valor = substr(valor, 1, length(valor) - 6) || " +
+        "CASE substr(valor, length(valor) - 5, 1) WHEN 'A' THEN 'B' ELSE 'A' END || " +
+        "substr(valor, length(valor) - 4) WHERE clave = 'creds'",
+    );
     await expect(a.get("creds")).rejects.toThrow(/alterado|otra fila/);
   });
 });
