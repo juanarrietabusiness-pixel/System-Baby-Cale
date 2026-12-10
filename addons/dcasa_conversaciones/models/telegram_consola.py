@@ -24,6 +24,7 @@ Seguridad (la misma que Brian, que ya filtra estas cosas antes de llegar aquí):
 """
 import logging
 import re
+import unicodedata
 from datetime import timedelta
 
 from odoo import api, fields, models
@@ -35,7 +36,21 @@ from .conversacion_panel import MAX_RESPUESTA
 _logger = logging.getLogger(__name__)
 
 VIGENCIA_BORRADOR = timedelta(minutes=15)
-_CALLBACK = re.compile(r'juan:([tdex]):(\d+)')
+_CALLBACK = re.compile(r'juan:([tdexb]):(\d+)')
+# Lo que suena a una orden para el sistema y no a un mensaje para la clienta (producción, 2026-12-10: alguien respondió
+# al aviso del pago «…pagó por yappy; crea la factura y regístrala como pagada», pulsó «Enviar» y le llegó a la
+# clienta). No frena nada: avisa y ofrece mandárselo a Brian.
+_ORDEN_PARA_EL_SISTEMA = re.compile(
+    r'\b(crea(r|la|lo|me)?|haz(me|la|lo)?|registra(r|la|lo)?|facturar?(la|lo)|valida(r|la|lo)?\s+(el\s+)?pago|'
+    r'confirma(r|la|lo)?\s+(el\s+)?pago|pago confirmado|marca(r|la|lo)?\s+como|anota(r|la|lo|le)?|brian|'
+    r'el sistema|en odoo)\b')
+
+
+def parece_orden_para_el_sistema(texto):
+    """¿El texto parece una instrucción para el sistema («crea la factura», «regístrala como pagada», «Brian…»)?"""
+    limpio = unicodedata.normalize('NFKD', str(texto or '').lower())
+    limpio = ''.join(c for c in limpio if not unicodedata.combining(c))
+    return bool(_ORDEN_PARA_EL_SISTEMA.search(limpio))
 
 
 class DcasaTelegramBorrador(models.Model):
@@ -124,11 +139,16 @@ class BrianTelegramEnlace(models.Model):
             return self._enviar(self.chat_id, str(error))
         borrador = self.env['dcasa.telegram_borrador']._crear(self.user_id, conv, texto)
         canal = dict(conv._fields['canal'].selection).get(conv.canal, conv.canal)
+        ojo = ''
+        if parece_orden_para_el_sistema(texto):
+            ojo = ('⚠️ Ojo: esto parece una orden para el sistema (crear la factura, registrar el pago…), no un mensaje '
+                   'para la clienta. Si era para Brian, toca «Es para Brian».\n\n')
         return self._enviar(
             self.chat_id,
-            f'Le voy a escribir a {conv.name or conv.display_name} por {canal}:\n\n{texto}\n\n'
-            '¿Lo envío? (Vence en 15 minutos.)',
-            botones=[[{'text': 'Enviar', 'callback_data': f'juan:e:{borrador.id}'},
+            f'{ojo}Le voy a escribir a {conv.name or conv.display_name} por {canal}:\n\n{texto}\n\n'
+            '¿Se lo envío a la clienta? (Vence en 15 minutos.)',
+            botones=[[{'text': 'Enviar a la clienta', 'callback_data': f'juan:e:{borrador.id}'}],
+                     [{'text': 'Es para Brian', 'callback_data': f'juan:b:{borrador.id}'},
                       {'text': 'Cancelar', 'callback_data': f'juan:x:{borrador.id}'}]])
 
     # ------------------------------------------------------------------
@@ -163,6 +183,8 @@ class BrianTelegramEnlace(models.Model):
             return enlace._atender_desde_telegram(identificador)
         if accion == 'd':
             return enlace._devolver_desde_telegram(identificador)
+        if accion == 'b':
+            return enlace._borrador_a_brian(identificador)
         return enlace._resolver_borrador(identificador, enviar=accion == 'e')
 
     def _atender_desde_telegram(self, conversacion_id):
@@ -195,6 +217,20 @@ class BrianTelegramEnlace(models.Model):
         asistente = self.env['dcasa.juan.ajustes']._nombre_ante_el_equipo(inicio=True)
         return self._enviar(self.chat_id, self.env._('✅ Listo: %(asistente)s sigue atendiendo a %(cliente)s.',
                                                      asistente=asistente, cliente=nombre))
+
+    def _borrador_a_brian(self, borrador_id):
+        """«Es para Brian»: lo escrito no sale a la clienta; se le pasa a Brian como si la persona se lo hubiera
+        escrito, con el número de la conversación para que sepa de quién habla."""
+        self.ensure_one()
+        borrador = self.env['dcasa.telegram_borrador'].sudo().browse(borrador_id).exists()
+        if not borrador or borrador.user_id != self.user_id or borrador.vence < fields.Datetime.now():
+            return self._enviar(self.chat_id, 'Ese mensaje ya no está pendiente (vence a los 15 minutos o ya se '
+                                              'resolvió). Escríbeselo a Brian de nuevo.')
+        texto, conversacion_id = borrador.texto, borrador.conversacion_id.id
+        borrador.unlink()      # una sola vez
+        self._enviar(self.chat_id, 'Listo: no se le mandó nada a la clienta. Se lo paso a Brian.')
+        # Sin «reply_to_message»: la consola no lo vuelve a tomar como respuesta a un aviso; sigue a Brian.
+        return self._conversar(f'Sobre la conversación n.º {conversacion_id}: {texto}', {})
 
     def _resolver_borrador(self, borrador_id, enviar):
         self.ensure_one()

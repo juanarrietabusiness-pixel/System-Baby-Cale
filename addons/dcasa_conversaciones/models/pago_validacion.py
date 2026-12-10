@@ -47,7 +47,6 @@ from odoo.addons.dcasa_brian.models.herramientas_comun import moneda
 from odoo.addons.dcasa_brian.models.registro import BrianError
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from . import adjuntos as A
 from . import horario as H
 from .avisos_texto import armar
 from .conversacion import GRUPO_VENDEDORA
@@ -351,17 +350,44 @@ class DcasaPagoValidacion(models.Model):
     # ✅ Pago correcto
     # ------------------------------------------------------------------
 
+    def _seguir_a_la_que_la_reemplazo(self):
+        """Si la cotización del aviso se canceló (el asistente la cambió por otra: otra talla, otro producto), el
+        comprobante sigue a la que la reemplazó: la venta por cobrar de esa clienta, si es una sola (producción,
+        2026-12-10: S00065 cancelada y S00066 nueva; «Pago correcto» no pudo y nadie mandó el comprobante). Devuelve
+        la línea que lo explica, o ``''``."""
+        validacion = self.sudo()
+        vieja = validacion.orden_id
+        if not vieja or vieja.state != 'cancel' or not validacion.conversacion_id:
+            return ''
+        nueva, _otras = self._orden_probable(validacion.conversacion_id)
+        if not nueva or nueva == vieja:
+            return ''
+        validacion.orden_id = nueva
+        return self.env._('• %(vieja)s se había cancelado: validé la que la reemplazó, %(nueva)s.',
+                          vieja=vieja.name, nueva=nueva.name)
+
     def _pago_correcto(self, origen, forma_pago=None, monto=None):
         self.ensure_one()
+        lineas = [linea for linea in [self._seguir_a_la_que_la_reemplazo()] if linea]
         orden = self.sudo().orden_id.with_env(self.env)
         if not orden:
             raise UserError(self._texto_de_la_venta())
-        lineas = []
         with self.env.cr.savepoint():
             factura, pasos = self._facturar_y_cobrar(orden, forma_pago)
         if pasos == 'ya_pagada':
+            # Ya la facturó y cobró una persona por otro lado: no se repite nada, pero si la clienta todavía no tiene
+            # su comprobante por WhatsApp, sale ahora (antes no salía nunca por este camino).
+            extra = ''
+            if factura.sudo().dcasa_comprobante_wa != 'enviado':
+                conv = self.sudo().conversacion_id or factura._dcasa_conversacion_para_comprobante(orden)
+                if conv and factura._dcasa_comprobante_ya_en_el_chat(conv):
+                    factura._dcasa_comprobante_wa_marcar('enviado', self.env._('ya se lo habían mandado por el chat'))
+                else:
+                    whatsapp, por_que = self._mandar_por_whatsapp(factura, orden)
+                    extra = (self.env._(' Le mandé su comprobante por WhatsApp.') if whatsapp
+                             else self.env._(' No se mandó por WhatsApp: %s.', por_que))
             resultado = self.env._('ℹ️ %(n)s ya estaba facturada y pagada (%(f)s): no repetí nada. Lo vio %(quien)s.',
-                                   n=orden.name, f=factura.name, quien=self.env.user.name)
+                                   n=orden.name, f=factura.name, quien=self.env.user.name) + extra
             self._cerrar('pagado', origen, resultado, factura_id=factura.id, correo='no_aplica')
             return {'ok': True, 'repetido': True, 'estado': 'pagado', 'texto': resultado, 'factura': factura.name,
                     'venta': orden.name}
@@ -474,34 +500,11 @@ class DcasaPagoValidacion(models.Model):
             raise UserError(str(error)) from error
 
     def _mandar_por_whatsapp(self, factura, orden):
-        """El PDF de la factura («Comprobante de pago») por el mismo chat, a nombre del asistente. Queda «por enviar»
-        y sale al confirmarse la transacción. ``(salió, por qué no)``; nunca deshace lo contable."""
-        conv = self.sudo().conversacion_id
-        if not conv:
-            return False, self.env._('no encontré su conversación')
-        if conv.partner_id.dcasa_no_contactar:
-            return False, self.env._('pidió que no la contacten')
-        if not conv._dcasa_puede_escribir_ya():
-            return False, self.env._('el asistente está apagado en ese canal o pasó la ventana de 24 horas')
-        try:
-            with self.env.cr.savepoint():
-                informe = self.env['account.move.send']._get_default_pdf_report_id(factura)
-                pdf, tipo = self.env['ir.actions.report'].with_company(factura.company_id).with_context(
-                    force_report_rendering=True)._render_qweb_pdf(informe, [factura.id])
-                if tipo != 'pdf' or not pdf:
-                    return False, self.env._('no se pudo armar el PDF')
-                nombre = factura._get_invoice_report_filename(report=informe)
-                mensaje = conv._dcasa_escribir_como_asistente(self.env._(
-                    '¡Muchas gracias! 👼🏻 Ya validamos su pago. Le dejo aquí su comprobante de pago del pedido '
-                    '%(pedido)s. Cualquier duda, con gusto le ayudo.', pedido=orden.name))
-                adjunto = self.env['ir.attachment'].sudo().create({
-                    'name': A.nombre_seguro(nombre), 'raw': pdf, 'mimetype': 'application/pdf',
-                    'res_model': 'dcasa.mensaje', 'res_id': mensaje.id, 'public': False})
-                mensaje.with_context(**{CLAVE_SISTEMA: True}).sudo().write({'adjunto_ids': [(4, adjunto.id)]})
-        except Exception:   # noqa: BLE001 — el pago ya está registrado: esto se avisa, no lo deshace
-            _logger.exception('Juan: no se pudo dejar el comprobante %s para WhatsApp', factura.id)
-            return False, self.env._('no se pudo armar el PDF')
-        return True, ''
+        """El PDF de la factura («Comprobante de pago») por el mismo chat, a nombre del asistente
+        (``account.move._dcasa_mandar_comprobante_por_whatsapp``, comprobante_whatsapp.py). Queda «por enviar» y sale
+        al confirmarse la transacción. ``(salió, por qué no)``; nunca deshace lo contable."""
+        conv = self.sudo().conversacion_id or factura._dcasa_conversacion_para_comprobante(orden)
+        return factura._dcasa_mandar_comprobante_por_whatsapp(conv, orden)
 
     def _mandar_correo(self, factura):
         """``(estado, motivo)`` del correo de la factura. Aquí no hay correo a clientes: lo pone ``dcasa_correo``."""

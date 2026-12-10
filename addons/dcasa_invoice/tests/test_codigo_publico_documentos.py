@@ -56,7 +56,7 @@ class TestCodigoPublicoEnDocumentos(DocumentosDePrueba):
         factura = self.factura_completa()
         contenido = self.html(INFORME_FACTURA, factura, normalizado=False)
         self.assertSinReferencias(contenido, 'factura')
-        self.assertEqual(celdas_de_codigo(contenido), self.codigos(self.colchon, self.cama, self.flete))
+        self.assertEqual(celdas_de_codigo(contenido), [*self.codigos(self.colchon, self.cama), ''])
         self.assertIn('Colchon Imperial Twin 3/4 Buen Sueño', contenido, 'la descripción sigue (formato título, F5)')
 
     def test_factura_hecha_antes_de_encender_tambien_sale_sin_referencia(self):
@@ -73,7 +73,7 @@ class TestCodigoPublicoEnDocumentos(DocumentosDePrueba):
         for pedido in (self.cotizacion(), self.cotizacion(confirmar=True)):
             contenido = self.html(INFORME_COTIZACION, pedido, normalizado=False)
             self.assertSinReferencias(contenido, pedido.name)
-            self.assertEqual(celdas_de_codigo(contenido), self.codigos(self.colchon, self.cama, self.flete))
+            self.assertEqual(celdas_de_codigo(contenido), [*self.codigos(self.colchon, self.cama), ''])
 
     def test_cotizacion_hecha_antes_de_encender_sale_sin_referencia(self):
         pedido = self.cotizacion()
@@ -88,8 +88,8 @@ class TestCodigoPublicoEnDocumentos(DocumentosDePrueba):
         pedido = self.cotizacion()
         contenido = self.html(INFORME_COTIZACION, pedido, normalizado=False)
         self.assertSinReferencias(contenido, 'cotización')
-        self.assertEqual(celdas_de_codigo(contenido), [self.colchon.dcasa_codigo_publico, '',
-                                                       self.flete.dcasa_codigo_publico])
+        self.assertEqual(celdas_de_codigo(contenido), [self.colchon.dcasa_codigo_publico, '', ''],
+                         'el flete no lleva código ni con el código público')
         factura = self.factura_completa()
         contenido = self.html(INFORME_FACTURA, factura, normalizado=False)
         self.assertSinReferencias(contenido, 'factura')
@@ -97,8 +97,20 @@ class TestCodigoPublicoEnDocumentos(DocumentosDePrueba):
 
     def test_apagado_la_columna_es_la_del_proveedor(self):
         contenido = self.html(INFORME_COTIZACION, self.cotizacion(), normalizado=False)
-        self.assertEqual(celdas_de_codigo(contenido), ['IM-2001', '1062010735N', 'DCASA-FLETE'])
+        self.assertEqual(celdas_de_codigo(contenido), ['IM-2001', '1062010735N', ''])
         self.assertNotIn(self.colchon.dcasa_codigo_publico, contenido)
+
+    def test_el_flete_y_el_envio_nunca_imprimen_su_referencia(self):
+        """«DCASA-FLETE» y «DCASA-ENTREGA» son de la casa: en la copia de otra marca ponían «D'CASA» en sus facturas."""
+        for interruptor in (False, True):
+            self.interruptores(codigo_publico=interruptor)
+            self.assertEqual(lineas.codigo_a_imprimir(self.company, self.flete, 'DCASA-FLETE'), '')
+            self.assertEqual(lineas.codigo_a_imprimir(self.company, self.flete, 'DCASA-ENTREGA'), '')
+            documentos = (('cotización', INFORME_COTIZACION, self.cotizacion()),
+                          ('factura', INFORME_FACTURA, self.factura_completa()))
+            for donde, informe, documento in documentos:
+                contenido = self.html(informe, documento, normalizado=False)
+                self.assertNotIn('DCASA-FLETE', contenido, f'{donde} con el interruptor en {interruptor}')
 
     def test_lineas_de_seccion_y_nota_no_llevan_codigo(self):
         self.interruptores(codigo_publico=True)

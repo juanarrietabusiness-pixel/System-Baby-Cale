@@ -730,6 +730,9 @@ class BrianHerramientasAgentesConversaciones(models.AbstractModel):
             'name': A.nombre_seguro(f'{titulo} {movimiento.name}.pdf'), 'raw': pdf, 'mimetype': 'application/pdf',
             'res_model': 'dcasa.conversacion', 'res_id': conv.id, 'public': False})
         resultado = self._ag_enviar(conv, 'enviar_respuesta', texto, [adjunto.id])
+        if movimiento.move_type == 'out_invoice':
+            # Ya la tiene: el mantenimiento no se la vuelve a mandar (comprobante_whatsapp.py).
+            movimiento._dcasa_comprobante_wa_marcar('enviado')
         movimiento.message_post(body=self.env._('Enviada en PDF por %(canal)s: %(quien)s.', canal=conv._aviso_canal(),
                                                 quien=self._ag_quien()), subtype_xmlid='mail.mt_note')
         return {**self._ag_resultado(conv, resultado, self.env._('le mandó %(titulo)s %(n)s.', titulo=titulo,

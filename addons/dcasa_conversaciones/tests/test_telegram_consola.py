@@ -116,9 +116,45 @@ class TestConsolaDeTelegram(JuanCase):
         self.assertEqual(llamada.args[0], '5550001')
         self.assertIn('Le voy a escribir a Karen', llamada.args[1])
         self.assertIn('Sí, hacemos entrega en La Chorrera.', llamada.args[1])
-        self.assertEqual(llamada.kwargs['botones'], [[{'text': 'Enviar', 'callback_data': f'juan:e:{borrador.id}'},
-                                                       {'text': 'Cancelar', 'callback_data': f'juan:x:{borrador.id}'}]])
+        self.assertEqual(llamada.kwargs['botones'], [
+            [{'text': 'Enviar a la clienta', 'callback_data': f'juan:e:{borrador.id}'}],
+            [{'text': 'Es para Brian', 'callback_data': f'juan:b:{borrador.id}'},
+             {'text': 'Cancelar', 'callback_data': f'juan:x:{borrador.id}'}]])
+        self.assertNotIn('Ojo', llamada.args[1], 'Un mensaje normal para la clienta no trae advertencia')
         self.assertEqual(self.n_mensajes(), 0, 'Nada salió hacia el cliente')
+
+    def test_una_orden_para_el_sistema_trae_la_advertencia(self):
+        # Producción, 2026-12-10: respondieron al aviso del pago con una orden para el sistema y le llegó a la clienta.
+        texto = 'Pago confirmado del número: +507 6000-0000 pagó por yappy; crea la factura y regístrala como pagada.'
+        borrador = self.preparar_borrador(texto)
+        (llamada,) = self.enviar.call_args_list
+        self.assertIn('parece una orden para el sistema', llamada.args[1])
+        self.assertIn('Es para Brian', llamada.args[1])
+        self.assertEqual(borrador.texto, texto)
+        self.assertEqual(self.n_mensajes(), 0)
+
+    def test_es_para_brian_no_le_escribe_a_la_clienta_y_se_lo_pasa_a_brian(self):
+        worker = self.configurar_worker()
+        borrador = self.preparar_borrador('Brian, crea la factura de esta clienta')
+        self.enviar.reset_mock()
+        with patch.object(brian_telegram.BrianTelegramEnlace, '_conversar', return_value='de Brian') as brian:
+            self.Enlace._procesar_update(self.pulsar(f'juan:b:{borrador.id}'))
+        self.assertEqual(self.n_mensajes(), 0, 'Nada salió hacia la clienta')
+        self.assertEqual([c for c in worker.call_args_list if c.args[1].endswith('/odoo/enviar')], [])
+        self.assertFalse(self.Borrador.search_count([]), 'El borrador sirve una sola vez')
+        self.assertIn('no se le mandó nada a la clienta', self.textos()[0])
+        brian.assert_called_once()
+        texto_a_brian = brian.call_args.args[0]
+        self.assertIn(f'conversación n.º {self.conv.id}', texto_a_brian)
+        self.assertIn('crea la factura de esta clienta', texto_a_brian)
+
+    def test_es_para_brian_de_otra_persona_no_hace_nada(self):
+        borrador = self.preparar_borrador('Brian, crea la factura')
+        self.enviar.reset_mock()
+        with patch.object(brian_telegram.BrianTelegramEnlace, '_conversar', return_value='de Brian') as brian:
+            self.Enlace._procesar_update(self.pulsar(f'juan:b:{borrador.id}', chat_id='5550002'))
+        brian.assert_not_called()
+        self.assertEqual(self.Borrador.search_count([]), 1, 'El borrador de Ana sigue esperando a Ana')
 
     def test_un_reintento_de_telegram_no_duplica_el_borrador(self):
         update = self.respuesta('Hola Karen')

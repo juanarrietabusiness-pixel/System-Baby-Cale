@@ -47,6 +47,7 @@ from odoo.addons.dcasa_envios.motor import tarjeta as motor_tarjeta
 from odoo.addons.dcasa_envios.motor.promocion import con_el_precio_normal, recordar, respaldo, tiene_beneficio
 from odoo.addons.dcasa_envios.motor.tarifa import Tarifa
 from odoo.addons.dcasa_envios.motor.texto import dinero
+from odoo.addons.dcasa_invoice.models import lineas as lineas_factura
 
 from . import crm_reglas as R
 from .herramientas_juan import GRUPOS, PREFIJO
@@ -681,7 +682,10 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         if not envio:
             return None
         return {
-            'lineas': [{'descripcion': linea.name.split('\n')[0], 'monto_texto': dinero(linea.price_subtotal)
+            # Sin la referencia de la casa delante («[DCASA-ENTREGA] …»): el asistente se lo puede leer a la clienta.
+            'lineas': [{'descripcion': lineas_factura.codigo_y_descripcion(
+                linea.name, linea.product_id.default_code)[1].split('\n')[0],
+                        'monto_texto': dinero(linea.price_subtotal)
                         if linea.price_subtotal >= 0 else '−' + dinero(-linea.price_subtotal)} for linea in envio],
             'total_envio_texto': dinero(sum(envio.mapped('price_subtotal'))),
         }

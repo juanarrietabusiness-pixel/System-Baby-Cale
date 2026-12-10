@@ -79,7 +79,13 @@ def quitar_nombre_repetido(descripcion, nombres):
 def codigo_a_imprimir(empresa, producto, codigo_del_proveedor):
     """Lo que va en la columna «Código»: el del proveedor de siempre o, si la empresa enciende «Mostrar el código
     público…», el código público del producto (DC-K7M4PX). Sin código público (flete, servicios, líneas sin producto)
-    queda vacío: nunca se muestra el del proveedor con el interruptor encendido."""
+    queda vacío: nunca se muestra el del proveedor con el interruptor encendido.
+
+    El flete y el envío no llevan código nunca: su referencia (``DCASA-FLETE``, ``DCASA-ENTREGA``) es de la casa, sirve
+    para encontrar el producto y no le dice nada al cliente; en una copia del sistema para otra marca, además, saldría
+    el nombre de la empresa de origen en sus facturas (Baby Caleb, 2026-12-10)."""
+    if producto and es_flete(producto):
+        return ''
     if not empresa.dcasa_mostrar_codigo_publico:
         return codigo_del_proveedor
     return (producto.dcasa_codigo_publico or '') if producto else ''

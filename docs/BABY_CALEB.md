@@ -439,6 +439,18 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   $269.00. La primera CI (48409798072, sobre `13f3d7f`) cayó en 2 pruebas guardianas de permisos por un `sudo()` sobre
   asientos en `motorizado.py`: la lectura pasó a `dcasa_interfaz` filtrada a facturas de cliente (ver
   CONTEXTO_AGENTICO.md). Corte: 8:09 a 8:22 pm.
+- **Auditoría 2 (2026-12-10, programada; falta subirla con el «sí» y la hora del dueño).** No se había desplegado una
+  versión vieja: Odoo, el chatbot y el puente coincidían con `main`, y ninguna rama de GitHub tenía trabajo sin juntar
+  (solo Dependabot y los «A medias» del 2026-12-04, ya en `main`). Arreglos:
+  - el comprobante de pago sale por WhatsApp para **toda** factura pagada, también la cobrada a mano
+    (`comprobante_whatsapp.py`, en el mantenimiento, una vez, solo las nuevas). `ver_factura` (MCP) dice si salió;
+  - «Pago correcto» sigue a la cotización que reemplazó a la cancelada (S00065 → S00066);
+  - Telegram avisa cuando una respuesta parece una orden para el sistema y trae «Es para Brian»;
+  - el flete y el envío ya no imprimen su código (`DCASA-ENTREGA`, el «D'CASA» que veía el dueño en las facturas);
+  - el puente de WhatsApp y las ventas sin el delivery, de dos ayudantes (ver abajo al juntarlos).
+  Queda de la dueña: el comprobante de S00066 (INV/2026/00022) no le llegó a esa clienta; se manda con
+  `enviar_factura_al_cliente` si el dueño lo aprueba. Instrucciones del día: [D'CASA](INSTRUCCION_DCASA_2026-12-10.md)
+  y [Cloudflare](INSTRUCCION_CLOUDFLARE_2026-12-10.md).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 

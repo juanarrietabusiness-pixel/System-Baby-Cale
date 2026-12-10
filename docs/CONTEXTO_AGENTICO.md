@@ -2587,3 +2587,27 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   marcada en la ficha) y 2 sin productos. Antes de auditar de punta a punta, leer ese motivo.
 - **El contenedor de la sesión se puede reiniciar a mitad del trabajo** y mata los vigilantes en segundo plano. Lo
   guardado y subido no se pierde; el vigilante se vuelve a lanzar.
+
+## Lo que enseñó la auditoría de «el bot no manda las facturas» (2026-12-10)
+
+- **Cuando el dueño dice «se desplegó una versión vieja», primero se comparan las versiones.** El 2026-12-10 Odoo
+  (`/dcasa/salud`), el chatbot y el puente coincidían con `main`. Las ramas de GitHub y los worktrees de
+  `.claude/worktrees/` no tenían trabajo pendiente: solo Dependabot y cuatro commits «A medias» del 2026-12-04 cuyo
+  contenido ya está en `main`, a veces en otro archivo. Los problemas eran nuevos, no regresiones.
+- **El comprobante salía por un solo camino.** El PDF por WhatsApp solo lo mandaba «✅ Pago correcto». Una venta
+  facturada y cobrada a mano (S00066) dejó a la clienta sin comprobante. Desde ahora lo manda el mantenimiento
+  (`comprobante_whatsapp.py`) para toda factura pagada, una sola vez y solo para las nuevas.
+- **Un aviso de pago queda pegado a la cotización de ese momento.** Caleb cambió S00065 por S00066 (otra talla) y
+  canceló la primera, así que «Pago correcto» no podía validar. Ahora sigue a la que la reemplazó
+  (`_seguir_a_la_que_la_reemplazo`).
+- **«Responde a este mensaje para escribirle al cliente» se usa también para darle órdenes al sistema.** Una persona
+  respondió al aviso del pago con «crea la factura y regístrala como pagada», pulsó «Enviar» y eso le llegó a la
+  clienta. Ahora el borrador avisa cuando parece una orden y trae el botón «Es para Brian».
+- **«D'CASA» en las facturas de Baby Caleb era el código del producto del envío** (`DCASA-ENTREGA`), impreso en la
+  columna «Código» desde que la factura lleva el envío (2026-12-08). Ahora el flete y el envío no imprimen código
+  nunca. Para cambiar un documento hay que regenerar sus copias aprobadas con `DCASA_ESCRIBIR_APROBADO=1` y revisar
+  que el diff toque solo lo esperado. A mano no sirve: el HTML normalizado parte la celda vacía en dos líneas.
+- **El link de ubicación que llegó «tarde» no era un mensaje atrasado:** sale al confirmarse la venta. Esa venta se
+  confirmó a mano a las 12:33, cuando el equipo ya había escrito «el motorizado va en camino».
+- **Las pruebas se corren con el Python del entorno virtual** (`$SP/odoo-venv/bin/python`): el del sistema no tiene
+  `babel`. Una factura publicada no deja cambiar su `invoice_date`; en una prueba se cambia por SQL.

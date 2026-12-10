@@ -867,6 +867,8 @@ class DcasaConversacion(models.Model):
         """Cada 5 minutos: reintenta envíos y avisos, devuelve las pausas vencidas y cierra seguimientos sin aviso."""
         # Primero el recordatorio de pago (models/recordatorio_pago.py): lo que deja «por enviar» sale en esta vuelta.
         self._cron_recordatorios_de_pago()
+        # El comprobante de las facturas pagadas sin «Pago correcto» (comprobante_whatsapp.py): sale en esta vuelta.
+        self.env['account.move']._dcasa_cron_comprobantes_por_whatsapp()
         self.env['dcasa.mensaje']._cron_enviar_programados()
         self.env['dcasa.mensaje']._cron_reintentar_envios()
         vencidas = self.sudo().search([('estado', '=', 'humano'), ('pausada_hasta', '!=', False),
