@@ -439,8 +439,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   $269.00. La primera CI (48409798072, sobre `13f3d7f`) cayó en 2 pruebas guardianas de permisos por un `sudo()` sobre
   asientos en `motorizado.py`: la lectura pasó a `dcasa_interfaz` filtrada a facturas de cliente (ver
   CONTEXTO_AGENTICO.md). Corte: 8:09 a 8:22 pm.
-- **Auditoría 2 (2026-12-10, programada en `claude/nifty-keller-k8rcmz`; falta subirla con el «sí» y la hora del
-  dueño).** No se había desplegado una versión vieja: Odoo, el chatbot y el puente coincidían con `main`, y ninguna rama
+- **Auditoría 2 (2026-12-10, en producción el mismo día: `0c613cf`, con el «sí, súbelo todo lo antes posible» del
+  dueño; Odoo con respaldo previo, puente y chatbot, `/dcasa/salud` con `0c613cf410a7` y el WhatsApp conectado).** No se había desplegado una versión vieja: Odoo, el chatbot y el puente coincidían con `main`, y ninguna rama
   de GitHub tenía trabajo sin juntar (solo Dependabot y los «A medias» del 2026-12-04, ya en `main`). Arreglos:
   - **Facturas:** el comprobante de pago sale por WhatsApp para **toda** factura pagada, también la cobrada a mano
     (`comprobante_whatsapp.py`, en el mantenimiento: una vez, solo las nuevas, 2 minutos después del último pago, con
@@ -461,10 +461,16 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   - **Ventas sin el delivery:** el Inicio, Por día, Comparar, Estadísticas, Brian (`reporte_del_dia`,
     `resumen_ventas`, `ventas_por_dia`, `comparar_ventas`), Telegram y las ventas atribuidas a Caleb cuentan la venta
     sin el envío; el envío sale aparte como «Envíos (del motorizado)». Lo que falta por cobrar sigue siendo la factura
-    entera. Siguen sumando el envío, hasta que el dueño diga: el bono por meta, la comisión de vendedores y el valor
-    del Purchase que se manda a Meta.
-  Queda del dueño: si se le manda a la clienta de S00066 su comprobante (INV/2026/00022), que no le llegó
-  (`enviar_factura_al_cliente`). Instrucciones del día: [D'CASA](INSTRUCCION_DCASA_2026-12-10.md) (en pausa: la única
+    entera. Con el «sí a todo» del dueño también van sin el envío el bono por meta (`meta_ventas.py`), la comisión
+    de vendedores (`vend_comision.py`, notas de crédito incluidas) y el valor del Purchase que se manda a Meta
+    (`_dcasa_meta_valor`), con la cuenta compartida `_dcasa_envio_firmado` (`dcasa_base`). Lo ya pagado o acreditado
+    no se recalcula. Los puntos de Socios siguen con el total de la factura hasta que el dueño diga otra cosa.
+  - **Primera corrida del mantenimiento del comprobante:** solo anota desde cuándo; las facturas de antes del
+    despliegue no reciben nada solas. Por eso el comprobante de S00066 (INV/2026/00022, conversación 95) quedó por
+    confirmar como acción 3016 (en el panel o en Telegram), con el «sí» del dueño.
+  Quedan para otra vuelta (menores): un canal apagado cuenta como intento, posible doble envío por otro chat tras
+  «Mándalo tú», el aviso «ya había salido» en la tarjeta de Brian, `_dcasa_factor_online` con el envío dentro y el
+  aviso verde del panel para el caso de montos distintos. Instrucciones del día: [D'CASA](INSTRUCCION_DCASA_2026-12-10.md) (en pausa: la única
   prioridad es Baby Caleb) y [Cloudflare](INSTRUCCION_CLOUDFLARE_2026-12-10.md).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
