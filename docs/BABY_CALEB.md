@@ -426,6 +426,19 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   y ventas*; mandar el evento de prueba; encender el píxel y «Ventas de la web». El píxel puede ir antes que el token.
   **Ojo (2026-12-09):** el redespliegue con la misma imagen no bastó; el contenedor solo lee el secreto nuevo con una
   imagen nueva, y esa salió con 3216e6c.
+- **Brian explica Meta, en producción el 2026-12-09 (`3216e6c`).** `estado_de_meta` dice por qué no se envió cada
+  venta y avisa las facturas web sin pagar (descripción bajo 260 letras). Con la imagen nueva la clave de Meta pasó a
+  «cargada»; el píxel está encendido y «Ventas de la web» apagado (lo enciende el dueño o un administrador; «Ventas de la
+  tienda» se queda apagado). El dueño avisó esa noche que el evento ya aparece en Meta. Corte: 6:02 a 6:15 pm.
+- **Botones de Telegram y productos / envíos por separado, en producción el 2026-12-10 (`f5b9d1e`, CI 48435278140,
+  Desplegar 48445809482, digest `sha256:eda9e86a…`).** Seis botones fijos abajo del chat de Brian (Pagos por revisar,
+  Clientas esperando, Por despachar, Ventas de hoy, Pendientes de hoy, Ayuda; ver [BRIAN.md](BRIAN.md), «Botones
+  fijos»): le llegan solos a quien tiene Telegram vinculado en la siguiente vuelta del mantenimiento (cada 5 minutos) y
+  salen con /menu, /start o /ayuda. El Inicio, `reporte_del_dia` (MCP) y «Ventas de hoy» muestran **Productos** y
+  **Envíos** aparte (el envío es del delivery, no es venta); comprobado en vivo: productos $256.00 y envíos $13.00 de
+  $269.00. La primera CI (48409798072, sobre `13f3d7f`) cayó en 2 pruebas guardianas de permisos por un `sudo()` sobre
+  asientos en `motorizado.py`: la lectura pasó a `dcasa_interfaz` filtrada a facturas de cliente (ver
+  CONTEXTO_AGENTICO.md). Corte: 8:09 a 8:22 pm.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
@@ -466,9 +479,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      «Estado»). Los otros puntos de programación de [META_EVENTOS.md](META_EVENTOS.md) esperan su «sí».
    - **Comprobar en producción** que la dirección del sitio (`web.base.url`) sea https: si no, el enlace de la tarjeta
      no sale (el Worker no deja salir uno http).
-   - **Lote B:** los **botones de Telegram** quedaron programados el 2026-12-09 (seis botones fijos abajo del chat; ver
-     [BRIAN.md](BRIAN.md), «Botones fijos»), junto con **productos y envíos por separado** en el Inicio, en
-     `reporte_del_dia` (MCP) y en «Ventas de hoy». Faltan las notas de voz del equipo y los gastos. **Lote C** (el
+   - **Lote B:** los **botones de Telegram** y **productos y envíos por separado** están **en producción desde el
+     2026-12-10 01:22 UTC (`f5b9d1e`)** (ver «Estado»). Faltan las notas de voz del equipo y los gastos. **Lote C** (el
      seguimiento que propone Sofía, automático y con interruptor): por programar, con su MCP.
 5. **Lo que falta del lado del dueño:** reiniciar el puente (*Conexiones › Reiniciar*, sin QR), pegar el enlace de
    Yappy en *Ajustes de Juan › Enlace de pago*, escribir los *Datos para transferencia* (el campo ya existe), poner el
