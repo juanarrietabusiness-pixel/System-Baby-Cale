@@ -49,6 +49,21 @@ class TestCodigoPublicoEnDocumentos(DocumentosDePrueba):
         self.assertEqual(lineas.quitar_referencia_delante('[OTRA] COLCHON', 'IM-2001'), '[OTRA] COLCHON')
         self.assertEqual(lineas.quitar_referencia_delante('COLCHON', False), 'COLCHON')
 
+    def test_codigo_a_imprimir_la_mercancia_no_consulta_la_base(self):
+        """La columna se pinta línea por línea: un producto de mercancía con código (lo de siempre) no hace ninguna
+        consulta para saber si es flete (revisión independiente, 2026-12-10: eran dos por línea)."""
+        for encendido in (False, True):
+            self.interruptores(codigo_publico=encendido)
+            with self.subTest(codigo_publico=encendido):
+                self.company.read(['dcasa_mostrar_codigo_publico'])
+                self.colchon.read(['default_code', 'type', 'categ_id', 'dcasa_codigo_publico'])
+                self.colchon.categ_id.read(['parent_path'])
+                lineas.codigo_a_imprimir(self.company, self.colchon, 'IM-2001')     # la caché de los xmlid
+                with self.assertQueryCount(0):
+                    for _linea in range(5):
+                        self.assertEqual(lineas.codigo_a_imprimir(self.company, self.colchon, 'IM-2001'),
+                                         self.colchon.dcasa_codigo_publico if encendido else 'IM-2001')
+
     def test_codigo_a_imprimir_el_flete_de_la_casa_no_consulta_la_base(self):
         """Se llama línea por línea: el flete por su referencia (o una línea sin producto) no consulta nada; lo demás
         da lo mismo que antes (el flete por categoría sigue sin código)."""

@@ -110,17 +110,21 @@ def productos_de_flete(productos):
     if not productos:
         return productos
     env = productos.env
-    categoria = env.ref(XMLID_CATEGORIA_FLETE, raise_if_not_found=False)
+    # El id de la categoría sale de la caché de los xmlid (``env.ref`` además consulta si existe): sin consulta.
+    categoria_id = env['ir.model.data']._xmlid_to_res_id(XMLID_CATEGORIA_FLETE, raise_if_not_found=False)
     de_transportista = set()
-    if 'delivery.carrier' in env:
+    # Solo un servicio puede ser el producto de un transportista (``delivery.carrier.product_id`` es de tipo
+    # servicio): la mercancía de siempre no consulta los transportistas, ni una vez por línea (revisión, 2026-12-10).
+    servicios = productos.filtered(lambda producto: producto.type == 'service')
+    if servicios and 'delivery.carrier' in env:
         de_transportista = set(env['delivery.carrier'].sudo().with_context(active_test=False).search(
-            [('product_id', 'in', productos.ids)]).product_id.ids)
+            [('product_id', 'in', servicios.ids)]).product_id.ids)
 
     def es(producto):
         if (producto.default_code or '').strip().upper() in CODIGOS_FLETE or producto.id in de_transportista:
             return True
-        return bool(categoria and producto.categ_id
-                    and str(categoria.id) in (producto.categ_id.parent_path or '').split('/'))
+        return bool(categoria_id and producto.categ_id
+                    and str(categoria_id) in (producto.categ_id.parent_path or '').split('/'))
     return productos.filtered(es)
 
 
