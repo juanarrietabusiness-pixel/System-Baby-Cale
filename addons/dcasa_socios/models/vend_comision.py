@@ -65,7 +65,8 @@ class DcasaVendComision(models.Model):
     currency_id = fields.Many2one('res.currency', readonly=True,
                                   default=lambda self: self.env.company.currency_id)
     neto_centavos = fields.Integer(string='Venta neta (centavos)', readonly=True, required=True,
-                                   help='Sin ITBMS y ya con los descuentos: lo que de verdad entró.')
+                                   help='Sin ITBMS y ya con los descuentos: lo que de verdad entró. Desde el '
+                                        '2026-12-10, también sin el envío (el envío es del motorizado, no es venta).')
     neto = fields.Monetary(string='Venta neta', compute='_compute_neto', store=True)
     puntos_calculados = fields.Integer(readonly=True, help='Lo que daba la regla antes de los topes.')
     puntos = fields.Integer(readonly=True, required=True)
@@ -173,17 +174,22 @@ class DcasaVendComision(models.Model):
 
     @api.model
     def _datos_del_freno_global(self):
-        """``(puntos emitidos, venta neta de la tienda)`` en los últimos 30 días, para el freno global."""
+        """``(puntos emitidos, venta neta de la tienda)`` en los últimos 30 días, para el freno global. La venta va sin
+        el envío (el dueño, 2026-12-10: el envío es del motorizado, no es venta)."""
         desde = fields.Datetime.now() - timedelta(days=30)
         emitido = sum(self.sudo().search([('anulada_en', '=', False), ('registrada_en', '>=', desde)]).mapped('puntos'))
-        ventas = self.env['account.move'].sudo()._read_group(
-            [('move_type', 'in', ('out_invoice', 'out_refund')), ('state', '=', 'posted'),
-             ('invoice_date', '>=', desde.date())], [], ['amount_untaxed_signed:sum'])
-        return emitido, R.a_centavos(ventas[0][0] or 0)
+        Move = self.env['account.move'].sudo()
+        dominio = [('move_type', 'in', ('out_invoice', 'out_refund')), ('state', '=', 'posted'),
+                   ('invoice_date', '>=', desde.date())]
+        ventas = Move._read_group(dominio, [], ['amount_untaxed_signed:sum'])[0][0] or 0
+        envio = sum(Move.search(dominio)._dcasa_envio_firmado().values())
+        return emitido, R.a_centavos(ventas - envio)
 
     @api.model
     def _ventas_netas_recientes(self, vendedor, reglas):
-        """Lo vendido por el vendedor en los últimos días del escalón (para subirle la tasa)."""
+        """Lo vendido por el vendedor en los últimos días del escalón (para subirle la tasa), sin el envío (el dueño,
+        2026-12-10). Las comisiones de ahora ya guardan su venta sin el envío; las de antes lo traían dentro y aquí
+        cuentan, como mucho, lo que su factura vendió sin él. Solo se mira: el libro y las comisiones no se tocan."""
         dias = (RV.seccion(reglas).get('comision') or {}).get('diasParaEscalon')
         if not dias or not (RV.seccion(reglas).get('comision') or {}).get('escalones'):
             return 0
@@ -191,7 +197,14 @@ class DcasaVendComision(models.Model):
         comisiones = self.sudo().search([
             ('partner_id', '=', vendedor.id), ('tipo', '=', 'directa'), ('anulada_en', '=', False),
             ('puntos', '>', 0), ('registrada_en', '>=', desde)])
-        return sum(comisiones.mapped('neto_centavos'))
+        envio = comisiones.move_id._dcasa_envio_firmado()      # una sola consulta para todas las facturas
+
+        def vendido(comision):
+            move = comision.move_id
+            if move.id not in envio:
+                return comision.neto_centavos
+            return min(comision.neto_centavos, R.a_centavos(move.amount_untaxed_signed - envio[move.id]))
+        return sum(vendido(comision) for comision in comisiones)
 
     # ------------------------------------------------------------------------
     # Registrar
@@ -249,7 +262,9 @@ class DcasaVendComision(models.Model):
         factura = R.factura_normal(move.name)
         if not self._factura_libre(factura, vendedor, move):
             return self.browse()
-        neto = R.a_centavos(move.amount_untaxed_signed)
+        # Sin el envío (el dueño, 2026-12-10): el envío es del motorizado, no es venta. Solo hacia adelante: las
+        # comisiones ya registradas guardan la venta con que se pagaron.
+        neto = R.a_centavos(move._dcasa_sin_envio_firmado()[move.id])
         if neto <= 0:
             return self.browse()
         cliente = move.commercial_partner_id
@@ -443,11 +458,15 @@ class DcasaVendComision(models.Model):
                 asiento._reversar(motivo, autor)
         return True
 
-    def _devolucion_parcial(self, nota_credito, neto_factura_centavos, autor):
-        """Una nota de crédito parcial descuenta la parte proporcional de los puntos de cada comisión."""
-        devuelto = R.a_centavos(abs(nota_credito.amount_untaxed_signed))
+    def _devolucion_parcial(self, nota_credito, devuelto_centavos, neto_factura_centavos, autor):
+        """Una nota de crédito parcial descuenta la parte proporcional de los puntos de cada comisión. Lo devuelto y la
+        venta de la factura llegan sin el envío (``account.move._post``). Nunca se quita más de lo que a la comisión
+        le queda en el libro."""
+        Movimiento = self.env['dcasa.vend.movimiento'].sudo()
         for comision in self.sudo().filtered(lambda c: not c.anulada_en and c.puntos):
-            puntos = -(comision.puntos * devuelto // max(neto_factura_centavos, 1))
+            puntos = -(comision.puntos * devuelto_centavos // max(neto_factura_centavos, 1))
+            queda = sum(Movimiento.search([('comision_id', '=', comision.id)]).mapped('puntos'))
+            puntos = max(puntos, -max(queda, 0))
             if puntos:
                 self.env['dcasa.vend.movimiento']._asentar(
                     comision.partner_id, 'ajuste', puntos, autor, comision_id=comision.id,

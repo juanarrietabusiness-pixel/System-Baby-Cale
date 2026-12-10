@@ -13,6 +13,7 @@ from . import test_vendedores
 from . import test_vendedores_web
 from . import test_vendedores_ajustes_reglas
 from . import test_vendedores_ajustes
+from . import test_vendedores_envio
 from . import test_borrar_borrador
 from . import test_solo_lo_suyo
 from . import test_registro_correo

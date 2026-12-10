@@ -1,6 +1,7 @@
 """Bono por meta de ventas (decisión del jefe, 2026-10-16): 1 % de TODO lo cobrado en el mes si se llega a la meta;
-solo lo cobrado completo, sin ITBMS, en el mes del último pago; las devoluciones restan; participa quien está en el
-departamento de Ventas con usuario; entra en la primera planilla quincenal del mes siguiente.
+solo lo cobrado completo, sin ITBMS y sin el envío (el dueño, 2026-12-10), en el mes del último pago; las devoluciones
+restan; participa quien está en el departamento de Ventas con usuario; entra en la primera planilla quincenal del mes
+siguiente.
 
 En estas pruebas la meta es de 1,000 y el bono del 1 % (cifras de PRUEBA, desde enero de 2030)."""
 from datetime import date
@@ -11,6 +12,7 @@ from odoo import Command
 from odoo.exceptions import ValidationError
 from odoo.tests import new_test_user, tagged
 
+from ..models.meta_ventas import total_sin_itbms
 from .common import NominaCommon
 
 MARZO, ABRIL = date(2030, 3, 1), date(2030, 4, 1)
@@ -62,6 +64,31 @@ class TestMetaVentas(NominaCommon):
 
     def bono(self, mes=MARZO, empleado=None):
         return self.Bono._calcular(empleado or self.vera, mes, self.company)
+
+    def venta_con_envio(self, envios, precio=100.0, fecha='2030-03-05', pagar_en='2030-03-06'):
+        """Factura (pagada completa ``pagar_en``) de un pedido de Vera: un producto de ``precio`` y una línea de envío
+        (``is_delivery``, del módulo ``delivery``) por cada precio de ``envios``, SIN ITBMS (se le suma el ITBMS)."""
+        if 'is_delivery' not in self.env['sale.order.line']._fields:
+            self.skipTest('El envío de un pedido es del módulo delivery (no está instalado).')
+        Producto = self.env['product.product']
+        producto = Producto.create({'name': 'Cuna meta envío', 'type': 'consu', 'invoice_policy': 'order',
+                                    'taxes_id': [Command.set(self.itbms.ids)]})
+        envio = Producto.create({'name': 'Envío meta', 'type': 'service', 'invoice_policy': 'order',
+                                 'taxes_id': [Command.set(self.itbms.ids)]})
+        pedido = self.env['sale.order'].create({
+            'partner_id': self.cliente.id, 'user_id': self.u_vera.id,
+            'order_line': [Command.create({'product_id': producto.id, 'product_uom_qty': 1, 'price_unit': precio}),
+                           *[Command.create({'product_id': envio.id, 'product_uom_qty': 1, 'price_unit': monto,
+                                             'is_delivery': True}) for monto in envios]]})
+        pedido.action_confirm()
+        factura = pedido._create_invoices()
+        factura.invoice_date = fecha
+        factura.action_post()
+        self.assertAlmostEqual(factura.amount_untaxed, precio + sum(envios), msg='el envío va en la factura')
+        self.assertEqual(factura.invoice_user_id, self.u_vera)
+        if pagar_en:
+            self.pagar(factura, pagar_en)
+        return factura
 
     # ------------------------------------------------------------------
     # La regla
@@ -155,6 +182,63 @@ class TestMetaVentas(NominaCommon):
         ventas.dcasa_meta_ventas = False                                  # Gerencia lo desmarca
         Departamento._dcasa_marcar_ventas()
         self.assertFalse(ventas.dcasa_meta_ventas, 'no se vuelve a marcar solo')
+
+    # ------------------------------------------------------------------
+    # El envío es del motorizado, no es venta (el dueño, 2026-12-10)
+    # ------------------------------------------------------------------
+
+    def test_el_envio_de_la_factura_no_cuenta(self):
+        factura = self.venta_con_envio([4.0])
+        bono = self.bono()
+        self.assertAlmostEqual(bono.cobrado, 100.0, msg='100 del producto; los 4 del envío son del motorizado')
+        self.assertEqual(bono.factura_ids, factura)
+        self.assertEqual((factura.dcasa_bono_envio, factura.dcasa_bono_venta), (4.0, 100.0),
+                         'lo que ve Gerencia en las facturas del bono suma lo mismo que lo cobrado')
+        # La parte de una venta online se quita de lo que queda sin el envío.
+        self.assertEqual(total_sin_itbms({factura: date(2030, 3, 6)}, factores={factura.id: 0.5}), 50.0)
+
+    def test_un_envio_gratis_por_promocion_no_le_quita_a_la_venta(self):
+        # La promoción del envío gratis es la misma línea de envío en negativo: el envío queda en cero.
+        factura = self.venta_con_envio([4.0, -4.0])
+        bono = self.bono()
+        self.assertAlmostEqual(bono.cobrado, 100.0, msg='ni 104 ni 96: lo que cuenta es el producto')
+        self.assertEqual((factura.dcasa_bono_envio, factura.dcasa_bono_venta), (0.0, 100.0))
+
+    @freeze_time('2030-03-20 15:00:00')
+    def test_la_nota_que_devuelve_solo_el_envio_no_resta(self):
+        factura = self.venta_con_envio([4.0])
+        nota = factura._reverse_moves([{'date': '2030-03-10', 'invoice_date': '2030-03-10'}])
+        nota.write({'invoice_line_ids': [Command.delete(linea.id) for linea in nota.invoice_line_ids
+                                         if not linea.sale_line_ids.is_delivery]})
+        nota.action_post()
+        self.assertAlmostEqual(nota.amount_untaxed_signed, -4.0, msg='la nota devuelve solo el envío')
+        bono = self.bono()
+        self.assertAlmostEqual(bono.cobrado, 100.0, msg='la venta de 100 sigue entera: el envío no era venta')
+        self.assertFalse(bono.nota_ids, 'una nota que no resta no sale entre las que restan')
+        meta = self.Bono.with_user(self.u_vera)._para_inicio(self.u_vera, date(2030, 3, 20))
+        self.assertEqual(self.env['account.move'].search(meta['ventas']['accion']['domain']), factura,
+                         '«Ver mis ventas» trae la venta y no la nota del envío')
+
+    @freeze_time('2030-03-20 15:00:00')
+    def test_el_inicio_de_la_vendedora_cuenta_sin_el_envio(self):
+        self.venta_con_envio([400.0], precio=500.0)
+        meta = self.Bono.with_user(self.u_vera)._para_inicio(self.u_vera, date(2030, 3, 20))
+        self.assertEqual((meta['avance_real'], meta['cumplio']), (50, False), '500 de una meta de 1,000, no 900')
+        self.assertEqual(self.bono().cobrado, 500.0, 'el mismo número que el bono')
+
+    def test_un_bono_ya_pagado_no_cambia_con_la_regla_del_envio(self):
+        self.venta_con_envio([4.0], precio=1000.0)
+        planilla = self._planilla(date(2030, 4, 1), date(2030, 4, 15))
+        planilla.action_calcular()
+        planilla.action_confirmar()
+        bono = self.bono()
+        self.assertEqual((bono.cobrado, bono.monto, bono.estado), (1000.0, 10.0, 'pagado'))
+        # Como uno pagado antes de la regla, con el envío adentro: se queda como se pagó.
+        bono.write({'cobrado': 1004.0, 'monto': 10.04})
+        self.Bono._actualizar(self.company, [MARZO, ABRIL])
+        self.assertEqual((self.bono().cobrado, self.bono().monto), (1004.0, 10.04), 'un mes pagado no cambia')
+        self.assertEqual(self._linea(planilla, self.vera).comision_meta, 10.0, 'ni la planilla confirmada')
+        self.assertFalse(self.bono(ABRIL).factura_ids, 'y la venta no vuelve a contar en abril')
 
     # ------------------------------------------------------------------
     # La planilla

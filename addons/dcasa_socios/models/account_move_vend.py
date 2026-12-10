@@ -82,18 +82,25 @@ class AccountMove(models.Model):
 
     def _post(self, soft=True):
         posted = super()._post(soft=soft)
-        # Nota de crédito sobre una venta que dio comisión: total anula, parcial descuenta lo proporcional.
+        # Nota de crédito sobre una venta que dio comisión: total anula, parcial descuenta lo proporcional. Todo sin el
+        # envío (el dueño, 2026-12-10: el envío es del motorizado, no es venta): la nota que solo devuelve el envío no
+        # toca la comisión. «Total» suma todas las notas publicadas de la factura: dos devoluciones parciales que
+        # juntas devuelven toda la venta anulan la comisión, nunca quitan más de lo que dio.
         for nota in posted.filtered(lambda m: m.move_type == 'out_refund' and m.reversed_entry_id):
             original = nota.reversed_entry_id
             comisiones = original.sudo().dcasa_vend_comision_ids.filtered(lambda c: not c.anulada_en)
             if not comisiones:
                 continue
-            neto = R.a_centavos(original.amount_untaxed_signed)
-            devuelto = R.a_centavos(abs(nota.amount_untaxed_signed))
-            if devuelto >= neto:
+            notas = original.sudo().reversal_move_ids.filtered(lambda m: m.state == 'posted') | nota.sudo()
+            sin_envio = (original.sudo() | notas)._dcasa_sin_envio_firmado()
+            neto = R.a_centavos(sin_envio[original.id])
+            devuelto = {una.id: max(R.a_centavos(-sin_envio[una.id]), 0) for una in notas}
+            if devuelto[nota.id] <= 0:
+                continue
+            if sum(devuelto.values()) >= neto:
                 comisiones._anular(self.env._('Nota de crédito %s', nota.name), self.env.user.login)
             else:
-                comisiones._devolucion_parcial(nota, neto, self.env.user.login)
+                comisiones._devolucion_parcial(nota, devuelto[nota.id], neto, self.env.user.login)
         posted._dcasa_reabrir_comisiones()
         return posted
 

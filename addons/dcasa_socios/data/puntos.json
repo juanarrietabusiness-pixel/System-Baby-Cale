@@ -78,9 +78,9 @@
     "$programaActivo": "Interruptor del dueño. Apagado (false): no se acredita nada, no se canjea nada y las ventas siguen igual. Encenderlo exige antes las cifras de abajo.",
     "comision": {
       "puntosPorDolarNeto": null,
-      "$puntosPorDolarNeto": "PENDIENTE. Puntos por cada dólar de venta NETA (sin ITBMS y ya con los descuentos) = porcentaje de comisión del escalón base. En null no se paga ninguna comisión.",
+      "$puntosPorDolarNeto": "PENDIENTE. Puntos por cada dólar de venta NETA (sin ITBMS, sin el envío y ya con los descuentos) = porcentaje de comisión del escalón base. En null no se paga ninguna comisión.",
       "baseDeCalculo": "neto",
-      "$baseDeCalculo": "El código solo calcula sobre la venta neta (sin ITBMS, con los descuentos).",
+      "$baseDeCalculo": "El código solo calcula sobre la venta neta (sin ITBMS, sin el envío, con los descuentos). El envío es del motorizado, no es venta (el dueño, 2026-12-10).",
       "compraMinimaCentavos": null,
       "$compraMinimaCentavos": "PENDIENTE. Venta neta mínima (en centavos) que da comisión. En null no hay mínimo.",
       "pagaEn": null,

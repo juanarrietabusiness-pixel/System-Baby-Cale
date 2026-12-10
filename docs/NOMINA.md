@@ -166,10 +166,18 @@ ventas** (con vigencia por mes).
   Departamentos; al instalar se marca solo el que se llama «Ventas») y tiene su **usuario relacionado** en la ficha.
   Las ventas son las facturas donde esa persona es el «Vendedor».
 * **Qué cuenta:** solo las facturas **cobradas completas** (caja recibió todo, también en los apartados), **sin
-  ITBMS**, en el **mes en que se completó el pago** (la última conciliación de la factura). Las notas de crédito de
-  esas ventas restan: la que revierte la factura y también la que se aplicó a ella aunque se haya hecho suelta (en su
-  mes, o en el mes en que se completó el pago si llegaron antes). La devolución de una venta que nunca contó (pagada
-  antes de que rigiera la primera meta) no resta. Las facturas cargadas del sistema viejo no cuentan.
+  ITBMS y sin el envío**, en el **mes en que se completó el pago** (la última conciliación de la factura). Las notas de
+  crédito de esas ventas restan: la que revierte la factura y también la que se aplicó a ella aunque se haya hecho suelta
+  (en su mes, o en el mes en que se completó el pago si llegaron antes). La devolución de una venta que nunca contó
+  (pagada antes de que rigiera la primera meta) no resta. Las facturas cargadas del sistema viejo no cuentan.
+* **El envío no es venta** (el dueño, 2026-12-10): el cobro del envío es del motorizado y no infla lo vendido. Una línea
+  es de envío si viene de una línea del pedido marcada como envío (`is_delivery`, módulo `delivery`; el mismo criterio
+  de `account.move._dcasa_sin_envio_firmado` en `dcasa_base`). Una factura de 100 en producto y 4 de envío cuenta 100;
+  un envío gratis por promoción (la misma línea en negativo) no le quita nada a la venta; una nota de crédito que
+  devuelve solo el envío no resta, y un documento que es solo envío no sale entre las ventas del bono ni en «Ver mis
+  ventas». Si una factura junta un pedido online con uno de la tienda, la parte de la tienda se saca de lo que queda sin
+  el envío. Los bonos que ya entraron en una planilla se quedan como se calcularon. En Nómina › Bono por meta, cada
+  factura y nota muestra su envío («Envío (no cuenta)») y lo que cuenta («Sin ITBMS ni envío»).
 * **Una sola vez:** cada factura y cada nota cuenta en un solo bono. Si su mes ya entró en una planilla (aunque haya
   dado cero), cuenta en el primer mes abierto después: un pago que se registra tarde con fecha atrasada no se pierde.
   Lo que ya está en un bono cerrado no vuelve a contar: un pago anulado y registrado de nuevo otro mes no paga dos

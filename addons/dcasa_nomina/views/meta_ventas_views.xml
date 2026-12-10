@@ -26,7 +26,8 @@
                     <field name="currency_id" invisible="1"/>
                     <div class="alert alert-info" role="status">
                         Quien está en un departamento que participa en la meta (el de Ventas) y cobra en el mes por lo
-                        menos la meta, gana este porcentaje de TODO lo que cobró (sin ITBMS). El bono entra solo en la
+                        menos la meta, gana este porcentaje de TODO lo que cobró (sin ITBMS y sin el envío, que es del
+                        motorizado y no es venta). El bono entra solo en la
                         primera planilla del mes siguiente. Para cambiar las cifras, crea una meta nueva que rija desde
                         un mes: los meses ya pagados no cambian.
                     </div>
@@ -107,8 +108,11 @@
                                     <field name="name"/>
                                     <field name="partner_id"/>
                                     <field name="invoice_date"/>
-                                    <field name="amount_untaxed_signed" string="Sin ITBMS" sum="Total"/>
+                                    <field name="amount_untaxed_signed" string="Sin ITBMS" optional="hide"/>
+                                    <field name="dcasa_bono_envio" optional="show"/>
+                                    <field name="dcasa_bono_venta" sum="Total"/>
                                     <field name="payment_state" widget="badge"/>
+                                    <field name="company_currency_id" column_invisible="1"/>
                                 </list>
                             </field>
                         </page>
@@ -118,7 +122,10 @@
                                     <field name="name"/>
                                     <field name="partner_id"/>
                                     <field name="date"/>
-                                    <field name="amount_untaxed_signed" string="Sin ITBMS" sum="Total"/>
+                                    <field name="amount_untaxed_signed" string="Sin ITBMS" optional="hide"/>
+                                    <field name="dcasa_bono_envio" optional="show"/>
+                                    <field name="dcasa_bono_venta" sum="Total"/>
+                                    <field name="company_currency_id" column_invisible="1"/>
                                 </list>
                             </field>
                         </page>
@@ -152,7 +159,8 @@
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Todavía no hay bonos por meta.</p>
             <p>Participa quien está en un departamento marcado «Participa en la meta de ventas» (Empleados ›
-               Departamentos) y tiene usuario. Cuenta lo que cobró completo en el mes, sin ITBMS.</p>
+               Departamentos) y tiene usuario. Cuenta lo que cobró completo en el mes, sin ITBMS y sin el envío
+               (es del motorizado, no es venta).</p>
         </field>
     </record>
 

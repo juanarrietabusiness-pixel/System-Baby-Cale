@@ -28,6 +28,27 @@ la venta online sin código rige **hacia adelante**, desde el día en que Gerenc
 reglas de la comisión web ([COMISION_WEB.md](COMISION_WEB.md)); el corte es **por el día en que se cobró** la venta (hora
 de Panamá), el mismo del bono por meta y de la comisión del sitio. Lo ya pagado no se toca y, sin esas reglas, nada cambia.
 
+## El envío no es venta
+
+Decisión del dueño (2026-12-10): **las ventas no se inflan con el delivery**; el cobro del envío es del motorizado, no
+es venta. Desde ese día la comisión de vendedor sale de la venta **sin ITBMS y sin el envío**:
+
+- **La venta neta de la comisión** es la de la factura menos sus líneas de envío (las que vienen de una línea de la venta
+  marcada como envío, `is_delivery` del módulo `delivery`; el mismo criterio que el tablero y el bono por meta, en
+  `account.move._dcasa_sin_envio_firmado` de `dcasa_base`). Una cama de $100 con $4 de envío da comisión por $100.
+- **Lo vendido en 90 días** (la escalera y su tope del mes) tampoco cuenta el envío. Una comisión registrada antes del
+  cambio guardó su venta con el envío dentro: para la escalera cuenta, como mucho, lo que su factura vendió sin él.
+- **El freno de todo el programa** compara contra lo vendido en la tienda sin el envío.
+- **Notas de crédito**: lo devuelto también se mide sin el envío. La nota que solo devuelve el envío **no quita nada**;
+  la que devuelve $50 del producto y los $4 del envío quita la mitad (50 de 100), no 54 de 104. Cuando las notas de una
+  factura, sumadas, devuelven toda la venta, la comisión se anula: varias devoluciones parciales **nunca quitan más de
+  lo que la comisión dio**.
+- **Solo hacia adelante**: lo ya acreditado no se recalcula ni se reescribe; las comisiones viejas conservan la venta
+  con que se pagaron.
+
+Los puntos de **Socios** del cliente no cambiaron con esta decisión: siguen saliendo del total de la factura (con ITBMS
+y con el envío), que es otro programa.
+
 ## En una frase
 
 *Yo le doy mi código de vendedor a alguien; si compra en D'CASA con mi código y paga, gano puntos. Si yo
@@ -58,7 +79,7 @@ una cama o lo que haya en el catálogo.*
 
 | Qué | Cifra | Por qué |
 |---|---|---|
-| Comisión por vender | **Base: 4 puntos por cada $1** de venta neta (sin ITBMS, ya con descuentos) = 4 %. **Sube a 5 %, 6.5 % y 8 %** según lo vendido en los últimos 90 días (ver «La escalera») | La base es el piso que ya motiva; la escalera deja que quien vende de verdad llegue a un ingreso de oficio |
+| Comisión por vender | **Base: 4 puntos por cada $1** de venta neta (sin ITBMS, sin el envío, ya con descuentos) = 4 %. **Sube a 5 %, 6.5 % y 8 %** según lo vendido en los últimos 90 días (ver «La escalera») | La base es el piso que ya motiva; la escalera deja que quien vende de verdad llegue a un ingreso de oficio |
 | ¿A quién se le paga la tasa completa? | Solo a la **primera compra de un cliente nuevo** | Es la venta que de verdad trajo el vendedor |
 | Cliente que ya había comprado, o recompra de su cliente | **La mitad (2 %)** | Esas ventas casi seguro ya iban a ocurrir |
 | El cliente queda ligado al vendedor | **12 meses**, no para siempre | Cubre el ciclo de compra de camas; no se paga eternamente por clientes de la casa |
@@ -70,7 +91,7 @@ una cama o lo que haya en el catálogo.*
 | Canje mínimo | **3,000 puntos** ($30): unas 6 primeras compras | Que el primer premio llegue pronto |
 | Canjes por vendedor | **4 al mes** | El riesgo es el costo y el cupo; el tope mensual de puntos ya lo acota |
 | Máximo por vendedor al mes | **20,000 puntos ($200)** en el escalón base; **30,000 / 50,000 / 90,000** en los escalones de arriba | Antifraude: la gente nueva tiene el tope más bajo; el alto se gana vendiendo 90 días |
-| Freno de todo el programa | Lo entregado a **todos** los vendedores en 30 días no pasa del **3 %** de lo vendido en toda la tienda | Seguro contra una cifra mal puesta (antes 1.5 %, que un solo vendedor del escalón alto consumía casi entero) |
+| Freno de todo el programa | Lo entregado a **todos** los vendedores en 30 días no pasa del **3 %** de lo vendido en toda la tienda (sin el envío) | Seguro contra una cifra mal puesta (antes 1.5 %, que un solo vendedor del escalón alto consumía casi entero) |
 | Techo por factura | Entre cliente + vendedor + patrocinio no se pasa del **25 % de la ganancia** de esa factura | Si se pasa se recorta primero el patrocinio, luego la comisión; nunca los puntos del cliente |
 | Efectivo | **No existe** | Solo mercancía; efectivo, más adelante y con abogado y contadora |
 
@@ -95,7 +116,7 @@ La dueña pidió que un vendedor de tiempo completo pudiera llegar a unos **$700
 la utilidad de D'CASA. Con 4 % plano eso eran $17,500 netos al mes (121 ventas de $145: un tercio de todas las
 facturas de la tienda, unas 366 al mes), y el tope de $200 lo impedía de todos modos. La solución no fue empezar
 de nuevo: se dejó la base y se añadió una **escalera**. La tasa y el tope mensual suben según lo que el vendedor
-**vendió en los últimos 90 días** (comisiones directas pagadas y no anuladas):
+**vendió en los últimos 90 días** (comisiones directas pagadas y no anuladas, sin el envío):
 
 | Vendido en 90 días | Ganas por cada $1 | Tope del mes | Ventas de $145 al mes para sostenerlo |
 |---|---|---|---|
@@ -440,5 +461,9 @@ contables separadas para los puntos y datos de costo cargados para al menos el 8
   de Gerencia) y `views/vendedores_ajustes_views.xml`.
 - Pruebas: `tests/test_vendedores_reglas.py`, `test_vendedores.py`, `test_vendedores_web.py`,
   `test_vendedores_ajustes_reglas.py` (la capa de ajustes en puro), `test_vendedores_ajustes.py` (versiones, pantalla,
-  permisos, vistas y web) y `dcasa_brian/tests/test_vendedores_brian.py`.
+  permisos, vistas y web), `test_vendedores_envio.py` (la venta sin el envío y las devoluciones que se suman; las del
+  envío se saltan si no está el módulo `delivery`) y `dcasa_brian/tests/test_vendedores_brian.py`.
+- El envío: `vend_comision.py` (`_registrar_desde_factura`, `_ventas_netas_recientes`, `_datos_del_freno_global`,
+  `_devolucion_parcial`) y `account_move_vend.py` (`_post`, las notas de crédito) usan `_dcasa_sin_envio_firmado` /
+  `_dcasa_envio_firmado` de `dcasa_base` (una consulta por lote de facturas, no una por factura).
 - Datos personales: ninguno en el repositorio; solo viven dentro de Odoo.

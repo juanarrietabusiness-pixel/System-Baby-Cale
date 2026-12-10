@@ -94,6 +94,26 @@ class HrDepartment(models.Model):
         Param.set_param(PARAM_INICIALIZADA, '1')
 
 
+class AccountMove(models.Model):
+    _inherit = 'account.move'
+
+    # Para la lista de facturas y notas de un bono (Nómina › Bono por meta): lo que cuenta de cada una y su envío, que
+    # no cuenta (el dueño, 2026-12-10). Se calculan al leerlas, todas juntas, sin guardarse.
+    dcasa_bono_envio = fields.Monetary(
+        'Envío (no cuenta)', compute='_compute_dcasa_bono', currency_field='company_currency_id',
+        help='Lo que cobra de envío, sin ITBMS: es del motorizado, no es venta, y no cuenta para la meta.')
+    dcasa_bono_venta = fields.Monetary(
+        'Sin ITBMS ni envío', compute='_compute_dcasa_bono', currency_field='company_currency_id',
+        help='Lo que el documento suma (o, una nota de crédito, resta) a la meta de ventas, antes de quitar la parte '
+             'de una venta online.')
+
+    def _compute_dcasa_bono(self):
+        envio = self.filtered(lambda m: isinstance(m.id, int))._dcasa_envio_firmado()
+        for move in self:
+            move.dcasa_bono_envio = envio.get(move.id, 0.0)
+            move.dcasa_bono_venta = move.amount_untaxed_signed - move.dcasa_bono_envio
+
+
 class DcasaNominaMetaRegla(models.Model):
     _name = 'dcasa.nomina.meta.regla'
     _description = 'Meta de ventas y bono (con vigencia por mes)'
@@ -105,8 +125,9 @@ class DcasaNominaMetaRegla(models.Model):
     currency_id = fields.Many2one(related='company_id.currency_id')
     fecha_desde = fields.Date('Rige desde el mes', required=True,
                               help='Primer día del mes desde el que rige esta meta.')
-    meta_mensual = fields.Monetary('Meta del mes (sin ITBMS)', required=True,
-                                   help='Lo que cada vendedora tiene que cobrar en el mes para ganar el bono.')
+    meta_mensual = fields.Monetary('Meta del mes (sin ITBMS ni envío)', required=True,
+                                   help='Lo que cada vendedora tiene que cobrar en el mes para ganar el bono. El envío '
+                                        'es del motorizado, no es venta: no cuenta.')
     porcentaje = fields.Float('Bono (% de lo cobrado)', required=True, digits=(5, 2),
                               help='Si llega a la meta, el bono es este porcentaje de TODO lo cobrado en el mes.')
     meta_diaria = fields.Monetary('Ritmo diario (guía)',
@@ -172,7 +193,9 @@ class DcasaNominaMetaBono(models.Model):
     regla_id = fields.Many2one('dcasa.nomina.meta.regla', 'Meta aplicada', readonly=True, ondelete='restrict')
     meta = fields.Monetary('Meta', readonly=True)
     porcentaje = fields.Float('Bono (%)', readonly=True, digits=(5, 2))
-    cobrado = fields.Monetary('Cobrado en el mes (sin ITBMS)', readonly=True)
+    cobrado = fields.Monetary('Cobrado en el mes (sin ITBMS ni envío)', readonly=True,
+                              help='Desde el 2026-12-10 sin el envío (es del motorizado, no es venta). Un bono que ya '
+                                   'entró en una planilla se queda como se calculó.')
     cumplio = fields.Boolean('Llegó a la meta', readonly=True)
     monto = fields.Monetary('Bono', readonly=True)
     factura_ids = fields.Many2many('account.move', 'dcasa_meta_bono_factura_rel', 'bono_id', 'move_id',
@@ -243,7 +266,9 @@ class DcasaNominaMetaBono(models.Model):
           antes de completarse el pago, el del pago completo. La de una venta que nunca contó no resta.
         * Una venta online (``dcasa_base.models.venta_online``) cobrada desde que rige la regla no cuenta, ni la nota de
           crédito de esa venta. Si la factura junta un pedido online con otro de la tienda, cuenta solo la parte de la
-          tienda: ``factores`` ({id: fracción}) dice qué fracción de cada documento es de la vendedora."""
+          tienda: ``factores`` ({id: fracción}) dice qué fracción de cada documento es de la vendedora.
+        * Un documento que es solo envío (``solo_envio``) no sale: el envío es del motorizado, no es venta (el dueño,
+          2026-12-10). Lo que cuenta de los demás, sin el envío, lo suma ``total_sin_itbms``."""
         inicio = self.env['dcasa.nomina.meta.regla']._inicio(company)
         if not inicio or hasta < inicio:
             return {}, {}, {}
