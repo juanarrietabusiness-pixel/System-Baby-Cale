@@ -212,7 +212,7 @@ async function rutasDelContenedor(request: Request, env: Env, s: PuenteStub, rut
     const r = await entregarAJuan(env, texto);
     if (r.ok) {
       // Lo que sí le llegó a Juan (la otra mitad de la cuenta del detector de sordera). Contar nunca frena la entrega.
-      if (false) {
+      if (payload.propio !== true) {
         try {
           await s.anotarEntregado();
         } catch {
