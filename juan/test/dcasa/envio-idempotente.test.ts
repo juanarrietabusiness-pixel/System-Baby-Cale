@@ -129,3 +129,61 @@ describe("un envío que se corta a la mitad", () => {
     expect(registrado).toContain("Segunda idea.");
   });
 });
+
+/**
+ * El nombre de cada envío para el canal (2026-12-10, puente QR): el reintento de LO MISMO lleva el mismo nombre (el puente no lo
+ * manda dos veces aunque la primera vez sí haya salido); lo que falta tras un corte lleva otro.
+ */
+describe("idEnvio: el nombre de cada intento de envío", () => {
+  it("el reintento interno de lo mismo repite el nombre", async () => {
+    const m = crearMundo();
+    m.canal.fallar = 1;
+    await m.motor.enviarVendedora({ texto: "Hola" });
+    expect(m.canal.intentos).toHaveLength(2);
+    expect(m.canal.intentos[0].idEnvio).toMatch(/^[A-Za-z0-9._:-]+-0-0$/);
+    expect(m.canal.intentos[1].idEnvio).toBe(m.canal.intentos[0].idEnvio);
+  });
+
+  it("tras un corte, lo que falta lleva otro nombre (con cuánto ya salió)", async () => {
+    const m = crearMundo();
+    m.canal.cap = { ...m.canal.cap, maxTexto: 20 };
+    m.canal.cortarEn = { burbujas: 1 };
+    await m.motor.enviarVendedora({ id_envio: "odoo-corte", texto: "Primera idea. Segunda idea." });
+    expect(m.canal.intentos.map((s) => s.idEnvio)).toEqual(["odoo-corte-0-0", "odoo-corte-1-0"]);
+  });
+
+  it("con el id_envio de Odoo, el reintento de Odoo pide lo mismo con el mismo nombre (el puente lo reconoce)", async () => {
+    const m = crearMundo();
+    m.canal.fallar = 2;
+    await expect(m.motor.enviarVendedora({ id_envio: "odoo-77", texto: "Hola" })).rejects.toThrow();
+    await m.motor.enviarVendedora({ id_envio: "odoo-77", texto: "Hola" });
+    expect(new Set(m.canal.intentos.map((s) => s.idEnvio))).toEqual(new Set(["odoo-77-0-0"]));
+  });
+
+  it("dos respuestas distintas del asistente llevan nombres distintos; un id_envio con forma rara no se usa", async () => {
+    const m = crearMundo();
+    await m.motor.enviarVendedora({ texto: "Uno" });
+    await m.motor.enviarVendedora({ texto: "Dos" });
+    await m.motor.enviarVendedora({ id_envio: "x".repeat(121), texto: "Tres" });
+    const nombres = m.canal.intentos.map((s) => s.idEnvio);
+    expect(new Set(nombres).size).toBe(3);
+    expect(nombres[2]).not.toContain("x".repeat(121));
+  });
+});
+
+describe("un envío dudoso que dice lo que sí salió antes (puente QR sin poder guardar sus llaves)", () => {
+  it("lo que salió seguro queda anotado; lo dudoso no se repite ni se anota; Odoo recibe el dudoso", async () => {
+    const m = crearMundo();
+    m.canal.cap = { ...m.canal.cap, maxTexto: 20 };
+    m.canal.dudoso = 1;
+    m.canal.dudosoTrasEnviar = { burbujas: 1 };
+    await expect(m.motor.enviarVendedora({ id_envio: "odoo-llaves", texto: "Primera idea. Segunda idea." })).rejects.toThrow(/No se sabe si este mensaje le llegó/);
+    // Un solo intento: no se reintenta lo dudoso.
+    expect(m.canal.intentos).toHaveLength(1);
+    expect(m.canal.textos).toEqual(["Primera idea.", "Segunda idea."]);
+    expect(m.motor.mensajes.ultimos(5).map((f) => f.texto)).toEqual(["Primera idea."]);
+    // Odoo repite: sigue dudoso, no se manda nada más.
+    await expect(m.motor.enviarVendedora({ id_envio: "odoo-llaves", texto: "Primera idea. Segunda idea." })).rejects.toThrow(/No se sabe/);
+    expect(m.canal.intentos).toHaveLength(1);
+  });
+});

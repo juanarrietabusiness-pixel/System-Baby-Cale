@@ -132,7 +132,7 @@ export const PRESENCIAS_MAX = 30;
  * La autolimpieza de memoria (2026-12-10). El contenedor `lite` tiene 256 MiB y la plataforma lo mata (137) al pasarse:
  * a mitad de un envío, sin guardar lo último de la sesión. Al 85 % del tope (≈ 218 MB en `lite`) quedan ~38 MB, lo
  * que ocupa un archivo de 12 MB pasando dos o tres veces por memoria (cifrado, descifrado, base64): se reinicia ANTES,
- * con orden. Dos muestras seguidas de la vigilancia (1 min): un solo pico de una descarga no basta.
+ * con orden. Dos muestras seguidas de la vigilancia (cada 30 s): un solo pico de una descarga no basta.
  */
 export const MEMORIA_UMBRAL_FRACCION = 0.85;
 export const MEMORIA_MUESTRAS_ALTAS = 2;

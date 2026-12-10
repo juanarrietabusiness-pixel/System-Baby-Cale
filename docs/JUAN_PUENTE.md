@@ -118,7 +118,9 @@ El estado tiene cinco posibilidades:
   - si lleva 15 minutos **solo reponiendo llaves sin procesar ningún mensaje** (la señal exacta de la caída del 24-nov);
   - si en **horario de atención** (lunes a sábado, 9:00–18:00) pasa **una hora sin que entre ningún mensaje**;
   - si se **reinicia o reconecta en bucle** (muchas veces en una hora);
-  - al volver de una caída, **cuántas conversaciones quedaron con mensajes atrasados sin contestar**.
+  - al volver de una caída, **cuántas conversaciones quedaron con mensajes atrasados sin contestar**;
+  - si está **conectado pero no puede abrir los mensajes que le llegan** («sordo»): primero se reinicia solo y te avisa;
+    si sigue igual, te avisa que **hace falta vincular con QR de nuevo** (apartado H). Esto vale a cualquier hora.
 
 ## 6. Cómo bajar el riesgo de bloqueo
 
@@ -291,7 +293,9 @@ Variables (en `puente-wa/wrangler.jsonc`): `PUENTE_ACTIVO`, `PUENTE_BASE_URL`, `
 `LIMITE_POR_MINUTO`, `LIMITE_POR_DIA`, `LIMITE_POR_DESTINATARIO_HORA`, `LIMITE_FRIOS_DIA`, `ALERTA_MINUTOS`,
 `ALERTA_REAVISO_MINUTOS`, `ALERTA_SIN_MENSAJES_MINUTOS` (0 = sin ese aviso), `HORARIO_INICIO`/`HORARIO_FIN` («HH:MM»),
 `HORARIO_DIAS` (0 = domingo … 6 = sábado), `HORARIO_ZONA` (IANA; si el horario no tiene la forma correcta, el aviso
-«sin mensajes» se apaga solo), `COPIA_R2`. El mínimo entre burbujas (1 s) no baja de eso aunque se configure menos.
+«sin mensajes» se apaga solo), `COPIA_R2`, `SORDERA_ILEGIBLES` y `SORDERA_MINUTOS` (el detector de «conectado pero
+sordo»: 5 mensajes ilegibles en 10 minutos por defecto, apartado H). El mínimo entre burbujas (1 s) no baja de eso aunque
+se configure menos.
 El chat de Telegram de los avisos puede llamarse `ALERTA_TELEGRAM_CHAT` (el del puente) o `ALERTA_TELEGRAM_CHAT_ID` (el
 nombre que usa el Worker `juan`): con el mismo valor en los dos Workers basta. **Ningún secreto nuevo.**
 
@@ -462,7 +466,8 @@ Odoo**, así que para el puente se cuenta el precio completo.
    - Recomendación: **quedarse en `lite` mientras los números lo permitan** (es lo que decidió el CRM de origen tras la
      caída: el PR #41 se cerró sin publicar) y decidir con datos: si `/api/estado` muestra `rssMaximoMB` por encima de
      ~200 MB, `cpu.porcentaje` pegado al ~6 % o `bucle.retrasoP99Ms` de varios segundos al volver de un corte, o llega el
-     aviso de «bucle» con código 137, pasar a `basic`. Es una línea en `wrangler.jsonc` (los dos entornos) y un despliegue.
+     aviso de «bucle» con código 137, pasar a `basic`. Es una línea en `wrangler.jsonc` (los dos entornos) y un despliegue
+     (y subir el tope del heap: apartado H, «Pasar a `basic`»).
 2. **`scheduling_policy: "durable_object"`** (la forma nueva de pedir contenedores; `default` quedó obsoleta).
    - Costo: **$0**. Y como el puente **nunca se ha desplegado**, cambiarla antes del primer despliegue real no exige
      migrar nada (en una app ya creada la política es inmutable y habría que crear otra y mudar la sesión).
@@ -480,3 +485,39 @@ Odoo**, así que para el puente se cuenta el precio completo.
      que subir los archivos a R2 y mandar solo la referencia, y cambiar el Worker `juan` para que consuma la cola. Es un
      cambio de infraestructura en dos Workers: si algún día el volumen lo pide, se propone aparte.
 4. **La API oficial como canal principal** (sección 8): es la que de verdad quita este tipo de caída.
+
+## H. Arranque, memoria y «conectado pero sordo» (2026-12-10)
+
+**Lo que pasó en producción.** El puente quedó «conectado pero sordo»: el socket abierto, el contenedor diciendo
+«conectada», la vigilancia viéndolo sano… y ningún mensaje de clientas se podía abrir. Antes hubo una salida con
+código 137 y 23 reinicios forzados. Lo que se encontró en el código y cómo quedó (rutas dentro de `puente-wa/`):
+
+| Qué pasaba | Cómo queda | Dónde |
+|---|---|---|
+| **Dos arranques a la vez.** El vigilante, una petición de Juan y la librería (`containerFetch` arranca solo si el contenedor no está) podían arrancar el contenedor en paralelo: dos épocas, y el que arrancó primero seguía escribiendo llaves con la época vieja. | Un solo arranque a la vez (`#arrancar`, «single-flight»): quien llega mientras otro arranca espera ese mismo arranque. También los de la librería: `startAndWaitForPorts` está sobrescrito y pasa por ahí. Cada arranque en frío sube la época. Un reinicio a propósito destruye primero el contenedor que haya (si no, subía la época sin reiniciar nada). | `src/puente-do.ts` (`#arrancar`, `#arrancarSolo`, `startAndWaitForPorts`), `test/puente-do.test.ts` («un solo arranque»), `test/ayuda/contenedor-falso.ts` (`imitarLibreria`) |
+| **Ojo, comprobado en la librería:** `containerFetch` de `@cloudflare/containers` 0.3.7, si el arranque falla, **devuelve** una respuesta 500/503 en vez de lanzar. Un `try/catch` alrededor no ve ese fallo. | Por eso el arranque se hace antes y aparte (`#arrancar()`), y solo después se llama a `containerFetch`. | `src/puente-do.ts` (`#enviarConTopes`) |
+| **Llaves que no se guardaron.** Si el Worker no aceptaba una escritura de llaves (red, 5xx), el contenedor seguía con las llaves nuevas en memoria y las viejas guardadas: la próxima vez que se leyera la sesión, no coincidían. | Cada escritura se reintenta (0, 1, 3 y 6 s; red, 5xx, 408 y 429). Un 409 (ya no es el escritor vigente) no se reintenta. Si un **lote de llaves** falla del todo, o llega un 409, el contenedor se reinicia solo con el código **75** y relee la sesión guardada **sin pedir QR**. Las credenciales y la sesión nueva no provocan esa salida (romperían el vínculo justo después de escanear). Al recibir SIGTERM espera hasta 8 s a que terminen las escrituras (10 s de tope duro). | `contenedor/lib/auth-remoto.mjs` (`ESPERAS_ESCRITURA_MS`, `EscritorObsoleto`), `contenedor/lib/salida.mjs`, `contenedor/nucleo.mjs` (`pedirSalida`, `cerrarConOrden`), `contenedor/servidor.mjs` (`cerrarYSalir`) |
+| **Sordo sin que nadie lo vea.** Un mensaje que no se puede descifrar llega como «stub» de tipo 2 (CIPHERTEXT) o, si faltan las llaves, Baileys lo rechaza **sin entregarlo nunca**: solo queda un `logger.error(…, "failed to decrypt message")`. | El contenedor cuenta cada ilegible de un chat de una persona (no los propios, una vez por id), también los que solo se ven en el registro (un logger que intercepta ese mensaje), y se los avisa al Durable Object (`POST /puente/ilegibles`, solo de la época vigente). El detector (`src/sordera.ts`), **a cualquier hora**: con `SORDERA_ILEGIBLES` (5) o más ilegibles en `SORDERA_MINUTOS` (10) y **más ilegibles que legibles**, reinicia el contenedor **una vez** y avisa por Telegram; si después sigue sordo, avisa «**Hace falta vincular con QR de nuevo**» (cada `ALERTA_REAVISO_MINUTOS` mientras siga); tras 10 minutos sanos, se da por resuelto. Se compara con los mensajes que **llegaron abiertos** al Worker, no con los entregados a Juan: un Juan caído no parece un puente sordo. | `contenedor/lib/ilegibles.mjs`, `contenedor/nucleo.mjs` (`alIlegible`), `src/sordera.ts`, `src/router.ts`, `src/puente-do.ts` (`vigilar`, `anotarIlegibles`) |
+| **Memoria: 137 sin aviso.** V8 calcula el tope del heap con la memoria **que ve la máquina** (la mitad). Si la máquina reporta más que el tope real del contenedor, el heap crece de más y el sistema lo mata con 137 a mitad de un envío. | (1) Tope fijo del heap: `NODE_OPTIONS=--max-old-space-size=128` (la mitad de 256 MiB, lo mismo que V8 calcularía si viera bien; 160 quedaría por encima). (2) Reinicio ordenado por memoria: si la memoria del proceso pasa del **85 %** del tope (≈ 217 MB en `lite`) en **dos vigilancias seguidas** (el vigilante interno mira cada 30 s), el contenedor espera un momento sin envíos ni entregas (2 min como mucho) y sale con el código **76**. (3) Las descargas de fotos, audios y documentos entrantes tienen tope de tamaño **mientras se bajan** (no después) y de tiempo (45 s). | `contenedor/Dockerfile`, `contenedor/nucleo.mjs` (`MEMORIA_UMBRAL_FRACCION`, `revisarMemoria`), `contenedor/lib/entrante.mjs` (`descargarConTope`), `test/despliegue.test.ts` |
+| **Un mensaje que no entra tapaba a los demás.** Un pendiente que Juan rechazaba siempre se reintentaba primero, una y otra vez. | Tras **5** fallos (≈ 15 min con la espera creciente) se **aparta**, pero solo si en la misma pasada otro sí entró (con Juan caído no se aparta nada). Los apartados **no se reintentan solos** y se guardan 48 h; `/api/estado` dice cuántos hay (`pendientes_apartados`). **Falta:** una acción (y su herramienta MCP) para reintentarlos a mano. | `src/puente-do.ts` (`PENDIENTE_INTENTOS_MAX`, `#drenarPendientes`), `src/almacen.ts` (`wa_apartados`) |
+| **Envío dudoso.** Baileys guarda las llaves de un envío **después** de mandarlo: si ese guardado falla, el mensaje ya salió. Reintentarlo se lo repetiría a la clienta. | El contenedor contesta 502 con `dudoso: true` (y lo que salió antes); el Durable Object, si pierde al contenedor a mitad, también. Juan lo trata como `EnvioDudosoError`: **no lo reintenta**, anota lo que salió seguro y pasa la conversación a una persona. Cada envío lleva un nombre (`id_envio`): el mismo pedido otra vez (el reintento de Juan, o Odoo repitiendo con su `id_envio`) devuelve el primer resultado **sin reenviar**, durante 15 min. Juan arma el nombre con el `id_envio` de Odoo (o uno nuevo por envío) más cuánto ya salió. | `contenedor/lib/envio.mjs`, `contenedor/lib/contrato.mjs` (`ID_ENVIO_VALIDO`), `src/puente-do.ts` (`enviar`), `src/almacen.ts` (`wa_envios_hechos`), `juan/src/canales/whatsappQr.ts`, `juan/src/motor/conversacion.ts` (`emitir`) |
+
+**Las salidas propias.** El Durable Object reconoce los códigos 75 y 76 en `onStop`: los dice con palabras en
+`latido.ultimaSalida`, los cuenta aparte (`latido.salidasPropias`, `latido.ultimaSalidaPropia`) y la vigilancia vuelve a
+levantar el contenedor en ≤ 30 s, con época nueva y la sesión guardada (sin QR).
+
+**Dónde se ve.** `GET /api/estado` (`lectura`, `latido.salidasPropias`, `pendientes_apartados`; el contenedor da además
+`mensajes.ilegibles`, `enviosDudosos` y `saliendo`), y de ahí, campo por campo, Juan (`saludDelPuente`,
+`juan/src/odoo-panel-conexiones.ts`), Odoo (`estado_whatsapp`) y Brian/MCP `estado_del_whatsapp`, que pone primero el
+aviso del QR cuando el detector lo pide. Solo cuentas, fechas y palabras fijas: nunca un número, un texto o una llave.
+
+**Pasar a `basic`** (lo decide el dueño: cuesta ≈ $5.30/mes más, apartado G). Las cifras que lo justificarían, en
+`estado_del_whatsapp`: varias salidas propias con código **76** (memoria alta) en pocos días, `memoria.rss_maximo_mb`
+cerca de 217 MB, o salidas con código **137** aun con el tope del heap. El cambio: `instance_type` en
+`puente-wa/wrangler.jsonc` (los dos entornos) **y** subir `--max-old-space-size` a la mitad de la memoria nueva (512 con
+1 GiB) en `puente-wa/contenedor/Dockerfile`; la prueba de `test/despliegue.test.ts` que hoy exige 96–128 hay que
+cambiarla en el mismo cambio. El umbral del 85 % se ajusta solo (se calcula sobre el tope que lee).
+
+**Lo que no se pudo probar aquí** (solo con WhatsApp de verdad, en staging): que el detector vea los ilegibles reales
+(los «stub» y el registro de Baileys se imitan en las pruebas), cuánto tarda la sesión en recuperarse tras una salida
+75, y cuánta memoria marca un día real con el tope de 128 MB.

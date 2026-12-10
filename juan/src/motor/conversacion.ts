@@ -2569,7 +2569,7 @@ export class MotorConversacion {
    * Si el canal se corta a la mitad (`EnvioParcialError`), lo ya enviado no se repite: se reintenta solo lo que falta, y lo que sí
    * salió igual queda anotado. `progreso` permite seguir donde se quedó un envío anterior (el reintento de Odoo con el mismo `id_envio`).
    */
-  private async emitir(o: { burbujas: string[]; medios: MedioSaliente[]; autor: "bot" | "vendedora"; registrar: boolean; modelo?: string; progreso?: ProgresoDeEnvio; alAvanzar?: (p: ProgresoDeEnvio) => void; responderA?: string; alTerminar?: (partes: ParteOdoo[]) => void; escribiendo?: boolean; pedirUbicacion?: string }): Promise<string[]> {
+  private async emitir(o: { burbujas: string[]; medios: MedioSaliente[]; autor: "bot" | "vendedora"; registrar: boolean; modelo?: string; progreso?: ProgresoDeEnvio; alAvanzar?: (p: ProgresoDeEnvio) => void; responderA?: string; alTerminar?: (partes: ParteOdoo[]) => void; escribiendo?: boolean; pedirUbicacion?: string; idEnvio?: string | null }): Promise<string[]> {
     const canalId = this.canalId();
     const adaptador = this.deps.canal(canalId);
     if (!adaptador) throw new Error(`no hay adaptador para el canal ${canalId}`);
@@ -2596,8 +2596,12 @@ export class MotorConversacion {
 
     let fallo: unknown = null;
     const vuelo = this.anotarEnVuelo(burbujas.slice(progreso.burbujas), medios.slice(progreso.medios));
+    // El nombre del envío para el canal (2026-12-10): el `id_envio` de Odoo, si vino, o uno nuevo por cada envío; más cuánto ya
+    // salió. El reintento de lo MISMO lleva el mismo nombre (el puente QR no lo manda dos veces); lo que falta tras un corte, otro.
+    const base = o.idEnvio && /^[A-Za-z0-9._:-]{1,120}$/.test(o.idEnvio) ? o.idEnvio : this.deps.uuid();
     for (let intento = 0; falta(); intento++) {
       const salida: Saliente = {
+        idEnvio: `${base}-${progreso.burbujas}-${progreso.medios}`,
         para: this.idExterno(),
         burbujas: burbujas.slice(progreso.burbujas),
         medios: medios.slice(progreso.medios),
@@ -2616,10 +2620,12 @@ export class MotorConversacion {
         fallo = null;
       } catch (e) {
         fallo = e;
-        if (e instanceof EnvioParcialError) {
-          progreso.burbujas = Math.min(burbujas.length, progreso.burbujas + e.enviado.burbujas);
-          progreso.medios = Math.min(medios.length, progreso.medios + e.enviado.medios);
-          progreso.ids.push(...e.enviado.ids);
+        // Lo que salió seguro se anota (y no se repite); en un dudoso, también lo que salió ANTES de lo dudoso.
+        const enviado = e instanceof EnvioParcialError || e instanceof EnvioDudosoError ? e.enviado : undefined;
+        if (enviado) {
+          progreso.burbujas = Math.min(burbujas.length, progreso.burbujas + enviado.burbujas);
+          progreso.medios = Math.min(medios.length, progreso.medios + enviado.medios);
+          progreso.ids.push(...enviado.ids);
         }
       }
       o.alAvanzar?.(progreso);
@@ -2752,6 +2758,7 @@ export class MotorConversacion {
         alAvanzar: () => recordar("curso"),
         responderA: s.responde_a,
         alTerminar: (p) => (partes = p),
+        idEnvio,
       });
     } catch (err) {
       if (err instanceof EnvioDudosoError && idEnvio) {

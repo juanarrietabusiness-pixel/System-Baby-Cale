@@ -207,15 +207,40 @@ describe("GET /odoo/whatsapp-estado (la salud del puente, para el panel y para B
         cpu: { porcentaje: 4.2, limitadoPorcentaje: 35.1, limiteVcpu: 0.0625 },
         bucle: { retrasoP99Ms: 850, retrasoMaxMs: 2100 },
         colas: { entrantes: 1, envios: 0 },
-        mensajes: { recibidos: 40, procesados: 39, minutosDesdeElUltimo: 3, ultimoEn: "2026-12-02T15:00:00.000Z" },
+        mensajes: { recibidos: 40, procesados: 39, minutosDesdeElUltimo: 3, ultimoEn: "2026-12-02T15:00:00.000Z", ilegibles: 6, ilegiblesEnLaVentana: 2 },
         llaves: { escritas: 10 },
         reconexionesUltimaHora: 2,
       },
+      enviosDudosos: 1,
+      saliendo: null,
     },
     ultimas_metricas: { en: "2026-12-02T15:00:00.000Z", rssMB: 120.5, rssMaximoMB: 180, heapUsadoMB: 60, cpuPorcentaje: 4.2, retrasoBucleMs: 850 },
     sesion: { total: 1200, preKeys: 900, vinculado: true, instalacionCompleta: true, siguiente: 913, sinSubir: 913 },
-    latido: { arranquesUltimaHora: 0, reiniciosForzados: 1, ultimaSalida: "código 137 · runtime_signal", epoca: 7 },
+    latido: {
+      arranquesUltimaHora: 0,
+      reiniciosForzados: 1,
+      ultimaSalida: "código 137 · runtime_signal",
+      epoca: 7,
+      salidasPropias: 2,
+      ultimaSalidaPropia: { codigo: 76, motivo: "memoria alta", en: "2026-12-02T14:00:00.000Z" },
+    },
+    lectura: {
+      ventana_min: 10,
+      ilegibles: 6,
+      legibles: 0,
+      entregados_a_juan: 0,
+      ilegibles_ultima_hora: 9,
+      legibles_ultima_hora: 3,
+      entregados_ultima_hora: 3,
+      ultimo_ilegible: "2026-12-02T15:00:00.000Z",
+      umbral: { ilegibles: 5, minutos: 10 },
+      reinicios_por_sordera: 1,
+      reiniciado_por_sordera: "2026-12-02T14:50:00.000Z",
+      pide_qr: true,
+      de: "50760261919@s.whatsapp.net",
+    },
     pendientes: 0,
+    pendientes_apartados: 2,
     cuotas: { ultimo_minuto: 0 },
   };
 
@@ -238,9 +263,36 @@ describe("GET /odoo/whatsapp-estado (la salud del puente, para el panel y para B
       colas: { entrantes: 1, envios: 0 },
       reconexiones_ultima_hora: 2,
       qr: { generados: 4, edad_s: 900, vence_en_s: null, en_pausa: false },
-      latido: { arranques_ultima_hora: 0, reinicios_forzados: 1, ultima_salida: "código 137 · runtime_signal" },
+      latido: {
+        arranques_ultima_hora: 0,
+        reinicios_forzados: 1,
+        ultima_salida: "código 137 · runtime_signal",
+        salidas_propias: 2,
+        ultima_salida_propia: { codigo: 76, motivo: "memoria alta", en: "2026-12-02T14:00:00.000Z" },
+      },
       sesion: { vinculada: true, instalacion_completa: true },
+      // Conectado pero sordo (2026-12-10): lo que llegó y no se pudo abrir, lo que hizo el detector y lo que quedó apartado.
+      mensajes: { recibidos: 40, procesados: 39, minutos_desde_el_ultimo: 3, ilegibles: 6 },
+      envios_dudosos: 1,
+      saliendo: null,
+      lectura: {
+        ventana_min: 10,
+        ilegibles: 6,
+        legibles: 0,
+        entregados_a_juan: 0,
+        ilegibles_ultima_hora: 9,
+        legibles_ultima_hora: 3,
+        entregados_ultima_hora: 3,
+        ultimo_ilegible: "2026-12-02T15:00:00.000Z",
+        umbral: { ilegibles: 5, minutos: 10 },
+        reinicios_por_sordera: 1,
+        reiniciado_por_sordera: "2026-12-02T14:50:00.000Z",
+        pide_qr: true,
+      },
+      pendientes_apartados: 2,
     });
+    // Campo por campo: lo que el puente agregue de más no pasa.
+    expect(j.lectura).not.toHaveProperty("de");
     expect(p.llamadas[0].url).toBe("https://puente/api/estado");
     // Nada de la sesión ni del número del negocio.
     expect(JSON.stringify(j)).not.toMatch(/1919|siguiente|sinSubir|preKeys|epoca/);
@@ -250,6 +302,8 @@ describe("GET /odoo/whatsapp-estado (la salud del puente, para el panel y para B
     const p = puenteFalso(() => jsonRes({ ok: true, estado: "desconectado", conectado: false, contenedor: { error: "el contenedor no respondió en 4 s" } }));
     const j = await (await pedir("/odoo/whatsapp-estado", "GET", envCon(p.fetcher))).json<any>();
     expect(j).toMatchObject({ ok: true, conectado: false, contenedor_responde: false, memoria: { rss_mb: null }, reconexiones_ultima_hora: null });
+    // Un puente viejo (sin el detector de sordera): todo en null, nada inventado.
+    expect(j).toMatchObject({ lectura: { ilegibles: null, pide_qr: false }, latido: { salidas_propias: null, ultima_salida_propia: null }, pendientes_apartados: null, envios_dudosos: null });
   });
 
   it("puente caído o con error: 504/502 sin repetir su cuerpo; solo GET", async () => {

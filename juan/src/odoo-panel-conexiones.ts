@@ -98,6 +98,9 @@ export function saludDelPuente(e: Record<string, unknown>) {
   const mensajes = obj(m.mensajes);
   const qr = obj(c.qr);
   const latido = obj(e.latido);
+  const propia = obj(latido.ultimaSalidaPropia);
+  const lectura = obj(e.lectura);
+  const umbral = obj(lectura.umbral);
   const ultimas = obj(e.ultimas_metricas);
   const sesion = obj(e.sesion);
   return {
@@ -115,12 +118,35 @@ export function saludDelPuente(e: Record<string, unknown>) {
     bucle: { retraso_p99_ms: num(bucle.retrasoP99Ms), retraso_max_ms: num(bucle.retrasoMaxMs) },
     colas: { entrantes: num(colas.entrantes), envios: num(colas.envios) },
     reconexiones_ultima_hora: num(m.reconexionesUltimaHora),
-    mensajes: { recibidos: num(mensajes.recibidos), procesados: num(mensajes.procesados), minutos_desde_el_ultimo: num(mensajes.minutosDesdeElUltimo) },
+    // `ilegibles` (2026-12-10): mensajes que llegaron y el contenedor no pudo abrir (lib/ilegibles.mjs del puente).
+    mensajes: { recibidos: num(mensajes.recibidos), procesados: num(mensajes.procesados), minutos_desde_el_ultimo: num(mensajes.minutosDesdeElUltimo), ilegibles: num(mensajes.ilegibles) },
+    // Envíos que salieron sin poder guardar sus llaves (no se reintentan), y si el contenedor está por reiniciarse solo y por qué.
+    envios_dudosos: num(c.enviosDudosos),
+    saliendo: textoCorto(c.saliendo) ?? null,
     qr: { generados: num(qr.generados), edad_s: num(qr.edadS), vence_en_s: num(qr.venceEnS), en_pausa: qr.enPausa === true },
     latido: {
       arranques_ultima_hora: num(latido.arranquesUltimaHora),
       reinicios_forzados: num(latido.reiniciosForzados),
       ultima_salida: textoCorto(latido.ultimaSalida) ?? null,
+      // Las veces que el contenedor se reinició a propósito (75: llaves sin guardar; 76: memoria alta). Ver docs/JUAN_PUENTE.md.
+      salidas_propias: num(latido.salidasPropias),
+      ultima_salida_propia:
+        Object.keys(propia).length > 0 ? { codigo: num(propia.codigo), motivo: textoCorto(propia.motivo) ?? null, en: textoCorto(propia.en) ?? null } : null,
+    },
+    // ¿Puede abrir lo que le llega? El detector de «conectado pero sordo» del puente (puente-wa/src/sordera.ts): solo cuentas y fechas.
+    lectura: {
+      ventana_min: num(lectura.ventana_min),
+      ilegibles: num(lectura.ilegibles),
+      legibles: num(lectura.legibles),
+      entregados_a_juan: num(lectura.entregados_a_juan),
+      ilegibles_ultima_hora: num(lectura.ilegibles_ultima_hora),
+      legibles_ultima_hora: num(lectura.legibles_ultima_hora),
+      entregados_ultima_hora: num(lectura.entregados_ultima_hora),
+      ultimo_ilegible: textoCorto(lectura.ultimo_ilegible) ?? null,
+      umbral: { ilegibles: num(umbral.ilegibles), minutos: num(umbral.minutos) },
+      reinicios_por_sordera: num(lectura.reinicios_por_sordera),
+      reiniciado_por_sordera: textoCorto(lectura.reiniciado_por_sordera) ?? null,
+      pide_qr: lectura.pide_qr === true,
     },
     ultimas_metricas: {
       en: textoCorto(ultimas.en) ?? null,
@@ -131,6 +157,8 @@ export function saludDelPuente(e: Record<string, unknown>) {
     },
     sesion: { vinculada: sesion.vinculado === true, instalacion_completa: typeof sesion.instalacionCompleta === "boolean" ? sesion.instalacionCompleta : null },
     pendientes: num(e.pendientes),
+    // Mensajes de clientes que fallaron muchas veces al entregarse a Juan mientras otros sí entraban: apartados, no se reintentan solos.
+    pendientes_apartados: num(e.pendientes_apartados),
   };
 }
 

@@ -30,19 +30,27 @@ GRUPOS_GERENCIA_O_ADMIN = (GRUPO_GERENCIA, 'base.group_system')
 PREFIJO_QR = 'data:image/png;base64,'
 MAX_QR = 200_000
 # La salud del puente (``estado_whatsapp``): qué grupos y qué campos pasan, por nombre. Lo que no esté aquí no pasa.
+# Un campo ``(nombre, (subcampos…))`` es un grupo dentro del grupo, filtrado igual (``None`` si no vino).
 CAMPOS_DE_LA_SALUD = {
     'memoria': ('rss_mb', 'rss_maximo_mb', 'contenedor_mb', 'limite_mb'),
     'cpu': ('porcentaje', 'limitado_porcentaje', 'limite_vcpu'),
     'bucle': ('retraso_p99_ms', 'retraso_max_ms'),
     'colas': ('entrantes', 'envios'),
-    'mensajes': ('recibidos', 'procesados', 'minutos_desde_el_ultimo'),
+    'mensajes': ('recibidos', 'procesados', 'minutos_desde_el_ultimo', 'ilegibles'),
     'qr': ('generados', 'edad_s', 'vence_en_s', 'en_pausa'),
-    'latido': ('arranques_ultima_hora', 'reinicios_forzados', 'ultima_salida'),
+    # ``salidas_propias``: el contenedor se reinició solo a propósito (75: llaves sin guardar; 76: memoria alta).
+    'latido': ('arranques_ultima_hora', 'reinicios_forzados', 'ultima_salida', 'salidas_propias',
+               ('ultima_salida_propia', ('codigo', 'motivo', 'en'))),
     'ultimas_metricas': ('en', 'rss_mb', 'rss_maximo_mb', 'cpu_porcentaje', 'retraso_bucle_ms'),
     'sesion': ('vinculada', 'instalacion_completa'),
+    # «Conectado pero sordo» (2026-12-10, puente-wa/src/sordera.ts): lo que llegó y no se pudo abrir, contra lo que sí.
+    'lectura': ('ventana_min', 'ilegibles', 'legibles', 'entregados_a_juan', 'ilegibles_ultima_hora',
+                'legibles_ultima_hora', 'entregados_ultima_hora', 'ultimo_ilegible',
+                ('umbral', ('ilegibles', 'minutos')), 'reinicios_por_sordera', 'reiniciado_por_sordera', 'pide_qr'),
 }
 SUELTOS_DE_LA_SALUD = ('estado', 'conectado', 'desconectado_min', 'ocupado', 'contenedor_responde', 'conexion',
-                       'vinculando', 'sincronizando', 'ultimo_error', 'reconexiones_ultima_hora', 'pendientes')
+                       'vinculando', 'sincronizando', 'ultimo_error', 'reconexiones_ultima_hora', 'pendientes',
+                       'pendientes_apartados', 'envios_dudosos', 'saliendo')
 
 
 def _numero(valor):
@@ -59,11 +67,23 @@ def _valor_de_salud(valor):
     return None
 
 
+def _grupo_de_salud(datos, campos):
+    datos = datos if isinstance(datos, dict) else {}
+    salida = {}
+    for campo in campos:
+        if isinstance(campo, tuple):
+            nombre, subcampos = campo
+            interno = datos.get(nombre)
+            salida[nombre] = _grupo_de_salud(interno, subcampos) if isinstance(interno, dict) else None
+        else:
+            salida[campo] = _valor_de_salud(datos.get(campo))
+    return salida
+
+
 def _salud_del_puente(cuerpo):
     salida = {campo: _valor_de_salud(cuerpo.get(campo)) for campo in SUELTOS_DE_LA_SALUD}
     for grupo, campos in CAMPOS_DE_LA_SALUD.items():
-        datos = cuerpo.get(grupo) if isinstance(cuerpo.get(grupo), dict) else {}
-        salida[grupo] = {campo: _valor_de_salud(datos.get(campo)) for campo in campos}
+        salida[grupo] = _grupo_de_salud(cuerpo.get(grupo), campos)
     return salida
 NOMBRES_DE_CLAVES_DEL_ENTORNO = ('JUAN_URL', 'JUAN_WORKER_TOKEN')
 

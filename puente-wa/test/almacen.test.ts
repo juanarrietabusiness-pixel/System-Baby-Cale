@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   COPIAS_A_CONSERVAR,
   CONTACTO_VIGENTE_MS,
+  ENVIO_HECHO_MS,
   PENDIENTES_MAX,
   PENDIENTE_MAX_MS,
   crearAlmacen,
@@ -353,5 +354,54 @@ describe("entrantes pendientes (si Juan no está disponible)", () => {
     expect(almacen.contarPendientes()).toBe(PENDIENTES_MAX);
     const primeros = await almacen.pendientes(1);
     expect(primeros[0].cuerpo).not.toBe("nuevo"); // se descartaron los más viejos
+  });
+});
+
+describe("lectura, apartados y envíos hechos (2026-12-10)", () => {
+  it("lectura: suma ilegibles y entregados por minuto, desde cuando se pida, y se poda a las 48 h", async () => {
+    const { almacen: a, reloj } = await montar();
+    a.anotarLectura({ ilegibles: 2 });
+    a.anotarLectura({ entregados: 1 });
+    reloj.t += 5 * 60_000;
+    a.anotarLectura({ ilegibles: 3, entregados: 4 });
+    expect(a.lecturaDesde(reloj.t - 10 * 60_000)).toEqual({ ilegibles: 5, entregados: 5, ultimoIlegibleEn: Math.floor(reloj.t / 60_000) * 60_000 });
+    expect(a.lecturaDesde(reloj.t - 60_000)).toMatchObject({ ilegibles: 3, entregados: 4 });
+    reloj.t += 49 * HORA;
+    a.podarActividad();
+    expect(a.lecturaDesde(0)).toEqual({ ilegibles: 0, entregados: 0, ultimoIlegibleEn: null });
+  });
+
+  it("apartar: mueve el pendiente (todavía cifrado) fuera de la cola; se cuenta y se poda a las 48 h", async () => {
+    const { almacen: a, bd, reloj } = await montar();
+    const id = await a.encolarPendiente('{"id_mensaje":"A","texto":"dato de clienta"}');
+    await a.encolarPendiente('{"id_mensaje":"B"}');
+    a.fallarPendiente(id);
+    expect(a.apartarPendientes([id, 9999])).toBe(1); // uno que no existe no cuenta
+    expect(a.contarPendientes()).toBe(1);
+    expect(a.contarApartados()).toBe(1);
+    expect(bd.volcado("wa_apartados")).not.toContain("dato de clienta");
+    expect(JSON.parse(bd.volcado("wa_apartados"))[0]).toMatchObject({ id, intentos: 1 });
+    reloj.t += PENDIENTE_MAX_MS + 1;
+    a.podarActividad();
+    expect(a.contarApartados()).toBe(0);
+  });
+
+  it("envíos hechos: se recuerdan ENVIO_HECHO_MS y después se olvidan", async () => {
+    const { almacen: a, reloj } = await montar();
+    expect(a.envioHecho("x")).toBeNull();
+    a.anotarEnvioHecho("x", 200, { ok: true, ids: ["A"] });
+    expect(a.envioHecho("x")).toEqual({ status: 200, cuerpo: { ok: true, ids: ["A"] } });
+    reloj.t += ENVIO_HECHO_MS + 1;
+    expect(a.envioHecho("x")).toBeNull();
+    a.anotarEnvioHecho("y", 502, { dudoso: true }); // de paso borra los vencidos
+    expect(a.envioHecho("y")).toEqual({ status: 502, cuerpo: { dudoso: true } });
+  });
+
+  it("un Durable Object con datos de antes recibe las tablas nuevas sin migrar (CREATE TABLE IF NOT EXISTS)", async () => {
+    const { bd } = await montar();
+    bd.sql.exec("DROP TABLE wa_lectura");
+    iniciarEsquema(bd.sql);
+    iniciarEsquema(bd.sql); // y dos veces no rompe
+    expect(bd.volcado("wa_lectura")).toBe("[]");
   });
 });

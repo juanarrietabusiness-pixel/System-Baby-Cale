@@ -237,7 +237,10 @@ describe("contrato Juan → puente: POST /api/enviar", () => {
     expect(sin.ok && sin.plan.idEnvio).toBeNull();
     const con = ok({ para: "50760261919", chunks: ["hola"], id_envio: "6f1c-2a:0-0_x.y" });
     expect(con.ok && con.plan.idEnvio).toBe("6f1c-2a:0-0_x.y");
-    for (const malo of ["", "con espacio", "x".repeat(101), 12, { a: 1 }, "ñandú"]) {
+    // El de Odoo (hasta 120) más lo que Juan le suma («-12-3») cabe.
+    const largo = ok({ para: "50760261919", chunks: ["hola"], id_envio: `${"a".repeat(120)}-12-3` });
+    expect(largo.ok).toBe(true);
+    for (const malo of ["", "con espacio", "x".repeat(161), 12, { a: 1 }, "ñandú"]) {
       const r = ok({ para: "50760261919", chunks: ["hola"], id_envio: malo });
       expect(r.ok, JSON.stringify(malo)).toBe(false);
       if (!r.ok) expect(r.status).toBe(400);

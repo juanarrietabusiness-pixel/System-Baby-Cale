@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { Env } from "../../src/env";
 import { crearWhatsappQr, esChatDeUnaPersona, idExternoDeJid } from "../../src/canales/whatsappQr";
-import { EnvioParcialError } from "../../src/canales/tipos";
+import { EnvioDudosoError, EnvioParcialError } from "../../src/canales/tipos";
 import { tokenDelPuente, tokenParaCabecera, tokensIguales } from "../../src/seguridad";
 
 const WA_TOKEN = "token-compartido-con-el-puente-0123456789";
@@ -244,6 +244,30 @@ describe("enviar por el puente", () => {
       expect(e).toBeInstanceOf(Error);
       expect(e).not.toBeInstanceOf(EnvioParcialError);
     }
+  });
+
+  it("idEnvio viaja como id_envio (el puente no repite lo mismo); uno con forma rara no viaja", async () => {
+    const { env, peticiones } = puenteFalso();
+    await adaptador.enviar("whatsapp_qr", { para: "50760261919", burbujas: ["Uno"], medios: [], idEnvio: "odoo-77-1-0" }, env);
+    await adaptador.enviar("whatsapp_qr", { para: "50760261919", burbujas: ["Uno"], medios: [], idEnvio: "con espacio" }, env);
+    expect(peticiones[0].cuerpo).toEqual({ para: "50760261919", chunks: ["Uno"], id_envio: "odoo-77-1-0" });
+    expect(peticiones[1].cuerpo).toEqual({ para: "50760261919", chunks: ["Uno"] });
+  });
+
+  it("`dudoso: true` del puente es EnvioDudosoError, aunque traiga lo que salió antes (y eso viaja en el error)", async () => {
+    const { env } = puenteFalso(() =>
+      Response.json({ ok: false, dudoso: true, id_dudoso: "B2", error: "no se guardaron las llaves", ids: ["A1"], enviados: { chunks: 1, medios: 0 }, parcial: true }, { status: 502 }),
+    );
+    const e = await adaptador.enviar("whatsapp_qr", { para: "50760261919", burbujas: ["Uno", "Dos", "Tres"], medios: [] }, env).catch((x) => x);
+    expect(e).toBeInstanceOf(EnvioDudosoError);
+    expect(e).not.toBeInstanceOf(EnvioParcialError);
+    expect(e.enviado).toEqual({ burbujas: 1, medios: 0, ids: ["A1"] });
+
+    // Sin nada antes (el Durable Object perdió al contenedor a mitad): dudoso, sin `enviado`.
+    const solo = puenteFalso(() => Response.json({ error: "se cortó", dudoso: true }, { status: 502 }));
+    const e2 = await adaptador.enviar("whatsapp_qr", { para: "50760261919", burbujas: ["Uno"], medios: [] }, solo.env).catch((x) => x);
+    expect(e2).toBeInstanceOf(EnvioDudosoError);
+    expect(e2.enviado).toBeUndefined();
   });
 
   it("sin el binding PUENTE o sin WA_TOKEN, lo dice por su nombre", async () => {

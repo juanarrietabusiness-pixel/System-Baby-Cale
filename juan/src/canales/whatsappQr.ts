@@ -76,6 +76,18 @@ export function ubicacionDelPuente(c: Pick<EntranteDelPuente, "ubicacion" | "ubi
   return u ? { texto: TEXTO_UBICACION_COMPARTIDA, ubicacion: u } : { texto: TEXTO_UBICACION_ILEGIBLE };
 }
 
+/** Lo que el puente acepta como `id_envio` (puente-wa/contenedor/lib/contrato.mjs): otro nombre se queda sin mandar. */
+const ID_ENVIO_DEL_PUENTE = /^[A-Za-z0-9._:-]{1,160}$/;
+
+/** El puente marcó el envío como dudoso (`{dudoso: true}`): pudo haber salido. */
+function dudosoSegunElPuente(cuerpo: string): boolean {
+  try {
+    return (JSON.parse(cuerpo) as { dudoso?: unknown } | null)?.dudoso === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Lo que el puente alcanzó a mandar antes de fallar (`{enviados:{chunks, medios}, ids}`), o null si no salió nada.
  * `chunks` cuenta también los restos de un pie largo, que van DESPUÉS de sus archivos: aquí solo importan las burbujas propias.
@@ -258,6 +270,8 @@ export function crearWhatsappQr(op: OpcionesWhatsappQr = {}): AdaptadorCanal {
           ...(salida.medios.length
             ? { medios: salida.medios.map((m) => ({ tipo: m.tipo, url: m.url, nombre: m.nombre, mime: m.mime, pie: m.pie })) }
             : {}),
+          // El puente no repite un envío con el mismo nombre: devuelve lo que pasó la primera vez.
+          ...(salida.idEnvio && ID_ENVIO_DEL_PUENTE.test(salida.idEnvio) ? { id_envio: salida.idEnvio } : {}),
         }),
       });
       let r: Response;
@@ -271,7 +285,10 @@ export function crearWhatsappQr(op: OpcionesWhatsappQr = {}): AdaptadorCanal {
         const texto = await r.text().catch(() => "");
         const mensaje = `puente /api/enviar → ${r.status} ${texto.slice(0, 200)}`;
         // El puente dice qué alcanzó a salir (`enviados`, `ids`): eso no se repite al reintentar.
+        // `dudoso` (2026-12-10): el puente sabe que pudo salir (el contenedor se cortó a mitad, o mandó y no pudo guardar sus
+        // llaves). Va ANTES que lo parcial: lo que viene después del dudoso tampoco se sabe, y reintentar podría repetirlo.
         const parcial = enviadoSegunElPuente(texto, salida);
+        if (dudosoSegunElPuente(texto)) throw new EnvioDudosoError(mensaje, parcial ?? undefined);
         if (parcial) throw new EnvioParcialError(mensaje, parcial);
         // «El contenedor no contestó»: se cayó o se cortó a mitad del envío, quizás después de mandarlo. No se sabe: no se reintenta.
         if (r.status === 502 && /contenedor no contest/i.test(texto)) throw new EnvioDudosoError(mensaje);

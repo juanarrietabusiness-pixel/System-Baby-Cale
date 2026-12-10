@@ -17,6 +17,13 @@ export class CanalFalso implements AdaptadorCanal {
    */
   dudoso = 0;
   dudosoSale = true;
+  /**
+   * El dudoso del puente QR cuando mandó y no pudo guardar sus llaves (2026-12-10): estas burbujas y archivos salieron SEGURO antes del
+   * dudoso, y el error lo dice (`EnvioDudosoError.enviado`). El dudoso mismo llega al cliente si `dudosoSale`.
+   */
+  dudosoTrasEnviar: { burbujas: number; medios?: number } | null = null;
+  /** Cada intento de envío tal como lo pidió el motor (también los que fallaron): para ver el `idEnvio` de cada uno. */
+  intentos: Saliente[] = [];
   /** Lo que dice el error de un envío que falla (para probar que /salud no repite direcciones ni claves). */
   motivoDeFallo = "el canal falló";
   cap: Capacidades = { imagenes: true, documentos: true, ventana24h: false, maxTexto: 3500 };
@@ -83,6 +90,7 @@ export class CanalFalso implements AdaptadorCanal {
   }
   async enviar(_canal: CanalId, salida: Saliente): Promise<ResultadoEnvio> {
     this.orden.push("enviar");
+    this.intentos.push(salida);
     if (this.puerta) await this.puerta;
     if (this.cortarEn) {
       const corte = this.cortarEn;
@@ -93,6 +101,14 @@ export class CanalFalso implements AdaptadorCanal {
     }
     if (this.dudoso > 0) {
       this.dudoso--;
+      const antes = this.dudosoTrasEnviar;
+      if (antes) {
+        // Salen seguro las primeras; la siguiente sale «dudosa» (llega, pero el canal no lo sabe); lo demás no sale.
+        const seguro = { burbujas: salida.burbujas.slice(0, antes.burbujas), medios: salida.medios.slice(0, antes.medios ?? 0) };
+        const dudosa = salida.burbujas.slice(antes.burbujas, antes.burbujas + 1);
+        this.salidas.push({ ...salida, burbujas: [...seguro.burbujas, ...(this.dudosoSale ? dudosa : [])], medios: seguro.medios });
+        throw new EnvioDudosoError("el puente mandó y no pudo guardar sus llaves", { burbujas: seguro.burbujas.length, medios: seguro.medios.length, ids: seguro.burbujas.map(() => `m${++this.n}`) });
+      }
       if (this.dudosoSale) this.salidas.push(salida);
       throw new EnvioDudosoError("el canal no contestó a tiempo");
     }

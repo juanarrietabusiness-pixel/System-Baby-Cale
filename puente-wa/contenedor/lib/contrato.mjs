@@ -21,9 +21,10 @@ export const MAX_MENSAJES_POR_PETICION = 16;
 /**
  * `id_envio` (opcional): quien pide el envío le pone un nombre que se repite si vuelve a pedir LO MISMO (Juan, al
  * reintentar). El puente lo recuerda unos minutos y no lo manda dos veces (src/puente-do.ts). Corto y sin caracteres
- * raros: viaja a los registros y a la base del Durable Object.
+ * raros: viaja a los registros y a la base del Durable Object. Hasta 160: el `id_envio` de Odoo llega a 120
+ * (juan/src/rutas.ts) y Juan le suma cuánto ya salió («-burbujas-medios»).
  */
-export const ID_ENVIO_VALIDO = /^[A-Za-z0-9._:-]{1,100}$/;
+export const ID_ENVIO_VALIDO = /^[A-Za-z0-9._:-]{1,160}$/;
 
 /**
  * @typedef {{ tipo: "imagen" | "documento", url: string, nombre?: string, mime?: string, pie?: string, restoPie: string[] }} MedioPlan
@@ -52,7 +53,7 @@ export function validarEnviar(cuerpo, { hostsPermitidos = [], maxBurbuja = MAX_B
 
   const idEnvio = c.id_envio === undefined || c.id_envio === null ? null : c.id_envio;
   if (idEnvio !== null && (typeof idEnvio !== "string" || !ID_ENVIO_VALIDO.test(idEnvio))) {
-    return { ok: false, status: 400, error: "id_envio: hasta 100 letras, números, «.», «_», «:» o «-»." };
+    return { ok: false, status: 400, error: "id_envio: hasta 160 letras, números, «.», «_», «:» o «-»." };
   }
 
   const chunks = c.chunks === undefined || c.chunks === null ? [] : c.chunks;

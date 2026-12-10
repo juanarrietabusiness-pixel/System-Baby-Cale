@@ -743,9 +743,17 @@ SALUD_DEL_PUENTE = {
     'bucle': {'retraso_p99_ms': 850, 'retraso_max_ms': 2100},
     'colas': {'entrantes': 1, 'envios': 0},
     'reconexiones_ultima_hora': 2,
-    'mensajes': {'recibidos': 40, 'procesados': 39, 'minutos_desde_el_ultimo': 3},
+    'mensajes': {'recibidos': 40, 'procesados': 39, 'minutos_desde_el_ultimo': 3, 'ilegibles': 6},
     'qr': {'generados': 4, 'edad_s': 900, 'vence_en_s': None, 'en_pausa': False},
-    'latido': {'arranques_ultima_hora': 0, 'reinicios_forzados': 1, 'ultima_salida': 'código 137 · runtime_signal'},
+    'latido': {'arranques_ultima_hora': 0, 'reinicios_forzados': 1, 'ultima_salida': 'código 137 · runtime_signal',
+               'salidas_propias': 2,
+               'ultima_salida_propia': {'codigo': 76, 'motivo': 'memoria alta', 'en': '2026-12-02T14:00:00.000Z',
+                                        'de': '50760261919'}},
+    'lectura': {'ventana_min': 10, 'ilegibles': 6, 'legibles': 0, 'entregados_a_juan': 0, 'ilegibles_ultima_hora': 9,
+                'legibles_ultima_hora': 3, 'entregados_ultima_hora': 3, 'ultimo_ilegible': '2026-12-02T15:00:00.000Z',
+                'umbral': {'ilegibles': 5, 'minutos': 10, 'de': '50760261919'}, 'reinicios_por_sordera': 1,
+                'reiniciado_por_sordera': '2026-12-02T14:50:00.000Z', 'pide_qr': False},
+    'pendientes_apartados': 2, 'envios_dudosos': 1, 'saliendo': None,
     'ultimas_metricas': {'en': '2026-12-02T15:00:00.000Z', 'rss_mb': 120.5, 'rss_maximo_mb': 180,
                          'cpu_porcentaje': 4.2, 'retraso_bucle_ms': 850},
     'sesion': {'vinculada': True, 'instalacion_completa': True},
@@ -777,10 +785,28 @@ class TestEstadoDelWhatsapp(JuanCase):
         self.assertEqual(r['cpu']['limitado_porcentaje'], 35.1)
         self.assertEqual(r['latido']['ultima_salida'], 'código 137 · runtime_signal')
         self.assertEqual(r['qr']['generados'], 4)
+        # «Conectado pero sordo» (2026-12-10): las cuentas pasan; un campo de más dentro de un grupo, no.
+        self.assertEqual(r['latido']['salidas_propias'], 2)
+        self.assertEqual(r['latido']['ultima_salida_propia'],
+                         {'codigo': 76, 'motivo': 'memoria alta', 'en': '2026-12-02T14:00:00.000Z'})
+        self.assertEqual((r['lectura']['ilegibles'], r['lectura']['legibles'], r['lectura']['pide_qr']), (6, 0, False))
+        self.assertEqual(r['lectura']['umbral'], {'ilegibles': 5, 'minutos': 10})
+        self.assertEqual(r['mensajes']['ilegibles'], 6)
+        self.assertEqual((r['pendientes_apartados'], r['envios_dudosos'], r['saliendo']), (2, 1, None))
         enviado = json.dumps(r, ensure_ascii=False)
         for prohibido in ('1919', 'x' * 40, 'data:image', 'heap', TOKEN_WORKER):
             self.assertNotIn(prohibido, enviado)
         self.assertEqual(self.worker.llamadas[-1][:2], ('GET', '/odoo/whatsapp-estado'))
+
+    def test_un_worker_viejo_sin_lectura_no_inventa_nada(self):
+        viejo = {k: v for k, v in SALUD_DEL_PUENTE.items() if k not in ('lectura', 'pendientes_apartados')}
+        viejo['latido'] = {'arranques_ultima_hora': 0}
+        self.worker.rutas[('GET', '/odoo/whatsapp-estado')] = viejo
+        r = self.env['dcasa.juan.panel'].with_user(self.gerente).estado_whatsapp()
+        self.assertIsNone(r['lectura']['ilegibles'])
+        self.assertIsNone(r['lectura']['umbral'])
+        self.assertIsNone(r['latido']['ultima_salida_propia'])
+        self.assertIsNone(r['pendientes_apartados'])
 
     def test_solo_gerencia_y_administradores(self):
         self.assertTrue(self.env['dcasa.juan.panel'].with_user(self.admin).estado_whatsapp()['ok'])
@@ -815,9 +841,22 @@ class TestEstadoDelWhatsapp(JuanCase):
         self.assertEqual(datos['arranques_y_salidas']['ultima_salida'], 'código 137 · runtime_signal')
         self.assertIn('basic', datos['como_leerlo'])
         self.assertEqual(datos['abrir']['titulo'], 'Conexiones')
+        # Lo de «conectado pero sordo», en palabras para la dueña; sin pedir QR todavía, no hay aviso.
+        self.assertEqual(datos['lectura_de_mensajes']['ilegibles'], 6)
+        self.assertEqual((datos['apartados_sin_entregar_a_juan'], datos['envios_dudosos']), (2, 1))
+        self.assertIn('ilegibles', datos['como_leerlo'])
+        self.assertNotIn('aviso', datos)
         self.assertTrue(self.brian(self.admin)['ok'])
         # Brian no reinicia ni desvincula el puente: no hay herramienta que lo haga.
         self.assertFalse([n for n in Brian._todas() if 'desvincul' in n or ('reinici' in n and 'puente' in n)])
+
+    def test_brian_avisa_primero_que_hace_falta_el_qr(self):
+        sordo = dict(SALUD_DEL_PUENTE, lectura=dict(SALUD_DEL_PUENTE['lectura'], pide_qr=True))
+        self.worker.rutas[('GET', '/odoo/whatsapp-estado')] = sordo
+        datos = self.brian(self.gerente)['datos']
+        self.assertEqual(next(iter(datos)), 'aviso')
+        self.assertIn('vincular con QR de nuevo', datos['aviso'])
+        self.assertTrue(datos['lectura_de_mensajes']['pide_qr'])
 
     def test_brian_sin_el_puente_lo_dice_sin_cifras(self):
         self.worker.rutas[('GET', '/odoo/whatsapp-estado')] = requests.ConnectionError('sin red')

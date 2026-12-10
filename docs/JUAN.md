@@ -248,8 +248,10 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
   La ubicación que comparte la clienta (2026-11-25, `docs/UBICACION.md`) llega con `tipo:"texto"`, un texto **sin coordenadas**
   y el punto aparte en `ubicacion?:{lat,lon,nombre?,direccion?}`; la cola de pendientes del puente la cambia por
   `ubicacion_omitida:true` (ahí nunca se guarda un punto). La que comparte la tienda desde el teléfono no viaja.
-- Worker → Puente: `POST /api/enviar` con `{para, chunks:[texto...], medios?:[{tipo:"imagen|documento",url,nombre?,mime?,pie?}]}`;
-  1 s entre burbujas; imágenes con `sendMessage(jid,{image:{url},caption})`.
+- Worker → Puente: `POST /api/enviar` con `{para, chunks:[texto...], medios?:[{tipo:"imagen|documento",url,nombre?,mime?,pie?}], id_envio?}`;
+  1 s entre burbujas; imágenes con `sendMessage(jid,{image:{url},caption})`. `id_envio` (2026-12-10, hasta 160 de
+  `[A-Za-z0-9._:-]`): el mismo pedido otra vez devuelve el primer resultado sin reenviar (15 min). Un 502 con
+  `dudoso:true` es que pudo haber salido: Juan no lo reintenta (`EnvioDudosoError`; docs/JUAN_PUENTE.md, apartado H).
 - `GET /api/estado` (conectado / necesita QR), `GET /api/qr` (solo con token; la dueña lo escanea
   desde Odoo, **sin imprimir el QR en logs**).
 - Worker → Puente: `POST /api/presencia` con `{para, estado:"composing"|"paused"}` (2026-12-02): «escribiendo…» al

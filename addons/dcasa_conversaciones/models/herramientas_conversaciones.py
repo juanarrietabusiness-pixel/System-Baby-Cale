@@ -59,8 +59,21 @@ ESTADOS_DEL_WHATSAPP = {
 COMO_LEER_EL_PUENTE = (
     'El puente corre en la caja «lite» (1/16 de procesador, 256 MB). «procesador.porcentaje» cerca de 6 es que trabaja '
     'al máximo, y «limitado_porcentaje» es el tiempo que estuvo frenado por ese tope. Una salida con código 137 y la '
-    'memoria cerca de 256 MB es que la caja se quedó chica (docs/JUAN_PUENTE.md, apartado G). Pasar a «basic» cuesta '
-    'más y lo decide el dueño solo si estas cifras lo piden.'
+    'memoria cerca de 256 MB es que la caja se quedó chica (docs/JUAN_PUENTE.md, apartado G). '
+    '«lectura» dice si puede abrir lo que le llega: «ilegibles» son mensajes de clientes que llegaron y no se '
+    'pudieron abrir, contra «legibles» en la misma ventana. Con «umbral.ilegibles» o más y ningún legible, el puente '
+    'se reinicia solo una vez; si sigue igual, «pide_qr» es sí: hay que vincular con QR de nuevo (Conversaciones › '
+    'Conexiones). «salidas_propias» cuenta los reinicios que el contenedor hizo a propósito: código 75 es que no pudo '
+    'guardar sus llaves, 76 es memoria alta. «envios_dudosos» son mensajes que salieron sin poder guardar sus llaves: '
+    'no se reintentan, hay que mirar el chat. «pendientes_apartados» son mensajes de clientes que no se pudieron '
+    'entregar al asistente tras varios intentos: no se reintentan solos (48 h). Varias salidas 76 seguidas, el pico de '
+    'memoria cerca del tope o salidas 137 son lo que pediría pasar a «basic» (docs/JUAN_PUENTE.md, apartado H). Pasar '
+    'a «basic» cuesta más y lo decide el dueño solo si estas cifras lo piden.'
+)
+# Lo que se dice primero cuando el detector del puente pide QR (puente-wa/src/sordera.ts).
+AVISO_SORDO_PIDE_QR = (
+    'Conectado pero sin poder abrir los mensajes de los clientes, aun después de reiniciarse solo: hace falta vincular '
+    'con QR de nuevo (Conversaciones › Conexiones).'
 )
 # ``ver_conversacion_cliente``: lo último del hilo, recortado (lo completo está en la pantalla de Conversaciones).
 MENSAJES_DE_LA_CONVERSACION = 10
@@ -454,11 +467,13 @@ class BrianHerramientasConversaciones(models.AbstractModel):
     @herramienta(
         nombre='estado_del_whatsapp',
         descripcion='Cómo está el WhatsApp por QR: conectado o esperando el QR, y su salud (memoria, procesador '
-                    'frenado, atraso, colas, reconexiones de la última hora, última salida y QR generados). Solo '
+                    'frenado, atraso, colas, reconexiones de la última hora, última salida y QR generados), si puede '
+                    'abrir los mensajes que le llegan («conectado pero sordo») y si hace falta el QR de nuevo. Solo '
                     'lectura.',
         nivel='lectura', categoria='ventas', grupos=GERENCIA_O_ADMIN,
         ejemplos=['¿está conectado el WhatsApp?', '¿por qué Juan contesta lento por WhatsApp?',
-                  '¿el puente de WhatsApp necesita más memoria?', '¿cuántas veces se reconectó el WhatsApp hoy?'],
+                  '¿el puente de WhatsApp necesita más memoria?', '¿cuántas veces se reconectó el WhatsApp hoy?',
+                  '¿por qué Juan no ve los mensajes de WhatsApp si dice conectado?'],
     )
     def _h_estado_del_whatsapp(self):
         panel = self.env['dcasa.juan.panel']
@@ -489,8 +504,15 @@ class BrianHerramientasConversaciones(models.AbstractModel):
             'ultimas_cifras_guardadas': d['ultimas_metricas'],
             'sesion': d['sesion'],
             'esperando_entregarse_a_juan': d.get('pendientes'),
+            # 2026-12-10: si puede abrir lo que le llega, lo que hizo solo y lo que quedó por revisar a mano.
+            'lectura_de_mensajes': d.get('lectura'),
+            'apartados_sin_entregar_a_juan': d.get('pendientes_apartados'),
+            'envios_dudosos': d.get('envios_dudosos'),
+            'reiniciandose_solo_por': d.get('saliendo'),
             'como_leerlo': COMO_LEER_EL_PUENTE,
         }
+        if (d.get('lectura') or {}).get('pide_qr') is True:
+            datos = {'aviso': AVISO_SORDO_PIDE_QR, **datos}
         return self._con_boton_de_conexiones(datos)
 
     def _con_boton_de_conexiones(self, datos):

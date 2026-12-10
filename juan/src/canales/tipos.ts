@@ -163,6 +163,12 @@ export interface Saliente {
    * los demás lo ignoran. Si el canal lo rechaza, no es un error del envío: el texto con el enlace ya salió.
    */
   pedirUbicacion?: string;
+  /**
+   * El nombre de ESTE intento de envío (2026-12-10): se repite igual si se vuelve a pedir lo mismo (el reintento dentro del
+   * turno, o Odoo repitiendo con su `id_envio`), y cambia en cuanto algo ya salió. El puente de WhatsApp por QR lo recuerda
+   * unos minutos y no manda dos veces lo mismo; los demás canales lo ignoran.
+   */
+  idEnvio?: string;
 }
 
 export interface ResultadoEnvio {
@@ -181,7 +187,14 @@ export interface ResultadoEnvio {
  * reintenta y una persona lo revisa.
  */
 export class EnvioDudosoError extends Error {
-  constructor(mensaje: string) {
+  /**
+   * `enviado` (2026-12-10): lo que SÍ salió seguro antes del dudoso, si el canal lo sabe (el puente QR lo dice cuando mandó y no pudo
+   * guardar sus llaves). Eso queda anotado como enviado; lo dudoso y lo que venía después, no.
+   */
+  constructor(
+    mensaje: string,
+    readonly enviado?: { burbujas: number; medios: number; ids: string[] },
+  ) {
     super(mensaje);
     this.name = "EnvioDudosoError";
   }
