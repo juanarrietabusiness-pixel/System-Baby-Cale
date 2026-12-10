@@ -13,8 +13,9 @@ su comprobante. Ahora:
   ayer u hoy (una importación del historial nunca le escribe a nadie). Con al menos ``ESPERA`` desde el ÚLTIMO pago
   (no desde que se creó: una factura de ayer cobrada ahora también le da su rato a la persona que la manda a mano).
   Por el chat de la clienta donde el asistente puede escribirle ya, nunca a quien pidió «No contactar». Si en ese chat
-  ya salió, DESPUÉS del pago, un mensaje con el número de la factura (en el texto o en el nombre del PDF), no la
-  repite: una copia de la factura sin pagar no es su comprobante. Si no hay por dónde, lo anota en la factura («No se
+  ya salió, DESPUÉS del pago, el PDF con el número de la factura (por enviar o enviado), no la repite: una copia de la
+  factura sin pagar no es su comprobante, uno que no se pudo enviar no le llegó y un texto que solo nombra el número no
+  es el documento. «Ayer» y «hoy» son los de Panamá. Si no hay por dónde, lo anota en la factura («No se
   pudo» y por qué) y no lo vuelve a intentar.
 * Un error al armarlo o dejarlo (el PDF, la base) se reintenta en las vueltas siguientes, hasta ``MAX_INTENTOS``; el
   motivo de verdad queda en la factura y, al rendirse, queda «No se pudo»: una factura rara nunca tapa a las demás.
@@ -29,6 +30,7 @@ from odoo import api, fields, models
 
 from . import adjuntos as A
 from .mensaje import CLAVE_SISTEMA
+from .sale_origen import hoy_en_panama
 
 _logger = logging.getLogger(__name__)
 
@@ -38,6 +40,8 @@ POR_CORRIDA = 20
 MAX_INTENTOS = 3
 # Los mensajes del chat que se revisan para saber si ya lo tiene (los salientes desde el pago, los más recientes).
 MAX_MENSAJES_REVISADOS = 200
+# Un mensaje nuestro que salió o está por salir (uno «No se pudo enviar» no le llegó a la clienta).
+SALIDOS = ('por_enviar', 'enviado')
 ESTADOS_WA = [('enviado', 'Enviado'), ('no_se_pudo', 'No se pudo')]
 
 
@@ -92,22 +96,23 @@ class AccountMoveComprobanteWa(models.Model):
         return max([factura.create_date, *fechas])
 
     def _dcasa_comprobante_ya_en_el_chat(self, conv):
-        """¿Ya salió por ese chat, DESPUÉS del pago, un mensaje con el número de esta factura en el texto o en el
-        nombre del PDF (a mano, por la pantalla o por Brian)? Una copia de antes del pago era la factura sin pagar, no
-        su comprobante. Se leen los salientes recientes del chat y se comparan aquí (nunca una búsqueda por nombre en
-        todos los adjuntos)."""
+        """¿Ya salió (o está por salir) por ese chat, DESPUÉS del pago, el PDF con el número de esta factura en su
+        nombre (a mano, por la pantalla o por Brian)? Una copia de antes del pago era la factura sin pagar, no su
+        comprobante; uno «No se pudo enviar» no le llegó; un texto que solo nombra el número no es el documento. Se
+        leen los salientes recientes del chat con archivos y se comparan aquí (nunca una búsqueda por nombre en todos
+        los adjuntos)."""
         self.ensure_one()
         factura = self.sudo()
         if not factura.name or factura.name == '/':
             return False
         mensajes = self.env['dcasa.mensaje'].sudo().search([
-            ('conversacion_id', '=', conv.id), ('direccion', '=', 'saliente'),
-            ('create_date', '>=', factura._dcasa_ultimo_pago_el())], order='id desc', limit=MAX_MENSAJES_REVISADOS)
-        numero = factura.name.casefold()
+            ('conversacion_id', '=', conv.id), ('direccion', '=', 'saliente'), ('estado_envio', 'in', SALIDOS),
+            ('adjunto_ids', '!=', False), ('create_date', '>=', factura._dcasa_ultimo_pago_el())],
+            order='id desc', limit=MAX_MENSAJES_REVISADOS)
         en_archivo = A.nombre_seguro(factura.name).casefold()
-        return any(numero in (mensaje.texto or '').casefold()
-                   or any(en_archivo in (adjunto.name or '').casefold() for adjunto in mensaje.adjunto_ids)
-                   for mensaje in mensajes)
+        return any(en_archivo in (adjunto.name or '').casefold() and (
+            adjunto.mimetype == 'application/pdf' or (adjunto.name or '').casefold().endswith('.pdf'))
+            for mensaje in mensajes for adjunto in mensaje.adjunto_ids)
 
     def _dcasa_mandar_comprobante_por_whatsapp(self, conv, orden=None, reintentar=False):
         """El PDF de la factura («Comprobante de pago») por ese chat, a nombre del asistente. Queda «por enviar» y sale
@@ -204,7 +209,7 @@ class AccountMoveComprobanteWa(models.Model):
         if not desde:
             Param.set_param(CLAVE_DESDE, fields.Datetime.to_string(ahora))
             return 0
-        ayer = fields.Date.context_today(self) - timedelta(days=1)
+        ayer = hoy_en_panama() - timedelta(days=1)   # de Panamá, no del usuario que corre el mantenimiento
         # La espera de verdad es desde el último pago (abajo); la de la fecha de creación solo achica la búsqueda. Se
         # traen más de las que se revisan: las recién cobradas (todavía en su espera) no les quitan el turno a otras.
         candidatas = self.sudo().search([

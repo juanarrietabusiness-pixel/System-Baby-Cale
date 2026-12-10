@@ -437,8 +437,8 @@ class DcasaPagoValidacion(models.Model):
                               'Brian «el pago de %(n)s está bien»: así se factura y se cobra %(n)s por %(total)s. '
                               '«✅ Pago correcto» sola no la cobra.', n=nueva.name, total=total)
         else:
-            como = self.env._('Si el pago es de %(n)s, pídele a Brian «el pago de %(n)s está bien»: así se factura y se '
-                              'cobra %(n)s por %(total)s. «✅ Pago correcto» sola no la cobra.', n=nueva.name,
+            como = self.env._('Si el pago es de %(n)s, pídele a Brian «el pago de %(n)s está bien»: así se factura y '
+                              'se cobra %(n)s por %(total)s. «✅ Pago correcto» sola no la cobra.', n=nueva.name,
                               total=total)
         return armar(
             self.env._('⚠️ No validé nada: %(vieja)s se canceló y la que parece reemplazarla, %(nueva)s, es por '

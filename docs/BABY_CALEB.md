@@ -445,8 +445,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   - **Facturas:** el comprobante de pago sale por WhatsApp para **toda** factura pagada, también la cobrada a mano
     (`comprobante_whatsapp.py`, en el mantenimiento: una vez, solo las nuevas, 2 minutos después del último pago, con
     3 intentos antes de «no se pudo»). `ver_factura` (MCP) dice si salió. «Pago correcto» y `validar_pago_y_facturar`
-    siguen a la cotización que reemplazó a la cancelada **solo** si es posterior y su total cuadra; si no, no cobran
-    nada y el aviso dice cuál encontró (lo pidió un revisor: antes podía cobrar otra venta de la clienta). El flete y
+    siguen a la cotización que reemplazó a la cancelada **solo** si es de la misma clienta, posterior, de hasta 24 h
+    después del comprobante y con el mismo total; si no, no cobran nada por más veces que se toque, y el aviso dice cuál
+    encontró. Esa venta se acepta a propósito con el botón «✅ Sí, es de S0XXXX» de Telegram o pidiéndosela a Brian con
+    su número (dos revisiones independientes: antes podía cobrar otra venta de la clienta, o con un doble toque). El flete y
     el envío ya no imprimen su código (`DCASA-ENTREGA`, el «D'CASA» que veía el dueño en las facturas).
   - **Telegram:** avisa cuando una respuesta parece una orden para el sistema y trae «Es para Brian».
   - **Ubicación:** el enlace del mapa no sale solo al confirmar si el equipo le escribió a la clienta en la última

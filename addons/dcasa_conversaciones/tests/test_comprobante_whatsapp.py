@@ -6,7 +6,7 @@ del comprobante se quedó pegado a la cancelada. El equipo facturó y cobró a m
 comprobante. Lo que NO debe pasar: que se quede sin comprobante, que le llegue dos veces, o que le llegue el de una
 factura vieja o importada. Datos inventados.
 """
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 from odoo import fields
@@ -15,8 +15,10 @@ from odoo.tests import tagged
 from odoo.tools import mute_logger
 
 from ..models import adjuntos as A
+from ..models import comprobante_whatsapp as CW
 from ..models.comprobante_whatsapp import CLAVE_DESDE, MAX_INTENTOS
 from ..models.mensaje import CLAVE_SISTEMA
+from ..models.sale_origen import hoy_en_panama
 from .test_cotizacion_automatica import PDF_DE_PRUEBA
 from .test_pago_validacion import PagoCase
 
@@ -172,7 +174,8 @@ class TestComprobantePorWhatsapp(ComprobanteCase):
         self.assertEqual(self.Factura._dcasa_cron_comprobantes_por_whatsapp(), 0)
         self.assertFalse(self.comprobantes())
 
-    def test_si_ya_se_lo_mandaron_por_el_chat_no_lo_repite(self):
+    def test_un_texto_que_solo_nombra_la_factura_no_es_su_comprobante(self):
+        # Revisión del 2026-12-10: decir el número no le manda el documento; solo cuenta el PDF que salió.
         self.configurar_worker()
         self.desde_ayer()
         factura = self.facturar_y_cobrar_a_mano(self.cotizacion(envio=False))
@@ -180,8 +183,10 @@ class TestComprobantePorWhatsapp(ComprobanteCase):
                                                            f'pago {factura.name}.')
         self.hace_rato(factura)
         self.hace(mensaje, 1)                                      # después del pago
-        self.assertEqual(self.Factura._dcasa_cron_comprobantes_por_whatsapp(), 0)
-        self.assertFalse(self.comprobantes())
+        self.assertFalse(factura._dcasa_comprobante_ya_en_el_chat(self.conv))
+        self.assertEqual(self.Factura._dcasa_cron_comprobantes_por_whatsapp(), 1)
+        (comprobante,) = self.comprobantes()
+        self.assertEqual(comprobante.adjunto_ids.mimetype, 'application/pdf')
         self.assertEqual(factura.dcasa_comprobante_wa, 'enviado')
 
     def test_a_quien_pidio_no_contactar_no_se_le_escribe(self):
@@ -201,9 +206,11 @@ class TestComprobantePorWhatsapp(ComprobanteCase):
 
 @tagged('post_install', '-at_install')
 class TestLaQueReemplazaALaCancelada(ComprobanteCase):
-    """Revisión del 2026-12-10: «Pago correcto» con la cotización cancelada NO valida cualquier venta abierta de la
-    clienta. Solo la que se creó después y por el mismo total (o por el monto que se dijo); si no cuadra, no toca nada,
-    lo dice en el aviso y espera a que la persona vuelva a tocar."""
+    """Revisiones del 2026-12-10: «Pago correcto» con la cotización cancelada NO valida cualquier venta abierta de la
+    clienta. Sigue sola solo la que la reemplazó (misma clienta, de después, de hasta un día después del comprobante y
+    abierta) y por el mismo total. Si el total no cuadra no cobra nada por más veces que se toque (un doble toque, un
+    aviso de Telegram repetido, Caja y Gerencia a la vez): se acepta solo con su número, «✅ Sí, es de S…» en Telegram
+    o Brian con ``venta=S…``."""
 
     def cancelada_y_otra(self, codigo='ZZ-MESA'):
         vieja = self.cotizacion(envio=False)                       # sofá: $856.00
@@ -214,37 +221,145 @@ class TestLaQueReemplazaALaCancelada(ComprobanteCase):
         self.assertNotEqual(nueva, vieja)
         return validacion, vieja, nueva
 
-    def test_otra_venta_por_otro_total_no_se_valida_sola_y_se_dice_en_el_aviso(self):
+    def aviso_de_caja(self, validacion):
+        return next(s for s in validacion._salidas() if s['chat'] == '5551001')
+
+    def sin_cobrar_nada(self, validacion, vieja, *ordenes):
+        self.assertEqual((validacion.estado, validacion.orden_id), ('pendiente', vieja), 'sigue con la cancelada')
+        for orden in ordenes:
+            self.assertIn(orden.state, ('draft', 'sent'), 'no se confirmó nada')
+            self.assertFalse(self.facturas(orden), 'ni se facturó ni se cobró')
+        self.assertFalse(self.comprobantes())
+
+    def test_otra_venta_por_otro_total_no_se_cobra_por_mas_que_se_toque(self):
         validacion, vieja, nueva = self.cancelada_y_otra()          # mesa: otro total
+        salida = self.aviso_de_caja(validacion)
         self.api.reset_mock()
         r = self.tocar(validacion)
         self.assertFalse(r['ok'], r)
-        self.assertEqual((r['estado'], validacion.estado), ('pendiente', 'pendiente'))
+        self.assertEqual(r['estado'], 'pendiente')
         for frase in (f'No validé nada: {vieja.name} se canceló', f'{nueva.name}, es por $96.30',
-                      'no cuadra con los $856.00', f'Revisa que el pago sea de {nueva.name}',
-                      'vuelve a tocar «✅ Pago correcto»'):
+                      'no cuadra con los $856.00', f'toca «✅ Sí, es de {nueva.name}» en el aviso de Telegram',
+                      f'«el pago de {nueva.name} está bien»', f'se factura y se cobra {nueva.name} por $96.30',
+                      '«✅ Pago correcto» sola no la cobra'):
             self.assertIn(frase, r['texto'])
-        self.assertIn(nueva.state, ('draft', 'sent'), 'no se confirmó nada')
-        self.assertFalse(self.facturas(nueva), 'ni se facturó ni se cobró')
-        self.assertEqual(validacion.orden_id, vieja, 'el comprobante sigue con la cancelada')
-        self.assertEqual(validacion.reemplazo_propuesto_id, nueva)
-        self.assertFalse(self.comprobantes())
-        # Se dice en el mismo aviso de Telegram, con los botones otra vez, y en el hilo.
+        self.sin_cobrar_nada(validacion, vieja, nueva)
+        # En el aviso de quien cobra, «✅ Sí, es de S…» (con el comprobante y ESA venta) va donde estaba «✅ Pago
+        # correcto»; en el de la vendedora, que no cobra, no hay botones de pago.
         editados = [c for c in self.api.call_args_list if c.args[0] == 'editMessageText']
         self.assertEqual(len(editados), 2)
         self.assertTrue(all('No validé nada' in c.args[1]['text'] for c in editados))
         (a_caja,) = [c for c in editados if c.args[1]['chat_id'] == '5551001']
-        self.assertIn(f'juan:p:{validacion.id}', str(a_caja.args[1]['reply_markup']), 'quien cobra tiene sus botones')
+        teclado = str(a_caja.args[1]['reply_markup'])
+        self.assertIn(f"'✅ Sí, es de {nueva.name}'", teclado)
+        self.assertIn(f'juan:r:{validacion.id}:{nueva.id}', teclado)
+        self.assertNotIn(f'juan:p:{validacion.id}', teclado)
+        self.assertIn(f'juan:n:{validacion.id}', teclado, '«❌ No llegó» sigue')
         self.assertIn('No validé nada', self.conv.mensaje_ids.filtered(lambda m: m.tipo == 'aviso')
                       .sorted('id')[-1].texto)
-        # Ya lo vio: al tocar otra vez, se valida esa.
+        # El doble toque, el mismo «✅ Pago correcto» de Telegram dos veces y Brian sin decir la venta: nada.
+        self.assertFalse(self.tocar(validacion)['ok'])
+        for _vez in range(2):
+            self.Enlace._procesar_update(self.pulsar(f'juan:p:{validacion.id}', message_id=salida['id'],
+                                                     teclado=salida['botones']))
+        Brian = self.env['brian.herramientas'].with_user(self.caja)
+        hecho = Brian.confirmar(Brian.ejecutar('validar_pago_y_facturar', {'conversacion': self.conv.id},
+                                               canal='mcp')['accion_id'])
+        self.assertEqual(hecho['datos']['estado'], 'pendiente', hecho)
+        self.sin_cobrar_nada(validacion, vieja, nueva)
+
+    def test_desde_telegram_si_es_de_la_nueva_se_cobra_esa_una_sola_vez(self):
+        validacion, vieja, nueva = self.cancelada_y_otra()
+        salida = self.aviso_de_caja(validacion)
+        self.tocar(validacion)                                     # el aviso dice cuál y trae su botón
+        self.api.reset_mock()
+        self.enviar.reset_mock()
+        dato = f'juan:r:{validacion.id}:{nueva.id}'
+        self.Enlace._procesar_update(self.pulsar(dato, message_id=salida['id'],
+                                                 teclado=[[validacion._boton_reemplazo(nueva)]]))
+        self.assertEqual((validacion.estado, validacion.origen, validacion.orden_id), ('pagado', 'telegram', nueva))
+        self.assertIn(f'{vieja.name} se había cancelado: validé la que la reemplazó, {nueva.name}',
+                      validacion.resultado)
+        (factura,) = self.facturas(nueva)
+        self.assertAlmostEqual(factura.amount_total, 96.30, places=2)
+        self.assertIn(factura.payment_state, ('paid', 'in_payment'))
+        self.assertEqual(vieja.state, 'cancel', 'la cancelada no revive')
+        self.assertEqual(len(self.comprobantes()), 1)
+        quitar = [c for c in self.api.call_args_list if c.args[0] == 'editMessageReplyMarkup']
+        self.assertNotIn('juan:r:', str(quitar[0].args[1]['reply_markup']), 'el botón se quita al tocarlo')
+        self.assertFalse(self.avisos_a('5551001'), 'contesta editando el aviso')
+        # Tocado otra vez (Telegram tardó en quitarlo o repitió el aviso): ya está pagado, no cobra otra vez.
+        self.Enlace._procesar_update(self.pulsar(dato, message_id=salida['id']))
+        self.assertIn('no repetí nada', self.avisos_a('5551001')[-1].args[1])
+        self.assertEqual(len(self.facturas(nueva)), 1)
+        self.assertEqual(len(self.facturas(nueva).matched_payment_ids), 1, 'un solo cobro')
+        self.assertEqual(len(self.comprobantes()), 1)
+
+    def test_el_boton_no_cobra_una_venta_que_no_la_reemplaza(self):
+        antes = self.cotizacion_de_una_vendedora('ZZ-MESA')        # de la misma clienta, pero ya estaba
+        vieja = self.cotizacion(envio=False)
+        validacion = self.traspaso()
+        validacion.sudo().orden_id = vieja                         # con dos abiertas, el aviso no sabía cuál
+        vieja.sudo()._action_cancel()
+        self.cotizar({'codigo': 'ZZ-MESA'})
+        nueva = self.ordenes()[-1]
+        self.assertNotIn(nueva, antes | vieja)
+        otra_clienta = self.env['res.partner'].sudo().create({'name': 'Clienta Distinta Inventada'})
+        ajena = self.env['sale.order'].sudo().create({'partner_id': otra_clienta.id, 'order_line': [(0, 0, {
+            'product_id': nueva.order_line.product_id[:1].id, 'product_uom_qty': 1})]})
+        casos = [(antes.id, f'{antes.name} no se creó después de {vieja.name}'),
+                 (ajena.id, f'{ajena.name} es de otra clienta'),
+                 (ajena.id + 1000, 'esa venta ya no existe')]
+        for orden_id, por_que in casos:
+            self.Enlace._procesar_update(self.pulsar(f'juan:r:{validacion.id}:{orden_id}'))
+            respuesta = self.avisos_a('5551001')[-1].args[1]
+            self.assertTrue(respuesta.startswith('No se hizo nada: No validé nada'), respuesta)
+            self.assertIn(por_que, respuesta)
+        nueva.sudo()._action_cancel()                              # la que sí la reemplazaba, cancelada después
+        self.Enlace._procesar_update(self.pulsar(f'juan:r:{validacion.id}:{nueva.id}'))
+        self.assertIn(f'{nueva.name} ya no está abierta', self.avisos_a('5551001')[-1].args[1])
+        self.sin_cobrar_nada(validacion, vieja, antes, ajena)
+        self.assertFalse(self.facturas(nueva))
+
+    def test_una_de_mas_de_un_dia_despues_del_comprobante_no_la_reemplaza(self):
+        validacion, vieja, nueva = self.cancelada_y_otra('ZZ-SOFA')  # mismo total: dentro del día la seguiría
+        self.env.cr.execute('UPDATE dcasa_pago_validacion SET create_date = %s WHERE id = %s',
+                            [nueva.create_date - timedelta(hours=25), validacion.id])
+        validacion.invalidate_recordset(['create_date'])
+        self.assertFalse(validacion._la_que_la_reemplazo()[0])
+        with self.assertRaisesRegex(UserError, 'está cancelada'):
+            self.tocar(validacion)
+        # Ni con su número: por el botón ni por Brian.
+        salida = self.aviso_de_caja(validacion)
+        self.Enlace._procesar_update(self.pulsar(f'juan:r:{validacion.id}:{nueva.id}', message_id=salida['id']))
+        self.assertIn('se creó más de un día después del comprobante', self.avisos_a('5551001')[-1].args[1])
+        Brian = self.env['brian.herramientas'].with_user(self.caja)
+        respuesta = Brian.ejecutar('validar_pago_y_facturar', {'venta': nueva.name}, canal='mcp')
+        for frase in (f'es de {vieja.name}, que se canceló, y {nueva.name} no puede ser la que la reemplazó',
+                      'más de un día después del comprobante', 'Al confirmar NO se factura ni se cobra nada'):
+            self.assertIn(frase, respuesta['resumen'])
+        hecho = Brian.confirmar(respuesta['accion_id'])
+        self.assertFalse(hecho['ok'], hecho)
+        self.assertIn('más de un día después del comprobante', hecho['error'])
+        self.sin_cobrar_nada(validacion, vieja, nueva)
+
+    def test_si_falla_al_cobrar_no_queda_nada_a_medias(self):
+        validacion, vieja, nueva = self.cancelada_y_otra('ZZ-SOFA')  # mismo total: la sigue
+        Asistente = type(self.env['account.payment.register'])
+        with patch.object(Asistente, '_create_payments', side_effect=UserError('El banco no contestó.')), \
+                self.assertRaisesRegex(UserError, 'El banco no contestó'):
+            self.tocar(validacion)
+        # Ya había confirmado la venta y publicado la factura: todo eso se deshizo.
+        self.sin_cobrar_nada(validacion, vieja, nueva)
+        cliente = nueva.partner_id.commercial_partner_id
+        self.assertFalse(self.env['account.move'].sudo().search([
+            ('commercial_partner_id', '=', cliente.id), ('move_type', '=', 'out_invoice')]), 'ni una en borrador')
+        self.assertFalse(self.env['account.payment'].sudo().search([('partner_id', 'child_of', cliente.id)]))
+        # Arreglado el problema, se valida bien y una sola vez.
         r = self.tocar(validacion)
         self.assertTrue(r['ok'], r)
-        self.assertIn(f'{vieja.name} se había cancelado: validé la que la reemplazó, {nueva.name}', r['texto'])
         self.assertEqual((validacion.estado, validacion.orden_id), ('pagado', nueva))
-        self.assertFalse(validacion.reemplazo_propuesto_id)
         self.assertEqual(len(self.facturas(nueva)), 1)
-        self.assertEqual(len(self.comprobantes()), 1)
 
     def test_una_venta_de_antes_de_la_cancelada_no_la_reemplaza(self):
         antes = self.cotizacion_de_una_vendedora('ZZ-SOFA')         # mismo total, pero ya estaba
@@ -258,34 +373,23 @@ class TestLaQueReemplazaALaCancelada(ComprobanteCase):
         self.assertIn(antes.state, ('draft', 'sent'))
         self.assertFalse(self.facturas(antes))
 
-    def test_si_falla_al_facturar_el_comprobante_sigue_con_la_cancelada(self):
-        validacion, vieja, nueva = self.cancelada_y_otra('ZZ-SOFA')  # mismo total: la seguiría
-        suelta = self.env['account.move'].sudo().create({
-            'move_type': 'out_invoice', 'partner_id': nueva.partner_id.id,
-            'invoice_line_ids': [(0, 0, {'product_id': self.sofa.product_variant_id.id, 'quantity': 1,
-                                         'price_unit': 800.0})]})
-        self.assertAlmostEqual(suelta.amount_total, 856.0, places=2)
-        with self.assertRaisesRegex(UserError, 'factura suelta'):
-            self.tocar(validacion)
-        self.assertEqual(validacion.orden_id, vieja, 'no quedó apuntando a la nueva')
-        self.assertEqual(validacion.estado, 'pendiente')
-        self.assertIn(nueva.state, ('draft', 'sent'))
-
-    def test_por_brian_la_misma_regla_y_la_tarjeta_nombra_la_que_la_reemplazo(self):
+    def test_por_brian_sin_decir_la_nueva_no_la_cobra_salvo_que_cuadre_el_monto(self):
         validacion, vieja, nueva = self.cancelada_y_otra()
         Brian = self.env['brian.herramientas'].with_user(self.caja)
-        # Sin monto: la tarjeta dice que no cuadra y que no se hará nada; al confirmar, no se factura.
-        respuesta = Brian.ejecutar('validar_pago_y_facturar', {'venta': vieja.name}, canal='mcp')
-        self.assertTrue(respuesta['requiere_confirmacion'], respuesta)
-        self.assertIn(f'{vieja.name} se canceló y la que parece reemplazarla, {nueva.name}', respuesta['resumen'])
-        self.assertIn('Al confirmar NO se factura ni se cobra nada', respuesta['resumen'])
-        hecho = Brian.confirmar(respuesta['accion_id'])
-        self.assertIn('No validé nada', hecho['datos']['mensaje'])
-        self.assertEqual(hecho['datos']['estado'], 'pendiente')
-        self.assertFalse(self.facturas(nueva))
-        self.assertEqual(validacion.orden_id, vieja)
+        # Sin monto: la tarjeta dice que no cuadra, que no se hará nada y cómo aceptarla; confirmada, no factura.
+        for _vez in range(2):
+            respuesta = Brian.ejecutar('validar_pago_y_facturar', {'venta': vieja.name}, canal='mcp')
+            self.assertTrue(respuesta['requiere_confirmacion'], respuesta)
+            for frase in (f'{vieja.name} se canceló y la que parece reemplazarla, {nueva.name}',
+                          'Al confirmar NO se factura ni se cobra nada',
+                          f'pide «el pago de {nueva.name} está bien» (validar_pago_y_facturar con venta={nueva.name})',
+                          f'se factura y se cobra {nueva.name} por $96.30'):
+                self.assertIn(frase, respuesta['resumen'])
+            hecho = Brian.confirmar(respuesta['accion_id'])
+            self.assertIn('No validé nada', hecho['datos']['mensaje'])
+            self.assertEqual(hecho['datos']['estado'], 'pendiente')
+            self.sin_cobrar_nada(validacion, vieja, nueva)
         # Con el monto que dijo (el total de la nueva) la sigue, y la tarjeta la nombra.
-        validacion.sudo().reemplazo_propuesto_id = False
         respuesta = Brian.ejecutar('validar_pago_y_facturar',
                                    {'conversacion': self.conv.id, 'monto': nueva.amount_total}, canal='mcp')
         self.assertIn(f'{vieja.name} se canceló: se valida la que la reemplazó, {nueva.name}.', respuesta['resumen'])
@@ -295,6 +399,25 @@ class TestLaQueReemplazaALaCancelada(ComprobanteCase):
         self.assertEqual(hecho['datos']['venta'], nueva.name)
         self.assertEqual((validacion.estado, validacion.origen, validacion.orden_id), ('pagado', 'brian', nueva))
         self.assertEqual(len(self.facturas(nueva)), 1)
+
+    def test_por_brian_nombrando_la_nueva_se_cobra_esa_y_la_tarjeta_lo_dice(self):
+        validacion, vieja, nueva = self.cancelada_y_otra()          # otro total: solo con su número
+        Brian = self.env['brian.herramientas'].with_user(self.caja)
+        respuesta = Brian.ejecutar('validar_pago_y_facturar', {'venta': nueva.name}, canal='mcp')
+        self.assertTrue(respuesta['requiere_confirmacion'], respuesta)
+        for frase in (f'El comprobante que espera era de {vieja.name}, que se canceló: se valida {nueva.name} en su '
+                      'lugar.', f'Validar el pago de {nueva.name}', '• Se facturan $96.30.',
+                      '• Registrar el pago de $96.30 por Yappy.'):
+            self.assertIn(frase, respuesta['resumen'])
+        self.assertEqual(validacion.estado, 'pendiente', 'la tarjeta no hace nada')
+        hecho = Brian.confirmar(respuesta['accion_id'])
+        self.assertTrue(hecho['ok'], hecho)
+        self.assertEqual(hecho['datos']['venta'], nueva.name)
+        self.assertEqual((validacion.estado, validacion.origen, validacion.orden_id), ('pagado', 'brian', nueva))
+        (factura,) = self.facturas(nueva)
+        self.assertAlmostEqual(factura.amount_total, 96.30, places=2)
+        self.assertEqual(len(self.comprobantes()), 1)
+        self.assertEqual(vieja.state, 'cancel')
 
 
 @tagged('post_install', '-at_install')
@@ -306,6 +429,15 @@ class TestComprobanteDespuesDelPago(ComprobanteCase):
         super().setUp()
         self.configurar_worker()
         self.desde_ayer()
+
+    def pdf_en_el_chat(self, factura):
+        """Una persona le mandó el PDF de la factura por el chat (a mano, por la pantalla o por Brian)."""
+        mensaje = self.conv._dcasa_escribir_como_asistente('Aquí tiene su documento.')
+        adjunto = self.env['ir.attachment'].sudo().create({
+            'name': A.nombre_seguro(f'Comprobante de pago {factura.name}.pdf'), 'raw': b'%PDF-1.4 prueba',
+            'mimetype': 'application/pdf', 'res_model': 'dcasa.mensaje', 'res_id': mensaje.id})
+        mensaje.with_context(**{CLAVE_SISTEMA: True}).sudo().write({'adjunto_ids': [(4, adjunto.id)]})
+        return mensaje
 
     def test_la_copia_de_la_factura_sin_pagar_no_cuenta_como_su_comprobante(self):
         orden = self.cotizacion(envio=False)
@@ -322,17 +454,45 @@ class TestComprobanteDespuesDelPago(ComprobanteCase):
 
     def test_el_pdf_con_su_numero_despues_del_pago_si_cuenta(self):
         factura = self.facturar_y_cobrar_a_mano(self.cotizacion(envio=False))
-        mensaje = self.conv._dcasa_escribir_como_asistente('Aquí tiene su documento.')
-        adjunto = self.env['ir.attachment'].sudo().create({
-            'name': A.nombre_seguro(f'Comprobante de pago {factura.name}.pdf'), 'raw': b'%PDF-1.4 prueba',
-            'mimetype': 'application/pdf', 'res_model': 'dcasa.mensaje', 'res_id': mensaje.id})
-        mensaje.with_context(**{CLAVE_SISTEMA: True}).sudo().write({'adjunto_ids': [(4, adjunto.id)]})
+        mensaje = self.pdf_en_el_chat(factura)
+        self.assertEqual(mensaje.estado_envio, 'por_enviar')
         self.assertTrue(factura._dcasa_comprobante_ya_en_el_chat(self.conv))
         self.hace_rato(factura)
         self.hace(mensaje, 1)                                      # después del pago
         self.assertEqual(self.Factura._dcasa_cron_comprobantes_por_whatsapp(), 0)
         self.assertEqual(factura.dcasa_comprobante_wa, 'enviado')
         self.assertFalse(self.comprobantes())
+
+    def test_un_pdf_que_no_se_pudo_enviar_no_cuenta(self):
+        factura = self.facturar_y_cobrar_a_mano(self.cotizacion(envio=False))
+        mensaje = self.pdf_en_el_chat(factura)
+        mensaje.with_context(**{CLAVE_SISTEMA: True}).sudo().write({
+            'estado_envio': 'fallido', 'error_envio': 'El número no tiene WhatsApp (dato inventado).'})
+        self.hace_rato(factura)
+        self.hace(mensaje, 1)                                      # después del pago, pero no le llegó
+        self.assertFalse(factura._dcasa_comprobante_ya_en_el_chat(self.conv))
+        self.assertEqual(self.Factura._dcasa_cron_comprobantes_por_whatsapp(), 1)
+        self.assertEqual(len(self.comprobantes()), 1)
+        self.assertEqual(factura.dcasa_comprobante_wa, 'enviado')
+
+    def test_ayer_y_hoy_son_los_de_panama(self):
+        # Las 10:30 p. m. del 10 en Panamá ya son el 11 en UTC.
+        with patch.object(fields.Datetime, 'now', return_value=datetime(2026, 12, 11, 3, 30)):
+            self.assertEqual(hoy_en_panama(), date(2026, 12, 10))
+        # El mantenimiento cuenta «ayer» con el día de Panamá, no con la zona del usuario que lo corre.
+        panama = date(2026, 11, 20)                                # lejos de la fecha de la máquina
+        de_ayer = self.facturar_y_cobrar_a_mano(self.cotizacion(envio=False))
+        self.cotizar({'codigo': 'ZZ-MESA'})
+        de_antier = self.facturar_y_cobrar_a_mano(self.ordenes()[-1])
+        for factura, dia in ((de_ayer, panama - timedelta(days=1)), (de_antier, panama - timedelta(days=2))):
+            self.env.cr.execute('UPDATE account_move SET invoice_date = %s WHERE id = %s', [dia, factura.id])
+            factura.invalidate_recordset(['invoice_date'])
+            self.hace_rato(factura)
+        en_otra_zona = self.Factura.with_context(tz='Pacific/Kiritimati')
+        with patch.object(CW, 'hoy_en_panama', return_value=panama):
+            self.assertEqual(en_otra_zona._dcasa_cron_comprobantes_por_whatsapp(), 1)
+        self.assertEqual(de_ayer.dcasa_comprobante_wa, 'enviado')
+        self.assertFalse(de_antier.dcasa_comprobante_wa, 'la de antier ya no es nueva')
 
     def test_la_espera_cuenta_desde_el_ultimo_pago(self):
         factura = self.facturar_y_cobrar_a_mano(self.cotizacion(envio=False))

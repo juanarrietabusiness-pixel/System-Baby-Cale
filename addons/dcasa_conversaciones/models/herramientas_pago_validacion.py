@@ -145,7 +145,8 @@ class BrianPoliticaPagoValidacion(models.AbstractModel):
     def _resumir_validar_pago_y_facturar(self, argumentos):
         """La tarjeta: qué venta, cuánto se factura (productos y envío), con qué se registra y, si el monto dicho no es
         el total, el aviso claro. Si la venta se canceló, la que la reemplazó (la que se validaría) o, si no cuadra,
-        que no se validará nada."""
+        que no se validará nada y cómo aceptarla con su número; con ese número, que se valida esa en lugar de la
+        cancelada (la venta y el total que se cobran)."""
         orden, conv = self._resumen_de_la_venta(argumentos)
         if not orden:
             return None
@@ -177,7 +178,14 @@ class BrianPoliticaPagoValidacion(models.AbstractModel):
             pendiente = Validacion.sudo().search([('orden_id', '=', orden.id), ('estado', '=', 'pendiente')], limit=1)
             pendiente = pendiente or conv._validacion_pendiente()
             vieja = pendiente.orden_id
-            if vieja and vieja != orden and vieja.state == 'cancel' and not pendiente._por_que_no_la_reemplaza(orden):
+            if vieja and vieja != orden:
+                por_que = pendiente._por_que_no_la_reemplaza(orden) if vieja.state == 'cancel' else ''
+                if vieja.state != 'cancel' or por_que:
+                    return '\n'.join([
+                        f'⚠️ El comprobante que espera en su conversación es de {vieja.name}'
+                        + (f', que se canceló, y {orden.name} no puede ser la que la reemplazó: {por_que}.'
+                           if por_que else f', no de {orden.name}.'),
+                        '• Al confirmar NO se factura ni se cobra nada: revísalo.'])
                 antes.append(f'El comprobante que espera era de {vieja.name}, que se canceló: se valida {orden.name} '
                              'en su lugar.')
         total, envio = self.env['dcasa.pago.validacion']._total_a_facturar(orden)
