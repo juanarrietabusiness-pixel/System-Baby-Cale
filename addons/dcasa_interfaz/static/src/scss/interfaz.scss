@@ -1261,6 +1261,15 @@
     strong { color: var(--dc-tinta); }
 }
 
+// Cuánto de lo cobrado fue envío del motorizado (el dueño, 2026-12-10): una línea corta debajo del total.
+.o_dcasa_envios_cobrados {
+    margin: 0 0 8px;
+    color: var(--dc-tinta-2);
+    font-size: .82rem;
+
+    strong { color: var(--dc-tinta); font-weight: 600; }
+}
+
 .o_dcasa_ver_tienda { min-width: 40px; justify-content: center; }
 
 // Caja (rol D'CASA, 2026-10-17): su «Caja de hoy» va sola, debajo de las cifras del día.

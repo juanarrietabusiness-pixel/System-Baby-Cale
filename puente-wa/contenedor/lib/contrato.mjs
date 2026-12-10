@@ -19,13 +19,20 @@ export const MAX_MEDIOS = 5;
 export const MAX_MENSAJES_POR_PETICION = 16;
 
 /**
+ * `id_envio` (opcional): quien pide el envío le pone un nombre que se repite si vuelve a pedir LO MISMO (Juan, al
+ * reintentar). El puente lo recuerda unos minutos y no lo manda dos veces (src/puente-do.ts). Corto y sin caracteres
+ * raros: viaja a los registros y a la base del Durable Object.
+ */
+export const ID_ENVIO_VALIDO = /^[A-Za-z0-9._:-]{1,100}$/;
+
+/**
  * @typedef {{ tipo: "imagen" | "documento", url: string, nombre?: string, mime?: string, pie?: string, restoPie: string[] }} MedioPlan
- * @typedef {{ para: import("./numeros.mjs").DestinoOk, burbujas: string[], medios: MedioPlan[], total: number }} EnvioPlan
+ * @typedef {{ para: import("./numeros.mjs").DestinoOk, burbujas: string[], medios: MedioPlan[], total: number, idEnvio: string | null }} EnvioPlan
  */
 
 /**
  * Valida y normaliza el cuerpo de `POST /api/enviar`:
- *   { para, chunks: [texto…], medios?: [{ tipo: "imagen|documento", url, nombre?, mime?, pie? }] }
+ *   { para, chunks: [texto…], medios?: [{ tipo: "imagen|documento", url, nombre?, mime?, pie? }], id_envio? }
  *
  * No toca la red: solo la forma de todo, el destino y las URLs (sintaxis y
  * dominios). La descarga y la comprobación del contenido van después.
@@ -42,6 +49,11 @@ export function validarEnviar(cuerpo, { hostsPermitidos = [], maxBurbuja = MAX_B
 
   const destino = resolverDestino(c.para);
   if (!destino.ok) return { ok: false, status: 400, error: `para: ${destino.motivo}.` };
+
+  const idEnvio = c.id_envio === undefined || c.id_envio === null ? null : c.id_envio;
+  if (idEnvio !== null && (typeof idEnvio !== "string" || !ID_ENVIO_VALIDO.test(idEnvio))) {
+    return { ok: false, status: 400, error: "id_envio: hasta 100 letras, números, «.», «_», «:» o «-»." };
+  }
 
   const chunks = c.chunks === undefined || c.chunks === null ? [] : c.chunks;
   const burbujas = prepararBurbujas(chunks, { max: maxBurbuja, maxBurbujas: MAX_BURBUJAS });
@@ -70,7 +82,7 @@ export function validarEnviar(cuerpo, { hostsPermitidos = [], maxBurbuja = MAX_B
     return { ok: false, status: 400, error: `demasiados mensajes (${total}); el máximo es ${MAX_MENSAJES_POR_PETICION} por petición.` };
   }
 
-  return { ok: true, plan: { para: destino, burbujas: burbujas.burbujas, medios, total } };
+  return { ok: true, plan: { para: destino, burbujas: burbujas.burbujas, medios, total, idEnvio } };
 }
 
 /**

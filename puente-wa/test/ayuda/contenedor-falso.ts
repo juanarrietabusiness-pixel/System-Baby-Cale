@@ -55,14 +55,38 @@ export class ContenedorBase {
   manejador: Manejador = () => new Response("{}", { status: 200 });
   /** Si es true, el siguiente `startAndWaitForPorts` falla (la librería lanza si el puerto no llega a abrir). */
   fallarArranque = false;
+  /**
+   * Imitar más de cerca a la librería real (2026-12-10, la carrera de la época). Apagado por defecto: las pruebas de
+   * siempre no lo necesitan. Encendido:
+   *   · `containerFetch` con el contenedor apagado lo ARRANCA (la real llama a `this.startAndWaitForPorts(port, …)`, que
+   *     la clase hija puede reemplazar) y, si el arranque falla, devuelve un 500 en vez de lanzar;
+   *   · arrancar tarda: el entorno se lee al empezar, el puerto abre después, y dos arranques a la vez se juntan en uno
+   *     (`startInFlight` de @cloudflare/containers 0.3.x).
+   */
+  imitarLibreria = false;
+  #arranqueEnVuelo: Promise<void> | null = null;
 
   constructor(
     public ctx: any,
     public env: any,
   ) {}
 
-  async startAndWaitForPorts(_args?: unknown): Promise<void> {
+  async startAndWaitForPorts(..._args: unknown[]): Promise<void> {
     if (this.fallarArranque) throw new Error("el puerto 8080 no abrió");
+    if (this.imitarLibreria) {
+      if (!this.ctx.container.running) {
+        this.#arranqueEnVuelo ??= (async () => {
+          this.arranques.push({ envVars: { ...this.envVars } }); // el entorno se lee AL EMPEZAR a arrancar
+          await new Promise((r) => setImmediate(r)); // el puerto tarda en abrir
+          this.ctx.container.running = true;
+        })().finally(() => {
+          this.#arranqueEnVuelo = null;
+        });
+        await this.#arranqueEnVuelo;
+      }
+      await this.onStart();
+      return;
+    }
     if (!this.ctx.container.running) {
       this.ctx.container.running = true;
       // El entorno se lee AL ARRANCAR.
@@ -94,6 +118,13 @@ export class ContenedorBase {
     return { taskId: String(this.programadas.length), callback };
   }
   async containerFetch(url: string | URL, init?: RequestInit): Promise<Response> {
+    if (this.imitarLibreria && !this.ctx.container.running) {
+      try {
+        await this.startAndWaitForPorts(8080, {});
+      } catch (e) {
+        return new Response(`Failed to start container: ${e instanceof Error ? e.message : String(e)}`, { status: 500 });
+      }
+    }
     const u = new URL(String(url));
     this.llamadas.push({ url: u.toString(), metodo: init?.method ?? "GET", cuerpo: typeof init?.body === "string" ? init.body : undefined });
     return this.manejador(u, init);

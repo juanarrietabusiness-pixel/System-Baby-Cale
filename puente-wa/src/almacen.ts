@@ -14,6 +14,10 @@
 //   wa_actividad   qué escribió la sesión, minuto a minuto (solo CUENTAS, nunca llaves): la señal
 //                  de «está trabajando» contra «da vueltas reponiendo pre-keys» (caída del 24-nov)
 //   wa_prekeys_podadas  respaldo (cifrado) de las pre-keys que se podaron; se puede deshacer
+//   wa_lectura     mensajes que llegaron y NO se pudieron abrir, y los entregados a Juan, minuto a
+//                  minuto (solo cuentas): el detector de «conectado pero sordo» (src/sordera.ts)
+//   wa_apartados   pendientes que fallaron tantas veces que se apartaron para no tapar la cola
+//   wa_envios_hechos  el resultado de cada `id_envio` reciente: el mismo pedido repetido no se reenvía
 //
 // El acceso al SQL va por una interfaz mínima (`SqlLike`) para poder probarlo con el
 // SQLite de Node sin Cloudflare.
@@ -60,6 +64,12 @@ export const CONTACTO_VIGENTE_MS = 30 * DIA_MS;
 /** Cuánto se guardan los entrantes que Juan no pudo recibir. */
 export const PENDIENTE_MAX_MS = 48 * 60 * 60 * 1000;
 export const PENDIENTES_MAX = 500;
+/**
+ * Cuánto se recuerda el resultado de un `id_envio` (2026-12-10). Juan repite un envío fallido enseguida (dentro del
+ * mismo turno) y Odoo, a lo más, al minuto: 15 min cubre los dos con holgura, y pasado eso un pedido igual ya es
+ * otro pedido (la vendedora lo volvió a mandar a propósito).
+ */
+export const ENVIO_HECHO_MS = 15 * 60_000;
 
 export interface FilaCruda {
   clave: string;
@@ -129,6 +139,15 @@ export function iniciarEsquema(sql: SqlLike): void {
     `CREATE TABLE IF NOT EXISTS wa_prekeys_podadas (
        clave TEXT PRIMARY KEY, valor TEXT NOT NULL, actualizado_en INTEGER NOT NULL, podada_en INTEGER NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS idx_wa_prekeys_podadas_en ON wa_prekeys_podadas (podada_en)`,
+    // 2026-12-10, «conectado pero sordo». Tablas nuevas, no columnas nuevas: `CREATE TABLE IF NOT EXISTS` basta en
+    // un Durable Object que ya tiene datos (no hace falta migrar nada).
+    `CREATE TABLE IF NOT EXISTS wa_lectura (
+       minuto INTEGER PRIMARY KEY, ilegibles INTEGER NOT NULL DEFAULT 0, entregados INTEGER NOT NULL DEFAULT 0)`,
+    `CREATE TABLE IF NOT EXISTS wa_apartados (
+       id INTEGER PRIMARY KEY, creado_en INTEGER NOT NULL, intentos INTEGER NOT NULL,
+       cuerpo TEXT NOT NULL, apartado_en INTEGER NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS wa_envios_hechos (
+       id_envio TEXT PRIMARY KEY, ts INTEGER NOT NULL, status INTEGER NOT NULL, cuerpo TEXT NOT NULL)`,
   ];
   // Una sentencia por llamada: no se depende de que `exec` admita varias.
   for (const s of sentencias) sql.exec(s);
@@ -432,9 +451,37 @@ export function crearAlmacen({ sql, transaccion, cifrador, ahora }: DepsAlmacen)
     }));
   }
 
-  /** Olvida la actividad de hace más de 48 h (no crece sin límite). */
+  /** Olvida la actividad (y la lectura, y los apartados) de hace más de 48 h: nada crece sin límite. */
   function podarActividad(): void {
-    sql.exec("DELETE FROM wa_actividad WHERE minuto < ?", Math.floor((ahora() - ACTIVIDAD_MS) / 60_000));
+    const minuto = Math.floor((ahora() - ACTIVIDAD_MS) / 60_000);
+    sql.exec("DELETE FROM wa_actividad WHERE minuto < ?", minuto);
+    sql.exec("DELETE FROM wa_lectura WHERE minuto < ?", minuto);
+    sql.exec("DELETE FROM wa_apartados WHERE apartado_en < ?", ahora() - PENDIENTE_MAX_MS);
+  }
+
+  // ── Lectura: lo que llegó y no se pudo abrir (src/sordera.ts) ────────────
+
+  /** Suma a la cuenta del minuto actual: mensajes ilegibles (los avisa el contenedor) o entregados a Juan. */
+  function anotarLectura(c: { ilegibles?: number; entregados?: number }): void {
+    sql.exec(
+      `INSERT INTO wa_lectura (minuto, ilegibles, entregados) VALUES (?, ?, ?)
+       ON CONFLICT(minuto) DO UPDATE SET
+         ilegibles = ilegibles + excluded.ilegibles, entregados = entregados + excluded.entregados`,
+      Math.floor(ahora() / 60_000),
+      c.ilegibles ?? 0,
+      c.entregados ?? 0,
+    );
+  }
+
+  /** Lo que se contó desde `desde` (ms), sumado, y cuándo llegó el último ilegible (minuto, aproximado). */
+  function lecturaDesde(desde: number): { ilegibles: number; entregados: number; ultimoIlegibleEn: number | null } {
+    const [r] = filas<Record<string, number | null>>(
+      `SELECT COALESCE(SUM(ilegibles), 0) AS ilegibles, COALESCE(SUM(entregados), 0) AS entregados,
+              MAX(CASE WHEN ilegibles > 0 THEN minuto END) AS ultimo
+         FROM wa_lectura WHERE minuto >= ?`,
+      Math.floor(desde / 60_000),
+    );
+    return { ilegibles: Number(r.ilegibles), entregados: Number(r.entregados), ultimoIlegibleEn: r.ultimo === null ? null : Number(r.ultimo) * 60_000 };
   }
 
   /** Cuándo escribió la última clienta (de `wa_contactos`, que no se borra), o null. */
@@ -662,6 +709,62 @@ export function crearAlmacen({ sql, transaccion, cifrador, ahora }: DepsAlmacen)
     sql.exec("UPDATE wa_pendientes SET intentos = intentos + 1 WHERE id = ?", id);
   }
 
+  /**
+   * Aparta pendientes que ya fallaron muchas veces mientras otros SÍ entraban (2026-12-10): no tapan la cola. Siguen
+   * cifrados, se guardan 48 h como los pendientes, y NO se reintentan solos (ver docs/JUAN_PUENTE.md).
+   */
+  function apartarPendientes(ids: number[]): number {
+    if (!ids.length) return 0;
+    const t = ahora();
+    let movidos = 0;
+    transaccion(() => {
+      for (const id of ids) {
+        const [p] = filas<{ id: number }>("SELECT id FROM wa_pendientes WHERE id = ?", id);
+        if (!p) continue;
+        sql.exec(
+          `INSERT OR REPLACE INTO wa_apartados (id, creado_en, intentos, cuerpo, apartado_en)
+             SELECT id, creado_en, intentos, cuerpo, ? FROM wa_pendientes WHERE id = ?`,
+          t,
+          id,
+        );
+        sql.exec("DELETE FROM wa_pendientes WHERE id = ?", id);
+        movidos += 1;
+      }
+    });
+    return movidos;
+  }
+
+  function contarApartados(): number {
+    return filas<{ n: number }>("SELECT COUNT(*) AS n FROM wa_apartados")[0].n;
+  }
+
+  // ── Envíos ya hechos (idempotencia por `id_envio`) ───────────────────────
+
+  /** El resultado guardado de ese `id_envio`, si es de hace menos de `ENVIO_HECHO_MS`. */
+  function envioHecho(idEnvio: string): { status: number; cuerpo: unknown } | null {
+    const [r] = filas<{ status: number; cuerpo: string }>(
+      "SELECT status, cuerpo FROM wa_envios_hechos WHERE id_envio = ? AND ts >= ?",
+      idEnvio,
+      ahora() - ENVIO_HECHO_MS,
+    );
+    return r ? { status: Number(r.status), cuerpo: JSON.parse(r.cuerpo) } : null;
+  }
+
+  function anotarEnvioHecho(idEnvio: string, status: number, cuerpo: unknown): void {
+    const t = ahora();
+    transaccion(() => {
+      sql.exec("DELETE FROM wa_envios_hechos WHERE ts < ?", t - ENVIO_HECHO_MS);
+      sql.exec(
+        `INSERT INTO wa_envios_hechos (id_envio, ts, status, cuerpo) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id_envio) DO UPDATE SET ts = excluded.ts, status = excluded.status, cuerpo = excluded.cuerpo`,
+        idEnvio,
+        t,
+        status,
+        JSON.stringify(cuerpo ?? null),
+      );
+    });
+  }
+
   return {
     get,
     set,
@@ -699,5 +802,11 @@ export function crearAlmacen({ sql, transaccion, cifrador, ahora }: DepsAlmacen)
     contarPendientes,
     borrarPendiente,
     fallarPendiente,
+    apartarPendientes,
+    contarApartados,
+    anotarLectura,
+    lecturaDesde,
+    envioHecho,
+    anotarEnvioHecho,
   };
 }

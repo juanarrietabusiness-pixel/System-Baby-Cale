@@ -33,6 +33,14 @@ para una vendedora, los cobros aplicados a SUS facturas (no los que ella registr
 ``vendido`` es la base de siempre de la **vendedora** (su Inicio, su meta y Brian cuando pregunta quien vende): pedidos
 facturados por completo, el día de su última factura (``sale.order._dcasa_dominio_vendido``). No cambió.
 
+**El envío va aparte** (el dueño, 2026-12-10: «que estas ventas no se vean infladas por lo que se paga en
+deliveries»): la clienta paga el envío junto con la factura, pero ese dinero es del motorizado. En toda cifra de
+«ventas» (``sin_itbms``, ``itbms``, ``total``, el ticket y lo de cada vendedora) cuenta solo lo vendido, sin las líneas
+de envío (``_lineas_de_envio``); el envío sale aparte en ``envios`` (sin ITBMS) y ``envios_total`` (con su ITBMS). Lo
+que paga la clienta (la factura entera) queda en ``factura_sin_itbms`` y ``factura_total`` de cada fila: con eso se
+calcula lo que falta por cobrar y se cuadra con Contabilidad, que mientras la cuenta de los envíos esté vacía sí los
+cuenta como venta. Lo cobrado es todo el dinero que entró (envíos incluidos).
+
 **Hasta la misma hora** (``corte``, en UTC sin zona): el último día del periodo cuenta solo lo que **a esa hora ya
 estaba registrado** en el sistema (``create_date``): una factura o nota, si ya estaba registrada; con abonos, si además
 ya tenía un abono registrado; completada, si la factura y todos sus pagos aplicados ya estaban registrados; un cobro, si
@@ -261,8 +269,10 @@ class DcasaTableroBases(models.AbstractModel):
     @api.model
     def _filas_y_pagos(self, d0, d1, base, vendedor=None, corte=None):
         """``(filas, pagos)``: ``filas`` es una lista de ``{'id', 'documento', 'dia', 'es_nota', 'sin_itbms', 'itbms',
-        'total', 'vendedora', 'de_pedido'}`` (montos con su signo: una nota en negativo) y ``pagos`` las conciliaciones
-        leídas (``_pagos_de_facturas``). ``corte`` aplica solo al día ``d1`` (ver el docstring del módulo)."""
+        'total', 'envio', 'envio_total', 'factura_sin_itbms', 'factura_total', 'vendedora', 'de_pedido'}`` (montos con
+        su signo: una nota en negativo; ``sin_itbms``, ``itbms`` y ``total`` sin el envío, ``_separar_envio``) y
+        ``pagos`` las conciliaciones leídas (``_pagos_de_facturas``). ``corte`` aplica solo al día ``d1`` (ver el
+        docstring del módulo)."""
         if base not in BASES_DE_GERENCIA:
             raise UserError(self.env._('Elige «Facturado», «Con abonos» o «Completadas».'))
         desde, hasta = fields.Date.to_string(d0), fields.Date.to_string(d1)
@@ -308,7 +318,7 @@ class DcasaTableroBases(models.AbstractModel):
                     'total': redondear(documento.amount_total_signed),
                     'vendedora': vendedora, 'de_pedido': de_pedido,
                 })
-        return filas, pagos
+        return self._separar_envio(filas), pagos
 
     @api.model
     def _completadas(self, d0, d1, corte=None):
@@ -381,44 +391,38 @@ class DcasaTableroBases(models.AbstractModel):
     def _medir(self, d0, d1, base, vendedor=None, corte=None, con_ganancia=False, con_cobrado=False):
         """Las cifras de un periodo en una base: ``cuantas`` (facturas; en ``vendido``, pedidos), ``notas`` (notas de
         crédito que restan), ``de_pedido`` (cuántas de esas facturas salieron de un pedido de una vendedora),
-        ``sin_itbms``, ``itbms``, ``total``, ``ticket`` (``_ticket_promedio``), ``ganancia`` (si se pide),
-        ``falta_por_cobrar`` (solo «Con abonos», con ITBMS) y ``cobrado`` (si se pide y quien mira ve los cobros; con
-        ITBMS). Trae también lo que se contó: ``filas`` (facturas) o ``pedidos`` (``vendido``, sin corte), para la
-        lista que lo explica."""
+        ``sin_itbms``, ``itbms``, ``total`` (lo vendido, **sin el envío**), ``envios`` y ``envios_total`` (el envío
+        aparte, sin y con ITBMS), ``ticket`` (``_ticket_promedio``), ``ganancia`` (si se pide), ``falta_por_cobrar``
+        (solo «Con abonos», con ITBMS; es lo que debe la clienta, envío incluido) y ``cobrado`` (si se pide y quien mira
+        ve los cobros; con ITBMS, todo el dinero que entró). Trae también lo que se contó: ``filas`` (facturas) o
+        ``pedidos`` y sus ``montos`` (``vendido``, sin corte), para la lista que lo explica."""
+        redondear = self.env.company.currency_id.round
         if base == BASE_VENDIDO:
             pedidos = self._pedidos_vendidos(d0, d1, vendedor)
+            montos = self._montos_de_pedidos(pedidos)
             medida = {
-                'pedidos': pedidos,
+                'pedidos': pedidos, 'montos': montos,
                 'cuantas': len(pedidos), 'notas': 0, 'de_pedido': len(pedidos),
-                'sin_itbms': sum(pedidos.mapped('amount_untaxed')),
-                'itbms': sum(pedidos.mapped('amount_tax')),
-                'total': sum(pedidos.mapped('amount_total')),
                 'ganancia': self._ganancia_de([('id', 'in', pedidos.ids)]) if con_ganancia else None,
                 'falta_por_cobrar': None, 'cobrado': None,
-                'envios': sum(self._lineas_de_venta_de_envio(pedidos.order_line).mapped('price_subtotal')),
             }
+            sumandos = montos.values()
         else:
             filas, pagos = self._filas_y_pagos(d0, d1, base, vendedor, corte)
             facturas = [fila for fila in filas if not fila['es_nota']]
-            redondear = self.env.company.currency_id.round
             medida = {
                 'filas': filas,
                 'cuantas': len(facturas), 'notas': len(filas) - len(facturas),
                 'de_pedido': sum(1 for fila in facturas if fila['de_pedido']),
-                'sin_itbms': redondear(sum(fila['sin_itbms'] for fila in filas)),
-                'itbms': redondear(sum(fila['itbms'] for fila in filas)),
-                'total': redondear(sum(fila['total'] for fila in filas)),
                 'ganancia': self._ganancia_de_filas(filas) if con_ganancia else None,
                 'falta_por_cobrar': None, 'cobrado': None,
             }
-            envio = self._envio_por_documento([fila['id'] for fila in filas])
-            medida['envios'] = redondear(sum(envio.get(fila['id'], 0.0) for fila in filas))
             if base == BASE_CON_ABONOS:
                 medida['falta_por_cobrar'] = self._falta_por_cobrar(facturas, pagos, d1, corte)
-        # Productos y envíos por separado (el dueño, 2026-12-09): el envío se le cobra a la clienta pero es del
-        # delivery, no es venta. ``sin_itbms`` sigue siendo todo (como la factura); ``productos``, lo vendido de verdad.
-        medida['envios'] = self.env.company.currency_id.round(medida['envios'])
-        medida['productos'] = self.env.company.currency_id.round(medida['sin_itbms'] - medida['envios'])
+            sumandos = filas
+        for clave, de_la_fila in (('sin_itbms', 'sin_itbms'), ('itbms', 'itbms'), ('total', 'total'),
+                                  ('envios', 'envio'), ('envios_total', 'envio_total')):
+            medida[clave] = redondear(sum(fila[de_la_fila] for fila in sumandos))
         medida['ticket'] = self._ticket_promedio(medida['sin_itbms'], medida['cuantas'])
         if con_cobrado and self._puede('account.payment'):
             medida['cobrado'] = self._cobrado(d0, d1, vendedor, corte)
@@ -427,13 +431,14 @@ class DcasaTableroBases(models.AbstractModel):
     @api.model
     def _falta_por_cobrar(self, facturas, pagos, d1, corte=None):
         """Lo que faltaba por cobrar de esas facturas al cierre del día ``d1`` (o a su hora de corte), con ITBMS: el
-        total de cada una menos lo pagado (y las notas de crédito aplicadas) con fecha hasta ese día."""
+        total de cada una (la factura entera, envío incluido: es lo que debe la clienta) menos lo pagado (y las notas de
+        crédito aplicadas) con fecha hasta ese día."""
         falta = 0.0
         for fila in facturas:
             pagado = sum(
                 pago['monto'] for pago in pagos.get(fila['id'], [])
                 if pago['fecha'] < d1 or (pago['fecha'] == d1 and (not corte or pago['registro'] <= corte)))
-            falta += max(fila['total'] - pagado, 0.0)
+            falta += max(fila['factura_total'] - pagado, 0.0)
         return round(falta, 2)
 
     @api.model
@@ -469,6 +474,8 @@ class DcasaTableroBases(models.AbstractModel):
 
         * cuenta la **mercancía** (producto almacenable o consumible) y las líneas **negativas** que no son mercancía
           (el descuento global, el de importe fijo, un premio); el flete y los demás servicios positivos no entran;
+        * el **envío** no entra nunca (``_lineas_de_envio``), tampoco su promoción en negativo: es del motorizado, no
+          baja ni sube la ganancia de lo vendido (el dueño, 2026-12-10);
         * el costo de una línea que salió de un pedido es el que el pedido guardó al confirmarse; el de una factura sin
           pedido (también las del sistema anterior) es el **costo de hoy del producto**, la misma regla que ya usan las
           ventas hechas antes de esta pantalla;
@@ -480,10 +487,11 @@ class DcasaTableroBases(models.AbstractModel):
             [('move_id', 'in', ids), ('move_id.move_type', 'in', ('out_invoice', 'out_refund')),
              ('display_type', '=', 'product')],
             ['move_id', 'product_id', 'quantity', 'balance', 'product_uom_id', 'sale_line_ids', 'is_downpayment'])
+        de_envio = set(self._lineas_de_envio(lineas).ids)
         resultado = {}
         for linea in lineas:
             ganancia = resultado.setdefault(linea.move_id.id, {'neta': 0.0, 'utilidad': 0.0, 'sin_costo': False})
-            if linea.is_downpayment:
+            if linea.is_downpayment or linea.id in de_envio:
                 continue
             signo = -1 if linea.move_id.move_type == 'out_refund' else 1
             venta = -linea.balance                 # con su signo: en una nota de crédito, negativa
@@ -508,19 +516,66 @@ class DcasaTableroBases(models.AbstractModel):
     # ------------------------------------------------------------------
 
     @api.model
+    def _separar_envio(self, filas):
+        """Saca el envío de los montos de cada fila (el dueño, 2026-12-10): ``sin_itbms``, ``itbms`` y ``total`` quedan
+        en lo vendido; el envío va aparte en ``envio`` (sin ITBMS) y ``envio_total`` (con su ITBMS), y la factura entera
+        (lo que paga la clienta) en ``factura_sin_itbms`` y ``factura_total``. Devuelve las mismas filas."""
+        envio = self._envio_por_documento([fila['id'] for fila in filas])
+        redondear = self.env.company.currency_id.round
+        for fila in filas:
+            sin_itbms, con_itbms = envio.get(fila['id'], (0.0, 0.0))
+            fila.update({
+                'factura_sin_itbms': fila['sin_itbms'], 'factura_total': fila['total'],
+                'envio': sin_itbms, 'envio_total': con_itbms,
+                'sin_itbms': redondear(fila['sin_itbms'] - sin_itbms),
+                'itbms': redondear(fila['itbms'] - (con_itbms - sin_itbms)),
+                'total': redondear(fila['total'] - con_itbms),
+            })
+        return filas
+
+    @api.model
     def _envio_por_documento(self, ids):
-        """``{documento_id: monto}``: lo que suman las líneas de envío de esas facturas y notas de crédito de cliente,
-        sin ITBMS y con su signo (en una nota de crédito, negativo), como ``amount_untaxed_signed``. Un envío gratis por
-        promoción (su línea en negativo) deja el envío en cero. Qué línea es de envío: ``_lineas_de_envio``."""
+        """``{documento_id: (sin_itbms, con_itbms)}``: lo que suman las líneas de envío de esas facturas y notas de
+        crédito de cliente, con su signo (en una nota de crédito, negativo), como ``amount_untaxed_signed`` y
+        ``amount_total_signed``. El ITBMS del envío es el de su propia línea (su total entre su subtotal). Un envío
+        gratis por promoción (su línea en negativo) deja el envío en cero. Qué línea es de envío:
+        ``_lineas_de_envio``."""
         if not ids:
             return {}
         lineas = self.env['account.move.line'].sudo().search_fetch(
             [('move_id', 'in', list(ids)), ('move_id.move_type', 'in', ('out_invoice', 'out_refund')),
-             ('display_type', '=', 'product')], ['move_id', 'product_id', 'balance', 'sale_line_ids'])
-        resultado = {}
+             ('display_type', '=', 'product')],
+            ['move_id', 'product_id', 'balance', 'price_subtotal', 'price_total', 'sale_line_ids'])
+        suma = defaultdict(lambda: [0.0, 0.0])
         for linea in self._lineas_de_envio(lineas):
-            resultado[linea.move_id.id] = resultado.get(linea.move_id.id, 0.0) - linea.balance
-        return resultado
+            sin_itbms = -linea.balance
+            con_itbms = sin_itbms * (linea.price_total / linea.price_subtotal) if linea.price_subtotal else sin_itbms
+            suma[linea.move_id.id][0] += sin_itbms
+            suma[linea.move_id.id][1] += con_itbms
+        redondear = self.env.company.currency_id.round
+        return {documento: (redondear(sin_itbms), redondear(con_itbms))
+                for documento, (sin_itbms, con_itbms) in suma.items()}
+
+    @api.model
+    def _montos_de_pedidos(self, pedidos):
+        """``{pedido_id: {'sin_itbms', 'itbms', 'total', 'envio', 'envio_total'}}``: lo vendido de cada pedido sin el
+        envío y el envío aparte, sin y con ITBMS (el mismo corte que ``_separar_envio`` hace con las facturas). Para la
+        base ``vendido`` (los pedidos de la vendedora)."""
+        envio = defaultdict(lambda: [0.0, 0.0])
+        for linea in self._lineas_de_venta_de_envio(pedidos.order_line):
+            envio[linea.order_id.id][0] += linea.price_subtotal
+            envio[linea.order_id.id][1] += linea.price_total
+        redondear = self.env.company.currency_id.round
+        montos = {}
+        for pedido in pedidos:
+            sin_itbms, con_itbms = envio.get(pedido.id, (0.0, 0.0))
+            montos[pedido.id] = {
+                'sin_itbms': redondear(pedido.amount_untaxed - sin_itbms),
+                'itbms': redondear(pedido.amount_tax - (con_itbms - sin_itbms)),
+                'total': redondear(pedido.amount_total - con_itbms),
+                'envio': redondear(sin_itbms), 'envio_total': redondear(con_itbms),
+            }
+        return montos
 
     @api.model
     def _lineas_de_envio(self, lineas):
@@ -569,8 +624,9 @@ class DcasaTableroBases(models.AbstractModel):
 
     @api.model
     def _unidades_por_producto(self, filas):
-        """``{producto: (unidades, sin_itbms)}`` de lo vendido en esas facturas, sin servicios (flete, descuentos) ni
-        anticipos. Las notas de crédito restan las unidades devueltas."""
+        """``{producto: (unidades, sin_itbms)}`` de lo vendido en esas facturas, sin servicios (flete, descuentos), sin
+        envío (aunque su producto no sea un servicio) ni anticipos. Las notas de crédito restan las unidades
+        devueltas."""
         ids = [fila['id'] for fila in filas]
         if not ids:
             return {}
@@ -578,9 +634,9 @@ class DcasaTableroBases(models.AbstractModel):
             [('move_id', 'in', ids), ('move_id.move_type', 'in', ('out_invoice', 'out_refund')),
              ('display_type', '=', 'product'), ('product_id', '!=', False), ('product_id.type', '!=', 'service'),
              ('is_downpayment', '=', False)],
-            ['move_id', 'product_id', 'quantity', 'balance'])
+            ['move_id', 'product_id', 'quantity', 'balance', 'sale_line_ids'])
         suma = {}
-        for linea in lineas:
+        for linea in lineas - self._lineas_de_envio(lineas):
             signo = -1 if linea.move_id.move_type == 'out_refund' else 1
             unidades, sin_itbms = suma.get(linea.product_id, (0.0, 0.0))
             suma[linea.product_id] = (unidades + signo * linea.quantity, sin_itbms - linea.balance)
@@ -588,8 +644,9 @@ class DcasaTableroBases(models.AbstractModel):
 
     @staticmethod
     def _ticket_promedio(sin_itbms, cuantas):
-        """Ticket promedio: ventas sin ITBMS ÷ N.º de ventas (el de Comparar: facturas; una nota de crédito resta del
-        monto, no del número). Sin ventas, ``None`` (la pantalla pone «—»): nunca se divide entre cero."""
+        """Ticket promedio: ventas sin ITBMS y sin el envío ÷ N.º de ventas (el de Comparar: facturas; una nota de
+        crédito resta del monto, no del número). Sin ventas, ``None`` (la pantalla pone «—»): nunca se divide entre
+        cero."""
         return round(sin_itbms / cuantas, 2) if cuantas else None
 
     @api.model
@@ -657,9 +714,42 @@ class DcasaTableroBases(models.AbstractModel):
         return round(sum(monto for factura_id, monto in aplicados if duenas[factura_id][0] == vendedor), 2)
 
     @api.model
+    def _envios_cobrados(self, d0, d1):
+        """``{'monto', 'sin_separar'}``: cuánto de lo cobrado entre ``d0`` y ``d1`` (con ITBMS) fue envío, el dinero del
+        motorizado que la clienta paga junto con la factura (el dueño, 2026-12-10). Solo se sabe cuando esos cobros
+        pagaron la factura entera: entonces su envío entró completo (``monto``). Una factura con envío pagada a medias
+        en esas fechas (un abono) no se reparte a ojo: se cuenta en ``sin_separar``. ``None`` si quien mira no ve los
+        cobros."""
+        if not self._puede('account.payment'):
+            return None
+        lineas = self.env['account.payment'].search_fetch(
+            self._dominio_de_cobros(d0, d1), ['move_id']).sudo().move_id.line_ids
+        aplicado = defaultdict(float)
+        if lineas:
+            de_los_cobros = set(lineas.ids)
+            parciales = self.env['account.partial.reconcile'].sudo().search_fetch(
+                ['|', ('debit_move_id', 'in', lineas.ids), ('credit_move_id', 'in', lineas.ids)],
+                ['debit_move_id', 'credit_move_id', 'amount'])
+            for parcial in parciales:
+                for propia, otra in ((parcial.debit_move_id, parcial.credit_move_id),
+                                     (parcial.credit_move_id, parcial.debit_move_id)):
+                    factura = otra.move_id
+                    if propia.id in de_los_cobros and factura.move_type == 'out_invoice' and factura.state == 'posted':
+                        aplicado[factura.id] += parcial.amount
+        envio = self._envio_por_documento(list(aplicado))
+        moneda = self.env.company.currency_id
+        monto, sin_separar = 0.0, 0
+        for factura in self._documentos([factura_id for factura_id, (_sin, con) in envio.items() if con > 0]):
+            if moneda.compare_amounts(aplicado[factura.id], factura.amount_total_signed) >= 0:
+                monto += envio[factura.id][1]
+            else:
+                sin_separar += 1
+        return {'monto': moneda.round(monto), 'sin_separar': sin_separar}
+
+    @api.model
     def _por_vendedora(self, medida):
-        """``{user_id o 'sin': [cuantas, sin_itbms]}`` de lo que se contó en una medida (facturas o pedidos). Las notas
-        de crédito restan del monto de su vendedora y no cuentan como venta."""
+        """``{user_id o 'sin': [cuantas, sin_itbms]}`` de lo que se contó en una medida (facturas o pedidos), sin el
+        envío. Las notas de crédito restan del monto de su vendedora y no cuentan como venta."""
         suma = defaultdict(lambda: [0, 0.0])
         if 'filas' in medida:
             for fila in medida['filas']:
@@ -668,12 +758,13 @@ class DcasaTableroBases(models.AbstractModel):
                 suma[fila['vendedora']][1] += fila['sin_itbms']
         else:
             online_desde = self.env['sale.order']._dcasa_online_desde()
+            montos = medida.get('montos') or self._montos_de_pedidos(medida['pedidos'])
             for pedido in medida['pedidos']:
                 clave = pedido.user_id.id or SIN_VENDEDORA
                 if online_desde and pedido.dcasa_venta_online and pedido.dcasa_fecha_venta >= online_desde:
                     clave = SIN_VENDEDORA
                 suma[clave][0] += 1
-                suma[clave][1] += pedido.amount_untaxed
+                suma[clave][1] += montos[pedido.id]['sin_itbms']
         return suma
 
     @api.model
@@ -686,7 +777,7 @@ class DcasaTableroBases(models.AbstractModel):
                      if unidades > 0]
         else:
             grupos = self.env['sale.order.line']._read_group(
-                [('order_id', 'in', medida['pedidos'].ids), ('display_type', '=', False),
+                [('order_id', 'in', medida['pedidos'].ids), ('display_type', '=', False), ('is_delivery', '=', False),
                  ('is_downpayment', '=', False), ('product_id.type', '!=', 'service')],
                 ['product_id'], ['product_uom_qty:sum', 'price_subtotal:sum'])
             filas = [(producto, unidades, sin_itbms) for producto, unidades, sin_itbms in grupos if producto]

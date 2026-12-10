@@ -97,6 +97,24 @@ describe("contenidoDe: qué trae cada mensaje", () => {
   });
 });
 
+describe("decidirUpsert: los que llegaron y no se pudieron abrir (2026-12-10)", () => {
+  const ilegible = (extra: Record<string, unknown> = {}) => ({
+    key: { remoteJid: CLIENTE, fromMe: false, id: "CIFRADO1" },
+    messageStubType: 2,
+    messageStubParameters: ["Bad MAC"],
+    messageTimestamp: s(AHORA),
+    ...extra,
+  });
+  it("el stub CIPHERTEXT de una clienta se ignora con su propio motivo (ya no se esconde en «sin_contenido»)", () => {
+    expect(decidirUpsert(ilegible(), "notify", ctx())).toEqual({ accion: "ignorar", motivo: "ilegible" });
+    expect(decidirUpsert(ilegible(), "append", ctx())).toEqual({ accion: "ignorar", motivo: "ilegible" });
+  });
+  it("el de un anuncio «clic a WhatsApp» (llegó sin cifrar, el contenido viene después) no es ilegible", () => {
+    const r = decidirUpsert(ilegible({ messageStubParameters: ["Message absent from node"] }), "notify", ctx());
+    expect(r).not.toEqual({ accion: "ignorar", motivo: "ilegible" });
+  });
+});
+
 describe("decidirUpsert: ¿cliente, vendedora desde el teléfono, eco o nada?", () => {
   it("un cliente escribe en vivo → entrante", () => {
     expect(decidirUpsert(msgTexto("hola", { ts: s(AHORA) }), "notify", ctx())).toEqual({ accion: "entrante" });

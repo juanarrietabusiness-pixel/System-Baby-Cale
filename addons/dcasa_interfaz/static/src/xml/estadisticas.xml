@@ -46,9 +46,10 @@
                             <span class="o_dcasa_pd_etiqueta">Ventas · <t t-out="d.etiqueta"/></span>
                             <strong class="o_dcasa_pd_valor o_dcasa_sube" data-formato="moneda" t-att-data-valor="d.resumen.sin_itbms" t-out="dinero(d.resumen.sin_itbms)"/>
                             <span class="o_dcasa_es_frase">
-                                <t t-if="esPedido">Lo que suman los pedidos confirmados del periodo, sin ITBMS.</t>
-                                <t t-else="">Lo que suman las facturas del periodo, sin ITBMS; las notas de crédito restan.</t>
+                                <t t-if="esPedido">Lo que suman los pedidos confirmados del periodo, sin ITBMS ni envío.</t>
+                                <t t-else="">Lo que suman las facturas del periodo, sin ITBMS ni envío; las notas de crédito restan.</t>
                                 Con ITBMS: <span class="o_dcasa_sube" data-formato="moneda" t-att-data-valor="d.resumen.total" t-out="dinero(d.resumen.total)"/>.
+                                <t t-if="d.resumen.envios">Envíos (del motorizado), aparte: <span class="o_dcasa_sube o_dcasa_es_envios" data-formato="moneda" t-att-data-valor="d.resumen.envios" t-out="dinero(d.resumen.envios)"/> sin ITBMS.</t>
                             </span>
                         </button>
                         <div class="o_dcasa_panel o_dcasa_es_numero o_dcasa_es_cuantas">
@@ -62,7 +63,7 @@
                         <div class="o_dcasa_panel o_dcasa_es_numero o_dcasa_es_ticket">
                             <span class="o_dcasa_pd_etiqueta">Ticket promedio</span>
                             <strong class="o_dcasa_pd_valor o_dcasa_sube" data-formato="moneda" t-att-data-valor="d.resumen.ticket" t-out="d.resumen.ticket === null ? '—' : dinero(d.resumen.ticket)"/>
-                            <span class="o_dcasa_es_frase">Lo que deja cada venta en promedio, sin ITBMS.</span>
+                            <span class="o_dcasa_es_frase">Lo que deja cada venta en promedio, sin ITBMS ni envío.</span>
                         </div>
                         <div class="o_dcasa_panel o_dcasa_es_numero o_dcasa_es_unidades">
                             <span class="o_dcasa_pd_etiqueta">Unidades</span>

@@ -292,7 +292,13 @@
                     <div t-if="state.ayuda === 'ventas' and d.ventas.cuadre" id="o_dcasa_ayuda_ventas"
                          class="o_dcasa_ayuda_texto o_dcasa_ayuda_texto_ventas" role="note" tabindex="-1"
                          t-on-keydown="(ev) => this.teclaEnAyuda(ev, 'ventas')">
-                        <p>Contabilidad dice <strong t-out="dinero(d.ventas.cuadre.contables)"/> sin ITBMS para estas
+                        <p t-if="d.ventas.envios_en_contabilidad">Contabilidad dice <strong
+                                t-out="dinero(d.ventas.cuadre.contables)"/> sin ITBMS para estas fechas. De eso,
+                            <strong t-out="dinero(d.ventas.envios_en_contabilidad)"/> son envíos de estas facturas, que
+                            allá todavía cuentan como venta y aquí van aparte; lo demás es <strong
+                                t-out="dinero(Math.abs(d.ventas.cuadre.diferencia))"/>
+                            <t t-out="d.ventas.cuadre.diferencia > 0 ? ' más' : ' menos'"/> que aquí.</p>
+                        <p t-else="">Contabilidad dice <strong t-out="dinero(d.ventas.cuadre.contables)"/> sin ITBMS para estas
                             fechas: <strong t-out="dinero(Math.abs(d.ventas.cuadre.diferencia))"/>
                             <t t-out="d.ventas.cuadre.diferencia > 0 ? ' más' : ' menos'"/> que aquí.</p>
                         <p t-if="d.ventas.base === 'con_abonos'">Aquí se cuentan las facturas con al menos un abono; allá,
@@ -325,17 +331,20 @@
                                       t-att-data-valor="d.ventas.actual.sin_itbms"
                                       t-out="dinero(d.ventas.actual.sin_itbms)"/>
                             </button>
-                            <span class="o_dcasa_ventas_nota">Ventas sin ITBMS ·
+                            <span class="o_dcasa_ventas_nota">Ventas sin ITBMS ni envío ·
                                 <t t-out="d.ventas.actual.cuantas"/>
                                 <t t-if="d.ventas.base === 'vendido'" t-out="d.ventas.actual.cuantas === 1 ? ' venta' : ' ventas'"/>
                                 <t t-else="" t-out="d.ventas.actual.cuantas === 1 ? ' factura' : ' facturas'"/>
                                 <t t-if="d.ventas.actual.notas"> · <t t-out="d.ventas.actual.notas"/>
                                     <t t-out="d.ventas.actual.notas === 1 ? ' nota de crédito' : ' notas de crédito'"/></t></span>
-                            <!-- Productos y envíos por separado (el dueño, 2026-12-09): el envío es del delivery, no es
-                                 venta. Solo si hubo envíos; el número de arriba sigue siendo lo facturado. -->
+                            <!-- El envío va aparte (el dueño, 2026-12-10: «que estas ventas no se vean infladas por lo
+                                 que se paga en deliveries»): es del motorizado, no es venta. El número de arriba ya no
+                                 lo lleva. Solo si hubo envíos. -->
                             <span t-if="d.ventas.actual.envios" class="o_dcasa_productos_envios">
-                                <span>Productos <strong t-out="dinero(d.ventas.actual.productos)"/></span>
-                                <span>Envíos <strong t-out="dinero(d.ventas.actual.envios)"/></span>
+                                <span>Envíos (del motorizado), aparte <strong t-out="dinero(d.ventas.actual.envios)"/>
+                                    sin ITBMS</span>
+                                <span t-if="d.ventas.envios_en_contabilidad" class="o_dcasa_envios_contabilidad">Contabilidad
+                                    aún suma <t t-out="dinero(d.ventas.envios_en_contabilidad)"/> de envíos a las ventas</span>
                             </span>
                             <!-- Ticket promedio (K1): ventas sin ITBMS ÷ N.º de ventas, el mismo de Comparar; sin ventas, «—». -->
                             <span class="o_dcasa_ticket">Ticket promedio <strong
@@ -527,6 +536,10 @@
                             <span t-if="c.itbms !== undefined and d.alcance === 'propio'" class="o_dcasa_cifra_detalle">
                                 ITBMS <t t-out="dinero(c.itbms)"/> · con ITBMS <t t-out="dinero(c.total_con_itbms)"/>
                             </span>
+                            <!-- El envío va aparte (el dueño, 2026-12-10): el valor de arriba ya no lo lleva. -->
+                            <span t-if="c.envios" class="o_dcasa_cifra_detalle o_dcasa_cifra_envios">
+                                Envíos (del motorizado), aparte <t t-out="dinero(c.envios)"/>
+                            </span>
                         </button>
                     </t>
                 </section>
@@ -539,6 +552,9 @@
                     <p t-if="d.cobros.length" class="o_dcasa_caja_total">
                         Cobrado hoy <strong t-out="dinero(d.total_cobrado)"/>
                     </p>
+                    <t t-if="d.cobros.length" t-call="dcasa_interfaz.EnviosEnLoCobrado">
+                        <t t-set="envios_cobrados" t-value="d.envios_cobrados"/>
+                    </t>
                     <ul t-if="d.cobros.length" class="list-unstyled mb-0">
                         <li t-foreach="d.cobros" t-as="cobro" t-key="cobro.clave">
                             <span t-out="cobro.forma"/>
@@ -590,6 +606,9 @@
                         <p t-if="d.cobros.length" class="o_dcasa_caja_total">
                             Cobrado hoy <strong t-out="dinero(d.total_cobrado)"/>
                         </p>
+                        <t t-if="d.cobros.length" t-call="dcasa_interfaz.EnviosEnLoCobrado">
+                            <t t-set="envios_cobrados" t-value="d.envios_cobrados"/>
+                        </t>
                         <ul t-if="d.cobros.length" class="list-unstyled mb-0">
                             <!-- Debajo de cada forma de pago, una barra fina: cuánto pesa frente a la que más cobró. -->
                             <li t-foreach="d.cobros" t-as="cobro" t-key="cobro.clave">

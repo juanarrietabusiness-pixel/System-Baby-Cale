@@ -397,8 +397,9 @@ class TestAjustesDelMotorizado(MotorizadoComun):
 
 @tagged('post_install', '-at_install')
 class TestProductosYEnviosAparte(MotorizadoComun):
-    """El Inicio, Brian (``reporte_del_dia``, también por el MCP) y Telegram muestran los productos y los envíos por
-    separado (el dueño, 2026-12-09), y con la cuenta de los envíos puesta el Inicio sigue cuadrando con Contabilidad."""
+    """El Inicio, Brian (``reporte_del_dia``, también por el MCP) y Telegram no inflan las ventas con el envío: lo
+    vendido es el sofá y el envío va aparte (el dueño, 2026-12-10: «que estas ventas no se vean infladas por lo que se
+    paga en deliveries»). Con la cuenta de los envíos puesta o sin ella, el Inicio sigue cuadrando con Contabilidad."""
 
     def tarjeta(self, dia):
         return self.env['dcasa.tablero'].with_user(self.gerencia).ventas_del_periodo('rango', str(dia), str(dia))
@@ -415,8 +416,9 @@ class TestProductosYEnviosAparte(MotorizadoComun):
     def assertSeparado(self, antes, despues):
         def cuanto(clave):
             return round(despues['actual'][clave] - antes['actual'][clave], 2)
-        self.assertEqual((cuanto('sin_itbms'), cuanto('productos'), cuanto('envios')), (195.0, 150.0, 45.0),
-                         'lo facturado es todo; lo vendido, el sofá; el envío, aparte')
+        self.assertEqual((cuanto('sin_itbms'), cuanto('envios')), (150.0, 45.0),
+                         'lo vendido es el sofá; el envío, aparte')
+        self.assertNotIn('productos', despues['actual'], 'ya no hay dos cifras de ventas: la venta es sin el envío')
 
         def diferencia(tarjeta):
             return (tarjeta['cuadre'] or {}).get('diferencia', 0.0)
@@ -426,7 +428,15 @@ class TestProductosYEnviosAparte(MotorizadoComun):
         self.assertSeparado(*self.vender(con_cuenta=False))
 
     def test_con_la_cuenta_separa_y_sigue_cuadrando_con_contabilidad(self):
-        self.assertSeparado(*self.vender(con_cuenta=True))
+        antes, despues = self.vender(con_cuenta=True)
+        self.assertSeparado(antes, despues)
+        # Con la cuenta puesta, Contabilidad ya no lo cuenta como venta: no hay nada que avisar.
+        self.assertEqual(despues['envios_en_contabilidad'] or 0.0, antes['envios_en_contabilidad'] or 0.0)
+
+    def test_sin_la_cuenta_dice_que_contabilidad_aun_lo_suma(self):
+        antes, despues = self.vender(con_cuenta=False)
+        self.assertEqual(round((despues['envios_en_contabilidad'] or 0.0) - (antes['envios_en_contabilidad'] or 0.0),
+                               2), 45.0, 'Contabilidad aún cuenta el envío como venta: el Inicio lo dice aparte')
 
     def test_brian_y_el_mcp_dicen_productos_y_envios(self):
         self.poner_ajustes()
@@ -435,7 +445,8 @@ class TestProductosYEnviosAparte(MotorizadoComun):
         self.assertTrue(respuesta['ok'], respuesta)
         hoy = respuesta['datos']['ventas_de_hoy']
         self.assertIn('45.00', hoy['envios_sin_itbms'])
-        self.assertIn('150.00', hoy['productos_sin_itbms'])
+        self.assertNotIn('productos_sin_itbms', hoy, 'las ventas ya son sin el envío: no hace falta otra cifra')
+        self.assertIn('motorizado', hoy['nota_envios'])
 
     def test_una_venta_sin_envio_no_suma_envios(self):
         dia = fields.Date.context_today(self.env.user)
@@ -443,4 +454,4 @@ class TestProductosYEnviosAparte(MotorizadoComun):
         self.venta_facturada(envio=None)
         despues = self.tarjeta(dia)
         self.assertEqual(round(despues['actual']['envios'] - antes['actual']['envios'], 2), 0.0)
-        self.assertEqual(round(despues['actual']['productos'] - antes['actual']['productos'], 2), 150.0)
+        self.assertEqual(round(despues['actual']['sin_itbms'] - antes['actual']['sin_itbms'], 2), 150.0)

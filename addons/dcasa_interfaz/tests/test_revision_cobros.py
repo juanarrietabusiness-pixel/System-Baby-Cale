@@ -228,14 +228,16 @@ class TestRevisionCobrosDelPeriodo(PorDiaCommon):
     # ------------------------------------------------------------------ lo que ya existía
 
     def test_el_contrato_que_lee_brian_sigue_igual(self):
-        """Brian lee ``cobros`` de ``por_dia`` y ``ventas_del_dia``: sigue ahí, con las mismas llaves."""
+        """Brian lee ``cobros`` de ``por_dia`` y ``ventas_del_dia``: sigue ahí, con las mismas llaves (y ``envios``,
+        cuánto de lo cobrado fue envío del motorizado; el dueño, 2026-12-10)."""
         self.cobro(100.0, self.hoy_fijo)
         with self.con_reloj():
             dia = self.ger.ventas_del_dia('2025-07-10')['cobros']
             mes = self.ger.por_dia('2025-07')['cobros']
             nuevo = self.ger.cobros_del_periodo('2025-07-10', 'dia')['cobros']
         for cobros in (dia, mes, nuevo):
-            self.assertEqual(set(cobros), {'filas', 'total', 'cuantos', 'accion'})
+            self.assertEqual(set(cobros), {'filas', 'total', 'cuantos', 'envios', 'accion'})
+            self.assertEqual(cobros['envios'], {'monto': 0.0, 'sin_separar': 0}, 'un cobro sin factura no es envío')
             self.assertEqual(set(cobros['filas'][0]), {'clave', 'forma', 'monto', 'cuantos', 'accion'})
         self.assertEqual((dia['total'], nuevo['total']), (100.0, 100.0))
         self.assertEqual(mes['total'], 100.0)

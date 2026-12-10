@@ -19,11 +19,12 @@ corta.
 
 Las filas salen de una sola función (``_filas_de_comparacion``) y siguen la base del interruptor (``facturado``,
 ``con_abonos`` o ``completadas``: las facturas de cliente, ``ventas_bases.py``) y la vendedora elegida: Ventas y
-Ganancia (sin ITBMS, las mismas de las tarjetas del Inicio), Margen (ganancia ÷ venta de mercancía de esas mismas
+Ganancia (sin ITBMS y sin el envío, las mismas de las tarjetas del Inicio), Envíos (el del motorizado, aparte; solo si
+alguno de los dos lados tuvo), Margen (ganancia ÷ venta de mercancía de esas mismas
 facturas, el porcentaje que ya muestra la tarjeta de Ganancia; su cambio en puntos), N.º de ventas (facturas; una nota
 de crédito resta del monto, no del número), Ticket promedio (ventas ÷ N.º de ventas; sin ventas, «—»; en «Mes», sin
-«llevas»), Falta por cobrar (solo «Con abonos», con ITBMS) y Cobrado (con ITBMS). Sin base positiva no hay
-porcentaje («—»): nunca se inventa uno.
+«llevas»), Falta por cobrar (solo «Con abonos», con ITBMS) y Cobrado (con ITBMS y los envíos: el dinero que
+entró). Sin base positiva no hay porcentaje («—»): nunca se inventa uno.
 
 Solo Gerencia y los administradores (los que ven la ganancia); el servidor lo exige en cada llamada.
 """
@@ -373,8 +374,9 @@ class DcasaTableroComparar(models.AbstractModel):
 
     @api.model
     def _filas_de_comparacion(self, a, b, modo, base, dias_a, dias_b):
-        """Las filas de la tabla, en orden, para cualquier base: Ventas, Ganancia, Margen, N.º de ventas, Ticket
-        promedio, Falta por cobrar (solo «Con abonos») y Cobrado (si quien mira ve los cobros)."""
+        """Las filas de la tabla, en orden, para cualquier base: Ventas (sin el envío), Envíos (aparte, si alguno de los
+        dos lados tuvo; el dueño, 2026-12-10), Ganancia, Margen, N.º de ventas, Ticket promedio, Falta por cobrar (solo
+        «Con abonos») y Cobrado (si quien mira ve los cobros; todo el dinero que entró, envíos incluidos)."""
         filas = []
 
         def fila(clave, nombre, nota, formato, actual, antes, cambio):
@@ -382,8 +384,12 @@ class DcasaTableroComparar(models.AbstractModel):
                           'a': actual, 'b': antes, 'cambio': cambio})
 
         sin, con = self.env._('sin ITBMS'), self.env._('con ITBMS')
-        fila('ventas', self.env._('Ventas'), sin, 'moneda', a['sin_itbms'], b['sin_itbms'],
+        fila('ventas', self.env._('Ventas'), self.env._('sin ITBMS ni envío'), 'moneda', a['sin_itbms'], b['sin_itbms'],
              self._cambio(a['sin_itbms'], b['sin_itbms'], modo, dias_a, dias_b))
+        if a['envios'] or b['envios']:
+            # El envío es del motorizado: no es venta, pero se ve aparte para saber cuánto se cobró por él.
+            fila('envios', self.env._('Envíos (del motorizado)'), sin, 'moneda', a['envios'], b['envios'],
+                 self._cambio(a['envios'], b['envios'], modo, dias_a, dias_b))
         ganancia_a = a['ganancia']['valor'] if a['ganancia'] else None
         ganancia_b = b['ganancia']['valor'] if b['ganancia'] else None
         fila('ganancia', self.env._('Ganancia'), sin, 'moneda', ganancia_a, ganancia_b,
@@ -407,8 +413,8 @@ class DcasaTableroComparar(models.AbstractModel):
             fila('falta', self.env._('Falta por cobrar'), con, 'moneda', a['falta_por_cobrar'], b['falta_por_cobrar'],
                  cambio)
         if a['cobrado'] is not None and b['cobrado'] is not None:
-            fila('cobrado', self.env._('Cobrado'), con, 'moneda', a['cobrado'], b['cobrado'],
-                 self._cambio(a['cobrado'], b['cobrado'], modo, dias_a, dias_b))
+            fila('cobrado', self.env._('Cobrado'), self.env._('con ITBMS y envíos'), 'moneda', a['cobrado'],
+                 b['cobrado'], self._cambio(a['cobrado'], b['cobrado'], modo, dias_a, dias_b))
         return filas
 
     @api.model

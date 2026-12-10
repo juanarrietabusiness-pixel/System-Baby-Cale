@@ -31,6 +31,7 @@ import { crearNucleo } from "./nucleo.mjs";
 import { descargarSeguro } from "./lib/descarga.mjs";
 import { crearMedidor } from "./lib/metricas.mjs";
 import { leerRitmo } from "./lib/ritmo.mjs";
+import { motivoDeSalida } from "./lib/salida.mjs";
 import { parsearListaHosts } from "./lib/urls.mjs";
 
 const PUERTO = Number(process.env.PORT || 8080);
@@ -100,6 +101,9 @@ const nucleo = crearNucleo({
     ritmo: leerRitmo(process.env),
     hostsPermitidos: parsearListaHosts(process.env.MEDIOS_HOSTS_PERMITIDOS),
   },
+  salir: (codigo, motivo) => {
+    cerrarYSalir(codigo, motivo);
+  },
 });
 
 // ── Que un error no mate el proceso ────────────────────────────────────────
@@ -149,12 +153,34 @@ const servidor = http.createServer(async (req, res) => {
 
 servidor.listen(PUERTO, () => console.log(`Servidor interno en :${PUERTO}`));
 
-// Cloudflare para el contenedor con SIGTERM: se cierra el socket con orden.
-process.on("SIGTERM", () => {
-  console.log("SIGTERM: cerrando el socket.");
-  nucleo.detener();
+// ── Salir con orden ────────────────────────────────────────────────────────
+//
+// Dos caminos llegan aquí: Cloudflare para el contenedor (SIGTERM), o el núcleo decide reiniciarse solo
+// (lib/salida.mjs: llaves sin guardar, memoria alta). En los dos se cierra el socket y se espera a que
+// lo que ya iba camino del Worker se guarde (antes, SIGTERM cortaba a los 500 ms con llaves viajando:
+// justo la diferencia entre memoria y guardado que deja al puente sordo). Un reloj duro de 10 s
+// garantiza que el proceso sale aunque el Worker no conteste.
+
+let saliendoYa = false;
+
+/** @param {number} codigo @param {string} motivo */
+async function cerrarYSalir(codigo, motivo) {
+  if (saliendoYa) return;
+  saliendoYa = true;
+  console.log(`Saliendo (código ${codigo}): ${motivoDeSalida(codigo) ?? motivo}`);
+  setTimeout(() => process.exit(codigo), 10_000).unref();
+  try {
+    const guardado = await nucleo.cerrarConOrden(8_000);
+    if (!guardado) console.error("Se sale con escrituras de la sesión todavía en camino.");
+  } catch (e) {
+    nucleo.anotarError("salir", e);
+  }
   servidor.close();
-  setTimeout(() => process.exit(0), 500).unref();
+  process.exit(codigo);
+}
+
+process.on("SIGTERM", () => {
+  cerrarYSalir(0, "SIGTERM: Cloudflare para el contenedor");
 });
 
 nucleo.arrancar();

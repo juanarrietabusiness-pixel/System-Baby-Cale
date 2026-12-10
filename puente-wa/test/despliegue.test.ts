@@ -194,6 +194,19 @@ describe("la imagen del contenedor", () => {
     expect(lineas.join("\n")).not.toMatch(/:latest|ADD http|curl .*\| *sh/);
   });
 
+  it("el heap de JavaScript tiene tope fijo y cabe en el contenedor lite (256 MiB) con margen para lo demás", () => {
+    // Sin tope, V8 lo calcula con la memoria que ve la máquina, no con el tope del contenedor (la salida con 137).
+    const m = /^ENV NODE_OPTIONS=--max-old-space-size=(\d+)$/m.exec(lineas.join("\n"));
+    expect(m, "falta ENV NODE_OPTIONS=--max-old-space-size=… en la imagen final").not.toBeNull();
+    const mb = Number(m![1]);
+    // A lo más la mitad de 256 MiB (lo demás es Node, el young generation y los archivos en tránsito); y no tan
+    // poco que una avalancha de mensajes atrasados lo ahogue.
+    expect(mb).toBeGreaterThanOrEqual(96);
+    expect(mb).toBeLessThanOrEqual(128);
+    // va en la etapa que corre, no en la que instala
+    expect(dockerfile.indexOf("NODE_OPTIONS")).toBeGreaterThan(dockerfile.lastIndexOf("FROM "));
+  });
+
   it("Baileys va fijado exacto y a una versión sin el aviso de seguridad GHSA-qvv5-jq5g-4cgg (≥ rc12)", () => {
     const pkg = JSON.parse(leer("contenedor/package.json"));
     expect(pkg.dependencies["@whiskeysockets/baileys"]).toBe("7.0.0-rc14");

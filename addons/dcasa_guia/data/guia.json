@@ -275,7 +275,7 @@
      "destino": null
     }
    ],
-   "nota": "Las ventas van sin ITBMS; el total con ITBMS sale aparte, y lo cobrado va con ITBMS (es el dinero que entró, la misma cuenta de la Caja de hoy; no cambia con «Vendido», «Facturado» ni con la vendedora). «Contra» compara con los mismos días del mes pasado (el último hasta la misma hora de hoy) o, si el mes ya terminó, con el mes anterior completo, igual que Comparar del Inicio.",
+   "nota": "Las ventas van sin ITBMS y sin el envío: el total con ITBMS y los envíos (el dinero del motorizado) salen aparte, también en cada factura del día. Lo cobrado va con ITBMS y con los envíos (es el dinero que entró, la misma cuenta de la Caja de hoy; no cambia con «Vendido», «Facturado» ni con la vendedora); cuando se sabe, dice cuánto de eso fue envío. «Contra» compara con los mismos días del mes pasado (el último hasta la misma hora de hoy) o, si el mes ya terminó, con el mes anterior completo, igual que Comparar del Inicio.",
    "brian": "¿Cuánto se vendió el martes?",
    "palabras": [
     "por dia",
@@ -313,7 +313,7 @@
     "cobros del dia",
     "cuadrar"
    ],
-   "nota": "Para los días anteriores, la semana, la quincena o el mes por forma de pago: Ventas por día (toca un día y mira la tarjeta «Cobrado por forma de pago») o Estadísticas."
+   "nota": "Lo cobrado es todo el dinero que entró, también el de los envíos. En el Inicio, la Caja de hoy dice cuánto de eso fue envío del motorizado, cuando se sabe (si la factura se pagó completa). Para los días anteriores, la semana, la quincena o el mes por forma de pago: Ventas por día (toca un día y mira la tarjeta «Cobrado por forma de pago») o Estadísticas."
   },
   {
    "id": "cobrar-cliente",
@@ -546,7 +546,7 @@
    ],
    "grupo": "Facturas de clientes",
    "titulo": "Ver cuánto se facturó cada día del mes",
-   "logras": "El mes como un calendario con lo facturado cada día (las notas de crédito restan, igual que en Contabilidad) y cuántas facturas fueron. Tocas un día y ves cada factura de ese día con su cliente, su vendedora y si está pagada; tocas una y se abre. Solo Gerencia.",
+   "logras": "El mes como un calendario con lo facturado cada día, sin el envío, que sale aparte porque es del motorizado (las notas de crédito restan, igual que en Contabilidad), y cuántas facturas fueron. Tocas un día y ves cada factura de ese día con su cliente, su vendedora y si está pagada; tocas una y se abre. Solo Gerencia.",
    "destino": {
     "menu": "dcasa_interfaz.menu_dcasa_facturado_por_dia"
    },
@@ -3027,7 +3027,7 @@
    "categoria": "tienda",
    "grupo": "Conversaciones",
    "titulo": "Usar los botones del Telegram de Brian para lo de todos los días",
-   "logras": "Abajo del chat de Telegram tienes seis botones fijos: Pagos por revisar (con «Pago correcto» y «No llegó» en cada uno), Clientas esperando (con «Atender» y «Que siga el asistente»), Por despachar (con el botón de la ruta para el motorizado), Ventas de hoy (productos y envíos por separado), Pendientes de hoy y Ayuda. Contestan al instante y no gastan en la inteligencia artificial.",
+   "logras": "Abajo del chat de Telegram tienes seis botones fijos: Pagos por revisar (con «Pago correcto» y «No llegó» en cada uno), Clientas esperando (con «Atender» y «Que siga el asistente»), Por despachar (con el botón de la ruta para el motorizado), Ventas de hoy (las ventas sin el envío, y el envío del motorizado aparte), Pendientes de hoy y Ayuda. Contestan al instante y no gastan en la inteligencia artificial.",
    "nota": "Cada botón muestra solo lo que tu usuario puede ver: los botones de pago solo le salen a Caja, Gerencia y contabilidad. Si no ves los botones, escríbele «/menu» al bot. Lo que escribas con tus palabras le sigue llegando a Brian como siempre.",
    "destino": {
     "menu": "dcasa_brian.menu_brian_telegram"
@@ -3861,7 +3861,7 @@
    "categoria": "vender",
    "grupo": "Hoy",
    "titulo": "Ver cuánto he vendido hoy",
-   "logras": "En Inicio, la tarjeta Vendido hoy muestra solo lo que tú vendiste y que ya está facturado por completo.",
+   "logras": "En Inicio, la tarjeta Vendido hoy muestra solo lo que tú vendiste y que ya está facturado por completo, sin el envío: si la venta llevó envío, sale aparte, porque es del motorizado.",
    "destino": {
     "menu": "dcasa_interfaz.menu_dcasa_inicio"
    },
@@ -3875,14 +3875,16 @@
    "categoria": "vender",
    "grupo": "Hoy",
    "titulo": "Saber qué cuenta como venta",
-   "logras": "Una venta cuenta cuando su factura ya está publicada. Una cotización, un borrador o un pedido por facturar todavía no cuentan.",
+   "logras": "Una venta cuenta cuando su factura ya está publicada. Una cotización, un borrador o un pedido por facturar todavía no cuentan. El envío no cuenta como venta: es del motorizado y sale aparte.",
    "destino": {
     "menu": "dcasa_base.menu_dcasa_ventas_hoy"
    },
    "palabras": [
     "vendido",
     "facturado",
-    "borrador"
+    "borrador",
+    "envios aparte",
+    "delivery"
    ]
   },
   {
@@ -4253,7 +4255,7 @@
    "grupo": "Envíos",
    "titulo": "Ajustes del motorizado: a qué cuenta va el envío y con qué se le paga",
    "logras": "Escoges la cuenta de los envíos por pagar al motorizado (una cuenta de pasivo), el contacto del motorizado y el banco o la caja con que se le paga. Con la cuenta puesta, el envío que paga la clienta ya no cuenta como venta: va a esa cuenta, porque es del motorizado.",
-   "nota": "Solo Gerencia y contabilidad. Vienen vacíos: el número de la cuenta lo escoge la contadora. Mientras la cuenta esté vacía, el envío se factura como venta, como siempre. Cada cambio queda anotado con quién lo hizo.",
+   "nota": "Solo Gerencia y contabilidad. Vienen vacíos: el número de la cuenta lo escoge la contadora. Mientras la cuenta esté vacía, Contabilidad sigue contando el envío como venta; las pantallas de ventas (Inicio, Por día, Comparar, Estadísticas, Brian y Telegram) igual lo muestran aparte. Cada cambio queda anotado con quién lo hizo.",
    "destino": {
     "menu": "dcasa_envios.menu_envios_motorizado_ajustes"
    },
@@ -4523,7 +4525,7 @@
    ],
    "grupo": "Ventas",
    "titulo": "Comparar las ventas",
-   "logras": "En el Inicio, el bloque Comparar pone lado a lado, solo en números, las ventas (las facturas, igual que en Contabilidad), la ganancia, el margen, el número de ventas y lo cobrado: hoy contra ayer, contra el mismo día del mes pasado o de la semana pasada, lo que va del mes contra los mismos días del mes pasado o contra un mes completo, o dos rangos de fechas que tú eliges. Solo Gerencia.",
+   "logras": "En el Inicio, el bloque Comparar pone lado a lado, solo en números, las ventas (las facturas, sin el envío), los envíos del motorizado aparte (si hubo), la ganancia, el margen, el número de ventas y lo cobrado: hoy contra ayer, contra el mismo día del mes pasado o de la semana pasada, lo que va del mes contra los mismos días del mes pasado o contra un mes completo, o dos rangos de fechas que tú eliges. Solo Gerencia.",
    "destino": {
     "menu": "dcasa_interfaz.menu_dcasa_inicio"
    },
@@ -4551,11 +4553,11 @@
      "destino": null
     },
     {
-     "texto": "Si ves el ícono ⓘ junto a «Ventas» o a «Ganancia bruta», tócalo: explica la cifra. Junto a «Ventas» sale solo cuando no es igual a Contabilidad (dice cuánto y abre esas facturas); en «Facturado» es igual.",
+     "texto": "Si ves el ícono ⓘ junto a «Ventas» o a «Ganancia bruta», tócalo: explica la cifra. Junto a «Ventas» sale solo cuando no es igual a Contabilidad (dice cuánto y abre esas facturas); en «Facturado» es igual, salvo los envíos: mientras la cuenta de los envíos del motorizado esté vacía, Contabilidad los suma a las ventas y aquí van aparte (lo dice debajo de las ventas).",
      "destino": null
     }
    ],
-   "nota": "Las ventas y la ganancia van sin ITBMS; lo cobrado y lo que falta por cobrar, con ITBMS. Las notas de crédito restan, como en Contabilidad. Si no hay con qué comparar (cero), sale una raya en vez de un porcentaje.",
+   "nota": "Las ventas y la ganancia van sin ITBMS y sin el envío (el envío es del motorizado: sale aparte, en «Envíos»); lo cobrado y lo que falta por cobrar, con ITBMS y con el envío, porque es lo que paga la clienta. Las notas de crédito restan, como en Contabilidad. Si no hay con qué comparar (cero), sale una raya en vez de un porcentaje.",
    "brian": "¿Cómo vamos contra el mes pasado?",
    "palabras": [
     "comparar ventas",
@@ -4935,7 +4937,7 @@
    "destino": {
     "menu": "dcasa_interfaz.menu_estadisticas_resumen"
    },
-   "nota": "Las ventas van sin ITBMS (lo cobrado, con ITBMS) y con las mismas cuentas del Inicio. Para comparar dos periodos usa Comparar en el Inicio; para la ganancia por producto, Mejor margen.",
+   "nota": "Las ventas van sin ITBMS y sin el envío, que sale aparte porque es del motorizado (lo cobrado, con ITBMS y con los envíos), con las mismas cuentas del Inicio. Para comparar dos periodos usa Comparar en el Inicio; para la ganancia por producto, Mejor margen.",
    "brian": "¿Cuánto se vendió por día este mes?",
    "palabras": [
     "estadisticas",

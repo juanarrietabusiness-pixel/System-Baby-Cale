@@ -27,6 +27,15 @@ RUN npm ci --omit=dev --no-audit --no-fund \
 FROM node:22-bookworm-slim
 
 ENV NODE_ENV=production
+# Tope del heap de JavaScript (2026-12-10, la salida con 137). El contenedor `lite` tiene 256 MiB y
+# V8, si no se le dice nada, calcula su tope con la memoria QUE VE (la mitad: con 256 MiB serían
+# ~128 MB; con 16 GB, 8 GB). Si la máquina reporta más memoria que el tope real del contenedor, el
+# heap crece de más y el núcleo del sistema lo mata con 137, sin un solo mensaje. Fijo en 128 MB:
+# deja ~128 MB para lo que no es heap (Node y su código ~40 MB, el `young generation`, y los
+# archivos en tránsito: uno entrante de hasta 12 MB pasa por memoria como bytes y como base64) y
+# por debajo del umbral del reinicio ordenado por memoria (85 % = ~217 MB, ver nucleo.mjs).
+# Con `basic` (1 GiB) se subiría a la mitad de lo nuevo (docs/JUAN_PUENTE.md).
+ENV NODE_OPTIONS=--max-old-space-size=128
 WORKDIR /app
 COPY --from=dependencias /app/node_modules ./node_modules
 COPY package.json servidor.mjs nucleo.mjs ./

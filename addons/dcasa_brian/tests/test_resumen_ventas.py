@@ -220,10 +220,10 @@ class TestCompararVentasBrian(ResumenVentasCommon):
         self.assertTrue(datos['llevas'].startswith('Llevas '))
         self.assertIn(' de septiembre', datos['llevas'])
         self.assertEqual(datos['cuenta'], 'Facturado: todas las facturas, igual que Contabilidad')
-        ventas = next(f for f in datos['filas'] if f['cifra'] == 'Ventas (sin ITBMS)')
+        ventas = next(f for f in datos['filas'] if f['cifra'] == 'Ventas (sin ITBMS ni envío)')
         self.assertEqual(ventas['a'], f'${next(f for f in inicio["filas"] if f["clave"] == "ventas")["a"]:,.2f}')
         self.assertEqual([f['cifra'] for f in datos['filas']][:4],
-                         ['Ventas (sin ITBMS)', 'Ganancia (sin ITBMS)', 'Margen', 'N.º de ventas'])
+                         ['Ventas (sin ITBMS ni envío)', 'Ganancia (sin ITBMS)', 'Margen', 'N.º de ventas'])
         self.assertIn('hasta_la_hora', datos, 'hoy cuenta hasta la hora actual')
 
     def test_con_abonos_y_por_vendedora(self):
@@ -233,8 +233,8 @@ class TestCompararVentasBrian(ResumenVentasCommon):
         self.assertEqual(datos['vendedora'], self.ana.name)
         filas = {f['cifra']: f for f in datos['filas']}
         self.assertIn('Falta por cobrar (con ITBMS)', filas)
-        self.assertEqual(filas['Ventas (sin ITBMS)']['a'], '$160.00', 'solo lo de Ana')
-        self.assertEqual(filas['Ventas (sin ITBMS)']['cambio'], '—', 'contra $0 no hay porcentaje')
+        self.assertEqual(filas['Ventas (sin ITBMS ni envío)']['a'], '$160.00', 'solo lo de Ana')
+        self.assertEqual(filas['Ventas (sin ITBMS ni envío)']['cambio'], '—', 'contra $0 no hay porcentaje')
         lista = self.comparar(self.gerente, comparacion='ayer', base='con_abonos', vendedora='por vendedora')['datos']
         self.assertNotIn('vendedora', lista, 'la tabla es de todo el equipo')
         nombres = [f['vendedora'] for f in lista['por_vendedora']]

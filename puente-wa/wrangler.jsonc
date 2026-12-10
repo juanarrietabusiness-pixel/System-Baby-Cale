@@ -88,6 +88,12 @@
     "HORARIO_FIN": "18:00",
     "HORARIO_DIAS": "1,2,3,4,5,6",
     "HORARIO_ZONA": "America/Panama",
+    // «Conectado pero sordo» (src/sordera.ts): si en SORDERA_MINUTOS llegan al menos SORDERA_ILEGIBLES mensajes que no
+    // se pueden abrir (y más que los que sí), se reinicia el contenedor y se avisa; si después sigue igual, se avisa que
+    // hace falta el QR. A cualquier hora. Uno suelto es normal (una clienta que cambió de teléfono); cinco en diez
+    // minutos ya no. El porqué de cada número está en src/sordera.ts.
+    "SORDERA_ILEGIBLES": "5",
+    "SORDERA_MINUTOS": "10",
     // Copia diaria de la sesión en R2 (además de la que siempre se guarda dentro del Durable Object).
     // APAGADA: encenderla exige crear el bucket y descomentar r2_buckets (lo decide la dueña).
     "COPIA_R2": "off"
@@ -136,6 +142,8 @@
         "HORARIO_FIN": "18:00",
         "HORARIO_DIAS": "1,2,3,4,5,6",
         "HORARIO_ZONA": "America/Panama",
+        "SORDERA_ILEGIBLES": "5",
+        "SORDERA_MINUTOS": "10",
         "COPIA_R2": "off"
       }
     }

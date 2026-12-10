@@ -26,19 +26,28 @@
 //     que lo recicla porque «tarda» lo corta a la mitad, y la vuelta siguiente encuentra todavía
 //     más pendiente: así una caída de un rato se volvió un bucle de 14 horas. Aquí cada intento
 //     de conexión vivo tiene su margen, y `/reconectar` NO interrumpe un intento en curso.
+//   · «conectado pero sordo» (2026-12-10): una escritura de llaves que no se guardó dejaba la memoria y lo
+//     guardado distintos, y a los minutos ningún mensaje se podía abrir. Ahora: si un lote de llaves no se guarda
+//     (o el Worker dice que este contenedor ya no es el vigente), el contenedor sale con su propio código
+//     (lib/salida.mjs) y el Durable Object lo levanta con la sesión guardada. Los mensajes que llegan y no se pueden
+//     abrir se cuentan aparte (`ilegible`, lib/ilegibles.mjs) y se le avisan al Worker, que decide si reiniciar.
+//   · memoria (2026-12-10): las descargas entrantes tienen tope de bytes y de tiempo, y si la memoria pasa el
+//     umbral el contenedor se reinicia SOLO, en un momento sin envíos y con las llaves guardadas antes.
 
 import { crearClienteKv, crearEstadoRemoto } from "./lib/auth-remoto.mjs";
 import { ColaLlena, EsperaAgotada, crearCola } from "./lib/cola.mjs";
 import { validarEnviar } from "./lib/contrato.mjs";
-import { armarEntrante } from "./lib/entrante.mjs";
+import { armarEntrante, descargarConTope } from "./lib/entrante.mjs";
 import { enviarSecuencia } from "./lib/envio.mjs";
 import { crearFiltroDeHistorial } from "./lib/historial.mjs";
+import { vigilarDescifrado } from "./lib/ilegibles.mjs";
 import { clasificarLlaves } from "./lib/llaves.mjs";
 import { LIMITE_SALIENTE, MIMES_SALIENTES, nombreSeguro } from "./lib/medios.mjs";
 import { VENTANA_MS, crearMedidor, crearSerie } from "./lib/metricas.mjs";
-import { enmascarar, resolverDestino, sinDispositivo } from "./lib/numeros.mjs";
+import { enmascarar, esChatDeUnaPersona, resolverDestino, sinDispositivo } from "./lib/numeros.mjs";
 import { ATRASADO_VIGENTE_MS, crearRegistroDeEnvios, decidirUpsert } from "./lib/propios.mjs";
 import { RITMO_POR_DEFECTO } from "./lib/ritmo.mjs";
+import { SALIDA_LLAVES, SALIDA_MEMORIA } from "./lib/salida.mjs";
 
 /** Cada cuánto se revisa a sí mismo. Mismo valor que VIGILANTE_MS en src/comun.ts. */
 export const VIGILANTE_MS = 30_000;
@@ -119,6 +128,24 @@ export const PRESENCIA_MAX_MS = 90_000;
 export const PRESENCIA_TRAS_ENVIO_MS = 5_000;
 /** Cuántas conversaciones pueden estar «escribiendo» a la vez. */
 export const PRESENCIAS_MAX = 30;
+/**
+ * La autolimpieza de memoria (2026-12-10). El contenedor `lite` tiene 256 MiB y la plataforma lo mata (137) al pasarse:
+ * a mitad de un envío, sin guardar lo último de la sesión. Al 85 % del tope (≈ 218 MB en `lite`) quedan ~38 MB, lo
+ * que ocupa un archivo de 12 MB pasando dos o tres veces por memoria (cifrado, descifrado, base64): se reinicia ANTES,
+ * con orden. Dos muestras seguidas de la vigilancia (1 min): un solo pico de una descarga no basta.
+ */
+export const MEMORIA_UMBRAL_FRACCION = 0.85;
+export const MEMORIA_MUESTRAS_ALTAS = 2;
+/**
+ * Cuánto se espera, como mucho, un momento sin envíos ni entregas en curso para reiniciarse por memoria. Pasado eso se
+ * sale igual: si no, lo que llega es el 137 de la plataforma, que es peor (a mitad de todo y sin guardar).
+ */
+export const SALIDA_ESPERA_MAX_MS = 2 * 60_000;
+/** Lo que se espera a que terminen de guardarse las llaves antes de salir (SIGTERM o salida propia). */
+export const CIERRE_ESPERA_ESCRITURAS_MS = 8_000;
+/** Cuántos ids de mensajes ilegibles se recuerdan (para contar cada uno una vez aunque llegue por dos lados). */
+const ILEGIBLES_RECORDADOS = 500;
+
 /** Cómo aparece el puente en «Dispositivos vinculados» del teléfono del negocio (Baby Caleb, 2026-11-24). */
 export const NAVEGADOR_POR_DEFECTO = ["Baby Caleb Panama", "Chrome", "1.0.0"];
 
@@ -147,7 +174,11 @@ const VISTOS_MAX = 1000;
  *   azar?: () => number,
  *   log?: { log: (...a: any[]) => void, error: (...a: any[]) => void },
  *   medidor?: ReturnType<typeof crearMedidor>,
+ *   salir?: (codigo: number, motivo: string) => void,
  * }} Dependencias
+ *
+ * `salir`: apagar el proceso con ese código (servidor.mjs: guarda lo pendiente y llama a `process.exit`). El núcleo
+ * nunca sale por su cuenta: lo pide, y en las pruebas es un doble.
  */
 
 /** @param {Dependencias} deps */
@@ -167,7 +198,20 @@ export function crearNucleo(deps) {
   /** Qué historial de WhatsApp se baja al conectar: solo lo chico y necesario (ver lib/historial.mjs). */
   const historialQueSirve = crearFiltroDeHistorial(baileys.proto);
 
-  const kv = crearClienteKv(puente, baileys.BufferJSON);
+  const kv = crearClienteKv(puente, baileys.BufferJSON, {
+    dormir,
+    // 2026-12-10: una escritura de la sesión que no se guardó (ver lib/auth-remoto.mjs).
+    alFallarEscritura: (e, { obsoleto, tipo }) => {
+      anotarError(obsoleto ? "sesión (otro contenedor es el vigente)" : `sesión (${tipo} sin guardar)`, e);
+      // Las credenciales se guardan enteras cada vez (la próxima escritura lo arregla) y borrar la sesión al
+      // desvincular descarta lo de memoria igual: solo un lote de LLAVES perdido, o un 409, dejan memoria y guardado
+      // distintos para siempre.
+      if (obsoleto) pedirSalida(SALIDA_LLAVES, "el Worker dice que este contenedor ya no es el escritor vigente (409)");
+      else if (tipo === "llaves") pedirSalida(SALIDA_LLAVES, "un lote de llaves no se pudo guardar tras reintentar");
+    },
+  });
+  /** El logger que ve Baileys: igual al de siempre, pero cuenta los «failed to decrypt message» (lib/ilegibles.mjs). */
+  const loggerBaileys = vigilarDescifrado(logger, (llave) => alIlegible(llave));
 
   // ── Contadores por ventana (últimos 15 min) para /estado ─────────────────
   const series = {
@@ -177,6 +221,7 @@ export function crearNucleo(deps) {
     trafico: crearSerie(),
     lotesSoloPreKeys: crearSerie(),
     mensajes: crearSerie(),
+    ilegibles: crearSerie(),
   };
 
   /**
@@ -235,6 +280,16 @@ export function crearNucleo(deps) {
     sincronizando: false,
     /** Mensajes de clientas que el Worker recibió (entregados de verdad, no solo llegados). */
     mensajesProcesados: 0,
+    /**
+     * Mensajes de clientas que LLEGARON pero no se pudieron abrir (descifrar). Pocos y sueltos es normal (alguien que
+     * reinstaló WhatsApp); muchos seguidos es un puente sordo: el Worker lo vigila (src/sordera.ts).
+     */
+    mensajesIlegibles: 0,
+    ultimoIlegibleEn: /** @type {string | null} */ (null),
+    /** Envíos que fallaron DESPUÉS de salir (al guardar sus llaves): no se reintentan (lib/envio.mjs). */
+    enviosDudosos: 0,
+    /** Por qué se va a reiniciar solo, si ya lo decidió (lib/salida.mjs); null = no. */
+    saliendo: /** @type {string | null} */ (null),
     /** Cuándo llegó el último mensaje de una clienta (ISO). */
     ultimoMensajeEn: /** @type {string | null} */ (null),
     /**
@@ -264,6 +319,118 @@ export function crearNucleo(deps) {
   /** @param {string} motivo */
   function ignorar(motivo) {
     estado.ignorados[motivo] = (estado.ignorados[motivo] ?? 0) + 1;
+  }
+
+  // ── Mensajes que llegaron y no se pudieron abrir (2026-12-10) ──────────────
+
+  /** Los ids ya contados: el mismo mensaje puede llegar por el logger y por `messages.upsert`. */
+  const ilegiblesVistos = new Set();
+  /** Cuántos faltan por avisarle al Worker, y si hay un aviso viajando (se juntan: nunca uno por mensaje en una avalancha). */
+  let ilegiblesPorAvisar = 0;
+  let avisandoIlegibles = false;
+
+  /**
+   * Un mensaje de una clienta que no se pudo descifrar. Solo chats de una persona y solo lo que escribe otra persona
+   * (un grupo o un estado que no se abre no dice nada de las llaves del negocio).
+   * @param {{ id?: string, remoteJid?: string, fromMe?: boolean } | null | undefined} llave
+   */
+  function alIlegible(llave) {
+    const id = llave?.id;
+    if (!id || llave?.fromMe || !esChatDeUnaPersona(llave?.remoteJid)) return;
+    if (ilegiblesVistos.has(id)) return;
+    ilegiblesVistos.add(id);
+    if (ilegiblesVistos.size > ILEGIBLES_RECORDADOS) ilegiblesVistos.delete(ilegiblesVistos.values().next().value);
+    estado.mensajesIlegibles += 1;
+    estado.ultimoIlegibleEn = new Date().toISOString();
+    series.ilegibles.sumar(1);
+    ilegiblesPorAvisar += 1;
+    if (!avisandoIlegibles) avisarIlegibles().catch(() => {});
+  }
+
+  /**
+   * Le cuenta al Worker cuántos llegaron ilegibles (`POST /puente/ilegibles`). Es el Worker quien guarda la cuenta (la
+   * del contenedor muere con él) y decide si reiniciar o avisar. Un aviso que no llega se pierde: es una cuenta.
+   */
+  async function avisarIlegibles() {
+    avisandoIlegibles = true;
+    try {
+      while (ilegiblesPorAvisar > 0) {
+        const n = ilegiblesPorAvisar;
+        ilegiblesPorAvisar = 0;
+        try {
+          await puente("/puente/ilegibles", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ n }) });
+        } catch {
+          /* la cuenta del contenedor sigue en /estado */
+        }
+      }
+    } finally {
+      avisandoIlegibles = false;
+    }
+  }
+
+  // ── Salir a propósito (lib/salida.mjs) ───────────────────────────────────
+
+  /** @type {null | { codigo: number, motivo: string, desde: number, esperarTrabajo: boolean }} */
+  let salida = null;
+  let salidaPedida = false;
+
+  /** Envíos o entregas a Juan en curso (o esperando turno): cortarlos a la mitad es peor que esperar un poco. */
+  function hayTrabajoEnCurso() {
+    return colaEnvios.pendientes > 0 || colaEntrantes.pendientes > 0;
+  }
+
+  /**
+   * Decide salir. Por llaves sin guardar se sale ya (cada minuto así es un minuto sordo); por memoria se espera un
+   * momento sin envíos ni entregas (`esperarTrabajo`), como mucho `SALIDA_ESPERA_MAX_MS`. Desde ahí no se aceptan
+   * envíos nuevos (503: Juan lo reintenta después, cuando ya volvió).
+   * @param {number} codigo @param {string} motivo @param {{ esperarTrabajo?: boolean }} [o]
+   */
+  function pedirSalida(codigo, motivo, { esperarTrabajo = false } = {}) {
+    if (salida) return;
+    salida = { codigo, motivo, desde: Date.now(), esperarTrabajo };
+    estado.saliendo = motivo;
+    log.error(`El contenedor se va a reiniciar solo (código ${codigo}): ${motivo}.`);
+    intentarSalir();
+  }
+
+  function intentarSalir() {
+    if (!salida || salidaPedida) return;
+    if (salida.esperarTrabajo && hayTrabajoEnCurso() && Date.now() - salida.desde < SALIDA_ESPERA_MAX_MS) return;
+    salidaPedida = true;
+    try {
+      deps.salir?.(salida.codigo, salida.motivo);
+    } catch (e) {
+      anotarError("salir", e);
+    }
+  }
+
+  /** Dos muestras seguidas sobre el umbral de memoria (ver `MEMORIA_UMBRAL_FRACCION`). */
+  let muestrasDeMemoriaAlta = 0;
+
+  /**
+   * El tope de memoria es el del contenedor (cgroup) o, si no se puede leer, la memoria de la máquina: en Cloudflare
+   * cada contenedor es su propia máquina. Sin ninguno de los dos no se sabe el tope y no se hace nada.
+   */
+  function revisarMemoria() {
+    const foto = medidor.leer();
+    const m = foto?.memoria;
+    const tope = m?.limiteMB ?? foto?.sistema?.memoriaTotalMB ?? null;
+    if (!m || typeof m.rssMB !== "number" || typeof tope !== "number" || !(tope > 0)) return;
+    muestrasDeMemoriaAlta = m.rssMB >= tope * MEMORIA_UMBRAL_FRACCION ? muestrasDeMemoriaAlta + 1 : 0;
+    if (muestrasDeMemoriaAlta >= MEMORIA_MUESTRAS_ALTAS) {
+      pedirSalida(SALIDA_MEMORIA, `memoria ${m.rssMB} MB de ${tope} MB (umbral ${Math.round(MEMORIA_UMBRAL_FRACCION * 100)} %)`, { esperarTrabajo: true });
+    }
+  }
+
+  /**
+   * Para salir (SIGTERM o salida propia): se deja de vigilar y de reconectar, se cierra el socket y se espera a que se
+   * guarde lo que ya iba en camino (antes, SIGTERM cortaba a los 500 ms con escrituras viajando). `true` = todo guardado.
+   * @param {number} [maxMs]
+   */
+  async function cerrarConOrden(maxMs = CIERRE_ESPERA_ESCRITURAS_MS) {
+    detener();
+    const auth = estadoAuth;
+    return auth ? auth.esperarEscrituras(maxMs) : true;
   }
 
   // ── QR ───────────────────────────────────────────────────────────────────
@@ -474,9 +641,10 @@ export function crearNucleo(deps) {
       // es un viaje HTTPS al Worker. Al volver con cientos de mensajes atrasados, eso es la
       // diferencia entre minutos y horas. Las escrituras siguen yendo TODAS al Worker.
       auth: baileys.makeCacheableSignalKeyStore
-        ? { creds: state.creds, keys: baileys.makeCacheableSignalKeyStore(state.keys, logger) }
+        ? { creds: state.creds, keys: baileys.makeCacheableSignalKeyStore(state.keys, loggerBaileys) }
         : state,
-      logger,
+      // El de siempre, pero cuenta los mensajes que no se pudieron descifrar (lib/ilegibles.mjs).
+      logger: loggerBaileys,
       browser: navegador,
       // Reconexión LIVIANA: nada de historial viejo (ver lib/historial.mjs).
       syncFullHistory: false,
@@ -784,6 +952,8 @@ export function crearNucleo(deps) {
   function vigilar() {
     estado.ultimaVigilancia = new Date().toISOString();
     medidor.muestrear();
+    revisarMemoria();
+    intentarSalir();
     if (estado.sincronizando && Date.now() - sincronizandoDesde > SINCRONIZACION_MAXIMA_MS) {
       estado.sincronizando = false;
       log.log("Lleva demasiado «sincronizando»: se deja de informar así (no se toca la conexión).");
@@ -876,6 +1046,8 @@ export function crearNucleo(deps) {
       });
       if (decision.accion === "ignorar") {
         ignorar(decision.motivo);
+        // «Conectado pero sordo»: el mensaje llegó y no se pudo abrir (lib/ilegibles.mjs).
+        if (decision.motivo === "ilegible") alIlegible(msg.key);
         // Lo que una clienta escribió mientras el puente estaba caído y ya es viejo para contestarlo
         // solo: se cuenta, para que la dueña sepa cuántas conversaciones revisar a mano.
         if (decision.motivo === "historial" && type !== "notify" && !msg.key?.fromMe && estado.ultimaReconexion) {
@@ -904,11 +1076,15 @@ export function crearNucleo(deps) {
         if (ultimosEntrantes.size > 200) ultimosEntrantes.delete(ultimosEntrantes.keys().next().value);
       }
 
-      colaEntrantes.ejecutar(() => entregar(s, msg, propio)).catch((e) => {
-        // Si no llegó a Juan, que una re-entrega de WhatsApp pueda volver a intentarlo.
-        vistos.delete(id);
-        anotarError("entregar", e);
-      });
+      colaEntrantes
+        .ejecutar(() => entregar(s, msg, propio))
+        .catch((e) => {
+          // Si no llegó a Juan, que una re-entrega de WhatsApp pueda volver a intentarlo.
+          vistos.delete(id);
+          anotarError("entregar", e);
+        })
+        // Una salida por memoria espera a que terminen las entregas en curso.
+        .finally(intentarSalir);
     }
   }
 
@@ -921,8 +1097,12 @@ export function crearNucleo(deps) {
     const armado = await armarEntrante(msg, {
       propio,
       candidatos: await nombresDelChat(s, msg),
-      descargarMedio: (m) =>
-        baileys.downloadMediaMessage(m, "buffer", {}, { logger, reuploadRequest: s.updateMediaMessage }),
+      // En tramos y con tope (lib/entrante.mjs): un video de 200 MB ya no se baja entero antes de descartarlo.
+      descargarMedio: (m, { maxBytes }) =>
+        descargarConTope(
+          () => baileys.downloadMediaMessage(m, "stream", {}, { logger: loggerBaileys, reuploadRequest: s.updateMediaMessage }),
+          { maxBytes },
+        ),
     });
     if (!armado) {
       ignorar("sin_contenido");
@@ -987,6 +1167,10 @@ export function crearNucleo(deps) {
     if (estado.conexion !== "conectada" || !socket) {
       return { status: 409, cuerpo: { error: "No hay conexión con WhatsApp.", estado: estado.conexion } };
     }
+    // El contenedor se va a reiniciar: lo que entre ahora quedaría cortado a la mitad. Juan reintenta después.
+    if (salida) {
+      return { status: 503, cuerpo: { error: "El puente se está reiniciando; reintentar en un momento.", reintentar_en_s: 30 } };
+    }
 
     try {
       const res = await colaEnvios.ejecutar(async () => {
@@ -1031,6 +1215,7 @@ export function crearNucleo(deps) {
           dormir,
           azar,
           ultimoEntrante: ultimosEntrantes.get(plan.para.jid) ?? null,
+          fallosDeLlaves: () => kv.fallosDeLlaves,
           alEnviar: (id, contenido) => {
             if (contenido?.text) {
               textosEnviados.set(id, { conversation: contenido.text });
@@ -1045,6 +1230,8 @@ export function crearNucleo(deps) {
         ultimoEnvioA.set(plan.para.jid, Date.now());
         const masViejo = ultimoEnvioA.keys().next().value;
         if (ultimoEnvioA.size > 200 && masViejo !== undefined) ultimoEnvioA.delete(masViejo);
+        // Una salida por memoria espera a que termine el envío en curso.
+        queueMicrotask(intentarSalir);
       });
 
       if ("fallo" in res && res.fallo) return res.fallo;
@@ -1056,6 +1243,23 @@ export function crearNucleo(deps) {
         };
       }
       anotarError("enviar", envio.error);
+      if (envio.dudoso) {
+        // El mensaje salió y lo que falló fue guardar sus llaves (lib/envio.mjs): reintentarlo lo duplicaría en el
+        // teléfono de la clienta. `dudoso` le dice a Juan que NO repita (EnvioDudosoError).
+        estado.enviosDudosos += 1;
+        return {
+          status: 502,
+          cuerpo: {
+            ok: false,
+            dudoso: true,
+            id_dudoso: envio.dudoso,
+            error: envio.error,
+            ids: envio.ids,
+            enviados: envio.enviados,
+            parcial: envio.ids.length > 0,
+          },
+        };
+      }
       return {
         status: 502,
         cuerpo: { ok: false, error: envio.error, ids: envio.ids, enviados: envio.enviados, parcial: envio.ids.length > 0 },
@@ -1228,7 +1432,10 @@ export function crearNucleo(deps) {
         recibidos: estado.mensajesRecibidos,
         procesados: estado.mensajesProcesados,
         enLaVentana: series.mensajes.total(),
-        ultimoEn: estado.ultimoMensajeEn,
+        // Los que llegaron y no se pudieron abrir (lib/ilegibles.mjs): si suben y los de arriba no, está sordo.
+        ilegibles: estado.mensajesIlegibles,
+        ilegiblesEnLaVentana: series.ilegibles.total(),
+        ultimoIlegibleEn: estado.ultimoIlegibleEn,
         minutosDesdeElUltimo: ultimo === null ? null : Math.floor((ahora - ultimo) / 60_000),
       },
       colas: { entrantes: colaEntrantes.pendientes, envios: colaEnvios.pendientes },
@@ -1435,6 +1642,7 @@ export function crearNucleo(deps) {
     manejar,
     arrancar,
     detener,
+    cerrarConOrden,
     vigilar,
     anotarError,
     /** Solo para pruebas. */

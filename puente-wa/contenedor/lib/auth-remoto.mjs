@@ -33,12 +33,99 @@ async function porQue(r) {
 }
 
 /**
+ * El Worker dijo 409: este contenedor ya no es el escritor vigente de la sesión (arrancó otro después, o el Durable
+ * Object subió la época). Reintentar no lo arregla: lo que este contenedor tiene en memoria ya no es lo que se guarda.
+ */
+export class EscritorObsoleto extends Error {
+  /** @param {string} mensaje */
+  constructor(mensaje) {
+    super(mensaje);
+    this.name = "EscritorObsoleto";
+  }
+}
+
+/**
+ * Las esperas entre intentos de una ESCRITURA de la sesión (credenciales o llaves). Diez segundos en total: lo que tarda
+ * en pasar un tropiezo de red o un despliegue del Worker. Si después de eso no se guardó, no se sigue como si nada: la
+ * memoria y lo guardado ya no coinciden (ver `alFallarEscritura`).
+ */
+export const ESPERAS_ESCRITURA_MS = [0, 1000, 3000, 6000];
+
+/** @typedef {"llaves" | "creds" | "sesion"} TipoEscritura */
+
+/**
  * Cliente del almacén remoto de claves.
+ *
+ * Las LECTURAS fallan sin más (quien lee decide). Las ESCRITURAS se reintentan y, si al final no se guardaron, avisan
+ * por `alFallarEscritura` (2026-12-10, «conectado pero sordo»): Baileys ya avanzó en memoria lo que no quedó guardado,
+ * y un contenedor que sigue así descifra con unas llaves y guarda otras (y a los 5 min, cuando vence la caché de
+ * llaves de Baileys, relee las viejas y deja de poder abrir mensajes). El núcleo decide (lib/salida.mjs) según `tipo`:
+ *   · `llaves`: un lote de llaves de Signal. Es un CAMBIO: si se pierde, se perdió (el siguiente no lo repite).
+ *   · `creds`: las credenciales. Se guardan ENTERAS cada vez: la próxima escritura que llegue lo arregla sola.
+ *   · `sesion`: borrar la sesión al desvincular (lo de memoria se descarta igual).
+ *
  * @param {Puente} puente
  * @param {{ reviver: any, replacer: any }} BufferJSON
+ * @param {{
+ *   dormir?: (ms: number) => Promise<void>,
+ *   esperas?: number[],
+ *   alFallarEscritura?: (e: Error, detalle: { obsoleto: boolean, tipo: TipoEscritura }) => void,
+ * }} [opciones]
  */
-export function crearClienteKv(puente, BufferJSON) {
+export function crearClienteKv(puente, BufferJSON, opciones = {}) {
+  const dormir = opciones.dormir ?? ((/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)));
+  const esperas = opciones.esperas ?? ESPERAS_ESCRITURA_MS;
+  /**
+   * Lotes de llaves que no se pudieron guardar (tras reintentar), desde que arrancó. El envío los mira (lib/envio.mjs):
+   * Baileys guarda las llaves de un mensaje DESPUÉS de mandarlo, así que si esto sube mientras un envío falla, el
+   * mensaje probablemente salió.
+   */
+  let fallosDeLlaves = 0;
+
+  /** @param {Error} e @param {boolean} obsoleto @param {TipoEscritura} tipo */
+  function fallo(e, obsoleto, tipo) {
+    if (tipo === "llaves") fallosDeLlaves += 1;
+    try {
+      opciones.alFallarEscritura?.(e, { obsoleto, tipo });
+    } catch {
+      /* avisar nunca rompe al que escribe */
+    }
+    return e;
+  }
+
+  /**
+   * Una escritura con reintentos. Un 409 no se reintenta (es definitivo: otro es el escritor), ni un 4xx (cuerpo o
+   * token: repetir no lo arregla); un error de red, un 5xx, un 408 o un 429, sí.
+   * @param {string} nombre
+   * @param {TipoEscritura} tipo
+   * @param {() => Promise<{ ok: boolean, status: number, text(): Promise<string>, json(): Promise<any> }>} hacer
+   */
+  async function escribir(nombre, tipo, hacer) {
+    /** @type {unknown} */
+    let ultimo = null;
+    for (const espera of esperas) {
+      if (espera) await dormir(espera);
+      let r;
+      try {
+        r = await hacer();
+      } catch (e) {
+        ultimo = e;
+        continue;
+      }
+      if (r.ok) return r;
+      const detalle = await porQue(r);
+      if (r.status === 409) throw fallo(new EscritorObsoleto(`${nombre} → 409 · ${detalle}`), true, tipo);
+      ultimo = new Error(`${nombre} → ${r.status} · ${detalle}`);
+      if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) break;
+    }
+    throw fallo(ultimo instanceof Error ? ultimo : new Error(`${nombre}: no se pudo guardar`), false, tipo);
+  }
+
   return {
+    /** Cuántos lotes de llaves no se pudieron guardar desde que arrancó el contenedor. */
+    get fallosDeLlaves() {
+      return fallosDeLlaves;
+    },
     async get(/** @type {string} */ clave) {
       const r = await puente(`/puente/kv?clave=${encodeURIComponent(clave)}`);
       if (r.status === 404) return null;
@@ -46,14 +133,12 @@ export function crearClienteKv(puente, BufferJSON) {
       return JSON.parse(await r.text(), BufferJSON.reviver);
     },
     async set(/** @type {string} */ clave, /** @type {unknown} */ valor) {
-      const r = await puente(`/puente/kv?clave=${encodeURIComponent(clave)}`, {
-        method: "PUT",
-        body: JSON.stringify(valor, BufferJSON.replacer),
-      });
-      if (!r.ok) throw new Error(`kvSet(${clave}) → ${r.status} · ${await porQue(r)}`);
+      const cuerpo = JSON.stringify(valor, BufferJSON.replacer);
+      await escribir(`kvSet(${clave})`, clave === "creds" ? "creds" : "llaves", () => puente(`/puente/kv?clave=${encodeURIComponent(clave)}`, { method: "PUT", body: cuerpo }));
     },
+    // Antes no miraba la respuesta: un borrado rechazado (409, 500) pasaba por bueno y la llave seguía guardada.
     async del(/** @type {string} */ clave) {
-      await puente(`/puente/kv?clave=${encodeURIComponent(clave)}`, { method: "DELETE" });
+      await escribir(`kvDel(${clave})`, clave === "creds" ? "creds" : "llaves", () => puente(`/puente/kv?clave=${encodeURIComponent(clave)}`, { method: "DELETE" }));
     },
     /**
      * Borra TODA la sesión guardada (credenciales, llaves de Signal, pre-keys, estado de la app), con una copia antes,
@@ -61,16 +146,21 @@ export function crearClienteKv(puente, BufferJSON) {
      * si se quedaran, la poda de pre-keys (que conserva las de número más alto) podría quedarse justo con las viejas.
      */
     async sesionNueva() {
-      const r = await puente("/puente/sesion-nueva", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-      if (!r.ok) throw new Error(`sesionNueva → ${r.status} · ${await porQue(r)}`);
+      const r = await escribir("sesionNueva", "sesion", () =>
+        puente("/puente/sesion-nueva", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
+      );
       return r.json();
     },
     async lote(/** @type {{ leer?: string[], escribir?: Record<string, string>, borrar?: string[] }} */ cuerpo) {
-      const r = await puente("/puente/kv-lote", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(cuerpo),
-      });
+      const pedir = () =>
+        puente("/puente/kv-lote", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(cuerpo),
+        });
+      const escribe = Boolean(cuerpo.escribir && Object.keys(cuerpo.escribir).length) || Boolean(cuerpo.borrar?.length);
+      if (escribe) return (await escribir("kvLote", "llaves", pedir)).json();
+      const r = await pedir();
       if (!r.ok) throw new Error(`kvLote → ${r.status} · ${await porQue(r)}`);
       return r.json();
     },

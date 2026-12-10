@@ -38,6 +38,9 @@ export interface Env {
   ALERTA_TELEGRAM_CHAT_ID?: string;
   ALERTA_MINUTOS?: string;
   ALERTA_REAVISO_MINUTOS?: string;
+  /** «Conectado pero sordo» (src/sordera.ts): cuántos mensajes ilegibles, y en cuántos minutos, hacen reiniciar. */
+  SORDERA_ILEGIBLES?: string;
+  SORDERA_MINUTOS?: string;
   /** Minutos sin mensajes de clientas, en horario de atención, para avisar (0 = apagada). */
   ALERTA_SIN_MENSAJES_MINUTOS?: string;
   /** Horario de atención (para la alarma «sin mensajes»): «HH:MM», días 0-6 (0 = domingo) y zona IANA. */
@@ -68,6 +71,10 @@ export interface PuenteStub {
   sesionNueva(epoca: string | null): Promise<{ ok: true; borradas: number; copia: string | null } | Fallo>;
   marcarEntrante(celular: string): Promise<void>;
   encolarPendiente(cuerpo: string): Promise<number>;
+  /** Mensajes que llegaron y no se pudieron abrir (src/sordera.ts). Solo del contenedor vigente. */
+  anotarIlegibles(n: number, epoca: string | null): Promise<{ ok: true } | Fallo>;
+  /** Un mensaje de clienta que Juan sí recibió (solo una cuenta). */
+  anotarEntregado(): Promise<void>;
 
   // Lo que llama el cron (cada minuto)
   despertar(): Promise<void>;

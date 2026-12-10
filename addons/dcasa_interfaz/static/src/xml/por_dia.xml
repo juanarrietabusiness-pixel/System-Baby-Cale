@@ -2,7 +2,8 @@
 <templates xml:space="preserve">
     <!-- «Por día»: en la computadora, el mes como calendario y, al lado, lo cobrado por forma de pago y el día elegido; en
          el celular, una lista de días y el día elegido se abre debajo de su fila (con lo cobrado arriba de sus facturas).
-         Las ventas van SIN ITBMS (el total con ITBMS, aparte). Las cifras llevan «o_dcasa_sube»: suben hasta su valor
+         Las ventas van SIN ITBMS y SIN EL ENVÍO (el total con ITBMS y el envío del motorizado, aparte; el dueño,
+         2026-12-10). Las cifras llevan «o_dcasa_sube»: suben hasta su valor
          (cifras_que_suben.js); el texto de la etiqueta es siempre el valor final. -->
     <t t-name="dcasa_interfaz.PorDia">
         <div class="o_action o_dcasa_inicio o_dcasa_por_dia" t-ref="raiz">
@@ -10,7 +11,8 @@
                 <div>
                     <h1 class="o_dcasa_pd_titulo" t-out="titulo"/>
                     <p class="o_dcasa_pantalla_frase">
-                        <t t-out="detalleBase"/>. Las cifras son sin ITBMS; el total con ITBMS va aparte.
+                        <t t-out="detalleBase"/>. Las cifras son sin ITBMS y sin el envío; el total con ITBMS y los
+                        envíos (del motorizado) van aparte.
                     </p>
                 </div>
             </header>
@@ -67,6 +69,7 @@
                                 t-att-data-valor="d.total.sin_itbms" t-out="dinero(d.total.sin_itbms)"/>
                         <span class="o_dcasa_pd_nota">sin ITBMS · <t t-out="cuantasTexto(d.total.cuantas, d.base)"/><t t-if="d.total.notas"> · <t t-out="notasTexto(d.total.notas)"/></t></span>
                         <span class="o_dcasa_pd_nota">ITBMS <span class="o_dcasa_sube" data-formato="moneda" t-att-data-valor="d.total.itbms" t-out="dinero(d.total.itbms)"/> · Total con ITBMS <span class="o_dcasa_sube" data-formato="moneda" t-att-data-valor="d.total.total" t-out="dinero(d.total.total)"/></span>
+                        <span t-if="d.total.envios" class="o_dcasa_pd_nota o_dcasa_pd_envios">Envíos (del motorizado), aparte <span class="o_dcasa_sube" data-formato="moneda" t-att-data-valor="d.total.envios" t-out="dinero(d.total.envios)"/> sin ITBMS</span>
                     </button>
                     <div class="o_dcasa_panel o_dcasa_pd_tarjeta o_dcasa_pd_anterior">
                         <span class="o_dcasa_pd_etiqueta">Contra el mes pasado · <t t-out="d.anterior.etiqueta"/></span>
@@ -169,6 +172,9 @@
             <p class="o_dcasa_pd_detalle_total">
                 <strong class="o_dcasa_sube" data-formato="moneda" t-att-data-valor="x.total.sin_itbms" t-out="dinero(x.total.sin_itbms)"/> sin ITBMS · <t t-out="cuantasTexto(x.total.cuantas, x.base)"/><t t-if="x.total.notas"> · <t t-out="notasTexto(x.total.notas)"/></t>
                 <br/><small>ITBMS <span class="o_dcasa_sube" data-formato="moneda" t-att-data-valor="x.total.itbms" t-out="dinero(x.total.itbms)"/> · Total con ITBMS <span class="o_dcasa_sube" data-formato="moneda" t-att-data-valor="x.total.total" t-out="dinero(x.total.total)"/></small>
+                <t t-if="x.total.envios">
+                    <br/><small class="o_dcasa_pd_envios">Envíos (del motorizado), aparte <span class="o_dcasa_sube" data-formato="moneda" t-att-data-valor="x.total.envios" t-out="dinero(x.total.envios)"/> sin ITBMS</small>
+                </t>
                 <t t-if="x.total.falta_por_cobrar !== null and x.total.falta_por_cobrar !== undefined">
                     <br/><small>Falta por cobrar de esas facturas (con ITBMS) <span class="o_dcasa_sube" data-formato="moneda" t-att-data-valor="x.total.falta_por_cobrar" t-out="dinero(x.total.falta_por_cobrar)"/></small>
                 </t>
@@ -184,6 +190,8 @@
                         <span class="o_dcasa_lista_dato">
                             <strong t-out="dinero(fila.sin_itbms)"/>
                             <small>con ITBMS <t t-out="dinero(fila.total)"/></small>
+                            <!-- El envío de esa venta, aparte, y lo que pagó la clienta en total (con ITBMS y envío). -->
+                            <small t-if="fila.envio" class="o_dcasa_pd_envio">envío aparte <t t-out="dinero(fila.envio)"/> · la clienta paga <t t-out="dinero(fila.total_con_envio)"/></small>
                             <span t-if="fila.estado" t-attf-class="o_dcasa_pd_estado {{fila.es_nota ? 'o_nota' : ''}}" t-out="fila.estado"/>
                         </span>
                     </button>
@@ -254,5 +262,22 @@
             </button>
         </div>
         <p t-else="" class="o_dcasa_vacio" t-out="vacio"/>
+        <t t-if="cobros.filas.length" t-call="dcasa_interfaz.EnviosEnLoCobrado">
+            <t t-set="envios_cobrados" t-value="cobros.envios"/>
+        </t>
+    </t>
+
+    <!-- Cuánto de lo cobrado fue envío (el dinero del motorizado; el dueño, 2026-12-10). Lo cobrado es todo el dinero
+         que entró; aquí se dice cuánto de eso fue envío, solo cuando se sabe: cuando el cobro pagó la factura entera.
+         Un abono de una factura con envío no se reparte a ojo: se dice que no se separa. Lo usan la Caja de hoy del
+         Inicio, Por día y Estadísticas. -->
+    <t t-name="dcasa_interfaz.EnviosEnLoCobrado">
+        <p t-if="envios_cobrados and (envios_cobrados.monto or envios_cobrados.sin_separar)" class="o_dcasa_envios_cobrados">
+            <t t-if="envios_cobrados.monto">Incluye <strong t-out="dinero(envios_cobrados.monto)"/> de envíos (del
+                motorizado), con ITBMS.</t>
+            <t t-if="envios_cobrados.sin_separar"> <t t-out="envios_cobrados.sin_separar"/>
+                <t t-out="envios_cobrados.sin_separar === 1 ? 'abono de una factura con envío no se separa' : 'abonos de facturas con envío no se separan'"/>:
+                no se sabe cuánto de ese abono es envío.</t>
+        </p>
     </t>
 </templates>

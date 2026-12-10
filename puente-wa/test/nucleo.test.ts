@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   crearNucleo,
   ESPERA_ESCRITURAS_MS,
+  MEMORIA_MUESTRAS_ALTAS,
+  MEMORIA_UMBRAL_FRACCION,
+  SALIDA_ESPERA_MAX_MS,
   GRACIA_INTENTO_MS,
   LOTE_ENTRANTES,
   PEDIDO_QR_VIGENTE_MS,
@@ -13,6 +16,9 @@ import {
   VERSION_TOPE_MS,
   VIGILANTE_MS,
 } from "../contenedor/nucleo.mjs";
+import { ESPERAS_ESCRITURA_MS } from "../contenedor/lib/auth-remoto.mjs";
+import { REGISTRO_DE_FALLO_AL_DESCIFRAR, STUB_CIPHERTEXT } from "../contenedor/lib/ilegibles.mjs";
+import { SALIDA_LLAVES, SALIDA_MEMORIA } from "../contenedor/lib/salida.mjs";
 import { validarWebhook } from "../contenedor/lib/contrato.mjs";
 import { RITMO_POR_DEFECTO } from "../contenedor/lib/ritmo.mjs";
 import {
@@ -29,9 +35,15 @@ import {
 
 const QR_CRUDO = "2@QR-CRUDO-DE-PRUEBA,abc,def";
 
-function montar(config: Record<string, unknown> = {}, descargarPersonalizado?: (...a: any[]) => Promise<any>) {
+function montar(
+  config: Record<string, unknown> = {},
+  descargarPersonalizado?: (...a: any[]) => Promise<any>,
+  extra: { puente?: ReturnType<typeof crearPuenteFalso>; medidor?: any } = {},
+) {
   const baileys = crearBaileysFalso();
-  const puente = crearPuenteFalso();
+  // Un Worker compartido entre dos núcleos = un contenedor que se reinicia y relee la sesión guardada.
+  const puente = extra.puente ?? crearPuenteFalso();
+  const salidas: [number, string][] = [];
   const log = { log: vi.fn(), error: vi.fn() };
   const qr = { toDataURL: vi.fn(async (t: string) => `data:image/png;base64,${Buffer.from(t).toString("base64")}`) };
   const descargar = vi.fn(
@@ -54,8 +66,12 @@ function montar(config: Record<string, unknown> = {}, descargarPersonalizado?: (
     azar: () => 0.5,
     log,
     config: { ritmo: RITMO_POR_DEFECTO, hostsPermitidos: [], ...config },
+    salir: (codigo: number, motivo: string) => {
+      salidas.push([codigo, motivo]);
+    },
+    ...(extra.medidor ? { medidor: extra.medidor } : {}),
   });
-  return { baileys, puente, log, qr, descargar, dormido, nucleo, get sock(): SockFalso { return baileys.ultimo; } };
+  return { baileys, puente, log, qr, descargar, dormido, nucleo, salidas, get sock(): SockFalso { return baileys.ultimo; } };
 }
 type M = ReturnType<typeof montar>;
 
@@ -879,7 +895,8 @@ describe("rutas de operación", () => {
   it("/logout: si no se pudo borrar la sesión guardada, lo dice (502) y NO reconecta con la vieja", async () => {
     const m = nuevo();
     await conectado(m);
-    m.puente.fallar(5); // la red al Worker se cayó: ni sesion-nueva ni el borrado de creds
+    // la red al Worker se cayó: ni sesion-nueva ni el borrado de creds (cada escritura se reintenta)
+    m.puente.fallar(2 * ESPERAS_ESCRITURA_MS.length);
     const r = await post(m, "/logout", "");
     expect(r.status).toBe(502);
     expect(m.nucleo.estado.conexion).toBe("desvinculada");
@@ -1136,7 +1153,7 @@ describe("la carrera del 515 (justo después de escanear)", () => {
     await m.nucleo.arrancar();
     m.sock.conexion({ qr: QR_CRUDO });
     await vi.advanceTimersByTimeAsync(10);
-    m.puente.fallar(1, 503); // el PUT de las credenciales vinculadas no llega
+    m.puente.fallar(ESPERAS_ESCRITURA_MS.length, 503); // el PUT de las credenciales vinculadas no llega (ni reintentando)
     m.sock.ev.emit("creds.update", { me: YO });
     await vi.advanceTimersByTimeAsync(5);
     expect(m.puente.kv.has("creds")).toBe(false);
@@ -1441,5 +1458,249 @@ describe("«escribiendo…» mientras Juan piensa (POST /presencia)", () => {
     };
     expect((await post(m, "/presencia", { para: "60261919", estado: "composing" })).status).toBe(200);
     m.nucleo.detener();
+  });
+});
+
+// ── «Conectado pero sordo» (2026-12-10) ──────────────────────────────────────────────────────────────────────────
+
+describe("llaves que no se guardan = reinicio limpio (código propio)", () => {
+  it("un 409 al guardar un lote de llaves: pide salir con SALIDA_LLAVES y ya no acepta envíos (503)", async () => {
+    const m = nuevo();
+    const sock = await conectado(m);
+    m.puente.fallar(1, 409);
+    await expect(sock.config.auth.keys.set({ session: { "50760261919.0": "S" } })).rejects.toThrow("409");
+    expect(m.salidas).toEqual([[SALIDA_LLAVES, expect.stringContaining("409")]]);
+    expect(m.nucleo.estado.saliendo).toContain("409");
+    const r = await post(m, "/enviar", { para: "60261919", chunks: ["hola"] });
+    expect(r.status).toBe(503);
+    expect(r.cuerpo.reintentar_en_s).toBe(30);
+    expect(sock.enviados).toHaveLength(0);
+  });
+
+  it("un lote de llaves que no se guarda tras reintentar: también sale (memoria y guardado ya no coinciden)", async () => {
+    const m = nuevo();
+    const sock = await conectado(m);
+    m.puente.fallar(ESPERAS_ESCRITURA_MS.length, 503);
+    await expect(sock.config.auth.keys.set({ session: { "50760261919.0": "S" } })).rejects.toThrow();
+    expect(m.salidas.map(([c]) => c)).toEqual([SALIDA_LLAVES]);
+  });
+
+  it("un tropiezo que se arregla reintentando NO hace salir", async () => {
+    const m = nuevo();
+    const sock = await conectado(m);
+    m.puente.fallar(2, 503);
+    await sock.config.auth.keys.set({ session: { "50760261919.0": "S" } });
+    expect(m.salidas).toEqual([]);
+    expect(m.puente.kv.has("session-50760261919.0")).toBe(true);
+  });
+
+  it("unas credenciales sin guardar NO hacen salir: la próxima escritura las guarda enteras (la carrera del 515)", async () => {
+    const m = nuevo();
+    await conectado(m);
+    m.puente.fallar(ESPERAS_ESCRITURA_MS.length, 503);
+    m.sock.ev.emit("creds.update", { me: YO });
+    await asentar();
+    expect(m.salidas).toEqual([]);
+  });
+
+  it("pide salir una sola vez aunque fallen varios lotes", async () => {
+    const m = nuevo();
+    const sock = await conectado(m);
+    m.puente.fallar(3, 409);
+    for (let i = 0; i < 3; i++) await sock.config.auth.keys.set({ session: { [`5076026191${i}.0`]: "S" } }).catch(() => {});
+    expect(m.salidas).toHaveLength(1);
+  });
+
+  it("el contenedor que vuelve relee la sesión guardada: mismas credenciales y llaves, sin QR", async () => {
+    const puente = crearPuenteFalso();
+    const viejo = nuevo({}, undefined, { puente });
+    const sock = await conectado(viejo);
+    viejo.sock.ev.emit("creds.update", { me: YO });
+    await sock.config.auth.keys.set({ session: { "50760261919.0": "SESION-BUENA" } });
+    puente.fallar(1, 409); // el Worker ya no lo reconoce como escritor vigente
+    await sock.config.auth.keys.set({ session: { "50760261919.0": "SESION-QUE-NO-QUEDO" } }).catch(() => {});
+    expect(viejo.salidas[0][0]).toBe(SALIDA_LLAVES);
+    viejo.nucleo.detener();
+
+    const nuevoContenedor = nuevo({}, undefined, { puente });
+    await nuevoContenedor.nucleo.arrancar();
+    expect(nuevoContenedor.nucleo.estado.credencialesVenianDeAlmacen).toBe(true);
+    expect(nuevoContenedor.sock.config.auth.creds.me).toMatchObject({ id: YO.id });
+    // lo de memoria que no se guardó NO vuelve: manda lo guardado
+    expect(await nuevoContenedor.sock.config.auth.keys.get("session", ["50760261919.0"])).toEqual({ "50760261919.0": "SESION-BUENA" });
+    nuevoContenedor.sock.conexion({ connection: "open" });
+    expect(nuevoContenedor.qr.toDataURL).not.toHaveBeenCalled();
+    expect((await get(nuevoContenedor, "/estado")).cuerpo.qr.generados).toBe(0);
+  });
+});
+
+describe("envío dudoso: salió, pero sus llaves no se guardaron", () => {
+  it("/enviar contesta 502 con dudoso:true y el id (Juan NO lo repite); lo cuenta en /estado", async () => {
+    const m = nuevo();
+    const sock = await conectado(m);
+    const original = sock.sendMessage.bind(sock);
+    sock.sendMessage = async (jid: string, contenido: any, opciones: any) => {
+      const r = await original(jid, contenido, opciones);
+      // Baileys guarda las llaves del mensaje DESPUÉS de mandarlo: aquí ese guardado falla y lanza.
+      m.puente.fallar(ESPERAS_ESCRITURA_MS.length, 503);
+      await sock.config.auth.keys.set({ session: { "50760261919.0": "S" } });
+      return r;
+    };
+    const r = await post(m, "/enviar", { para: "60261919", chunks: ["hola", "segunda"] });
+    expect(r.status).toBe(502);
+    expect(r.cuerpo).toMatchObject({ ok: false, dudoso: true, ids: [], parcial: false });
+    expect(typeof r.cuerpo.id_dudoso).toBe("string");
+    expect(sock.enviados).toHaveLength(1); // salió el primero, y nada más
+    expect(m.nucleo.estado.enviosDudosos).toBe(1);
+    expect(m.salidas.map(([c]) => c)).toEqual([SALIDA_LLAVES]);
+  });
+});
+
+describe("mensajes ilegibles (lo que llega y no se puede abrir)", () => {
+  const ilegible = (id: string, extra: Record<string, unknown> = {}) => ({
+    key: { remoteJid: CLIENTE, fromMe: false, id },
+    messageStubType: STUB_CIPHERTEXT,
+    messageStubParameters: ["Bad MAC"],
+    messageTimestamp: Math.floor(Date.now() / 1000),
+    ...extra,
+  });
+
+  it("el stub CIPHERTEXT se cuenta, no se entrega a Juan, y se le avisa al Worker (POST /puente/ilegibles)", async () => {
+    const m = nuevo();
+    const sock = await conectado(m);
+    sock.upsert([ilegible("C1"), ilegible("C2")]);
+    await asentar();
+    expect(m.puente.entrantes).toHaveLength(0);
+    expect(m.nucleo.estado.mensajesIlegibles).toBe(2);
+    expect(m.nucleo.estado.ignorados.ilegible).toBe(2);
+    const avisos = m.puente.llamadas.filter((l) => l.ruta === "/puente/ilegibles");
+    expect(avisos.reduce((t, a) => t + a.cuerpo.n, 0)).toBe(2);
+    const e = (await get(m, "/estado")).cuerpo;
+    expect(e.metricas.mensajes).toMatchObject({ ilegibles: 2, ilegiblesEnLaVentana: 2 });
+    expect(e.metricas.mensajes.ultimoIlegibleEn).toEqual(expect.any(String));
+  });
+
+  it("también los que Baileys rechaza sin entregar (solo queda su «failed to decrypt message»); una vez por id", async () => {
+    const m = nuevo();
+    const sock = await conectado(m);
+    const llave = { remoteJid: CLIENTE, fromMe: false, id: "C9" };
+    sock.config.logger.error({ key: llave, err: new Error("Key used already or never filled") }, REGISTRO_DE_FALLO_AL_DESCIFRAR);
+    sock.upsert([ilegible("C9")]); // el mismo mensaje, por las dos vías
+    await asentar();
+    expect(m.nucleo.estado.mensajesIlegibles).toBe(1);
+    // ni lo de grupos ni lo propio
+    sock.config.logger.error({ key: { remoteJid: "120363025246125486@g.us", id: "G1" } }, REGISTRO_DE_FALLO_AL_DESCIFRAR);
+    sock.config.logger.error({ key: { remoteJid: CLIENTE, fromMe: true, id: "P1" } }, REGISTRO_DE_FALLO_AL_DESCIFRAR);
+    expect(m.nucleo.estado.mensajesIlegibles).toBe(1);
+  });
+
+  it("la caché de llaves de Baileys recibe el mismo logger (también cuenta)", async () => {
+    const m = nuevo();
+    const cache = vi.fn((keys: any) => keys);
+    (m.baileys as any).makeCacheableSignalKeyStore = cache;
+    await m.nucleo.arrancar();
+    expect(cache).toHaveBeenCalledWith(expect.anything(), m.sock.config.logger);
+  });
+});
+
+describe("memoria: reinicio ordenado antes del 137", () => {
+  const medidorCon = (rss: { mb: number }, limiteMB: number | null) => ({
+    muestrear: vi.fn(),
+    leer: () => ({ memoria: { rssMB: rss.mb, heapUsadoMB: 10, limiteMB }, cpu: {}, bucle: {}, sistema: null }),
+  });
+  const alto = (limite: number) => Math.ceil(limite * MEMORIA_UMBRAL_FRACCION);
+
+  it(`${MEMORIA_MUESTRAS_ALTAS} muestras seguidas sobre el umbral: sale con SALIDA_MEMORIA`, async () => {
+    const rss = { mb: alto(256) };
+    const m = nuevo({}, undefined, { medidor: medidorCon(rss, 256) });
+    await conectado(m);
+    for (let i = 1; i < MEMORIA_MUESTRAS_ALTAS; i++) m.nucleo.vigilar();
+    expect(m.salidas).toEqual([]);
+    m.nucleo.vigilar();
+    expect(m.salidas).toEqual([[SALIDA_MEMORIA, expect.stringContaining("memoria")]]);
+  });
+
+  it("una muestra baja en medio reinicia la cuenta (un pico suelto no reinicia nada)", async () => {
+    const rss = { mb: alto(256) };
+    const m = nuevo({}, undefined, { medidor: medidorCon(rss, 256) });
+    await conectado(m);
+    for (let i = 0; i < MEMORIA_MUESTRAS_ALTAS * 3; i++) {
+      rss.mb = i % MEMORIA_MUESTRAS_ALTAS === 0 ? 50 : alto(256);
+      m.nucleo.vigilar();
+    }
+    expect(m.salidas).toEqual([]);
+  });
+
+  it("sin tope conocido (ni cgroup ni memoria de la máquina) no hace nada", async () => {
+    const m = nuevo({}, undefined, { medidor: medidorCon({ mb: 10_000 }, null) });
+    await conectado(m);
+    for (let i = 0; i < 5; i++) m.nucleo.vigilar();
+    expect(m.salidas).toEqual([]);
+  });
+
+  it("espera a que termine el envío en curso (y no acepta otros mientras)", async () => {
+    vi.useFakeTimers();
+    const rss = { mb: alto(256) };
+    const m = nuevo({}, undefined, { medidor: medidorCon(rss, 256) });
+    const sock = await conectado(m);
+    let soltar!: () => void;
+    const original = sock.sendMessage.bind(sock);
+    sock.sendMessage = async (...a: [string, any, any]) => {
+      await new Promise<void>((r) => (soltar = r));
+      return original(...a);
+    };
+    const envio = post(m, "/enviar", { para: "60261919", chunks: ["hola"] });
+    await vi.advanceTimersByTimeAsync(10_000);
+    for (let i = 0; i < MEMORIA_MUESTRAS_ALTAS; i++) m.nucleo.vigilar();
+    expect(m.salidas).toEqual([]); // hay un envío a medias
+    expect((await post(m, "/enviar", { para: "60261919", chunks: ["otro"] })).status).toBe(503);
+    soltar();
+    expect((await envio).status).toBe(200);
+    await asentar();
+    expect(m.salidas.map(([c]) => c)).toEqual([SALIDA_MEMORIA]);
+  });
+
+  it(`pero no espera para siempre: a los ${SALIDA_ESPERA_MAX_MS / 60_000} min sale igual`, async () => {
+    vi.useFakeTimers();
+    const m = nuevo({}, undefined, { medidor: medidorCon({ mb: alto(256) }, 256) });
+    const sock = await conectado(m);
+    sock.sendMessage = () => new Promise(() => {}); // un envío colgado
+    void post(m, "/enviar", { para: "60261919", chunks: ["hola"] });
+    await vi.advanceTimersByTimeAsync(10_000);
+    for (let i = 0; i < MEMORIA_MUESTRAS_ALTAS; i++) m.nucleo.vigilar();
+    expect(m.salidas).toEqual([]);
+    await vi.advanceTimersByTimeAsync(SALIDA_ESPERA_MAX_MS);
+    m.nucleo.vigilar();
+    expect(m.salidas.map(([c]) => c)).toEqual([SALIDA_MEMORIA]);
+  });
+});
+
+describe("cerrar con orden (SIGTERM y salidas propias)", () => {
+  it("espera a que se guarde la escritura en camino antes de dejar salir", async () => {
+    const m = nuevo();
+    const sock = await conectado(m);
+    const soltar = m.puente.demorar("/puente/kv-lote", "POST");
+    const guardado = sock.config.auth.keys.set({ session: { "50760261919.0": "S" } });
+    let termino: boolean | null = null;
+    const cierre = m.nucleo.cerrarConOrden(5_000).then((r: boolean) => (termino = r));
+    await asentar();
+    expect(termino).toBeNull(); // todavía viaja
+    soltar();
+    await guardado;
+    await cierre;
+    expect(termino).toBe(true);
+    expect(m.puente.kv.has("session-50760261919.0")).toBe(true);
+    expect(sock.ended).toBe(true);
+  });
+
+  it("si la escritura no termina, se rinde al tope (false) y no se queda colgado", async () => {
+    vi.useFakeTimers();
+    const m = nuevo();
+    const sock = await conectado(m);
+    m.puente.demorar("/puente/kv-lote", "POST"); // jamás se suelta
+    void sock.config.auth.keys.set({ session: { "50760261919.0": "S" } });
+    const cierre = m.nucleo.cerrarConOrden(1_000);
+    await vi.advanceTimersByTimeAsync(1_001);
+    expect(await cierre).toBe(false);
   });
 });

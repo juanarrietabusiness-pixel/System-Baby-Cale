@@ -407,9 +407,16 @@ Ejemplos: «¿cuánto se facturó el martes?» → `ventas_por_dia(dia=el martes
 
 `reporte_del_dia` le da a Gerencia las ventas de hoy como su Inicio (`ventas_de_hoy`, en «Facturado», con
 `de_un_pedido`) en lugar de «Vendido hoy», que sigue siendo la cifra de la vendedora; lo más vendido de los 30 días es
-también el del Inicio de Gerencia («Facturado»). Si hubo envíos trae también `productos_sin_itbms` y `envios_sin_itbms`
-(el dueño, 2026-12-09: el envío es del delivery, no es venta; el Inicio muestra lo mismo debajo de la cifra, y con la
-cuenta de los envíos por pagar puesta el cuadre con Contabilidad ya no lo cuenta como diferencia). Ejemplos: «¿cómo vamos contra septiembre?» →
+también el del Inicio de Gerencia («Facturado»). **El envío va aparte** (el dueño, 2026-12-10: «que estas ventas no se
+vean infladas por lo que se paga en deliveries»): en `reporte_del_dia`, `resumen_ventas`, `ventas_por_dia` y
+`comparar_ventas` las ventas (`ventas_sin_itbms`, el ITBMS, el total, el ticket y lo de cada vendedora) ya **no llevan
+el envío**; si hubo, sale aparte en `envios_sin_itbms` (y, por factura o pedido de `ventas_por_dia`, `envio_sin_itbms`
+y `la_clienta_paga_con_itbms`; en `comparar_ventas`, la fila «Envíos (del motorizado)»). Lo cobrado sigue siendo todo
+el dinero que entró, envíos incluidos: `envios_en_lo_cobrado_con_itbms` dice cuánto fue envío cuando la factura se pagó
+completa, y `abonos_con_envio_sin_separar` cuenta los abonos que no se reparten a ojo. Mientras la cuenta de los envíos
+del motorizado esté vacía, Contabilidad (`reporte_contable`, `comparar_periodos`) los sigue sumando a las ventas;
+`envios_que_contabilidad_suma_a_ventas` lo dice. El Inicio, Por día, Comparar, Estadísticas y «Ventas de hoy» de
+Telegram muestran lo mismo. Ejemplos: «¿cómo vamos contra septiembre?» →
 `comparar_ventas(comparacion=mes, b=septiembre)`; «¿cómo va Ana este mes?» →
 `comparar_ventas(comparacion=mes_a_la_fecha, vendedora=Ana)`.
 

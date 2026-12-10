@@ -39,6 +39,8 @@ PARAM_CANTIDAD = {'type': 'number', 'description': 'Cantidad. Por defecto 1.'}
 PARAM_PRECIO = {'type': 'number',
                 'description': 'Precio unitario sin ITBMS (se suma el 7 %). Si no lo das, se usa el precio de lista.'}
 ESTADOS = {'cotizacion': ['draft', 'sent'], 'confirmada': ['sale'], 'cancelada': ['cancel']}
+# El envío va aparte de las ventas (el dueño, 2026-12-10): lo que se le dice a quien pregunta.
+NOTA_ENVIOS = 'Las ventas no llevan el envío: es del motorizado y va aparte.'
 
 
 class BrianHerramientasVentas(models.AbstractModel):
@@ -122,31 +124,18 @@ class BrianHerramientasVentas(models.AbstractModel):
 
     @herramienta(
         nombre='reporte_del_dia',
-        descripcion='Cómo va el día, como el tablero Inicio: vendido hoy (Gerencia: lo facturado, como '
-                    'Contabilidad; sin ITBMS, con el ITBMS y el total aparte; la ganancia solo a Gerencia), cobrado '
-                    'por forma de pago, cotizaciones, por cobrar, entregas y lo más vendido.',
+        descripcion='Cómo va el día, como el Inicio: vendido hoy (Gerencia: lo facturado; sin ITBMS ni envío, con '
+                    'ITBMS, total y envío del motorizado aparte; la ganancia solo a Gerencia), cobrado por forma de '
+                    'pago, cotizaciones, por cobrar, entregas y lo más vendido.',
         nivel='lectura', categoria='ventas', grupos=VENDEDOR,
         ejemplos=['¿cómo vamos hoy?', 'reporte del día', '¿cuánto se ha vendido hoy?'],
     )
     def _h_reporte_del_dia(self):
         datos = self.env['dcasa.tablero'].obtener_datos()
-        cifras = []
         panel = datos['ventas'] if datos['permisos']['completo'] else None
-        for cifra in datos['cifras']:
-            if panel and cifra['clave'] == 'ventas_hoy':
-                continue      # el Inicio de Gerencia no la muestra: cuenta con el interruptor (abajo, «ventas_de_hoy»)
-            valor = c.moneda(cifra['valor']) if cifra['formato'] == 'moneda' else cifra['valor']
-            fila = {'titulo': cifra['titulo'], 'valor': valor}
-            if cifra.get('nota'):
-                fila['nota'] = cifra['nota']
-            if cifra.get('itbms') is not None:
-                fila['itbms'] = c.moneda(cifra['itbms'])
-                fila['total_con_itbms'] = c.moneda(cifra['total_con_itbms'])
-            if cifra.get('detalle_moneda') is not None:
-                fila['detalle'] = f'por {c.moneda(cifra["detalle_moneda"])} con ITBMS'
-            elif cifra.get('detalle'):
-                fila['detalle'] = cifra['detalle']
-            cifras.append(fila)
+        # El Inicio de Gerencia no muestra «Vendido hoy»: cuenta con el interruptor (abajo, «ventas_de_hoy»).
+        cifras = [self._b_cifra_del_inicio(cifra) for cifra in datos['cifras']
+                  if not (panel and cifra['clave'] == 'ventas_hoy')]
         respuesta = {
             'fecha': c.fecha(self._b_hoy()),
             'cifras': cifras,
@@ -155,6 +144,7 @@ class BrianHerramientasVentas(models.AbstractModel):
         }
         if datos['cobros']:
             respuesta['total_cobrado_con_itbms'] = c.moneda(datos['total_cobrado'])
+            self._b_envios_cobrados(respuesta, datos.get('envios_cobrados'))
         if panel:
             actual = panel['actual']
             respuesta['ventas_de_hoy'] = {
@@ -165,9 +155,12 @@ class BrianHerramientasVentas(models.AbstractModel):
                 'total_con_itbms': c.moneda(actual['total']),
             }
             if actual.get('envios'):
-                # El envío es del delivery, no es venta (el dueño, 2026-12-09): lo vendido de verdad son los productos.
-                respuesta['ventas_de_hoy']['productos_sin_itbms'] = c.moneda(actual['productos'])
+                # El envío es del motorizado, no es venta (el dueño, 2026-12-10): las ventas ya no lo llevan.
                 respuesta['ventas_de_hoy']['envios_sin_itbms'] = c.moneda(actual['envios'])
+                respuesta['ventas_de_hoy']['nota_envios'] = NOTA_ENVIOS
+            if panel.get('envios_en_contabilidad'):
+                respuesta['ventas_de_hoy']['envios_que_contabilidad_suma_a_ventas'] = c.moneda(
+                    panel['envios_en_contabilidad'])
             if panel['base'] == BASE_FACTURADO:
                 respuesta['ventas_de_hoy']['de_un_pedido'] = self._b_de_un_pedido(actual)
             if actual.get('notas'):
@@ -176,6 +169,37 @@ class BrianHerramientasVentas(models.AbstractModel):
         if ganancia:
             respuesta['ganancia_de_hoy_sin_itbms'] = self._b_ganancia(ganancia)
         return respuesta
+
+    @staticmethod
+    def _b_cifra_del_inicio(cifra):
+        """Una cifra del Inicio como la lee Brian: el valor, su nota, el ITBMS y el total, el envío aparte (si hubo) y
+        el detalle."""
+        valor = c.moneda(cifra['valor']) if cifra['formato'] == 'moneda' else cifra['valor']
+        fila = {'titulo': cifra['titulo'], 'valor': valor}
+        if cifra.get('nota'):
+            fila['nota'] = cifra['nota']
+        if cifra.get('itbms') is not None:
+            fila['itbms'] = c.moneda(cifra['itbms'])
+            fila['total_con_itbms'] = c.moneda(cifra['total_con_itbms'])
+        if cifra.get('envios'):
+            fila['envios_sin_itbms'] = c.moneda(cifra['envios'])
+            fila['nota_envios'] = NOTA_ENVIOS
+        if cifra.get('detalle_moneda') is not None:
+            fila['detalle'] = f'por {c.moneda(cifra["detalle_moneda"])} con ITBMS'
+        elif cifra.get('detalle'):
+            fila['detalle'] = cifra['detalle']
+        return fila
+
+    @staticmethod
+    def _b_envios_cobrados(respuesta, envios):
+        """Cuánto de lo cobrado fue envío del motorizado (``_envios_cobrados`` del Inicio), solo cuando se sabe."""
+        if not envios:
+            return
+        if envios['monto']:
+            respuesta['envios_en_lo_cobrado_con_itbms'] = c.moneda(envios['monto'])
+        if envios['sin_separar']:
+            respuesta['abonos_con_envio_sin_separar'] = (
+                f'{envios["sin_separar"]} abono(s) de facturas con envío: no se sabe cuánto de eso es envío.')
 
     @api.model
     def _b_ganancia(self, ganancia):
@@ -241,9 +265,9 @@ class BrianHerramientasVentas(models.AbstractModel):
 
     @herramienta(
         nombre='resumen_ventas',
-        descripcion='Ventas de un periodo: n.º, sin ITBMS (ITBMS y total aparte), ticket promedio, '
+        descripcion='Ventas de un periodo: n.º, sin ITBMS ni envío (ITBMS, total y envío aparte), ticket, '
                     'unidades por tipo, por vendedora, más vendidos y (Gerencia) ganancia. Gerencia cuenta facturas '
-                    '(facturado, con_abonos o completadas) y elige vendedora; quien vende, solo lo suyo.',
+                    '(facturado, con_abonos o completadas) y elige vendedora; quien vende, lo suyo.',
         parametros={'periodo': c.PARAM_PERIODO, 'desde': c.PARAM_DESDE, 'hasta': c.PARAM_HASTA,
                     'base': PARAM_BASE, 'vendedora': PARAM_VENDEDORA},
         nivel='lectura', categoria='ventas', grupos=VENDEDOR,
@@ -257,7 +281,8 @@ class BrianHerramientasVentas(models.AbstractModel):
         # quien vende sin controlar la tienda (la Vendedora) ve solo lo que ella vendió, facturado por completo, el día
         # de su última factura; Gerencia cuenta las facturas según el interruptor del Inicio («facturado» por defecto)
         # y puede pedir una vendedora (el servidor del Inicio rechaza una vendedora ajena a quien no es Gerencia).
-        # Criterio contable (2026-10-16): las ventas van sin ITBMS; el ITBMS y el total se dan aparte.
+        # Criterio contable (2026-10-16): las ventas van sin ITBMS; el ITBMS y el total se dan aparte. Y sin el envío
+        # (el dueño, 2026-12-10): es del motorizado; va aparte en «envios_sin_itbms».
         Tablero = self.env['dcasa.tablero']
         propio = Tablero._solo_lo_propio()
         filtro = Tablero._vendedor_pedido(self._b_vendedora(vendedora))
@@ -279,6 +304,8 @@ class BrianHerramientasVentas(models.AbstractModel):
             'ventas_sin_itbms': c.moneda(totales['sin_itbms']),
             'itbms': c.moneda(totales['itbms']),
             'total_con_itbms': c.moneda(totales['total']),
+            **({'envios_sin_itbms': c.moneda(totales['envios']), 'nota_envios': NOTA_ENVIOS}
+               if totales['envios'] else {}),
             # El mismo ticket del Inicio y de Comparar (``_ticket_promedio``); sin ventas, «—».
             'ticket_promedio_sin_itbms': '—' if totales['ticket'] is None else c.moneda(totales['ticket']),
             'por_vendedor_sin_itbms': [{'vendedor': n, 'total': c.moneda(m)}
@@ -330,9 +357,9 @@ class BrianHerramientasVentas(models.AbstractModel):
 
     @herramienta(
         nombre='comparar_ventas',
-        descripcion='Compara ventas como «Comparar» del Inicio de Gerencia (mismas cifras): ventas, ganancia, margen, '
-                    'n.º de ventas, ticket promedio, cobrado y, con abonos, falta por cobrar. Si A termina hoy, hoy '
-                    'va hasta la hora actual y el otro día hasta la misma hora.',
+        descripcion='Compara ventas como «Comparar» del Inicio de Gerencia: ventas (sin envío), envíos aparte, '
+                    'ganancia, margen, n.º de ventas, ticket, cobrado y, con abonos, falta por cobrar. Si A termina '
+                    'hoy, hoy va hasta la hora actual y el otro día hasta la misma hora.',
         parametros={
             'comparacion': {
                 'type': 'string', 'enum': list(COMPARACIONES),

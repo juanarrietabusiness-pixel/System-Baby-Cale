@@ -230,6 +230,7 @@ class DcasaTablero(models.AbstractModel):
             'cifras': [],
             'cobros': [],
             'total_cobrado': 0.0,
+            'envios_cobrados': None,
             'semana': [],
             'top': [],
             'ventas': None,
@@ -377,6 +378,7 @@ class DcasaTablero(models.AbstractModel):
         filas = None
         if base == BASE_VENDIDO:
             medida.pop('pedidos')
+            medida.pop('montos')
             accion = _accion(nombre, 'sale.order',
                              self.env['sale.order']._dcasa_dominio_vendido(desde=d0, hasta=d1, vendedor=filtro))
         else:
@@ -387,7 +389,10 @@ class DcasaTablero(models.AbstractModel):
             'vendedor': None if propio else filtro,
             # En qué se aparta de las «Ventas» de Contabilidad (quien controla y ve la contabilidad; todo el equipo). En
             # «Facturado» es lo mismo: solo saldría si algo que no es una factura de cliente tocara los ingresos.
-            'cuadre': None if (propio or filtro) else self._cuadre_con_contabilidad(d0, d1, medida['sin_itbms'], filas),
+            'cuadre': None if (propio or filtro) else self._cuadre_con_contabilidad(d0, d1, filas),
+            # El envío que Contabilidad todavía cuenta como venta (la cuenta de los envíos del motorizado vacía): aquí
+            # va aparte, allá suma. Para que la diferencia no confunda. ``None`` si no hay o quien mira no lo ve.
+            'envios_en_contabilidad': None if (propio or filtro) else self._envios_en_contabilidad(filas),
             'periodo': rango['periodo'], 'etiqueta': rango['etiqueta'],
             'desde': str(d0), 'hasta': str(d1),
             'actual': medida,
@@ -407,12 +412,14 @@ class DcasaTablero(models.AbstractModel):
         return {**_accion(nombre, 'account.move', [('id', 'in', sorted(set(ids)))]),
                 'vista_lista': vista.id if vista else False}
 
-    def _cuadre_con_contabilidad(self, d0, d1, sin_itbms, filas):
+    def _cuadre_con_contabilidad(self, d0, d1, filas):
         """En qué se aparta lo que cuenta el Inicio de las «Ventas» de Contabilidad para esas fechas, y qué documentos
         lo explican (capturas de la dueña, 2026-10-16: $1,301.04 en el Inicio contra $1,522.42 en Contabilidad).
 
         Contabilidad suma los **apuntes de ingresos** con fecha en el periodo; el Inicio, las facturas que dice el
-        interruptor (``filas``: cada una con lo que suma aquí, sin ITBMS, y las notas de crédito en negativo). Se
+        interruptor (``filas``: cada una con lo que suma aquí, sin ITBMS, y las notas de crédito en negativo). El envío,
+        que el Inicio pone aparte (el dueño, 2026-12-10), se compara con lo que hace Contabilidad: si lo manda a la
+        cuenta de los envíos del motorizado no es ingreso; si no, sí (``_envios_en_contabilidad`` lo dice aparte). Se
         comparan documento por documento: lo que Contabilidad le cuenta a cada asiento en esas fechas contra lo que el
         Inicio le cuenta a la misma factura. Los que no coinciden explican la diferencia, y su suma es exactamente esa
         diferencia:
@@ -434,12 +441,13 @@ class DcasaTablero(models.AbstractModel):
         contables = round(sum(de_contabilidad.values()), 2)
         # Lo que la factura cobra pero no es ingreso (el envío, con su cuenta de pasivo puesta) no es diferencia.
         fuera = self._fuera_de_ingresos([fila['id'] for fila in filas])
-        diferencia = round(contables - (sin_itbms - sum(fuera.get(fila['id'], 0.0) for fila in filas)), 2)
-        if abs(diferencia) < 0.01:
-            return None
         del_inicio = {}
         for fila in filas:
-            del_inicio[fila['id']] = del_inicio.get(fila['id'], 0.0) + fila['sin_itbms'] - fuera.get(fila['id'], 0.0)
+            del_inicio[fila['id']] = (del_inicio.get(fila['id'], 0.0) + fila['factura_sin_itbms']
+                                      - fuera.get(fila['id'], 0.0))
+        diferencia = round(contables - sum(del_inicio.values()), 2)
+        if abs(diferencia) < 0.01:
+            return None
         explican = sorted(asiento for asiento in set(de_contabilidad) | set(del_inicio)
                           if abs(de_contabilidad.get(asiento, 0.0) - del_inicio.get(asiento, 0.0)) >= 0.005)
         return {
@@ -448,6 +456,16 @@ class DcasaTablero(models.AbstractModel):
             'cuantas': len(explican),
             'accion': self._accion_de_facturas('Facturas que explican la diferencia con Contabilidad', explican),
         }
+
+    def _envios_en_contabilidad(self, filas):
+        """El envío de esas facturas que Contabilidad cuenta como venta (sin ITBMS): el que no fue a la cuenta de los
+        envíos del motorizado (``_fuera_de_ingresos``), porque esa cuenta está vacía o la factura es de antes. El Inicio
+        lo pone aparte; allá suma a las «Ventas». ``None`` si no hay o si quien mira no ve la contabilidad."""
+        if not filas or not self._puede('account.move.line'):
+            return None
+        fuera = self._fuera_de_ingresos([fila['id'] for fila in filas])
+        monto = self.env.company.currency_id.round(sum(fila['envio'] for fila in filas) - sum(fuera.values()))
+        return monto or None
 
     # ------------------------------------------------------------------
     # Cotizaciones abiertas y entregas pendientes: las dos listas lado a lado
@@ -491,8 +509,8 @@ class DcasaTablero(models.AbstractModel):
         }
 
     def _cifras_de_ventas(self, datos, hoy, propio=False):
-        """Las cifras de ventas, cada una con la lista que la explica. El valor es **sin ITBMS**; el ITBMS y el total
-        van aparte en la misma cifra.
+        """Las cifras de ventas, cada una con la lista que la explica. El valor es **sin ITBMS** y **sin el envío**; el
+        ITBMS y el total van aparte en la misma cifra, y el envío en ``envios`` (sin ITBMS; el dueño, 2026-12-10).
 
         * ``propio`` (la vendedora): «Vendido hoy» son sus pedidos facturados por completo, el día de su última
           factura (``_dcasa_dominio_vendido``), y «Mis cotizaciones». Nada de la tienda. No cambió.
@@ -504,12 +522,16 @@ class DcasaTablero(models.AbstractModel):
         abiertas = [('state', 'in', ('draft', 'sent')), ('website_id', '=', False)]
         if propio:
             vendido = Order._dcasa_dominio_vendido(desde=hoy, hasta=hoy, vendedor=self.env.uid)
-            ventas = Order.search_read(vendido, ['amount_untaxed', 'amount_tax', 'amount_total'])
-            cuantas = len(ventas)
+            montos = self._montos_de_pedidos(
+                Order.search_fetch(vendido, ['amount_untaxed', 'amount_tax', 'amount_total'])).values()
+            cuantas = len(montos)
+            redondear = self.env.company.currency_id.round
             datos['cifras'].append({
                 'clave': 'ventas_hoy', 'titulo': 'Vendido hoy', 'formato': 'moneda', 'nota': 'sin ITBMS',
-                'valor': sum(v['amount_untaxed'] for v in ventas), 'itbms': sum(v['amount_tax'] for v in ventas),
-                'total_con_itbms': sum(v['amount_total'] for v in ventas),
+                'valor': redondear(sum(m['sin_itbms'] for m in montos)),
+                'itbms': redondear(sum(m['itbms'] for m in montos)),
+                'total_con_itbms': redondear(sum(m['total'] for m in montos)),
+                'envios': redondear(sum(m['envio'] for m in montos)),
                 'detalle': f'{cuantas} venta' + (' tuya' if cuantas == 1 else 's tuyas'),
                 'accion': _accion('Ventas de hoy', 'sale.order', vendido),
             })
@@ -527,6 +549,7 @@ class DcasaTablero(models.AbstractModel):
             'valor': redondear(sum(f['sin_itbms'] for f in de_hoy)),
             'itbms': redondear(sum(f['itbms'] for f in de_hoy)),
             'total_con_itbms': redondear(sum(f['total'] for f in de_hoy)),
+            'envios': redondear(sum(f['envio'] for f in de_hoy)),
             'detalle': f'{cuantas} factura' + ('' if cuantas == 1 else 's'),
             'accion': self._accion_de_facturas('Facturado hoy', [fila['id'] for fila in de_hoy]),
         })
@@ -558,9 +581,9 @@ class DcasaTablero(models.AbstractModel):
         }
 
     def _semana_y_top(self, hoy, filas):
-        """Las barras de los últimos 7 días (sin ITBMS, con el total con ITBMS al lado) y lo más vendido de los últimos
-        30 días, de las mismas ``filas`` de facturas (la base del interruptor). Las notas de crédito restan, también
-        unidades."""
+        """Las barras de los últimos 7 días (sin ITBMS y sin el envío, con el total con ITBMS al lado) y lo más vendido
+        de los últimos 30 días, de las mismas ``filas`` de facturas (la base del interruptor). Las notas de crédito
+        restan, también unidades."""
         por_dia = {}
         for fila in filas:
             sin_itbms, total = por_dia.get(fila['dia'], (0.0, 0.0))
@@ -598,13 +621,15 @@ class DcasaTablero(models.AbstractModel):
         return {'base': base, 'vendedor': vendedor, 'semana': semana, 'top': top}
 
     def _cobros_de_hoy(self, datos, hoy):
-        """Lo cobrado hoy por forma de pago (con ITBMS: es el dinero que entró). Va en «Caja de hoy»."""
+        """Lo cobrado hoy por forma de pago (con ITBMS: es el dinero que entró, envíos incluidos). Va en «Caja de hoy»,
+        con cuánto de eso fue envío del motorizado cuando se sabe (``_envios_cobrados``)."""
         dominio = self._dominio_de_cobros(hoy, hoy)
         grupos = self.env['account.payment']._read_group(dominio, ['journal_id'], ['amount:sum'])
         for diario, monto in grupos:
             if diario:
                 datos['cobros'].append({'clave': diario.id, 'forma': diario.display_name, 'monto': monto})
         datos['total_cobrado'] = sum(c['monto'] for c in datos['cobros'])
+        datos['envios_cobrados'] = self._envios_cobrados(hoy, hoy)
         datos['accion_cobros'] = _accion('Cobros de hoy', 'account.payment', dominio)
 
     def _por_cobrar(self, datos):

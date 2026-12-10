@@ -17,6 +17,7 @@ import {
   type Veredicto,
 } from "./comun";
 import { alarmasNuevas, normalizarAlarmas, type EstadoAlarmas } from "./alarmas";
+import { normalizarSordera, sorderaNueva, type EstadoSordera } from "./sordera";
 
 /** Lo último que el contenedor dijo de su memoria y su procesador (sobrevive a su muerte). */
 export interface UltimasMetricas {
@@ -78,6 +79,14 @@ export interface Diario {
   ultimaCopiaEn: number | null;
   ultimaCopiaR2: string | null;
   ultimoFalloDeCopia: string | null;
+  /**
+   * Las veces que el contenedor se apagó A PROPÓSITO (contenedor/lib/salida.mjs: llaves sin guardar, memoria alta) y
+   * la última. No son caídas: el propio puente decidió reiniciarse porque seguir era peor.
+   */
+  salidasPropias: number;
+  ultimaSalidaPropia: { codigo: number; motivo: string; en: string } | null;
+  /** El detector de «conectado pero sordo» (src/sordera.ts). */
+  sordera: EstadoSordera;
 }
 
 export function diarioNuevo(ahora = new Date()): Diario {
@@ -108,6 +117,9 @@ export function diarioNuevo(ahora = new Date()): Diario {
     ultimaCopiaEn: null,
     ultimaCopiaR2: null,
     ultimoFalloDeCopia: null,
+    salidasPropias: 0,
+    ultimaSalidaPropia: null,
+    sordera: sorderaNueva(),
   };
 }
 
@@ -120,6 +132,8 @@ export function normalizarDiario(guardado: Partial<Diario> | undefined | null, a
   if (!guardado) return base;
   const d = { ...base, ...guardado };
   d.alarmas = normalizarAlarmas(guardado.alarmas);
+  d.sordera = normalizarSordera(guardado.sordera);
+  if (typeof d.salidasPropias !== "number" || !Number.isFinite(d.salidasPropias)) d.salidasPropias = 0;
   if (!Array.isArray(d.arranquesRecientes)) d.arranquesRecientes = [];
   return d;
 }

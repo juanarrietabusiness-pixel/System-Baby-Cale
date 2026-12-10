@@ -24,15 +24,23 @@ import { esperaEntreBurbujas, pausaMedio, pausaPensar, tiempoEscribiendo } from 
  *   azar: () => number,
  *   ultimoEntrante?: { key: any } | null,
  *   alEnviar?: (id: string, contenido: any) => void,
+ *   fallosDeLlaves?: () => number,
  * }} Peticion
+ *
+ * `fallosDeLlaves`: cuántos lotes de llaves no se pudieron guardar hasta ahora (lib/auth-remoto.mjs). Sirve para el
+ * envío DUDOSO (2026-12-10): Baileys cifra, manda el mensaje a WhatsApp y recién DESPUÉS guarda las llaves que usó
+ * (todo dentro de una «transacción» de su almacén). Si lo que falla es ese guardado, `sendMessage` lanza con el mensaje
+ * ya entregado. Decir «falló» ahí hace que Juan lo reintente y la clienta lo reciba dos, tres, seis veces.
  */
 
 /**
  * Manda todo, en orden. Si algo falla a mitad, devuelve lo que SÍ salió (ids)
- * para que quien llama no repita lo ya enviado.
+ * para que quien llama no repita lo ya enviado. Y si el que falló probablemente
+ * salió igual (falló el guardado de sus llaves, no el envío), lo dice en `dudoso`
+ * (su id): ése NO se debe reintentar.
  *
  * @param {Peticion} p
- * @returns {Promise<{ ok: boolean, ids: string[], enviados: { chunks: number, medios: number }, error?: string }>}
+ * @returns {Promise<{ ok: boolean, ids: string[], enviados: { chunks: number, medios: number }, error?: string, dudoso?: string }>}
  */
 export async function enviarSecuencia(p) {
   const { sock, jid, ritmo, dormir, azar } = p;
@@ -61,6 +69,9 @@ export async function enviarSecuencia(p) {
     }
   };
 
+  /** El id del mensaje que se está entregando a Baileys ahora mismo, y cuántos lotes de llaves habían fallado antes. */
+  let enVuelo = /** @type {string | null} */ (null);
+  let fallosAntes = 0;
   try {
     for (const [k, item] of items.entries()) {
       if (k === 0) {
@@ -92,7 +103,10 @@ export async function enviarSecuencia(p) {
       // este mensaje de una respuesta escrita por una persona desde el teléfono.
       const messageId = p.generarId(sock.user?.id);
       p.registro.anotar(messageId);
+      enVuelo = messageId;
+      fallosAntes = p.fallosDeLlaves?.() ?? 0;
       await sock.sendMessage(jid, contenido, { messageId });
+      enVuelo = null;
       ids.push(messageId);
       if (item.clase === "texto") enviados.chunks += 1;
       else enviados.medios += 1;
@@ -100,6 +114,8 @@ export async function enviarSecuencia(p) {
     }
     return { ok: true, ids, enviados };
   } catch (e) {
-    return { ok: false, ids, enviados, error: e instanceof Error ? e.message : String(e) };
+    // Falló el guardado de llaves mientras salía este mensaje: WhatsApp ya lo tiene, casi seguro.
+    const dudoso = enVuelo !== null && (p.fallosDeLlaves?.() ?? 0) > fallosAntes ? enVuelo : null;
+    return { ok: false, ids, enviados, error: e instanceof Error ? e.message : String(e), ...(dudoso ? { dudoso } : {}) };
   }
 }

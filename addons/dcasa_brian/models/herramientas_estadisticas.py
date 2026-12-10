@@ -89,9 +89,9 @@ class BrianHerramientasEstadisticas(models.AbstractModel):
 
     @herramienta(
         nombre='ventas_por_dia',
-        descripcion='Lo vendido o facturado por día (pantalla Por día): con «dia», el total de ese día y cada factura '
-                    'o pedido; sin «dia», cada día del mes, el total, el mejor día y la comparación con el mes '
-                    'anterior. Sin ITBMS. Y lo cobrado por forma de pago (con ITBMS).',
+        descripcion='Lo vendido o facturado por día (pantalla Por día): con «dia», el total del día y cada factura o '
+                    'pedido; sin «dia», cada día del mes, el total, el mejor día y contra el mes anterior. Sin ITBMS '
+                    'ni envío (aparte). Lo cobrado por forma de pago, con ITBMS y envío.',
         parametros={
             'dia': {'type': 'string', 'description': 'Un día: «hoy», «ayer», «el martes», «el martes pasado» o '
                                                      '«20/10/2026». Vacío: el mes entero.'},
@@ -124,10 +124,14 @@ class BrianHerramientasEstadisticas(models.AbstractModel):
                 'ventas_sin_itbms': c.moneda(total['sin_itbms']),
                 'itbms': c.moneda(total['itbms']),
                 'total_con_itbms': c.moneda(total['total']),
+                **self._b_envios(total['envios']),
                 'pedidos' if pedidos else 'facturas': total['cuantas'],
                 'documentos': [{
                     'numero': fila['numero'], 'cliente': fila['cliente'], 'vendedora': fila['vendedora'],
                     'sin_itbms': c.moneda(fila['sin_itbms']), 'con_itbms': c.moneda(fila['total']),
+                    # El envío de esa venta, aparte, y lo que pagó la clienta en total (con ITBMS y envío).
+                    **({'envio_sin_itbms': c.moneda(fila['envio']),
+                        'la_clienta_paga_con_itbms': c.moneda(fila['total_con_envio'])} if fila.get('envio') else {}),
                     'estado': fila['estado'], **({'detalle': fila['detalle']} if fila['detalle'] else {}),
                 } for fila in datos['filas'][:c.MAX_FILAS]],
             }
@@ -151,10 +155,12 @@ class BrianHerramientasEstadisticas(models.AbstractModel):
             'total_sin_itbms': c.moneda(total['sin_itbms']),
             'itbms': c.moneda(total['itbms']),
             'total_con_itbms': c.moneda(total['total']),
+            **self._b_envios(total['envios']),
             'pedidos' if pedidos else 'facturas': total['cuantas'],
             'ticket_promedio_sin_itbms': '—' if total['ticket'] is None else c.moneda(total['ticket']),
             'dias': [{'dia': f'{DIAS_CORTOS[d["semana"]]} {c.fecha(d["fecha"])}', 'sin_itbms': c.moneda(d['sin_itbms']),
-                      'cuantas': d['cuantas'], **({'notas_de_credito': d['notas']} if d['notas'] else {})}
+                      'cuantas': d['cuantas'], **({'notas_de_credito': d['notas']} if d['notas'] else {}),
+                      **({'envios_sin_itbms': c.moneda(d['envios'])} if d.get('envios') else {})}
                      for d in datos['dias'] if not d['futuro'] and (d['cuantas'] or d['notas'])],
             'dias_sin_ventas': sum(1 for d in datos['dias'] if not d['futuro'] and not (d['cuantas'] or d['notas'])),
             'contra': f'{anterior["etiqueta"]}: {c.moneda(anterior["sin_itbms"])} sin ITBMS → '
@@ -173,8 +179,17 @@ class BrianHerramientasEstadisticas(models.AbstractModel):
         return respuesta
 
     @staticmethod
-    def _b_cobros_por_forma(respuesta, cobros):
-        """Lo cobrado por forma de pago (con ITBMS, de toda la tienda), si quien pregunta puede ver los cobros."""
+    def _b_envios(envios):
+        """El envío aparte (el dueño, 2026-12-10): las ventas ya no lo llevan; si hubo, se dice cuánto fue."""
+        if not envios:
+            return {}
+        return {'envios_sin_itbms': c.moneda(envios),
+                'nota_envios': 'Las ventas no llevan el envío: es del motorizado y va aparte.'}
+
+    @api.model
+    def _b_cobros_por_forma(self, respuesta, cobros):
+        """Lo cobrado por forma de pago (con ITBMS, de toda la tienda, envíos incluidos), si quien pregunta puede ver
+        los cobros; y cuánto de eso fue envío del motorizado, cuando se sabe."""
         if cobros is None:
             return
         respuesta['cobrado_con_itbms'] = c.moneda(cobros['total'])
@@ -182,7 +197,9 @@ class BrianHerramientasEstadisticas(models.AbstractModel):
             {'forma': fila['forma'], 'monto': c.moneda(fila['monto']), 'cobros': fila['cuantos']}
             for fila in cobros['filas']]
         respuesta['nota_cobrado'] = ('Lo cobrado es el dinero que entró, por forma de pago (como la Caja de hoy), de '
-                                     'toda la tienda; un abono cuenta el día que se cobró.')
+                                     'toda la tienda y con los envíos; un abono cuenta el día que se cobró.')
+        if cobros['filas']:
+            self._b_envios_cobrados(respuesta, cobros.get('envios'))
 
     @api.model
     def _b_base_por_dia(self, base):

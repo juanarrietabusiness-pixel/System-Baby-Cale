@@ -54,18 +54,27 @@ import { entregarAJuan } from "./juan";
 import { decidirPoda, PODA_AUTOMATICA_DESDE } from "./poda";
 import { armarArchivo, debeCopiar, leerArchivo, subirCopiaR2, type ArchivoDeCopia } from "./respaldo";
 import type { Env, Fallo } from "./tipos";
+import { evaluarSordera, inicioDeLaVentana, leerConfigSordera } from "./sordera";
 import { aplicarVigilancia, esperaAntesDeReiniciar, normalizarDiario, resumirEstado, type Diario, type UltimasMetricas } from "./vigilancia";
 import { validarEnviar } from "../contenedor/lib/contrato.mjs";
 import { clasificarLlaves } from "../contenedor/lib/llaves.mjs";
 import { enmascarar, resolverDestino } from "../contenedor/lib/numeros.mjs";
 import { ATRASADO_VIGENTE_MS } from "../contenedor/lib/propios.mjs";
 import { evaluarCuotas, leerRitmo } from "../contenedor/lib/ritmo.mjs";
+import { motivoDeSalida } from "../contenedor/lib/salida.mjs";
 import { parsearListaHosts } from "../contenedor/lib/urls.mjs";
 
 const PUERTO_CONTENEDOR = 8080;
 
 /** Cuántos pendientes se intentan entregar por vigilancia. */
 const PENDIENTES_POR_VIGILANCIA = 10;
+
+/**
+ * Cuántas veces puede fallar un mismo pendiente antes de que deje de tapar a los que vienen detrás (2026-12-10). Con la
+ * espera creciente (30 s, 1, 2, 4, 8 min…) son unos 15 minutos de reintentos: más que un despliegue de Juan. Y solo se
+ * aparta si mientras tanto OTRO sí entró (ver `#drenarPendientes`): con Juan caído no se aparta nada.
+ */
+export const PENDIENTE_INTENTOS_MAX = 5;
 
 const HORA_MS = 60 * 60_000;
 
@@ -115,6 +124,10 @@ export class PuenteWa extends Container<Env> {
   #drenajeProximo = 0;
   #drenajeFallos = 0;
   #ultimoMantenimiento = 0;
+  /** El arranque en curso: todos los que piden arrancar a la vez esperan ESE (ver `#arrancar()`). */
+  #arranqueEnCurso: Promise<void> | null = null;
+  /** Envíos con `id_envio` en curso: el mismo pedido que llega dos veces a la vez espera al primero. */
+  #enviosEnCurso = new Map<string, Promise<{ status: number; cuerpo: unknown }>>();
 
   constructor(ctx: DurableObject["ctx"], env: Env) {
     super(ctx, env);
@@ -215,8 +228,49 @@ export class PuenteWa extends Container<Env> {
    * un contenedor que no se cayó ni una vez. Y la cuenta de arranques contra la de latidos
    * es LA señal con la que se encontró el fallo del 17-sep: una señal que sube sola no sirve.
    */
-  async #arrancar(forzarEpocaNueva = false): Promise<void> {
+  #arrancar(forzarEpocaNueva = false): Promise<void> {
+    // Un solo arranque a la vez (2026-12-10, «conectado pero sordo»). Antes, dos pedidos casi juntos (la vigilancia y un
+    // envío, o un envío y el QR) veían los dos el contenedor apagado, subían los dos la época y el contenedor arrancaba
+    // con la PRIMERA: el Durable Object quedaba en N+1, el contenedor en N, y desde ahí TODAS sus escrituras de la sesión
+    // eran 409 mientras las lecturas pasaban. Conectado, pero guardando nada. Ahora el segundo espera al primero; y uno
+    // que pide época nueva (un reinicio a propósito) espera a que termine el que está en curso y hace el suyo.
+    const enCurso = this.#arranqueEnCurso;
+    if (enCurso && !forzarEpocaNueva) return enCurso;
+    const turno = (async () => {
+      if (enCurso) await enCurso.catch(() => {});
+      await this.#arrancarSolo(forzarEpocaNueva);
+    })();
+    this.#arranqueEnCurso = turno;
+    const soltar = () => {
+      if (this.#arranqueEnCurso === turno) this.#arranqueEnCurso = null;
+    };
+    turno.then(soltar, soltar);
+    return turno;
+  }
+
+  /**
+   * Los arranques que dispara la librería sola (`containerFetch` con el contenedor caído, también desde el /estado o el
+   * QR) pasan por el MISMO camino: época nueva y un solo arranque a la vez. Antes iban directo y podían arrancar el
+   * contenedor con la época vieja justo mientras `#arrancar()` subía la nueva.
+   */
+  override async startAndWaitForPorts(..._args: unknown[]): Promise<void> {
+    if (!this.#activo()) throw new Error("El puente está apagado (PUENTE_ACTIVO o secretos): no se arranca el contenedor.");
+    await this.#arrancar();
+  }
+
+  async #arrancarSolo(forzarEpocaNueva: boolean): Promise<void> {
     let corriendo = this.ctx.container?.running === true;
+
+    // Forzado = un contenedor NUEVO con época nueva. Quien lo pide ya lo destruyó; pero si otro arranque lo volvió a
+    // encender mientras esperaba su turno, seguiría vivo con la época vieja (y sordo para escribir). Se apaga primero.
+    if (forzarEpocaNueva && corriendo) {
+      try {
+        await this.destroy();
+      } catch {
+        /* ya estaba apagado */
+      }
+      corriendo = this.ctx.container?.running === true;
+    }
 
     // Si la dueña cambió WA_TOKEN en el panel, el contenedor vivo conserva el token viejo y todas
     // sus llamadas darían 401 (no podría ni leer su sesión). Se reconoce por la huella del token
@@ -242,7 +296,8 @@ export class PuenteWa extends Container<Env> {
     }
     this.#yaEstabaPrendido = corriendo && !forzarEpocaNueva;
     try {
-      await this.startAndWaitForPorts({ ports: PUERTO_CONTENEDOR });
+      // `super`: el de la librería (el de esta clase vuelve a pasar por `#arrancar()`).
+      await super.startAndWaitForPorts({ ports: PUERTO_CONTENEDOR });
     } finally {
       this.#yaEstabaPrendido = false;
     }
@@ -267,12 +322,20 @@ export class PuenteWa extends Container<Env> {
    */
   override async onStop({ exitCode, reason }: { exitCode: number; reason: string }): Promise<void> {
     const diario = await this.#diario();
-    diario.ultimaMuerteVista = new Date().toISOString();
-    diario.ultimaSalida = `código ${exitCode} · ${reason}`;
+    const ahora = new Date().toISOString();
+    diario.ultimaMuerteVista = ahora;
+    // 75 y 76: el contenedor se apagó A PROPÓSITO (contenedor/lib/salida.mjs). Se dice con palabras y se cuenta aparte;
+    // la vigilancia lo vuelve a levantar en ≤ 30 s con época nueva y la sesión guardada (sin QR).
+    const propia = motivoDeSalida(exitCode);
+    diario.ultimaSalida = propia ? `código ${exitCode} · ${propia}` : `código ${exitCode} · ${reason}`;
+    if (propia) {
+      diario.salidasPropias += 1;
+      diario.ultimaSalidaPropia = { codigo: exitCode, motivo: propia, en: ahora };
+    }
     await this.ctx.storage.put("diario", diario);
     const m = diario.ultimasMetricas;
     const memoria = m ? ` · última memoria ${m.rssMB ?? "?"} MB (pico ${m.rssMaximoMB ?? "?"} MB) a las ${m.en}` : "";
-    console.log(`contenedor abajo: código ${exitCode} · ${reason}${memoria}`);
+    console.log(`contenedor abajo: ${diario.ultimaSalida}${memoria}`);
   }
 
   override onError(error: unknown): unknown {
@@ -362,6 +425,20 @@ export class PuenteWa extends Container<Env> {
       );
       diario.alarmas = alarmas.estado;
       for (const a of alarmas.avisos) avisos.push(a.texto);
+      // «Conectado pero sordo» (src/sordera.ts): a cualquier hora, mire lo que mire el resto.
+      const cfgSordera = leerConfigSordera(this.env as unknown as Record<string, unknown>);
+      const desdeSordera = inicioDeLaVentana(diario.sordera, ahora, cfgSordera);
+      const sordera = evaluarSordera(
+        { ilegibles: alm.lecturaDesde(desdeSordera).ilegibles, legibles: alm.actividadDesde(desdeSordera).entrantes },
+        diario.sordera,
+        ahora,
+        cfgSordera,
+        Boolean(diario.ultimaConexionVista) || alm.hayCreds(),
+      );
+      diario.sordera = sordera.estado;
+      for (const a of sordera.avisos) avisos.push(a.texto);
+      const reiniciarPorSordera = sordera.accion === "reiniciar" && accion !== "reiniciar";
+
       const atrasados = avisoDeAtrasados(delContenedor?.ultimaReconexion, diario.atrasadosAvisadosDe, Math.round(ATRASADO_VIGENTE_MS / 60_000));
       if (atrasados) {
         avisos.push(atrasados.texto);
@@ -413,6 +490,16 @@ export class PuenteWa extends Container<Env> {
           await this.destroy();
         } catch {
           /* destruir algo que ya no existe no es un error que valga propagar */
+        }
+        await this.#arrancar(true);
+      } else if (reiniciarPorSordera) {
+        // Sordo: lo que tiene en memoria ya no coincide con lo guardado. Reiniciar con época nueva lo obliga a releer la
+        // sesión guardada (no hace falta QR). Una sola vez: si después sigue sordo, se avisa (src/sordera.ts).
+        console.log(`conectado pero sin poder abrir los mensajes: se reinicia el contenedor (reinicio por sordera n.º ${diario.sordera.reinicios})`);
+        try {
+          await this.destroy();
+        } catch {
+          /* ya estaba apagado */
         }
         await this.#arrancar(true);
       } else if (accion === "pedir_reconexion") {
@@ -514,17 +601,38 @@ export class PuenteWa extends Container<Env> {
         this.#drenajeFallos = 0;
         return;
       }
+      // Uno que ya falló `PENDIENTE_INTENTOS_MAX` veces se salta (no tapa a los de detrás). Si en esta misma vuelta
+      // OTRO entró, Juan está bien y el problema es ese mensaje: se aparta (wa_apartados). Si no entró ninguno, Juan
+      // sigue caído: no se aparta nada y se espera, como siempre.
+      const saltados: number[] = [];
+      let entroAlguno = false;
+      let fallo = false;
       for (const p of await alm.pendientes(PENDIENTES_POR_VIGILANCIA)) {
         const r = await entregarAJuan(this.env, p.cuerpo);
         if (r.ok || (r.definitivo && [400, 413, 422].includes(r.status))) {
           alm.borrarPendiente(p.id);
+          if (r.ok) {
+            entroAlguno = true;
+            alm.anotarLectura({ entregados: 1 });
+          }
           this.#drenajeFallos = 0;
           continue;
         }
         alm.fallarPendiente(p.id);
+        fallo = true;
+        if (p.intentos + 1 >= PENDIENTE_INTENTOS_MAX) {
+          saltados.push(p.id);
+          continue;
+        }
+        break; // en orden: si el más viejo no entra (y no es uno de los atascados), los demás tampoco
+      }
+      if (entroAlguno && saltados.length) {
+        const n = alm.apartarPendientes(saltados);
+        console.log(`pendientes: ${n} mensaje(s) que fallaron ${PENDIENTE_INTENTOS_MAX} veces o más se apartaron (otros sí entraban)`);
+      }
+      if (fallo && !entroAlguno) {
         this.#drenajeFallos += 1;
         this.#drenajeProximo = Date.now() + Math.min(30_000 * 2 ** this.#drenajeFallos, 10 * 60_000);
-        break; // en orden: si el más viejo no entra, los demás tampoco
       }
     } catch (e) {
       console.error("pendientes:", enmascarar(e instanceof Error ? e.message : String(e)));
@@ -672,6 +780,25 @@ export class PuenteWa extends Container<Env> {
     return (await this.#alm()).encolarPendiente(cuerpo);
   }
 
+  /**
+   * El contenedor avisa que llegaron `n` mensajes que no pudo abrir (contenedor/lib/ilegibles.mjs). Solo cuenta el del
+   * contenedor vigente: uno con la época vieja es justo el que ya está saliendo (sus escrituras dan 409).
+   */
+  async anotarIlegibles(n: number, epoca: string | null): Promise<{ ok: true } | Fallo> {
+    if (!this.#epocaVigente(epoca)) return obsoleto();
+    (await this.#alm()).anotarLectura({ ilegibles: n });
+    return { ok: true };
+  }
+
+  /** Un mensaje de clienta que Juan SÍ recibió (lo anota el router tras entregarlo). Solo una cuenta. */
+  async anotarEntregado(): Promise<void> {
+    try {
+      (await this.#alm()).anotarLectura({ entregados: 1 });
+    } catch (e) {
+      console.error("lectura:", enmascarar(e instanceof Error ? e.message : String(e)));
+    }
+  }
+
   // ── Envío con ritmo y topes ──────────────────────────────────────────────
 
   async enviar(cuerpoTexto: string): Promise<{ status: number; cuerpo: unknown }> {
@@ -687,8 +814,41 @@ export class PuenteWa extends Container<Env> {
     const v = validarEnviar(crudo, { hostsPermitidos: parsearListaHosts(this.env.MEDIOS_HOSTS_PERMITIDOS) });
     if (!v.ok) return { status: v.status, cuerpo: { error: v.error } };
     const plan = v.plan;
-
     const alm = await this.#alm();
+
+    // El mismo pedido otra vez (2026-12-10): con `id_envio`, si ya se hizo (o se está haciendo), se devuelve el primer
+    // resultado SIN reenviar ni gastar cupo. Juan lo usa al reintentar dentro del mismo turno; Odoo, al repetir.
+    const idEnvio = plan.idEnvio;
+    if (idEnvio) {
+      const hecho = alm.envioHecho(idEnvio);
+      if (hecho) return { status: hecho.status, cuerpo: { ...(hecho.cuerpo as object), repetido: true } };
+      const enCurso = this.#enviosEnCurso.get(idEnvio);
+      if (enCurso) {
+        const r = await enCurso;
+        return { status: r.status, cuerpo: { ...(r.cuerpo as object), repetido: true } };
+      }
+      const turno = this.#enviarConTopes(plan, cuerpoTexto, alm);
+      this.#enviosEnCurso.set(idEnvio, turno);
+      try {
+        const r = await turno;
+        const c = r.cuerpo as { ids?: unknown; dudoso?: unknown };
+        // Se recuerda lo que salió, o pudo salir. Lo que seguro no salió (tope, sin conexión, 503) se puede repetir.
+        if (r.status === 200 || (Array.isArray(c?.ids) && c.ids.length > 0) || c?.dudoso === true) {
+          alm.anotarEnvioHecho(idEnvio, r.status, r.cuerpo);
+        }
+        return r;
+      } finally {
+        this.#enviosEnCurso.delete(idEnvio);
+      }
+    }
+    return this.#enviarConTopes(plan, cuerpoTexto, alm);
+  }
+
+  async #enviarConTopes(
+    plan: Extract<ReturnType<typeof validarEnviar>, { ok: true }>["plan"],
+    cuerpoTexto: string,
+    alm: Almacen,
+  ): Promise<{ status: number; cuerpo: unknown }> {
     const cfg = leerRitmo(this.env as unknown as Record<string, unknown>);
     const destino = plan.para.e164 ?? plan.para.jid;
 
@@ -719,9 +879,18 @@ export class PuenteWa extends Container<Env> {
     // Se reserva ANTES de enviar (dos peticiones a la vez no pasan las dos el mismo tope) y
     // se devuelve lo que no llegó a salir.
     const reservados = alm.reservarEnvios(destino, plan.total, alm.esFrio(destino));
-    let respuesta: Response;
     try {
       await this.#arrancar();
+    } catch (e) {
+      // No arrancó: seguro que no salió nada. Se puede reintentar (no es un envío dudoso).
+      alm.liberarEnvios(reservados);
+      return {
+        status: 503,
+        cuerpo: { error: `El contenedor no arrancó: ${enmascarar(e instanceof Error ? e.message : String(e))}`, reintentar_en_s: 30 },
+      };
+    }
+    let respuesta: Response;
+    try {
       respuesta = await this.containerFetch("http://contenedor/enviar", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -729,7 +898,11 @@ export class PuenteWa extends Container<Env> {
       });
     } catch (e) {
       alm.liberarEnvios(reservados);
-      return { status: 502, cuerpo: { error: `El contenedor no contestó: ${enmascarar(e instanceof Error ? e.message : String(e))}` } };
+      // Se cortó a mitad: quizás después de mandarlo. `dudoso`: Juan no lo repite (EnvioDudosoError).
+      return {
+        status: 502,
+        cuerpo: { error: `El contenedor no contestó: ${enmascarar(e instanceof Error ? e.message : String(e))}`, dudoso: true },
+      };
     }
 
     const texto = await respuesta.text();
@@ -740,8 +913,12 @@ export class PuenteWa extends Container<Env> {
       cuerpo = { error: texto.replace(/\s+/g, " ").slice(0, 300) };
     }
     const ids: string[] = Array.isArray(cuerpo?.ids) ? cuerpo.ids : [];
-    alm.liberarEnvios(reservados.slice(ids.length));
-    if (ids.length) alm.anotarEnviados(ids);
+    // Envío dudoso (el contenedor lo dice: salió, pero sus llaves no se guardaron): ese mensaje cuenta para los topes
+    // como enviado, y su id se anota para reconocer su eco.
+    const dudoso = cuerpo?.dudoso === true && typeof cuerpo?.id_dudoso === "string" ? (cuerpo.id_dudoso as string) : null;
+    alm.liberarEnvios(reservados.slice(ids.length + (dudoso ? 1 : 0)));
+    const anotar = dudoso ? [...ids, dudoso] : ids;
+    if (anotar.length) alm.anotarEnviados(anotar);
     return { status: respuesta.status, cuerpo };
   }
 
@@ -907,7 +1084,13 @@ export class PuenteWa extends Container<Env> {
         arranquesContenedor: diario.arranquesContenedor,
         arranquesUltimaHora: diario.arranquesRecientes.filter((t) => ahora - t < HORA_MS).length,
         ultimaSalida: diario.ultimaSalida,
+        // Las veces que el contenedor se reinició a propósito (llaves sin guardar, memoria alta): ver lib/salida.mjs.
+        salidasPropias: diario.salidasPropias,
+        ultimaSalidaPropia: diario.ultimaSalidaPropia,
       },
+      // ¿Puede abrir lo que le llega? (src/sordera.ts). Solo cuentas: mensajes que no se pudieron abrir, mensajes
+      // abiertos y mensajes entregados a Juan, en la ventana del detector y en la última hora.
+      lectura: this.#lectura(alm, diario, ahora),
       // Cómo decide el vigilante (src/vigilancia.ts): cuánta paciencia le queda antes del martillo.
       paciencia: {
         gracia_tras_arranque_hasta: finDeGracia && finDeGracia > ahora ? new Date(finDeGracia).toISOString() : null,
@@ -930,11 +1113,36 @@ export class PuenteWa extends Container<Env> {
         ultimoFallo: diario.ultimoFalloDeCopia,
       },
       pendientes: alm.contarPendientes(),
+      // Los que fallaron muchas veces mientras otros sí entraban: apartados, no se reintentan solos (48 h).
+      pendientes_apartados: alm.contarApartados(),
       cuotas: this.#cuotasEnUso(alm, ahora),
       aviso_telegram: {
         configurado: Boolean(this.env.TELEGRAM_BOT_TOKEN_JUAN && chatDeAvisos(this.env)),
         activo: diario.avisoActivo,
       },
+    };
+  }
+
+  #lectura(alm: Almacen, diario: Diario, ahora: number) {
+    const cfg = leerConfigSordera(this.env as unknown as Record<string, unknown>);
+    const desde = ahora - cfg.minutos * 60_000;
+    const ventana = alm.lecturaDesde(desde);
+    const hora = alm.lecturaDesde(ahora - HORA_MS);
+    const s = diario.sordera;
+    return {
+      ventana_min: cfg.minutos,
+      ilegibles: ventana.ilegibles,
+      legibles: alm.actividadDesde(desde).entrantes,
+      entregados_a_juan: ventana.entregados,
+      ilegibles_ultima_hora: hora.ilegibles,
+      legibles_ultima_hora: alm.actividadDesde(ahora - HORA_MS).entrantes,
+      entregados_ultima_hora: hora.entregados,
+      ultimo_ilegible: hora.ultimoIlegibleEn ? new Date(hora.ultimoIlegibleEn).toISOString() : null,
+      umbral: { ilegibles: cfg.ilegibles, minutos: cfg.minutos },
+      // Qué hizo el detector: reiniciado y en observación, pidiendo QR, y cuántos reinicios por sordera hubo.
+      reinicios_por_sordera: s.reinicios,
+      reiniciado_por_sordera: s.reinicioEn ? new Date(s.reinicioEn).toISOString() : null,
+      pide_qr: s.avisoQrEn !== null,
     };
   }
 

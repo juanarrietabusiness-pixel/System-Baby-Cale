@@ -231,6 +231,18 @@ describe("contrato Juan → puente: POST /api/enviar", () => {
     const lid = ok({ para: "987654321098765@lid", chunks: ["hola"] });
     expect(lid.ok && lid.plan.para.tipo).toBe("lid");
   });
+
+  it("id_envio (opcional): el nombre que se repite si se pide LO MISMO otra vez", () => {
+    const sin = ok({ para: "50760261919", chunks: ["hola"] });
+    expect(sin.ok && sin.plan.idEnvio).toBeNull();
+    const con = ok({ para: "50760261919", chunks: ["hola"], id_envio: "6f1c-2a:0-0_x.y" });
+    expect(con.ok && con.plan.idEnvio).toBe("6f1c-2a:0-0_x.y");
+    for (const malo of ["", "con espacio", "x".repeat(101), 12, { a: 1 }, "ñandú"]) {
+      const r = ok({ para: "50760261919", chunks: ["hola"], id_envio: malo });
+      expect(r.ok, JSON.stringify(malo)).toBe(false);
+      if (!r.ok) expect(r.status).toBe(400);
+    }
+  });
 });
 
 describe("el contrato escrito en docs/JUAN.md sigue diciendo lo que el código cumple", () => {

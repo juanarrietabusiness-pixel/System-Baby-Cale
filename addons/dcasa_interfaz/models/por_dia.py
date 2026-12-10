@@ -16,6 +16,11 @@ Cuenta con las mismas bases del Inicio de Gerencia (``ventas_bases.py``) y una m
   publicadas; las notas de crédito restan; una factura anulada no cuenta). El total del mes es el mismo ``_medir`` del
   Inicio para esas fechas, y cada día es la suma de esas mismas filas: los días suman el mes al centavo.
 
+**El envío va aparte** (el dueño, 2026-12-10): en toda cifra de ventas de esta pantalla y de Estadísticas cuenta solo lo
+vendido; el envío (dinero del motorizado que la clienta paga junto con la factura) sale aparte en ``envios``, por día,
+por mes y en cada factura o pedido (``envio``). Lo cobrado sí es todo el dinero que entró: dice cuánto de eso fue envío
+cuando se sabe (``_envios_cobrados``).
+
 Junto a las ventas va **lo cobrado por forma de pago** (``cobros``, pedido de la dueña del 2026-11-02: «cuando se
 selecciona un día, ese día no sale con qué métodos de pago se facturó»): el dinero que entró, con ITBMS, por el diario
 del cobro (Efectivo, Yappy, Tarjeta…), del mes, del día o del periodo. Es la misma cuenta de la «Caja de hoy» del Inicio
@@ -170,16 +175,20 @@ class DcasaTableroPorDia(models.AbstractModel):
 
     @api.model
     def _medir_confirmados(self, d0, d1, vendedor=None, corte=None):
-        """Las cifras de los pedidos confirmados, con la forma de ``_medir`` (``pedidos`` en vez de ``filas``)."""
+        """Las cifras de los pedidos confirmados, con la forma de ``_medir`` (``pedidos`` y sus ``montos`` en vez de
+        ``filas``): sin el envío, que va aparte en ``envios`` (``_montos_de_pedidos``)."""
         pedidos = self._pedidos_confirmados(d0, d1, vendedor, corte)
+        montos = self._montos_de_pedidos(pedidos)
         redondear = self.env.company.currency_id.round
-        sin_itbms = redondear(sum(pedidos.mapped('amount_untaxed')))
+        sin_itbms = redondear(sum(m['sin_itbms'] for m in montos.values()))
         return {
-            'pedidos': pedidos, 'confirmados': True,
+            'pedidos': pedidos, 'montos': montos, 'confirmados': True,
             'cuantas': len(pedidos), 'notas': 0, 'de_pedido': len(pedidos),
             'sin_itbms': sin_itbms,
-            'itbms': redondear(sum(pedidos.mapped('amount_tax'))),
-            'total': redondear(sum(pedidos.mapped('amount_total'))),
+            'itbms': redondear(sum(m['itbms'] for m in montos.values())),
+            'total': redondear(sum(m['total'] for m in montos.values())),
+            'envios': redondear(sum(m['envio'] for m in montos.values())),
+            'envios_total': redondear(sum(m['envio_total'] for m in montos.values())),
             'ticket': self._ticket_promedio(sin_itbms, len(pedidos)),
             'ganancia': None, 'falta_por_cobrar': None, 'cobrado': None,
         }
@@ -193,15 +202,19 @@ class DcasaTableroPorDia(models.AbstractModel):
 
     @api.model
     def _sumas_por_dia(self, medida):
-        """``{día: [sin_itbms, itbms, total, cuantas, notas]}`` de lo que se contó en una medida."""
-        por_dia = defaultdict(lambda: [0.0, 0.0, 0.0, 0, 0])
+        """``{día: [sin_itbms, itbms, total, cuantas, notas, envios]}`` de lo que se contó en una medida: las ventas sin
+        el envío y el envío aparte (sin ITBMS)."""
+        por_dia = defaultdict(lambda: [0.0, 0.0, 0.0, 0, 0, 0.0])
         if 'pedidos' in medida:
+            montos = medida.get('montos') or self._montos_de_pedidos(medida['pedidos'])
             for pedido in medida['pedidos']:
                 suma = por_dia[_dia_en_panama(pedido.date_order)]
-                suma[0] += pedido.amount_untaxed
-                suma[1] += pedido.amount_tax
-                suma[2] += pedido.amount_total
+                monto = montos[pedido.id]
+                suma[0] += monto['sin_itbms']
+                suma[1] += monto['itbms']
+                suma[2] += monto['total']
                 suma[3] += 1
+                suma[5] += monto['envio']
         else:
             for fila in medida['filas']:
                 suma = por_dia[fila['dia']]
@@ -209,13 +222,16 @@ class DcasaTableroPorDia(models.AbstractModel):
                 suma[1] += fila['itbms']
                 suma[2] += fila['total']
                 suma[3 if not fila['es_nota'] else 4] += 1
+                suma[5] += fila['envio']
         return por_dia
 
     @api.model
     def _cobros_por_forma(self, d0, d1, nombre):
         """Lo cobrado entre ``d0`` y ``d1`` por forma de pago (el diario del cobro), con ITBMS: el dinero que entró, con
         la misma definición de la «Caja de hoy» del Inicio (``_dominio_de_cobros``): un abono cuenta el día que se
-        cobró. Es de toda la tienda (un cobro no se separa por vendedora). Sin permiso para ver cobros, ``None``."""
+        cobró. Es de toda la tienda (un cobro no se separa por vendedora) y es todo el dinero que entró, envíos
+        incluidos: ``envios`` dice cuánto de eso fue envío del motorizado cuando se sabe (``_envios_cobrados``). Sin
+        permiso para ver cobros, ``None``."""
         if not self._puede('account.payment'):
             return None
         dominio = self._dominio_de_cobros(d0, d1)
@@ -229,6 +245,7 @@ class DcasaTableroPorDia(models.AbstractModel):
         return {
             'filas': filas, 'total': redondear(sum(fila['monto'] for fila in filas)),
             'cuantos': sum(fila['cuantos'] for fila in filas),
+            'envios': self._envios_cobrados(d0, d1),
             'accion': _accion(nombre, 'account.payment', dominio),
         }
 
@@ -266,11 +283,12 @@ class DcasaTableroPorDia(models.AbstractModel):
         dias = []
         for numero in range(1, ultimo.day + 1):
             dia = primero.replace(day=numero)
-            sin_itbms, itbms, total, cuantas, notas = sumas.get(dia, (0.0, 0.0, 0.0, 0, 0))
+            sin_itbms, itbms, total, cuantas, notas, envios = sumas.get(dia, (0.0, 0.0, 0.0, 0, 0, 0.0))
             dias.append({
                 'fecha': str(dia), 'numero': numero, 'semana': dia.weekday(),
                 'corto': f'{DIAS_CORTOS[dia.weekday()]} {numero}', 'nombre': _nombre_del_dia(dia),
                 'sin_itbms': redondear(sin_itbms), 'itbms': redondear(itbms), 'total': redondear(total),
+                'envios': redondear(envios),
                 'cuantas': cuantas, 'notas': notas, 'futuro': dia > hoy, 'hoy': dia == hoy,
             })
         con_ventas = [d for d in dias if d['cuantas'] or d['notas']]
@@ -287,6 +305,7 @@ class DcasaTableroPorDia(models.AbstractModel):
             'dias': dias,
             'total': {
                 'sin_itbms': medida['sin_itbms'], 'itbms': medida['itbms'], 'total': medida['total'],
+                'envios': medida['envios'],
                 'cuantas': medida['cuantas'], 'notas': medida['notas'], 'ticket': medida['ticket'],
                 'dias_con_ventas': len(con_ventas),
                 'etiqueta': _rango_texto(primero, hasta, hoy),
@@ -360,14 +379,18 @@ class DcasaTableroPorDia(models.AbstractModel):
 
         filas = []
         if 'pedidos' in medida:
+            montos = medida.get('montos') or self._montos_de_pedidos(medida['pedidos'])
             for pedido in medida['pedidos']:
                 momento = pytz.utc.localize(pedido.date_order).astimezone(_zona())
+                monto = montos[pedido.id]
                 filas.append({
                     'id': pedido.id, 'modelo': 'sale.order', 'numero': pedido.name,
                     'cliente': pedido.partner_id.display_name or '',
                     'vendedora': nombre_de(pedido.user_id.id or SIN_VENDEDORA),
                     'detalle': _hora(momento),
-                    'sin_itbms': pedido.amount_untaxed, 'total': pedido.amount_total,
+                    # Lo vendido sin el envío; el envío aparte y lo que paga la clienta (todo, con ITBMS) al lado.
+                    'sin_itbms': monto['sin_itbms'], 'total': monto['total'],
+                    'envio': monto['envio'], 'total_con_envio': pedido.amount_total,
                     'estado': ESTADO_DE_PEDIDO.get(pedido.invoice_status, ''), 'es_nota': False,
                 })
         else:
@@ -391,6 +414,7 @@ class DcasaTableroPorDia(models.AbstractModel):
                     'vendedora': nombre_de(fila['vendedora']),
                     'detalle': detalle,
                     'sin_itbms': fila['sin_itbms'], 'total': fila['total'],
+                    'envio': fila['envio'], 'total_con_envio': fila['factura_total'],
                     'estado': estado, 'es_nota': fila['es_nota'],
                 })
         nombre_base = next(b['nombre'] for b in self._bases_por_dia() if b['clave'] == base)
@@ -401,6 +425,7 @@ class DcasaTableroPorDia(models.AbstractModel):
             'dia': str(dia), 'nombre': _nombre_del_dia(dia, dia.year != hoy.year), 'base': base,
             'filas': filas,
             'total': {'sin_itbms': medida['sin_itbms'], 'itbms': medida['itbms'], 'total': medida['total'],
+                      'envios': medida['envios'],
                       'cuantas': medida['cuantas'], 'notas': medida['notas'],
                       'falta_por_cobrar': medida.get('falta_por_cobrar') if base == BASE_CON_ABONOS else None},
             'accion': self._accion_de_lo_contado(titulo, medida),
@@ -518,6 +543,7 @@ class DcasaTableroPorDia(models.AbstractModel):
             'base': base,
             'resumen': {
                 'sin_itbms': medida['sin_itbms'], 'itbms': medida['itbms'], 'total': medida['total'],
+                'envios': medida['envios'],
                 'cuantas': medida['cuantas'], 'notas': medida['notas'], 'ticket': medida['ticket'],
                 'unidades': unidades,
             },
@@ -538,7 +564,7 @@ class DcasaTableroPorDia(models.AbstractModel):
         if (d1 - d0).days + 1 <= DIAS_EN_BARRAS:
             dia = d0
             while dia <= d1:
-                sin_itbms, _itbms, _total, cuantas, _notas = sumas.get(dia, (0.0, 0.0, 0.0, 0, 0))
+                sin_itbms, _itbms, _total, cuantas, _notas, _envios = sumas.get(dia, (0.0, 0.0, 0.0, 0, 0, 0.0))
                 filas.append({'clave': str(dia), 'etiqueta': str(dia.day),
                               'detalle': f'{DIAS_CORTOS[dia.weekday()]} {dia.day} {MESES_CORTOS[dia.month - 1]}',
                               'sin_itbms': redondear(sin_itbms), 'cuantas': cuantas, 'hoy': dia == hoy,
@@ -546,7 +572,7 @@ class DcasaTableroPorDia(models.AbstractModel):
                 dia += timedelta(days=1)
             return {'por': 'dia', 'filas': filas}
         por_mes = defaultdict(lambda: [0.0, 0])
-        for dia, (sin_itbms, _itbms, _total, cuantas, _notas) in sumas.items():
+        for dia, (sin_itbms, _itbms, _total, cuantas, _notas, _envios) in sumas.items():
             por_mes[dia.replace(day=1)][0] += sin_itbms
             por_mes[dia.replace(day=1)][1] += cuantas
         mes = d0.replace(day=1)
@@ -560,15 +586,15 @@ class DcasaTableroPorDia(models.AbstractModel):
 
     @api.model
     def _por_producto(self, medida):
-        """``{producto: (unidades, sin_itbms)}`` de la mercancía que se contó (sin servicios, flete, descuentos ni
-        anticipos): de las facturas (las notas de crédito restan, ``_unidades_por_producto``) o de los pedidos."""
+        """``{producto: (unidades, sin_itbms)}`` de la mercancía que se contó (sin servicios, flete, envío, descuentos
+        ni anticipos): de las facturas (las notas de crédito restan, ``_unidades_por_producto``) o de los pedidos."""
         if 'filas' in medida:
             return self._unidades_por_producto(medida['filas'])
         if not medida['pedidos']:
             return {}
         grupos = self.env['sale.order.line']._read_group(
             [('order_id', 'in', medida['pedidos'].ids), ('display_type', '=', False), ('is_downpayment', '=', False),
-             ('product_id', '!=', False), ('product_id.type', '!=', 'service')],
+             ('is_delivery', '=', False), ('product_id', '!=', False), ('product_id.type', '!=', 'service')],
             ['product_id'], ['product_uom_qty:sum', 'price_subtotal:sum'])
         return {producto: (unidades or 0.0, sin_itbms or 0.0) for producto, unidades, sin_itbms in grupos}
 

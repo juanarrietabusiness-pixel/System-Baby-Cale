@@ -303,9 +303,8 @@ class BrianTelegramEnlaceMenu(models.Model):
             venta = 'venta' if hoy['ventas'] == 1 else 'ventas'
             renglones.append(f'Vendido: {hoy["ventas"]} {venta} · {hoy["ventas_sin_itbms"]}{con_itbms}')
             if hoy.get('envios_sin_itbms'):
-                # El envío es del delivery, no es venta (el dueño, 2026-12-09).
-                renglones.append(f'   Productos {hoy["productos_sin_itbms"]} · Envíos {hoy["envios_sin_itbms"]} '
-                                 '(el envío es del delivery, no es venta)')
+                # El envío es del motorizado, no es venta (el dueño, 2026-12-10): lo vendido ya no lo lleva.
+                renglones.append(f'Envíos (del motorizado): {hoy["envios_sin_itbms"]} sin ITBMS, aparte (no es venta)')
         ganancia = datos.get('ganancia_de_hoy_sin_itbms')
         if ganancia:
             porcentaje = f' ({ganancia["porcentaje"]})' if ganancia.get('porcentaje') else ''
@@ -315,10 +314,15 @@ class BrianTelegramEnlaceMenu(models.Model):
         cobros = datos.get('cobros_por_forma_de_pago') or []
         if cobros:
             detalle = ' · '.join(f'{cobro["forma"]} {cobro["monto"]}' for cobro in cobros)
-            renglones.append(f'Cobrado: {detalle} (total {datos.get("total_cobrado_con_itbms", "")})')
+            envios = datos.get('envios_en_lo_cobrado_con_itbms')
+            de_envios = f', incluye {envios} de envíos' if envios else ''
+            renglones.append(f'Cobrado: {detalle} (total {datos.get("total_cobrado_con_itbms", "")}{de_envios})')
+            if datos.get('abonos_con_envio_sin_separar'):
+                renglones.append(f'   {datos["abonos_con_envio_sin_separar"]}')
         for cifra in datos.get('cifras') or []:
             detalle = f' ({cifra["detalle"]})' if cifra.get('detalle') else ''
-            renglones.append(f'• {cifra["titulo"]}: {cifra["valor"]}{detalle}')
+            envio = f' · envío aparte {cifra["envios_sin_itbms"]}' if cifra.get('envios_sin_itbms') else ''
+            renglones.append(f'• {cifra["titulo"]}: {cifra["valor"]}{detalle}{envio}')
         return self._enviar(self.chat_id, '\n'.join(renglones))
 
     def _menu_pendientes(self):

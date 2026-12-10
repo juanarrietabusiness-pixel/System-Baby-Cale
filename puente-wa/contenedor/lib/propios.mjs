@@ -13,6 +13,7 @@
 // Tiene que ser antes: Baileys emite el eco de lo enviado en el mismo tick en que
 // termina `sendMessage`, y anotar el id que devuelve llegaría tarde a su eco.
 
+import { esIlegible } from "./ilegibles.mjs";
 import { esChatDeUnaPersona, sinDispositivo } from "./numeros.mjs";
 
 /** Cuánto se recuerda un envío del bot. El eco llega en milisegundos; tras un reinicio, en minutos. */
@@ -230,6 +231,8 @@ export function contenidoDe(msg) {
  *   · de otros, atrasado (`append`: llegó mientras el puente estaba desconectado): se
  *     atiende solo si no tiene más de `ATRASADO_VIGENTE_MS` (`atrasado: true`); lo más
  *     viejo es «historial» y NO se contesta (se cuenta y se avisa)
+ *   · de otros, que llegó pero no se pudo descifrar (stub CIPHERTEXT) → ignorar como
+ *     `ilegible`, NO como `sin_contenido`: es la señal de un puente sordo (lib/ilegibles.mjs)
  *   · sin contenido que atender y stickers → ignorar
  *
  * @param {any} msg
@@ -253,6 +256,7 @@ export function decidirUpsert(msg, type, ctx) {
     return { accion: "propio" };
   }
 
+  if (esIlegible(msg)) return { accion: "ignorar", motivo: "ilegible" };
   const contenido = contenidoDe(msg);
   if (contenido.clase === null) return { accion: "ignorar", motivo: "sin_contenido" };
   if (contenido.clase === "sticker") return { accion: "ignorar", motivo: "sticker" };
