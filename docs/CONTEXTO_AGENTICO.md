@@ -2561,3 +2561,29 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   se mide sin los ejemplos: dos pruebas guardianas lo cuidan y fallan si se olvida.
 - **Un commit «A medias… sin probar» que ya está en la base también se prueba entero:** la suite de Camila encontró en
   él un fallo que el mínimo de pruebas no veía.
+
+## Lo que enseñaron Meta, los botones de Telegram y «Productos / Envíos» (2026-12-09)
+
+- **Un secreto nuevo solo entra con una imagen nueva.** El dueño guardó `META_CAPI_TOKEN` y un redespliegue con la
+  misma imagen no lo cargó: `estado_de_meta` siguió diciendo la clave «falta» hasta que salió una imagen nueva
+  (`3216e6c`); desde ahí dice «cargada». Si un secreto nuevo no se ve, se sube una imagen nueva, no la misma.
+- **Cada subida a producción deja el sistema caído unos 13 minutos** (el paso «Esperar a que el sitio esté sano»: 10 a
+  14 minutos en las últimas seis subidas de Baby Caleb y D'CASA). El 2026-12-09 se subieron los dos seguidos a las 6 pm
+  y el dueño vio Odoo caído. Regla: **avisar al dueño la hora del corte antes de lanzar** y proponer las de D'CASA fuera
+  del horario de la tienda.
+- **Las pruebas guardianas de permisos leen el código.** `test_el_codigo_propio_no_se_cuela_por_sudo` (`dcasa_base`)
+  exige que todo `env['account.move…'].sudo()` de los módulos propios tenga `out_invoice`/`out_refund` a 12 líneas o
+  menos, y `test_sin_sudo_sobre_la_contabilidad` (`dcasa_envios`) prohíbe ese `sudo()` en `motorizado.py`. La primera
+  versión de «Productos / Envíos» puso el `_read_group` en `motorizado.py`: 2 de 8236 pruebas fallaron en la
+  integración continua y la subida esperó 1 h 20 min más. Arreglo: la lectura vive en `dcasa_interfaz`
+  (`_fuera_de_ingresos`, filtrada a facturas de cliente) y `dcasa_envios` solo aporta la cuenta
+  (`_cuentas_fuera_de_ingresos`). Antes de escribir un `sudo()` sobre contabilidad, correr esas dos pruebas.
+- **`scripts/test.sh` falla con cualquier línea ERROR o CRITICAL del registro,** aunque todas las pruebas pasen: una
+  prueba que provoca un error a propósito lo atrapa con `assertLogs` (ver `test_telegram_menu.py`).
+- **La descripción de una herramienta de Brian va bajo 260 letras** también en D'CASA: `estado_de_meta` tenía 267 y
+  tumbó la integración continua de los dos repositorios.
+- **Que una venta no llegue a Meta no siempre es una falla.** `estado_de_meta` ya dice el motivo de cada factura: en
+  D'CASA, de 17 en 30 días, 14 «sin consentimiento de la persona» (ventas de tienda sin la casilla «Anuncios en Meta»
+  marcada en la ficha) y 2 sin productos. Antes de auditar de punta a punta, leer ese motivo.
+- **El contenedor de la sesión se puede reiniciar a mitad del trabajo** y mata los vigilantes en segundo plano. Lo
+  guardado y subido no se pierde; el vigilante se vuelve a lanzar.
