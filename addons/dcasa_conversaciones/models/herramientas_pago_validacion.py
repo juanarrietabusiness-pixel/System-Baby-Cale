@@ -32,7 +32,8 @@ class BrianHerramientasPagoValidacion(models.AbstractModel):
     @api.model
     def _b_validacion_pedida(self, venta=None, conversacion=None):
         """El comprobante por validar de la venta o de la conversación que se dijo (``BrianError`` si no se encuentra).
-        ``(validación, orden)``."""
+        ``(validación, reemplazo)``: ``reemplazo`` es la venta que se dijo cuando el comprobante espera con otra, la
+        cotización cancelada que esa reemplazó (``_para``); si no, vacía."""
         if not venta and not conversacion:
             raise BrianError('Dime la venta («S00026») o el número de la conversación.')
         orden = self.env['sale.order']
@@ -47,7 +48,8 @@ class BrianHerramientasPagoValidacion(models.AbstractModel):
             validacion = self.env['dcasa.pago.validacion']._para(orden=orden or None, conv=conv or None)
         except UserError as error:
             raise BrianError(error.args[0]) from error
-        return validacion, validacion.sudo().orden_id
+        reemplazo = orden if orden and orden != validacion.sudo().orden_id else self.env['sale.order']
+        return validacion, reemplazo
 
     @herramienta(
         nombre='validar_pago_y_facturar',
@@ -66,9 +68,10 @@ class BrianHerramientasPagoValidacion(models.AbstractModel):
                   'ya pagó la de la conversación 27 → validar_pago_y_facturar(conversacion=27)'],
     )
     def _h_validar_pago_y_facturar(self, venta=None, conversacion=None, forma_pago=None, monto=None):
-        validacion, _orden = self._b_validacion_pedida(venta, conversacion)
+        validacion, reemplazo = self._b_validacion_pedida(venta, conversacion)
         try:
-            resultado = validacion._resolver('pagado', 'brian', forma_pago=forma_pago, monto=monto)
+            resultado = validacion._resolver('pagado', 'brian', forma_pago=forma_pago, monto=monto,
+                                             reemplazo=reemplazo or None)
         except (UserError, AccessError) as error:
             raise BrianError(error.args[0] if error.args else str(error)) from error
         return {'mensaje': resultado['texto'], 'estado': resultado.get('estado'), 'venta': resultado.get('venta'),
@@ -84,7 +87,7 @@ class BrianHerramientasPagoValidacion(models.AbstractModel):
         ejemplos=['el pago de S00026 no llegó → pago_no_llego(venta=S00026)'],
     )
     def _h_pago_no_llego(self, venta=None, conversacion=None):
-        validacion, _orden = self._b_validacion_pedida(venta, conversacion)
+        validacion, _reemplazo = self._b_validacion_pedida(venta, conversacion)
         try:
             resultado = validacion._resolver('no_llego', 'brian')
         except (UserError, AccessError) as error:
@@ -147,6 +150,7 @@ class BrianPoliticaPagoValidacion(models.AbstractModel):
         if not orden:
             return None
         antes = []
+        Validacion = self.env['dcasa.pago.validacion']
         if orden.state == 'cancel':
             validacion = self._validacion_de_la_cancelada(orden, conv)
             if validacion:
@@ -154,19 +158,28 @@ class BrianPoliticaPagoValidacion(models.AbstractModel):
                 monto = monto if isinstance(monto, (int, float)) and not isinstance(monto, bool) else None
                 nueva, sigue = validacion._la_que_la_reemplazo(monto)
                 if nueva and not sigue:
-                    Validacion = self.env['dcasa.pago.validacion']
+                    total_nueva = moneda(Validacion._total_a_facturar(nueva)[0])
                     dicho = f' ni con los {moneda(monto)} que dijiste' if monto is not None else ''
                     return '\n'.join([
                         f'⚠️ {orden.name} se canceló y la que parece reemplazarla, {nueva.name}, es por '
-                        f'{moneda(Validacion._total_a_facturar(nueva)[0])}: no cuadra con los '
-                        f'{moneda(Validacion._total_a_facturar(orden)[0])} de {orden.name}{dicho}.',
+                        f'{total_nueva}: no cuadra con los {moneda(Validacion._total_a_facturar(orden)[0])} de '
+                        f'{orden.name}{dicho}.',
                         '• Al confirmar NO se factura ni se cobra nada: se anota en el aviso del comprobante, que '
                         'sigue esperando.',
-                        f'• Si el pago es de {nueva.name}, pídelo otra vez (o toca «✅ Pago correcto»): entonces se '
-                        'valida esa.'])
+                        f'• Si el pago es de {nueva.name}, pide «el pago de {nueva.name} está bien» '
+                        f'(validar_pago_y_facturar con venta={nueva.name}): entonces se factura y se cobra '
+                        f'{nueva.name} por {total_nueva}.'])
                 if nueva:
                     antes.append(f'{orden.name} se canceló: se valida la que la reemplazó, {nueva.name}.')
                     orden = nueva
+        elif argumentos.get('venta') and conv:
+            # La venta dicha con su número, en lugar de la cotización cancelada del comprobante que espera.
+            pendiente = Validacion.sudo().search([('orden_id', '=', orden.id), ('estado', '=', 'pendiente')], limit=1)
+            pendiente = pendiente or conv._validacion_pendiente()
+            vieja = pendiente.orden_id
+            if vieja and vieja != orden and vieja.state == 'cancel' and not pendiente._por_que_no_la_reemplaza(orden):
+                antes.append(f'El comprobante que espera era de {vieja.name}, que se canceló: se valida {orden.name} '
+                             'en su lugar.')
         total, envio = self.env['dcasa.pago.validacion']._total_a_facturar(orden)
         forma = argumentos.get('forma_pago') or 'Yappy'
         lineas = antes + [f'Validar el pago de {orden.name} ({orden.partner_id.display_name}).',

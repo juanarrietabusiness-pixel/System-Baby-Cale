@@ -31,6 +31,13 @@ Nunca dos veces: la fila se bloquea antes de resolverla y la venta también (dos
 vez, o Brian dos veces). Una venta ya pagada no se repite; una factura **suelta** (sin venta) de la misma clienta y
 el mismo monto (con el envío o sin él) frena todo sin tocar la contabilidad (ordenarla es la limpieza 1.10).
 
+**Si la cotización del comprobante se canceló** (el asistente la cambió por otra: S00065 → S00066, producción
+2026-12-10), «Pago correcto» sigue sola a la que la reemplazó solo si es de la misma clienta, se creó después de la
+cancelada y a más tardar un día después del comprobante, sigue por cobrar y es por el MISMO total. Si el total no
+cuadra, no cobra nada por más veces que se toque (un doble toque, un aviso repetido de Telegram, Caja y Gerencia a la
+vez): esa venta se acepta solo con su número, «✅ Sí, es de S00066» en Telegram (``juan:r:<comprobante>:<venta>``) o
+Brian con ``venta=S00066``, y se vuelve a revisar al tocar.
+
 **Varios comprobantes del mismo pedido = un solo aviso (3.9):** si hay uno sin resolver de esa conversación, el
 comprobante nuevo se suma a ese (se edita el aviso de Telegram) en vez de mandar otro.
 """
@@ -65,6 +72,11 @@ _CORREO_OPCIONAL = object()
 # El comprobante que se está abriendo, para el aviso por Telegram (solo desde el código: un registro no viaja por RPC).
 CLAVE_VALIDACION = 'dcasa_pago_validacion'
 CALLBACK_PAGO = re.compile(r'juan:([pn]):(\d+)')
+# «✅ Sí, es de S00066»: el comprobante Y la venta que se acepta en su lugar (nunca «la que haya» al tocar).
+CALLBACK_REEMPLAZO = re.compile(r'juan:r:(\d+):(\d+)')
+BOTONES_DE_PAGO = ('juan:p:', 'juan:n:', 'juan:r:')
+# La que reemplaza a una cotización cancelada se creó a más tardar un día después del comprobante.
+PLAZO_REEMPLAZO = timedelta(hours=24)
 COTIZACION = ('draft', 'sent')
 ESTADOS = [('pendiente', 'Por validar'), ('pagado', 'Pago correcto'), ('no_llego', 'No llegó')]
 CORREO = [('enviado', 'Se manda por correo'), ('falta', 'La ficha no tiene correo'),
@@ -125,10 +137,6 @@ class DcasaPagoValidacion(models.Model):
     origen = fields.Selection(ORIGENES, 'Desde', readonly=True)
     resultado = fields.Text('Qué se hizo', readonly=True)
     correo = fields.Selection(CORREO, 'Correo', readonly=True)
-    reemplazo_propuesto_id = fields.Many2one(
-        'sale.order', 'La que parece reemplazar a la cancelada', readonly=True, ondelete='set null',
-        help='La cotización se canceló y la que parece reemplazarla no cuadra con ella: se dijo en el aviso y, si la '
-             'persona vuelve a tocar «Pago correcto» con esta misma, se valida esta.')
 
     _una_pendiente_por_conversacion = models.UniqueIndex(
         "(conversacion_id) WHERE estado = 'pendiente'", 'Esa conversación ya tiene un comprobante por validar.')
@@ -262,8 +270,14 @@ class DcasaPagoValidacion(models.Model):
         salidas.append({'chat': str(chat_id), 'id': mensaje_id, 'texto': texto, 'botones': botones or []})
         self.sudo().telegram = json.dumps(salidas, ensure_ascii=False)
 
-    def _editar_telegram(self, agregado, quitar_botones=True, nuevos_botones=None):
-        """Agrega ``agregado`` al texto de cada aviso que salió (y quita sus botones de pago). Nunca falla."""
+    def _con_botones_de_pago(self):
+        """¿Algún aviso de Telegram lleva «✅ Pago correcto» (le llegó a quien valida)?"""
+        return any(str(b.get('callback_data') or '').startswith('juan:p:')
+                   for salida in self._salidas() for fila in salida.get('botones') or () for b in fila)
+
+    def _editar_telegram(self, agregado, quitar_botones=True, nuevos_botones=None, en_vez_de_pago=None):
+        """Agrega ``agregado`` al texto de cada aviso que salió (y quita sus botones de pago). Con ``en_vez_de_pago``
+        (un botón), ese va donde estaba «✅ Pago correcto», solo en los avisos que lo tenían. Nunca falla."""
         self.ensure_one()
         salidas = self._salidas()
         if not salidas:
@@ -274,7 +288,10 @@ class DcasaPagoValidacion(models.Model):
             botones = salida.get('botones') or []
             if quitar_botones:
                 botones = [fila for fila in botones if not any(
-                    str(b.get('callback_data') or '').startswith(('juan:p:', 'juan:n:', 'juan:d:')) for b in fila)]
+                    str(b.get('callback_data') or '').startswith((*BOTONES_DE_PAGO, 'juan:d:')) for b in fila)]
+            elif en_vez_de_pago:
+                botones = [[en_vez_de_pago if str(b.get('callback_data') or '').startswith('juan:p:') else b
+                            for b in fila] for fila in botones]
             if nuevos_botones is not None:
                 botones = nuevos_botones
             texto = armar(salida.get('texto') or '', '', agregado) if agregado else salida.get('texto') or ''
@@ -320,16 +337,17 @@ class DcasaPagoValidacion(models.Model):
                 'texto': self.env._('Ese comprobante ya lo resolvió %(quien)s («%(estado)s»): no repetí nada.',
                                     quien=quien, estado=estado)}
 
-    def _resolver(self, accion, origen, forma_pago=None, monto=None):
+    def _resolver(self, accion, origen, forma_pago=None, monto=None, reemplazo=None):
         """``accion``: ``pagado`` o ``no_llego``. Corre como la persona. Devuelve ``{ok, texto, estado, …}``; lo que no
-        se puede hacer sale como ``UserError``/``AccessError`` y no cambia nada."""
+        se puede hacer sale como ``UserError``/``AccessError`` y no cambia nada. ``reemplazo``: la venta que la persona
+        dijo, con nombre, que es la que reemplazó a la cotización cancelada (``_pago_correcto``)."""
         self.ensure_one()
         self._exigir_permiso()
         self._bloquear()
         if self.sudo().estado != 'pendiente':
             return self._ya_resuelta()
         if accion == 'pagado':
-            return self._pago_correcto(origen, forma_pago=forma_pago, monto=monto)
+            return self._pago_correcto(origen, forma_pago=forma_pago, monto=monto, reemplazo=reemplazo)
         if accion == 'no_llego':
             return self._no_llego(origen)
         raise UserError(self.env._('No sé qué hacer con «%s».', accion))
@@ -354,14 +372,40 @@ class DcasaPagoValidacion(models.Model):
     # ✅ Pago correcto
     # ------------------------------------------------------------------
 
+    def _por_que_no_la_reemplaza(self, orden):
+        """``''`` si ``orden`` puede ser la que reemplazó a la cotización cancelada de este comprobante; si no, por qué
+        (para decirlo). Puede si la cotización del comprobante está cancelada y ``orden`` es de la misma clienta, se
+        creó DESPUÉS de la cancelada y a más tardar ``PLAZO_REEMPLAZO`` después del comprobante, y sigue por cobrar.
+        No mira el total: eso lo decide quien la sigue."""
+        self.ensure_one()
+        validacion = self.sudo()
+        vieja = validacion.orden_id
+        orden = orden.sudo().exists() if orden else self.env['sale.order']
+        if not orden:
+            return self.env._('esa venta ya no existe')
+        if not vieja:
+            return self.env._('el comprobante no tiene venta')
+        if vieja.state != 'cancel':
+            return self.env._('el comprobante es de %s, que no está cancelada', vieja.name)
+        if orden.id <= vieja.id:
+            return self.env._('%(n)s no se creó después de %(vieja)s', n=orden.name, vieja=vieja.name)
+        if orden.partner_id.commercial_partner_id != vieja.partner_id.commercial_partner_id:
+            return self.env._('%s es de otra clienta', orden.name)
+        if orden.create_date > validacion.create_date + PLAZO_REEMPLAZO:
+            return self.env._('%s se creó más de un día después del comprobante', orden.name)
+        if not orden._dcasa_por_cobrar():
+            return self.env._('%s ya no está abierta (se canceló o ya está facturada y cobrada)', orden.name)
+        return ''
+
     def _la_que_la_reemplazo(self, monto=None):
         """Si la cotización del aviso se canceló (el asistente la cambió por otra: otra talla, otro producto), ¿cuál la
         reemplazó y se puede seguir sola? ``(nueva, sigue)``; ``nueva`` vacía si no hay ninguna. Nunca escribe nada.
 
         Producción, 2026-12-10: S00065 cancelada y S00066 nueva; «Pago correcto» no pudo y nadie mandó el comprobante.
-        Pero la venta por cobrar de la clienta puede ser OTRA compra sin pagar: solo se sigue sola la que se creó
-        DESPUÉS de la cancelada y por el MISMO total (o por el monto que dijo la persona). Si no cuadra, solo se sigue
-        cuando la persona ya la vio en el aviso (``reemplazo_propuesto_id``) y vuelve a tocar «Pago correcto»."""
+        Pero la venta por cobrar de la clienta puede ser OTRA compra sin pagar: solo es candidata la que pasa
+        ``_por_que_no_la_reemplaza`` y solo se sigue sola si es por el MISMO total (o por el monto que dijo la persona).
+        Si no cuadra, «Pago correcto» nunca la cobra, por más veces que se toque (un doble toque, un aviso repetido de
+        Telegram o Caja y Gerencia a la vez): hay que aceptarla con su nombre (``reemplazo`` en ``_resolver``)."""
         self.ensure_one()
         validacion = self.sudo()
         Orden = self.env['sale.order'].sudo()
@@ -369,55 +413,79 @@ class DcasaPagoValidacion(models.Model):
         if not vieja or vieja.state != 'cancel' or not validacion.conversacion_id:
             return Orden, False
         nueva, _otras = self._orden_probable(validacion.conversacion_id)
-        if not nueva or nueva == vieja or nueva.id < vieja.id:
-            return Orden, False   # una de antes de la cancelada no es la que la reemplazó
+        if not nueva or self._por_que_no_la_reemplaza(nueva):
+            return Orden, False
         total = self._total_a_facturar(nueva)[0]
         moneda_nueva = nueva.currency_id
         cuadra = not moneda_nueva.compare_amounts(total, self._total_a_facturar(vieja)[0]) or (
             monto is not None and not moneda_nueva.compare_amounts(monto, total))
-        return nueva, bool(cuadra or validacion.reemplazo_propuesto_id == nueva)
+        return nueva, bool(cuadra)
+
+    def _boton_reemplazo(self, nueva):
+        """«✅ Sí, es de S00066»: acepta ESA venta (lleva su número), no la que haya cuando se toque."""
+        self.ensure_one()
+        return {'text': self.env._('✅ Sí, es de %s', nueva.name), 'callback_data': f'juan:r:{self.id}:{nueva.id}'}
 
     def _texto_de_la_que_no_cuadra(self, nueva, monto=None):
         """Lo que se dice cuando la que parece reemplazar a la cancelada no cuadra: no se valida nada."""
         self.ensure_one()
         vieja = self.sudo().orden_id
         dicho = self.env._(' ni con los %s que dijiste', moneda(monto)) if monto is not None else ''
+        total = moneda(self._total_a_facturar(nueva)[0])
+        if self._con_botones_de_pago():
+            como = self.env._('Si el pago es de %(n)s, toca «✅ Sí, es de %(n)s» en el aviso de Telegram o pídele a '
+                              'Brian «el pago de %(n)s está bien»: así se factura y se cobra %(n)s por %(total)s. '
+                              '«✅ Pago correcto» sola no la cobra.', n=nueva.name, total=total)
+        else:
+            como = self.env._('Si el pago es de %(n)s, pídele a Brian «el pago de %(n)s está bien»: así se factura y se '
+                              'cobra %(n)s por %(total)s. «✅ Pago correcto» sola no la cobra.', n=nueva.name,
+                              total=total)
         return armar(
             self.env._('⚠️ No validé nada: %(vieja)s se canceló y la que parece reemplazarla, %(nueva)s, es por '
                        '%(total)s; no cuadra con los %(antes)s de %(vieja)s%(dicho)s.',
-                       vieja=vieja.name, nueva=nueva.name, total=moneda(self._total_a_facturar(nueva)[0]),
+                       vieja=vieja.name, nueva=nueva.name, total=total,
                        antes=moneda(self._total_a_facturar(vieja)[0]), dicho=dicho),
-            self.env._('Revisa que el pago sea de %s y, si es esa, vuelve a tocar «✅ Pago correcto» (o pídeselo otra '
-                       'vez a Brian): entonces se valida esa.', nueva.name))
+            como)
 
     def _proponer_la_que_la_reemplazo(self, nueva, monto=None):
-        """La que parece reemplazar a la cancelada no cuadra: no se toca la contabilidad. Se anota cuál es, se dice en
-        el aviso (Telegram, con sus botones otra vez, y la pantalla) y el comprobante sigue esperando."""
+        """La que parece reemplazar a la cancelada no cuadra: no se toca la contabilidad. Se dice en el aviso
+        (Telegram, con «✅ Sí, es de S00066» donde estaba «✅ Pago correcto», y la pantalla) y el comprobante sigue
+        esperando. No anota nada: aceptarla es siempre con su número."""
         self.ensure_one()
         validacion = self.sudo()
         texto = self._texto_de_la_que_no_cuadra(nueva, monto)
-        validacion.reemplazo_propuesto_id = nueva
-        validacion._editar_telegram(texto, quitar_botones=False)
+        validacion._editar_telegram(texto, quitar_botones=False, en_vez_de_pago=self._boton_reemplazo(nueva))
         conv = validacion.conversacion_id
         if conv:
             conv._notificar_panel('mensaje', conv._aviso(texto[:2000]))
         return {'ok': False, 'estado': 'pendiente', 'texto': texto, 'venta': validacion.orden_id.name,
                 'propuesta': nueva.name}
 
-    def _pago_correcto(self, origen, forma_pago=None, monto=None):
+    def _pago_correcto(self, origen, forma_pago=None, monto=None, reemplazo=None):
+        """``reemplazo``: la venta que la persona aceptó con su número («✅ Sí, es de S00066» o Brian con
+        ``venta=S00066``) en lugar de la cotización cancelada del comprobante. Se vuelve a revisar aquí, ya con el
+        comprobante bloqueado: si ya no puede ser la que la reemplazó, no se hace nada."""
         self.ensure_one()
-        nueva, sigue = self._la_que_la_reemplazo(monto)
-        if nueva and not sigue:
-            return self._proponer_la_que_la_reemplazo(nueva, monto)
+        vieja = self.sudo().orden_id
+        if reemplazo and reemplazo != vieja:
+            por_que = self._por_que_no_la_reemplaza(reemplazo)
+            if por_que:
+                raise UserError(self.env._(
+                    'No validé nada: %(n)s no puede ser la que reemplazó a %(vieja)s (%(por_que)s).',
+                    n=reemplazo.sudo().exists().name or '—', vieja=vieja.name or '—', por_que=por_que))
+            nueva, sigue = reemplazo.sudo(), True
+        else:
+            nueva, sigue = self._la_que_la_reemplazo(monto)
+            if nueva and not sigue:
+                return self._proponer_la_que_la_reemplazo(nueva, monto)
         lineas = []
-        orden = (nueva if sigue else self.sudo().orden_id).with_env(self.env)
+        orden = (nueva if sigue else vieja).with_env(self.env)
         if not orden:
             raise UserError(self._texto_de_la_venta())
         with self.env.cr.savepoint():
             if sigue:
-                # Aquí dentro: si algo falla al facturar, el comprobante sigue con la cancelada (como estaba).
-                vieja = self.sudo().orden_id
-                self.sudo().write({'orden_id': nueva.id, 'reemplazo_propuesto_id': False})
+                # Aquí dentro: si algo falla al facturar o cobrar, el comprobante sigue con la cancelada (como estaba).
+                self.sudo().write({'orden_id': nueva.id})
                 lineas.append(self.env._('• %(vieja)s se había cancelado: validé la que la reemplazó, %(nueva)s.',
                                          vieja=vieja.name, nueva=nueva.name))
             factura, pasos = self._facturar_y_cobrar(orden, forma_pago)
@@ -604,7 +672,11 @@ class DcasaPagoValidacion(models.Model):
     @api.model
     def _para(self, orden=None, conv=None):
         """El comprobante por validar de esa venta o conversación (el que espera o uno nuevo, para que todo quede en
-        un solo lugar). Corre con sudo lo que es de la conversación; la persona ya pasó ``_exigir_permiso``."""
+        un solo lugar). Corre con sudo lo que es de la conversación; la persona ya pasó ``_exigir_permiso``.
+
+        Si el que espera es de una cotización cancelada y ``orden`` puede ser la que la reemplazó
+        (``_por_que_no_la_reemplaza``), devuelve ese, tal cual: quien lo resuelve pasa ``orden`` como ``reemplazo``
+        (Brian con ``venta=S00066``) y solo entonces, al facturar, el comprobante cambia de venta."""
         Validacion = self.sudo()
         if orden:
             pendiente = Validacion.search([('orden_id', '=', orden.id), ('estado', '=', 'pendiente')], limit=1)
@@ -615,10 +687,19 @@ class DcasaPagoValidacion(models.Model):
                 pendiente = Validacion.search([('conversacion_id', '=', conv.id), ('estado', '=', 'pendiente')],
                                               limit=1)
                 if pendiente:
-                    if pendiente.orden_id and pendiente.orden_id != orden:
-                        raise UserError(self.env._(
-                            'El comprobante que espera en esa conversación es de %(otra)s, no de %(n)s: revísalo.',
-                            otra=pendiente.orden_id.name, n=orden.name))
+                    vieja = pendiente.orden_id
+                    if vieja and vieja != orden:
+                        if vieja.state != 'cancel':
+                            raise UserError(self.env._(
+                                'El comprobante que espera en esa conversación es de %(otra)s, no de %(n)s: revísalo.',
+                                otra=vieja.name, n=orden.name))
+                        por_que = pendiente._por_que_no_la_reemplaza(orden)
+                        if por_que:
+                            raise UserError(self.env._(
+                                'El comprobante que espera en esa conversación es de %(otra)s, que se canceló, y '
+                                '%(n)s no puede ser la que la reemplazó: %(por_que)s. No validé nada: revísalo.',
+                                otra=vieja.name, n=orden.name, por_que=por_que))
+                        return pendiente.with_env(self.env)
                     pendiente.orden_id = orden
                     return pendiente.with_env(self.env)
             return Validacion.create({'conversacion_id': conv.id if conv else False,
@@ -863,9 +944,12 @@ class BrianTelegramEnlacePago(models.Model):
     _inherit = 'brian.telegram.enlace'
 
     def _procesar_callback(self, callback, update_id=None):
-        """«✅ Pago correcto» / «❌ No llegó» del aviso, con la misma seguridad que los demás botones de Juan."""
-        coincide = CALLBACK_PAGO.fullmatch(str(callback.get('data') or ''))
-        if not coincide:
+        """«✅ Pago correcto» / «❌ No llegó» / «✅ Sí, es de S00066» del aviso, con la misma seguridad que los demás
+        botones de Juan."""
+        dato = str(callback.get('data') or '')
+        coincide = CALLBACK_PAGO.fullmatch(dato)
+        reemplazo = CALLBACK_REEMPLAZO.fullmatch(dato)
+        if not coincide and not reemplazo:
             return super()._procesar_callback(callback, update_id)
         mensaje = callback.get('message') or {}
         chat = mensaje.get('chat') or {}
@@ -881,20 +965,25 @@ class BrianTelegramEnlacePago(models.Model):
             # Se quitan los botones de pago de ese aviso en cuanto se tocan: un doble toque no repite nada.
             quedan = [fila for fila in ((mensaje.get('reply_markup') or {}).get('inline_keyboard') or [])
                       if isinstance(fila, list) and fila and all(isinstance(b, dict) for b in fila)
-                      and not any(str(b.get('callback_data') or '').startswith(('juan:p:', 'juan:n:')) for b in fila)]
+                      and not any(str(b.get('callback_data') or '').startswith(BOTONES_DE_PAGO) for b in fila)]
             self._api('editMessageReplyMarkup', {'chat_id': chat_id, 'message_id': mensaje_id,
                                                  'reply_markup': {'inline_keyboard': quedan}})
+        if reemplazo:
+            return enlace._resolver_pago_desde_telegram(int(reemplazo.group(1)), 'pagado', mensaje_id,
+                                                        orden_id=int(reemplazo.group(2)))
         accion = 'pagado' if coincide.group(1) == 'p' else 'no_llego'
         return enlace._resolver_pago_desde_telegram(int(coincide.group(2)), accion, mensaje_id)
 
-    def _resolver_pago_desde_telegram(self, validacion_id, accion, mensaje_id=None):
+    def _resolver_pago_desde_telegram(self, validacion_id, accion, mensaje_id=None, orden_id=None):
+        """``orden_id``: la venta de «✅ Sí, es de S00066» (la que se acepta en lugar de la cotización cancelada)."""
         self.ensure_one()
         yo = self._como_usuario()
         validacion = yo.env['dcasa.pago.validacion'].browse(validacion_id)
         if not validacion.sudo().exists():
             return self._enviar(self.chat_id, self.env._('Ese comprobante ya no existe.'))
+        reemplazo = yo.env['sale.order'].browse(orden_id) if orden_id else None
         try:
-            resultado = validacion._resolver(accion, 'telegram')
+            resultado = validacion._resolver(accion, 'telegram', reemplazo=reemplazo)
         except (UserError, AccessError, ValidationError) as error:
             validacion.sudo()._reponer_botones(self.chat_id, mensaje_id)
             return self._enviar(self.chat_id, self.env._('No se hizo nada: %s', error.args[0] if error.args else error))
