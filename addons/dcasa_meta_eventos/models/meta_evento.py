@@ -138,8 +138,8 @@ class DcasaMetaEvento(models.Model):
         origen = 'web' if pedido_web else 'tienda'
         if not config['capi_web' if origen == 'web' else 'capi_tienda']:
             return self.browse()
-        if move.currency_id.compare_amounts(move.amount_untaxed, 0.0) <= 0:
-            return self.browse()
+        if move.currency_id.compare_amounts(move._dcasa_meta_valor(), 0.0) <= 0:
+            return self.browse()  # sin nada que reportar como venta (monto cero, o solo el envío)
         Evento = self.sudo()
         event_id = f'factura-{move.id}'
         existente = Evento.search([('event_id', '=', event_id)], limit=1)
@@ -168,6 +168,7 @@ class DcasaMetaEvento(models.Model):
         """
         comercial = move.partner_id.commercial_partner_id.sudo()
         ahora = fields.Datetime.now()
+        custom_data = move._dcasa_meta_custom_data()
         base = {
             'event_name': 'Purchase',
             'event_id': f'factura-{move.id}',
@@ -175,11 +176,10 @@ class DcasaMetaEvento(models.Model):
             'origen': origen,
             'move_id': move.id,
             'order_id': pedido_web.id if pedido_web else False,
-            'valor': move.amount_untaxed,
+            'valor': custom_data['value'],  # sin ITBMS ni envío: el mismo que viaja a Meta
             'moneda': move.currency_id.name,
             'es_prueba': False,
         }
-        custom_data = move._dcasa_meta_custom_data()
         if not custom_data['contents']:
             return dict(base, estado='omitido', datos=False, action_source=False,
                         motivo=self.env._('Sin productos (solo anticipo, servicios o envío)'))

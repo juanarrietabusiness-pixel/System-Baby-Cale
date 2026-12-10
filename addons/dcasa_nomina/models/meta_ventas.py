@@ -5,9 +5,11 @@ La regla, en palabras del jefe:
 * Participa quien está en un departamento marcado «Participa en la meta de ventas» (el de Ventas) y tiene usuario
   en el sistema. Lo marca Gerencia en la ficha del departamento; al instalar se marca solo el que se llama «Ventas».
 * Cuenta lo que esa persona vendió (el «Vendedor» de la factura) y el cliente **ya pagó completo**: la venta cuenta en
-  el mes en que caja recibió el último pago (también en los apartados), **sin ITBMS**. Las notas de crédito de esas
-  ventas restan (la que la revierte y la que se aplicó a la factura, aunque no esté enlazada); la de una venta que nunca
-  contó (pagada antes de que rigiera la primera meta) no resta.
+  el mes en que caja recibió el último pago (también en los apartados), **sin ITBMS y sin el envío** (el dueño,
+  2026-12-10: el envío es del motorizado, no es venta; un envío gratis por promoción no le quita nada a la venta). Las
+  notas de crédito de esas ventas restan (la que la revierte y la que se aplicó a la factura, aunque no esté enlazada),
+  también sin el envío: la que devuelve solo el envío no resta. La de una venta que nunca contó (pagada antes de que
+  rigiera la primera meta) no resta. Un documento que es solo envío no cuenta ni sale en «Ver mis ventas».
 * Cada venta y cada nota cuenta **una sola vez**: si su mes ya entró en una planilla, cuenta en el primer mes abierto
   después (un pago que llega tarde con fecha atrasada no se pierde), y lo que ya está en un bono cerrado no vuelve a
   contar (un pago anulado y registrado de nuevo otro mes no paga dos veces).
@@ -24,7 +26,8 @@ La regla, en palabras del jefe:
   cuenta como siempre, y también sus devoluciones. Sin esas reglas, nada cambia.
 
 Las cifras (meta, porcentaje y el ritmo diario de guía) viven en «Meta de ventas» (Nómina › Configuración), con
-vigencia por mes: se cambian desde un mes en adelante, y un mes ya pagado no cambia.
+vigencia por mes: se cambian desde un mes en adelante, y un mes ya pagado no cambia (tampoco con la regla del envío: un
+bono que ya entró en una planilla se queda como se calculó).
 """
 
 from babel.dates import format_date
@@ -46,13 +49,30 @@ def fin_de_mes(mes):
 
 
 def total_sin_itbms(*grupos, factores=None):
-    """Lo cobrado sin ITBMS de unas facturas y notas (las notas restan: su monto ya viene en negativo).
+    """Lo cobrado sin ITBMS **y sin el envío** de unas facturas y notas (las notas restan: su monto ya viene en
+    negativo). El envío es del motorizado, no es venta (el dueño, 2026-12-10): sale de
+    ``account.move._dcasa_sin_envio_firmado`` (``dcasa_base``), con una sola lectura para todos los documentos.
 
     ``factores`` ({id: fracción}) deja pasar solo la parte que sí es de la vendedora: la de una factura que junta un
-    pedido online con otro de la tienda cuenta solo por lo de la tienda (``_lo_que_cuenta``)."""
+    pedido online con otro de la tienda cuenta solo por lo de la tienda (``_lo_que_cuenta``). La fracción se aplica a lo
+    que queda sin el envío."""
     factores = factores or {}
-    return calculo.r2(sum(movimiento.amount_untaxed_signed * factores.get(movimiento.id, 1.0)
-                          for grupo in grupos for movimiento in grupo))
+    movimientos = [movimiento for grupo in grupos for movimiento in grupo]
+    if not movimientos:
+        return 0.0
+    sin_envio = movimientos[0].browse(sorted({m.id for m in movimientos}))._dcasa_sin_envio_firmado()
+    return calculo.r2(sum(sin_envio[movimiento.id] * factores.get(movimiento.id, 1.0) for movimiento in movimientos))
+
+
+def solo_envio(movimientos):
+    """Los ids de los documentos que son solo envío (todo lo que cobran, sin ITBMS, es envío): no son venta, así que no
+    cuentan ni salen entre las ventas de la vendedora. Una sola lectura para todos."""
+    if not movimientos:
+        return set()
+    envio = movimientos._dcasa_envio_firmado()
+    moneda = movimientos.env.company.currency_id
+    return {m.id for m in movimientos
+            if not moneda.is_zero(envio.get(m.id, 0.0)) and moneda.is_zero(m.amount_untaxed_signed - envio[m.id])}
 
 
 class HrDepartment(models.Model):
@@ -277,6 +297,12 @@ class DcasaNominaMetaBono(models.Model):
                 notas[nota] = dia
                 if parte_online(propias[0]):
                     factores[nota.id] = 1.0 - parte_online(propias[0])
+        # Lo que es solo envío (una nota que devuelve solo el envío, una factura del puro envío) no es venta: ni suma ni
+        # resta, y así tampoco sale en «Ver mis ventas» ni entre las facturas y notas del bono.
+        envios = solo_envio(Move.browse([m.id for m in (*cuentan, *notas)]))
+        if envios:
+            cuentan = {f: d for f, d in cuentan.items() if f.id not in envios}
+            notas = {n: d for n, d in notas.items() if n.id not in envios}
         return cuentan, notas, factores
 
     @api.model

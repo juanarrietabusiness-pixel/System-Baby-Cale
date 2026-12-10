@@ -8,3 +8,4 @@ from . import test_contrato_id
 from . import test_revision_union
 from . import test_aviso_celular
 from . import test_marca
+from . import test_valor_sin_envio

@@ -31,7 +31,9 @@ Aquí la factura sale sola al pagar en línea, así que la compra llega a Meta m
 1. Compra con anticipo o pago en dos partes: que Meta reciba la venta entera, no solo la última factura (hoy, $1,000
    con $300 de anticipo se reporta como $700).
 2. «Pago iniciado» una sola vez por carrito (hoy cada recarga cuenta otro).
-3. «Pago iniciado» con un monto estable, y decidir con el dueño si el envío va dentro (igual en la compra).
+3. «Pago iniciado» con un monto estable. **Lo del envío, decidido y hecho el 2026-12-10:** el dueño dijo que el envío
+   no va (es del motorizado, no es venta), ni en «Pago iniciado»/«Info de pago» ni en la compra; así el monto ya no
+   cambia al escoger el envío. Ver «Sin el envío», más abajo.
 4. (Opcional) «Pago iniciado» también desde el botón de pagar del carrito.
 5. Las ventas por WhatsApp como «mensajería», no «tienda física». Obligatorio aquí antes de encender «Ventas de la
    tienda».
@@ -89,8 +91,10 @@ desde la pantalla.
 
 - `content_ids` = `str(product.product.id)` (la variante), igual que el `id` del catálogo; `content_type` siempre
   `"product"`. Nunca la referencia del proveedor, el código de barras ni el código DC.
-- `value` = sin ITBMS (la página muestra «+ ITBMS»; el Purchase usa `amount_untaxed` de la factura). `currency` sale
-  de la moneda de la factura o de la tarifa.
+- `value` = sin ITBMS (la página muestra «+ ITBMS») **y sin el envío** (el dueño, 2026-12-10: el envío es del
+  motorizado, no es venta). El Purchase usa `amount_untaxed` de la factura menos su envío; el checkout y la
+  confirmación, `amount_untaxed` del pedido menos sus líneas `is_delivery`. `currency` sale de la moneda de la factura
+  o de la tarifa.
 - `event_id`: en el navegador `<evento>-<uuid4>`; la compra `factura-<id de la factura>`; la prueba `prueba-<uuid4>`;
   reservado `pedido-<id del pedido>` (para un futuro «Purchase al hacer el pedido»).
 - Graph API: `dcasa_meta.graph_version` (por defecto `v26.0`, la de Juan).
@@ -134,8 +138,8 @@ desde la pantalla.
 
 1. **Al quedar pagada** una factura de cliente (`_invoice_paid_hook`: `paid` o `in_payment`), dentro de un
    **savepoint** y sin HTTP: se inserta **una** fila `factura-<id>` en `dcasa.meta.evento`. Si algo falla queda en el
-   registro y el cobro sigue. No entran: facturas históricas (`dcasa_historica`), notas de crédito, monto sin ITBMS en
-   0, pagos parciales, ni con el interruptor de su origen apagado.
+   registro y el cobro sigue. No entran: facturas históricas (`dcasa_historica`), notas de crédito, valor (sin ITBMS ni
+   envío) en 0, como una factura de solo envío, pagos parciales, ni con el interruptor de su origen apagado.
 2. **Origen**: web si la factura viene de un pedido con sitio web («Ventas de la web»); si no, tienda («Ventas de la
    tienda»).
 3. **Consentimiento** (diseño 2.5):
@@ -151,7 +155,7 @@ desde la pantalla.
    Contactos); `ph` = SHA-256 de `507` + 8 dígitos (o los dígitos completos si es de otro país); `external_id` =
    SHA-256 de `dcasa-<id de la ficha comercial>`; `country` = SHA-256 de `pa` solo si el país es Panamá; en la web
    además `fbp`, `fbc`, `client_ip_address` y `client_user_agent` (sin hash, como pide Meta) y `event_source_url`. Sin
-   nombre ni apellido. `custom_data`: `currency`, `value` (sin ITBMS), `content_ids`, `contents` (`id`, `quantity`,
+   nombre ni apellido. `custom_data`: `currency`, `value` (sin ITBMS ni envío), `content_ids`, `contents` (`id`, `quantity`,
    `item_price` sin ITBMS) de las líneas de producto almacenable o combo (sin servicios, descuentos, anticipos ni
    envíos), `num_items`, `order_id` (número de factura) y `content_type`.
 5. **El cron** «Meta: enviar las ventas pagadas» (cada 10 minutos, y lo despierta el cobro al confirmar la
@@ -178,6 +182,25 @@ desde la pantalla.
    correo, cookies de Meta ni token). Si la política de privacidad no se puede dibujar sola (por ejemplo, un cambio le
    agrega una variable), la compuerta responde «no está lista» (sin píxel ni ventas) en vez de tumbar todas las
    páginas.
+
+### Sin el envío (el dueño, 2026-12-10)
+
+Las ventas no se inflan con el delivery: el envío es del motorizado, no es venta. Todo `value` que sale hacia Meta va
+sin él, en el navegador y en el servidor:
+
+- **Purchase** (`account.move._dcasa_meta_valor`): `amount_untaxed` menos el envío de la factura, que sale del
+  criterio compartido `_dcasa_envio_firmado` (`dcasa_base`; las líneas que vienen de una línea de la venta con
+  `is_delivery`, el mismo que usan el bono por meta y la comisión). Ese monto viene en la moneda de la compañía: si la
+  factura es de otra moneda se pasa con la tasa de la propia factura (`invoice_currency_rate`), y el `value` va en la
+  moneda de la factura, como su `currency`. La columna «Valor» de «Eventos enviados a Meta» (y `estado_de_meta` de
+  Brian, que la lee) muestra lo mismo que viaja.
+- **InitiateCheckout y AddPaymentInfo** (`sale.order._dcasa_meta_datos_pagina`): `amount_untaxed` del pedido menos el
+  `price_subtotal` de sus líneas `is_delivery`.
+- `ViewContent` y `AddToCart` nunca llevaron envío (son precios de producto).
+- Un **envío gratis por promoción** (la línea de envío en negativo) se compensa en la suma: no baja el valor de los
+  productos. Una factura de **solo envío** queda en 0 y no se encola (como una de monto cero).
+- Sin el módulo `delivery` no hay líneas de envío y el valor es el de antes. Lo ya enviado a Meta no se reenvía ni se
+  corrige (Meta no tiene cómo); una fila «cancelada» que se vuelve a pagar se rearma con la regla nueva.
 
 ### El token (`META_CAPI_TOKEN`)
 
@@ -331,6 +354,10 @@ prueba», administradores). Lo prueba `tests/test_revision_union.py`.
   `/cookie-policy` lleva a la política de D'CASA; en el celular los eventos abren en tarjetas.
 - `test_aviso_celular.py` (Chrome como teléfono, 360 y 390 px): el aviso de cookies entero a la vista, sin salirse de
   lado y con botones de 44 px.
+- `test_valor_sin_envio.py` (2026-12-10, con `delivery`; sin él se salta): venta de $100 + $4 de envío → Purchase y
+  «Valor» de la cola en 100; InitiateCheckout y AddPaymentInfo en 100; un envío gratis por promoción (línea de envío
+  en negativo) no baja el valor de los productos; una factura de solo envío no manda compra; una factura en otra
+  moneda resta el envío en su propia moneda.
 - `edge/test/meta-capi.test.ts`: el token llega al contenedor, es opcional y nunca sale en una respuesta.
 
 ## Para después (diseño §7)

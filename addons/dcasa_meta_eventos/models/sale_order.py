@@ -68,15 +68,21 @@ class SaleOrder(models.Model):
     def _dcasa_meta_datos_pagina(self, evento):
         """Lo que el píxel manda en el checkout y la confirmación (InitiateCheckout, AddPaymentInfo).
 
-        Mismos ids que el feed y la Conversions API (la variante, contrato 2.1); valor SIN ITBMS. Nunca ``Purchase``:
+        Mismos ids que el feed y la Conversions API (la variante, contrato 2.1); valor SIN ITBMS y SIN el envío (el
+        dueño, 2026-12-10: el envío es del motorizado, no es venta), igual que el Purchase. Envío = las líneas con
+        ``is_delivery`` (módulo ``delivery``; sin él no hay), también un envío gratis en negativo. Nunca ``Purchase``:
         la compra la reporta el servidor cuando queda pagada.
         """
         self.ensure_one()
         cantidades = {}
+        envio = 0.0
         for linea in self.sudo().order_line:
+            if getattr(linea, 'is_delivery', False):
+                envio += linea.price_subtotal
+                continue
             producto = linea.product_id
             if (linea.display_type or not producto or producto.type not in TIPOS_PRODUCTO or linea.is_downpayment
-                    or getattr(linea, 'is_delivery', False) or linea.product_uom_qty <= 0):
+                    or linea.product_uom_qty <= 0):
                 continue
             cantidades[producto.id] = cantidades.get(producto.id, 0.0) + linea.product_uom_qty
         contents = [{'id': str(pid), 'quantity': int(c) if float(c).is_integer() else c}
@@ -88,7 +94,7 @@ class SaleOrder(models.Model):
                 'content_ids': [c['id'] for c in contents],
                 'contents': contents,
                 'num_items': int(sum(cantidades.values())),
-                'value': self.currency_id.round(self.amount_untaxed),
+                'value': self.currency_id.round(self.amount_untaxed - envio),
                 'currency': self.currency_id.name,
             },
         }

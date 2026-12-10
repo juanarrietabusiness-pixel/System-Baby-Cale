@@ -58,8 +58,23 @@ class AccountMove(models.Model):
         self.ensure_one()
         return self.sudo().invoice_line_ids.sale_line_ids.order_id.filtered('website_id')[:1]
 
+    def _dcasa_meta_valor(self):
+        """El ``value`` del Purchase, en la moneda de la factura: sin ITBMS y SIN el envío.
+
+        El dueño (2026-12-10): las ventas no se inflan con el delivery; el envío es del motorizado, no es venta. El
+        envío sale del criterio compartido ``_dcasa_envio_firmado`` (``dcasa_base``: líneas que vienen de una línea de
+        la venta con ``is_delivery``; un envío gratis por promoción se compensa en la suma). Ese monto está en la
+        moneda de la compañía: si la factura es de otra moneda, se pasa con la tasa de la propia factura
+        (``invoice_currency_rate``, compañía → documento), la misma con que Odoo hizo el camino inverso.
+        """
+        self.ensure_one()
+        envio = self._dcasa_envio_firmado().get(self.id, 0.0)
+        if envio and self.currency_id != self.company_currency_id:
+            envio *= self.invoice_currency_rate or 1.0
+        return self.currency_id.round(self.amount_untaxed - envio)
+
     def _dcasa_meta_custom_data(self):
-        """``custom_data`` del Purchase: valor SIN ITBMS (criterio contable vigente) y los productos vendibles.
+        """``custom_data`` del Purchase: valor SIN ITBMS ni envío (``_dcasa_meta_valor``) y los productos vendibles.
 
         ``content_ids`` = id de la variante (``product.product``), el mismo del feed y del píxel (contrato 2.1).
         """
@@ -84,7 +99,7 @@ class AccountMove(models.Model):
             })
         return {
             'currency': moneda.name,
-            'value': moneda.round(self.amount_untaxed),
+            'value': self._dcasa_meta_valor(),
             'content_type': 'product',
             'content_ids': [c['id'] for c in contents],
             'contents': contents,
