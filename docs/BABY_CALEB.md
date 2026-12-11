@@ -479,6 +479,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 
 0. **Instagram (DMs) por inicio de sesión de Instagram: plan guardado el 2026-12-11, sin aplicar.** Todo en
    `docs/PLAN_INSTAGRAM.md` (fases A Caleb, B MCP, C pasos del dueño). Se implementa solo cuando el dueño lo diga.
+   Junto con él, `docs/PLAN_INTERRUPTORES.md` (guardado el mismo día): casillas para apagar el mensaje del mapa al
+   confirmar y el comprobante automático; va en el mismo despliegue largo que la fase B de Instagram.
 
 1. **Hecho:** conocimiento por MCP en producción (a988355) y cargadas el 2026-12-07 las 4 entradas aprobadas («Formas
    de pago» la reescribió el dueño ese día); los tres cuidados de D'CASA (2,000 letras, sin cifras de Socios, los agentes
