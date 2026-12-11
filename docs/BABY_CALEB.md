@@ -477,6 +477,9 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 
 ### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-09; mandan sobre lo de abajo)
 
+0. **Instagram (DMs) por inicio de sesión de Instagram: plan guardado el 2026-12-11, sin aplicar.** Todo en
+   `docs/PLAN_INSTAGRAM.md` (fases A Caleb, B MCP, C pasos del dueño). Se implementa solo cuando el dueño lo diga.
+
 1. **Hecho:** conocimiento por MCP en producción (a988355) y cargadas el 2026-12-07 las 4 entradas aprobadas («Formas
    de pago» la reescribió el dueño ese día); los tres cuidados de D'CASA (2,000 letras, sin cifras de Socios, los agentes
    solo leen) en producción el 2026-12-08 (`9492d35`).
