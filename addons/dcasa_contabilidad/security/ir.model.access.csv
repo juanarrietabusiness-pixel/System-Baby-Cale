@@ -15,3 +15,4 @@ access_comprobantes_paquete_contador,comprobantes zip contador,model_dcasa_compr
 access_comprobantes_paquete_linea_contador,comprobantes zip indice contador,model_dcasa_comprobantes_paquete_linea,account.group_account_user,1,0,0,0
 access_saldos_centavos_contador,saldos centavos contador,model_dcasa_saldos_centavos,account.group_account_user,1,1,1,1
 access_saldos_centavos_linea_contador,saldos centavos linea contador,model_dcasa_saldos_centavos_linea,account.group_account_user,1,1,1,1
+access_conciliacion_auto_ajustes_contador,conciliar solo ajustes contador,model_dcasa_conciliacion_auto_ajustes,account.group_account_user,1,1,1,0

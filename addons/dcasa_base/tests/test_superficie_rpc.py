@@ -342,6 +342,10 @@ LISTA_BLANCA = {
     ('dcasa_contabilidad', 'dcasa.conciliacion', 'aplicar_regla'): CONTADOR,
     ('dcasa_contabilidad', 'dcasa.conciliacion', 'pagos_por_cruzar'): CONTADOR,
     ('dcasa_contabilidad', 'dcasa.conciliacion', 'cruzar_pago'): CONTADOR,
+    ('dcasa_contabilidad', 'dcasa.conciliacion.auto.ajustes', 'action_guardar'):
+        ASISTENTE + ' (account.group_account_user). «Conciliar solo»: la empresa exige contabilidad '
+                    '(_dcasa_conciliar_auto_cambiar) ANTES del sudo con que escribe el interruptor y los diarios, y '
+                    'solo en la empresa en que está la persona.',
     ('dcasa_contabilidad', 'dcasa.cierre.mes', 'create'): OVERRIDE + ' Normaliza el mes y arma la lista; sin sudo.',
     ('dcasa_contabilidad', 'dcasa.cierre.mes', 'write'): OVERRIDE + ' Impide mover un mes cerrado; sin sudo.',
     ('dcasa_contabilidad', 'dcasa.cierre.mes', 'action_revisar'): SIN_SUDO,

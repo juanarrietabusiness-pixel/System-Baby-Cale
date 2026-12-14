@@ -2631,3 +2631,19 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   una salida 75, la memoria de un día con el tope de 128 MB) se mira en staging y después en `estado_del_whatsapp`.
   `containerFetch` de `@cloudflare/containers` 0.3.7 **devuelve** un 500/503 cuando el arranque falla, no lanza: un
   `try/catch` alrededor no lo ve (ver JUAN_PUENTE.md, apartado H).
+
+## Lo que enseñó «Conciliar solo» (2026-12-14)
+
+- **Una vuelta automática que toca libros va en modo «todo o nada» por registro.** La conciliación de cada hora
+  (`dcasa_contabilidad/models/conciliacion_auto.py`) abre un savepoint por movimiento o pago y, si no queda conciliado
+  DEL TODO, lo deshace lanzando una excepción propia (`_SeQueda`): así una regla que solo explica una parte, o la
+  asignación de tercero de una regla de mapeo, no dejan el movimiento a medias, y otra vuelta no cambia nada. El modo
+  `exacto` de `dcasa_conciliar_automatico` existe para eso: la importación y el botón «Automático» siguen como estaban
+  (ahí sí se acepta el cruce parcial, porque lo mira una persona).
+- **Odoo no deja poner una fecha de bloqueo con movimientos del extracto sin conciliar antes de ella**
+  (`res.company._validate_locks`). Para probar «un movimiento viejo de un mes ya cerrado» la prueba pone la fecha
+  directo con SQL (`cerrar_hasta` en `tests/test_conciliacion_auto.py`).
+- **La vuelta automática corre con los permisos de quien encendió el interruptor**, no como superusuario: si esa
+  persona deja contabilidad, la vuelta no corre y lo anota una sola vez (no cada hora).
+- **En un worktree, `vendor/odoo` está vacío** (el submódulo no se inicializa): las pruebas corren con
+  `ODOO_DIR=<checkout principal>/vendor/odoo` y el venv del scratchpad (`PYTHON=<scratchpad>/venv/bin/python`).

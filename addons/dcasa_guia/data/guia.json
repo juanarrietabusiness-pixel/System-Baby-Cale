@@ -783,6 +783,27 @@
    ]
   },
   {
+   "id": "banco-conciliar-solo",
+   "categoria": "bancos",
+   "grupo": "Banco",
+   "titulo": "Conciliar solo: que el sistema cuadre el banco cada hora",
+   "logras": "Enciendes «Conciliar solo» y cada hora el sistema une lo que está claro: un movimiento del banco con la única factura o pago del mismo monto, y los cobros de Yappy o efectivo que marques. Lo dudoso se queda para ti.",
+   "destino": {
+    "menu": "dcasa_contabilidad.menu_conciliacion_auto"
+   },
+   "nota": "Solo marca los diarios a los que no les subes extracto (por ejemplo Yappy o efectivo): si a uno marcado le subes el extracto, los movimientos quedan repetidos. Corre con los permisos de quien lo enciende, no toca los meses cerrados y se apaga con el mismo botón. Lo que no pudo unir lo ves ahí mismo, con el porqué, y lo terminas en Conciliación bancaria.",
+   "palabras": [
+    "conciliar solo",
+    "conciliacion automatica",
+    "automatico",
+    "cuadrar solo",
+    "yappy",
+    "efectivo",
+    "cada hora",
+    "cruzar pagos"
+   ]
+  },
+  {
    "id": "banco-formato",
    "categoria": "bancos",
    "grupo": "Banco",

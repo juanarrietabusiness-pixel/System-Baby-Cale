@@ -243,11 +243,17 @@ class AccountBankStatementLine(models.Model):
         return True
 
     @api.private
-    def dcasa_conciliar_automatico(self):
+    def dcasa_conciliar_automatico(self, exacto=False, motivos=None):
         """Concilia solo lo inequívoco: un único candidato con el mismo monto y referencia o cliente,
-        o una regla marcada «Automático» (sin impuestos). Las reglas de «tercero» solo lo asignan."""
+        o una regla marcada «Automático» (sin impuestos). Las reglas de «tercero» solo lo asignan.
+
+        ``exacto`` (la conciliación automática de cada hora, ``conciliacion_auto.py``): el único candidato tiene que
+        cubrir JUSTO lo que falta del movimiento (nunca un cruce parcial) y, si hay alguno que no se usó, no se prueban
+        reglas (lo decide una persona). ``motivos`` ({id del movimiento: texto}) recibe por qué quedó cada uno.
+        """
         _exigir_contador(self.env)
         hechos = self.browse()
+        motivos = {} if motivos is None else motivos
         for linea in self.filtered(lambda ln: not ln.is_reconciled):
             reglas = linea._dcasa_reglas()
             mapeo = reglas.filtered('mapped_partner_id')[:1]
@@ -255,6 +261,19 @@ class AccountBankStatementLine(models.Model):
                 linea.dcasa_aplicar_regla(mapeo)
             candidatos, puntaje = linea.dcasa_candidatos(limite=5)
             seguros = [c for c in candidatos if puntaje(c) >= 7]
+            if exacto and seguros:
+                moneda = linea.company_id.currency_id
+                _liquidez, transitoria, _otras = linea._seek_for_lines()
+                pendiente = moneda.round(sum(transitoria.mapped('balance')))
+                if len(seguros) > 1:
+                    motivos[linea.id] = self.env._('Hay varias facturas o pagos que podrían ser: lo decide una '
+                                                   'persona.')
+                    continue
+                if not moneda.is_zero(-seguros[0].amount_residual - pendiente):
+                    motivos[linea.id] = self.env._(
+                        'La factura o pago que coincide (%s) es por otro monto: sería un cruce parcial y lo decide '
+                        'una persona.', seguros[0].move_id.name)
+                    continue
             if len(seguros) == 1:
                 linea.dcasa_conciliar([seguros[0].id])
                 hechos |= linea
@@ -265,6 +284,11 @@ class AccountBankStatementLine(models.Model):
                 linea.dcasa_aplicar_regla(automatica)
                 if linea.is_reconciled:
                     hechos |= linea
+                else:
+                    motivos[linea.id] = self.env._('La regla «%s» no lo explica completo.', automatica.name)
+            else:
+                motivos[linea.id] = self.env._('Ninguna factura o pago coincide con claridad (monto, cliente o '
+                                               'referencia).')
         return hechos
 
 

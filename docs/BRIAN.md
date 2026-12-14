@@ -749,6 +749,18 @@ sale en ningún lado. Se cambia en *Ajustes › Empresas › (la empresa) › Do
 | `ver_yappy_comercial()` | El de ahora, dónde sale y dónde se cambia | lectura; Gerencia de ventas |
 | `cambiar_yappy_comercial(yappy)` | Lo cambia («minegocio» se guarda «@minegocio»; vacío lo quita). Un nombre que no sirve se rechaza antes de la tarjeta, que muestra el de ahora y el nuevo; deja una nota en la ficha de la empresa | **sensible** (es a dónde se le dice a la clienta que pague): lo aprueba una persona y por MCP nunca corre solo; solo administración (quien edita la empresa) |
 
+## «Conciliar solo»: la conciliación automática (2026-12-14, `dcasa_brian/models/herramientas_conciliacion_auto.py`)
+
+Un dato, un solo dueño: el interruptor, quién lo encendió, desde cuándo y el resumen de la última vuelta viven en la
+empresa (`res.company.dcasa_conciliar_auto*`) y la marca de cada diario en `account.journal.dcasa_cruzar_solo`
+(`dcasa_contabilidad/models/conciliacion_auto.py`, que exige los permisos). Pantalla: *Contabilidad › Bancos ›
+Conciliar solo*.
+
+| Herramienta | Qué hace | Nivel y quién |
+|---|---|---|
+| `ver_conciliacion_automatica(limite)` | Si está encendida, quién y desde cuándo, los diarios marcados, la última vuelta y lo que quedó para una persona con su motivo | lectura; contabilidad (los grupos de `conciliar_movimiento`) |
+| `cambiar_conciliacion_automatica(encender, cruzar_solo_en, dejar_de_cruzar_en)` | Enciende/apaga y marca/desmarca diarios por nombre (separados por coma). Un diario que no existe o un pedido sin cambios no llega a la tarjeta, que muestra el estado de ahora; deja la nota «antes → ahora» en la ficha de la empresa | **sensible**: lo aprueba una persona y por MCP nunca corre sola; contabilidad |
+
 ## Agentes de IA: Grok Bot, Muse, Claude u otros (2026-12-07, ver `docs/AGENTES_IA.md`)
 
 Un agente de IA trabaja por el MCP con **su propio usuario y su propia llave** (de alcance `brian`, creada solo en
