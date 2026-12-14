@@ -466,6 +466,13 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   Queda del dueño: si se le manda a la clienta de S00066 su comprobante (INV/2026/00022), que no le llegó
   (`enviar_factura_al_cliente`). Instrucciones del día: [D'CASA](INSTRUCCION_DCASA_2026-12-10.md) (en pausa: la única
   prioridad es Baby Caleb) y [Cloudflare](INSTRUCCION_CLOUDFLARE_2026-12-10.md).
+- **«Conciliar solo» (2026-12-14, pedido del dueño: «que la conciliación sea automática, que se pueda apagar»).**
+  Contabilidad › Bancos › Conciliar solo: un interruptor (nace **apagado**) y los diarios sin extracto que crean y
+  cruzan solos sus pagos (Yappy, efectivo). Cada hora concilia lo inequívoco y cruza los cobros de esos diarios; lo
+  dudoso, lo parcial, los meses cerrados y lo de fecha futura quedan para una persona, con su motivo. Corre con los
+  permisos de quien lo encendió (contabilidad o Gerencia). Por MCP: `ver_conciliacion_automatica` y
+  `cambiar_conciliacion_automatica` (sensible). Detalle en `docs/CONTABILIDAD.md`. El cruce inmediato al tocar
+  «Pago correcto» no se hizo: lo cubre la vuelta de cada hora (a lo sumo una hora de espera).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 

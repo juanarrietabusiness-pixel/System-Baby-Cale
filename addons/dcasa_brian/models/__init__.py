@@ -21,3 +21,5 @@ from . import agente_ia, agente_ia_asistentes
 from . import apikeys
 # El Yappy Comercial de la empresa en los PDF y los correos de pago (lote del jefe, 1.9, 2026-12-04).
 from . import herramientas_yappy
+# «Conciliar solo»: la conciliación automática con interruptor (pedido del dueño, 2026-12-14).
+from . import herramientas_conciliacion_auto

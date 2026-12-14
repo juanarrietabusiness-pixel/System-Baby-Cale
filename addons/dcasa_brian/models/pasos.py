@@ -34,6 +34,8 @@ TITULOS = {
     'clientes_que_deben': 'Revisando quién debe',
     'antiguedad_saldos': 'Revisando la antigüedad de saldos',
     'movimientos_por_conciliar': 'Revisando movimientos por conciliar',
+    'ver_conciliacion_automatica': 'Viendo la conciliación automática',
+    'cambiar_conciliacion_automatica': 'Cambiando la conciliación automática',
     'estado_factura_electronica': 'Consultando la factura electrónica',
     'guia_cierre_mes': 'Repasando la guía de cierre de mes',
     'saldo_puntos': 'Consultando el saldo de puntos',

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- «Conciliar solo» (2026-12-14): el interruptor de la empresa y los diarios que crean y cruzan sus pagos. -->
+    <record id="vista_conciliacion_auto_ajustes_form" model="ir.ui.view">
+        <field name="name">dcasa.conciliacion.auto.ajustes.form</field>
+        <field name="model">dcasa.conciliacion.auto.ajustes</field>
+        <field name="arch" type="xml">
+            <form string="Conciliar solo">
+                <p>
+                    Encendido, cada hora el sistema concilia solo lo que está claro: un movimiento del banco con una
+                    sola factura o pago del mismo monto, o una regla marcada «Automático». Lo dudoso (varias opciones,
+                    montos que no cuadran, pagos juntos) se queda para que lo decidas tú en Conciliación bancaria.
+                </p>
+                <p>
+                    En los diarios que marques abajo (por ejemplo Yappy o efectivo, a los que no se les sube
+                    extracto), cada cobro o pago registrado se cruza solo, como el botón «Crear el movimiento y
+                    cruzar». No marques un diario al que le importas extracto: los movimientos quedarían repetidos.
+                </p>
+                <p class="text-muted">
+                    Corre con los permisos de quien lo enciende. Nada se borra: todo se deshace con «Deshacer
+                    conciliación». Los meses cerrados no se tocan.
+                </p>
+                <group>
+                    <field name="company_id" invisible="True"/>
+                    <field name="activo" widget="boolean_toggle"/>
+                    <field name="diario_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                    <field name="estado" readonly="True"/>
+                    <field name="ultima" readonly="True"/>
+                </group>
+                <footer>
+                    <button name="action_guardar" type="object" string="Guardar" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="accion_conciliacion_auto_ajustes" model="ir.actions.act_window">
+        <field name="name">Conciliar solo</field>
+        <field name="res_model">dcasa.conciliacion.auto.ajustes</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="menu_conciliacion_auto" name="Conciliar solo" parent="menu_bancos"
+              action="accion_conciliacion_auto_ajustes" sequence="5" groups="account.group_account_user"/>
+
+    <!-- En la ficha del diario (banco o efectivo): la marca, con su advertencia en la ayuda. -->
+    <record id="vista_diario_cruzar_solo" model="ir.ui.view">
+        <field name="name">account.journal.form.dcasa.cruzar.solo</field>
+        <field name="model">account.journal</field>
+        <field name="inherit_id" ref="account.view_account_journal_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='bank_account']//field[@name='loss_account_id']" position="after">
+                <field name="dcasa_cruzar_solo" invisible="type not in ('bank', 'cash')"
+                       groups="account.group_account_user"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Cada hora: no hace nada con el interruptor apagado. -->
+    <record id="cron_conciliar_solo" model="ir.cron">
+        <field name="name">Conciliar solo (conciliación automática)</field>
+        <field name="model_id" ref="base.model_res_company"/>
+        <field name="state">code</field>
+        <field name="code">model._dcasa_conciliar_auto_cron()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">hours</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

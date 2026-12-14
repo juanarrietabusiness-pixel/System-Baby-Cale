@@ -15,6 +15,8 @@ El sistema contable de D'CASA, construido sobre la contabilidad de Odoo Communit
   guardados por banco y vista previa; OFX/QFX; CAMT.053) sin duplicar, sugerencias
   de facturas y pagos, reglas de conciliación (las de Odoo) que se aplican solas o
   con un clic, y registro directo de comisiones o gastos.
+* «Conciliar solo» (con interruptor): cada hora concilia lo inequívoco y cruza los cobros y pagos de los diarios sin
+  extracto que marques (Yappy, efectivo); lo dudoso queda para una persona.
 * Cierre de mes: lista de chequeo con datos reales y fecha de bloqueo (y de ITBMS);
   reabrir pide motivo y queda en el historial.
 * Contabilidad analítica: planes y cuentas (canal de venta) y rentabilidad por cuenta.
@@ -26,7 +28,7 @@ El sistema contable de D'CASA, construido sobre la contabilidad de Odoo Communit
 * «En desarrollo»: facturación electrónica DGI. La nómina (dcasa_nomina) y la consolidación
   (dcasa_consolidacion) son módulos aparte.
 """,
-    'version': '19.0.1.3.0',
+    'version': '19.0.1.4.0',
     'category': 'Accounting/Accounting',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
@@ -45,6 +47,7 @@ El sistema contable de D'CASA, construido sobre la contabilidad de Odoo Communit
         'views/presupuesto_views.xml',
         'views/menus.xml',
         'views/comprobantes_zip_views.xml',
+        'views/conciliacion_auto_views.xml',
     ],
     'assets': {
         'web.assets_backend': [
