@@ -651,8 +651,8 @@ corren como la persona, sin `sudo` en la contabilidad.
 |---|---|---|
 | `envios_por_pagar` | lectura | «Lo que se le debe al motorizado: cada venta ya despachada cuyo envío falta pagarle, con su entrega, clienta y monto. Con todos=true, también los ya pagados.» |
 | `pagar_envio_al_motorizado` | sensible | «Le paga al motorizado el envío de una venta ya despachada: hace la factura del proveedor contra la cuenta de envíos por pagar y su pago con el diario de los ajustes. Una sola vez por venta.» Parámetro: `entrega` (la entrega o la venta). |
-| `ver_ajustes_del_motorizado` | lectura | «Los ajustes del pago de envíos al motorizado: la cuenta de pasivo de los envíos por pagar, el contacto del motorizado y el diario con que se le paga. Con la cuenta vacía, el envío se factura como venta.» |
-| `cambiar_ajustes_del_motorizado` | sensible | «Cambia los ajustes del pago de envíos al motorizado: la cuenta de pasivo de los envíos por pagar (código), el contacto del motorizado y el diario de pago. Con vaciar=true los deja vacíos.» |
+| `ver_ajustes_del_motorizado` | lectura | «Los ajustes del pago de envíos al motorizado: la cuenta de pasivo de los envíos por pagar, el contacto del motorizado, el diario de pago y si se le paga solo al validar la entrega (pagar_solo: quién lo encendió y desde cuándo).» |
+| `cambiar_ajustes_del_motorizado` | sensible | «Cambia los ajustes del pago de envíos al motorizado: la cuenta de pasivo (código), el contacto, el diario de pago y pagar_solo (pagarle solo al validar la entrega, sin pedir permiso, a nombre de quien lo enciende). vaciar=true vacía los tres primeros.» Con `pagar_solo=true` queda a nombre de quien lo pide (tiene que poder pagar). |
 
 * `pagar_envio_al_motorizado` es la misma acción que el botón «Pagar al motorizado» de la pantalla y que «Permitir» en
   el aviso de Telegram que llega al despachar (una `brian.accion` con canal `sistema`, preparada para cada persona que

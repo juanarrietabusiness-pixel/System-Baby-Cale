@@ -35,11 +35,15 @@ envío en la página web.
   la escoge la contadora), el envío de la factura va ahí y no a ventas. Al despachar, queda el envío por pagar; una
   persona lo confirma (botón o «Permitir» en Telegram) y se hacen la factura del proveedor y su pago, una sola vez por
   venta. Por Brian y el MCP: ``envios_por_pagar``, ``pagar_envio_al_motorizado`` y los ajustes.
+* **Pagar solo al motorizado** (el dueño, 2026-12-14; Envíos › Ajustes del motorizado, apagado de fábrica): encendido
+  por Gerencia o contabilidad, al validar la entrega se le paga solo, a nombre de quien lo encendió y sin tarjetas de
+  Telegram; si algo falla, llegan las tarjetas de siempre con el porqué. Si la entrega sale antes de «Pago correcto»,
+  lo paga «Pago correcto». Por el MCP: ``ver_ajustes_del_motorizado`` y ``cambiar_ajustes_del_motorizado(pagar_solo)``.
 * Los datos (los lugares y los precios) **no** van en el repositorio: Gerencia sube el archivo.
 
 Ver docs/ENVIOS.md.
 """,
-    'version': '19.0.1.4.0',
+    'version': '19.0.1.5.0',
     'category': 'Inventory/Delivery',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',

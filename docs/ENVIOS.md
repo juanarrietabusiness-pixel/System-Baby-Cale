@@ -429,8 +429,30 @@ Pedido del dueño: lo que la clienta paga por el envío es del motorizado, no es
   el diario del ajuste. Corre como la persona, **sin `sudo` en la contabilidad**. **Una sola vez por venta**: un solo
   envío por pagar por venta (índice único) y la fila se bloquea antes de pagar; repetir dice «ya se le pagó» y no
   duplica nada. Al pagar, las tarjetas de Telegram de los demás se cierran.
+* **«Pagar solo al motorizado»** (el dueño, 2026-12-14: «hoy apruebo por Telegram cada pago; que se haga solo cuando
+  se valide, que se pueda apagar»). Interruptor de la empresa en Envíos › Ajustes del motorizado
+  (`res.company.dcasa_motorizado_auto`), **apagado de fábrica**. Lo encienden o apagan Gerencia y contabilidad (la misma
+  regla que pagar, `puede_pagar`; además una persona activa de la empresa, no un agente de IA). Al encenderlo queda a
+  nombre de quien lo enciende (`dcasa_motorizado_auto_por`, desde `dcasa_motorizado_auto_desde`); guardar otra vez sin
+  cambiarlo no lo pasa a otro nombre (para eso: apagar y volver a encender). Cada cambio deja una nota con antes y
+  ahora en la ficha de la empresa.
+  - **Encendido:** al validar la entrega se corre la misma acción sensible `pagar_envio_al_motorizado`, ya confirmada,
+    como esa persona y por el canal `sistema` (queda **hecha** en la bitácora de Brian), en su propio savepoint. No
+    llegan tarjetas. La nota del pago dice «Lo pagó el sistema (automático, autorizado por …)» y el envío queda con
+    «Pagado solo».
+  - **Si algo falla** (esa persona ya no está activa o ya no es de contabilidad, el periodo está cerrado, cualquier
+    error): llegan las tarjetas de siempre y la venta y la entrega dicen por qué. La entrega nunca falla.
+  - **Si la entrega salió antes de «Pago correcto»** (al despachar aún no había factura con el envío): «Pago correcto»
+    (`dcasa_conversaciones`, `_pagar_solo_al_motorizado` → `dcasa.envio.motorizado._pagar_solo_tras_el_cobro`) lo
+    prepara y lo paga al terminar de facturar y cobrar; su resumen lo dice. Se paga con lo que pase de segundo. Un
+    fallo aquí nunca deshace «Pago correcto».
+  - **Una sola vez:** el índice único por venta, el bloqueo de la fila y la revisión de «ya pagado» valen igual.
+  - **Lo que no cubre:** una factura publicada por otro camino (no «Pago correcto») después de despachar: ese envío se
+    paga como antes, con `pagar_envio_al_motorizado` o el botón.
 * **Brian y el MCP:** `envios_por_pagar` (lectura), `pagar_envio_al_motorizado` (sensible), `ver_ajustes_del_motorizado`
-  (lectura) y `cambiar_ajustes_del_motorizado` (sensible). Ver [BRIAN.md](BRIAN.md).
+  (lectura; también dice si «Pagar solo» está encendido, quién lo autorizó y desde cuándo) y
+  `cambiar_ajustes_del_motorizado` (sensible; con `pagar_solo=true` o `false` lo enciende a tu nombre o lo apaga). Ver
+  [BRIAN.md](BRIAN.md).
 * **Lo que no se paga por aquí:** una venta facturada antes de poner la cuenta (su envío quedó como venta), una venta
   sin factura cuando se despacha (se paga después con `pagar_envio_al_motorizado`, que lo prepara si falta) y un envío
   gratis por promoción (la factura no le llevó nada a la cuenta).

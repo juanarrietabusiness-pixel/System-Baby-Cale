@@ -4294,6 +4294,29 @@
    ]
   },
   {
+   "id": "envio-pagar-solo-motorizado",
+   "categoria": "facturar",
+   "tambien": [
+    "vender"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Pagar solo al motorizado",
+   "logras": "En Envíos › Ajustes del motorizado enciendes «Pagar solo al motorizado al validar la entrega». Así, cuando Bodega valida la entrega, se hacen solas la factura del proveedor y el pago del envío al motorizado, sin que te llegue el «Permitir» por Telegram. Queda a tu nombre y lo puedes apagar cuando quieras.",
+   "nota": "Solo Gerencia y contabilidad, y antes tienen que estar los ajustes del motorizado. Si algo falla (por ejemplo, quien lo encendió ya no es de contabilidad), llega el aviso de siempre por Telegram y la venta dice por qué. Si la entrega sale antes de «Pago correcto», se paga al validar el pago. Cada venta se paga una sola vez y cada cambio queda anotado con quién lo hizo. También se lo puedes pedir a Brian.",
+   "destino": {
+    "menu": "dcasa_envios.menu_envios_motorizado_ajustes"
+   },
+   "brian": "Que se le pague solo al motorizado al validar la entrega",
+   "palabras": [
+    "pagar solo al motorizado",
+    "pago automatico del motorizado",
+    "pagar envio automatico",
+    "sin permiso por telegram",
+    "motorizado automatico",
+    "apagar pago automatico"
+   ]
+  },
+  {
    "id": "envio-promocion",
    "categoria": "vender",
    "tambien": [

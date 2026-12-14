@@ -501,6 +501,7 @@ class DcasaPagoValidacion(models.Model):
                     whatsapp, por_que = self._mandar_por_whatsapp(factura, orden)
                     extra = (self.env._(' Le mandé su comprobante por WhatsApp.') if whatsapp
                              else self.env._(' No se mandó por WhatsApp: %s.', por_que))
+            extra += ''.join(' ' + linea.removeprefix('• ') for linea in self._pagar_solo_al_motorizado(orden))
             resultado = self.env._('ℹ️ %(n)s ya estaba facturada y pagada (%(f)s): no repetí nada. Lo vio %(quien)s.',
                                    n=orden.name, f=factura.name, quien=self.env.user.name) + extra
             self._cerrar('pagado', origen, resultado, factura_id=factura.id, correo='no_aplica')
@@ -516,11 +517,25 @@ class DcasaPagoValidacion(models.Model):
         correo, motivo_correo = self._mandar_correo(factura)
         lineas.append(self._linea_del_correo(correo, motivo_correo))
         lineas.append(self.env._('• La entrega quedó creada y la mercancía apartada: Bodega la valida al despacharla.'))
+        lineas.extend(self._pagar_solo_al_motorizado(orden))
         resultado = armar(self.env._('✅ Pago correcto — lo validó %s.', self.env.user.name), *lineas)
         orden.message_post(body=escape(resultado), subtype_xmlid='mail.mt_note')
         self._cerrar('pagado', origen, resultado, factura_id=factura.id, correo=correo)
         return {'ok': True, 'estado': 'pagado', 'texto': resultado, 'venta': orden.name, 'factura': factura.name,
                 'total': moneda(factura.amount_total), 'whatsapp': whatsapp, 'correo': correo}
+
+    def _pagar_solo_al_motorizado(self, orden):
+        """«Pagar solo al motorizado» (``dcasa_envios``, el dueño, 2026-12-14): si la entrega ya había salido antes de
+        validar el pago, se le paga ya el envío al motorizado (lo que pase de segundo lo paga). Apagado, nada. Devuelve
+        las líneas para el resumen (ninguna si nada). Nunca tumba «Pago correcto»: ya se facturó y cobró."""
+        try:
+            with self.env.cr.savepoint():
+                linea = self.env['dcasa.envio.motorizado']._pagar_solo_tras_el_cobro(orden)
+        except Exception:  # noqa: BLE001
+            _logger.warning('Pago correcto: no se pudo pagar solo el envío al motorizado de %s.', orden.name,
+                            exc_info=True)
+            return []
+        return [linea] if linea else []
 
     def _facturar_y_cobrar(self, orden, forma_pago=None):
         """Confirma, factura (productos y envío), publica y cobra, como la persona. Nunca valida la entrega. Devuelve

@@ -455,3 +455,214 @@ class TestProductosYEnviosAparte(MotorizadoComun):
         despues = self.tarjeta(dia)
         self.assertEqual(round(despues['actual']['envios'] - antes['actual']['envios'], 2), 0.0)
         self.assertEqual(round(despues['actual']['sin_itbms'] - antes['actual']['sin_itbms'], 2), 150.0)
+
+
+@tagged('post_install', '-at_install')
+class TestPagarSolo(MotorizadoComun):
+    """«Pagar solo al motorizado» (el dueño, 2026-12-14: «que se haga solo cuando se valide, que se pueda apagar»).
+
+    Apagado (de fábrica) todo sigue igual: llegan las tarjetas. Encendido, al validar la entrega se paga sin tarjetas,
+    como quien lo encendió, con su acción en la bitácora de Brian. Si algo falla, llegan las tarjetas y queda la nota
+    del porqué, y la entrega sale igual. Una sola vez por venta. Solo lo encienden Gerencia y contabilidad."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.contadora2 = new_test_user(cls.env, login='cont2_motorizado', name='Otra Contadora',
+                                       groups='base.group_user,account.group_account_user')
+
+    def encender(self, usuario=None):
+        asistente = self.env['dcasa.envio.motorizado.ajustes'].with_user(usuario or self.contadora).create({
+            'cuenta_id': self.cuenta.id, 'motorizado_id': self.motorizado.id, 'diario_id': self.diario.id,
+            'pagar_solo': True})
+        asistente.action_guardar()
+        return asistente
+
+    def acciones(self):
+        return self.env['brian.accion'].search([('herramienta', '=', M.HERRAMIENTA)])
+
+    def notas(self, registro):
+        return ' '.join(registro.message_ids.mapped('body'))
+
+    def test_apagado_de_fabrica_sigue_pidiendo_permiso(self):
+        empresa = self.env.company
+        self.assertFalse(empresa.dcasa_motorizado_auto, 'apagado de fábrica: lo enciende el dueño')
+        self.assertFalse(empresa.dcasa_motorizado_auto_por)
+        self.poner_ajustes()
+        self.vincular(self.contadora, '5554001')
+        orden, _factura = self.venta_facturada()
+        self.despachar(orden)
+        registro = self.por_pagar(orden)
+        self.assertEqual((registro.estado, registro.automatico), ('por_pagar', False))
+        self.assertEqual(len(self.avisos_a('5554001')), 1, 'la tarjeta de siempre')
+        self.assertEqual(self.acciones().estado, 'por_confirmar')
+        self.assertFalse(self.facturas_del_motorizado())
+        self.assertEqual(self.env['dcasa.envio.motorizado']._pagar_solo_tras_el_cobro(orden), '',
+                         'apagado, «Pago correcto» tampoco paga')
+        self.assertEqual(registro.estado, 'por_pagar')
+
+    def test_encendido_paga_al_validar_sin_tarjetas(self):
+        self.encender()
+        empresa = self.env.company
+        self.assertEqual((empresa.dcasa_motorizado_auto, empresa.dcasa_motorizado_auto_por),
+                         (True, self.contadora))
+        self.assertTrue(empresa.dcasa_motorizado_auto_desde)
+        self.assertIn('«Pagar solo al motorizado» encendido por Contadora Motorizado', self.notas(empresa.partner_id))
+        self.vincular(self.contadora, '5554011')
+        self.vincular(self.contadora2, '5554012')
+        orden, _factura = self.venta_facturada()
+        entrega = self.despachar(orden)
+        self.assertEqual(entrega.state, 'done')
+        registro = self.por_pagar(orden)
+        self.assertEqual((registro.estado, registro.automatico, registro.pagado_por), ('pagado', True,
+                                                                                       self.contadora))
+        self.assertFalse(self.avisos_a('5554011') + self.avisos_a('5554012'), 'sin tarjetas de Telegram')
+        factura = registro.factura_id
+        self.assertEqual((factura.move_type, factura.state, factura.partner_id), ('in_invoice', 'posted',
+                                                                                  self.motorizado))
+        self.assertEqual(factura.create_uid, self.contadora, 'a nombre de quien lo encendió, sin sudo')
+        self.assertEqual(factura.invoice_line_ids.account_id, self.cuenta)
+        self.assertAlmostEqual(factura.amount_total, 45.0, places=2)
+        self.assertIn(factura.payment_state, ('paid', 'in_payment'))
+        self.assertEqual(registro.pago_id.journal_id, self.diario)
+        cuenta = self.env['account.move.line'].search([('account_id', '=', self.cuenta.id),
+                                                       ('parent_state', '=', 'posted')])
+        self.assertAlmostEqual(sum(cuenta.mapped('balance')), 0.0, places=2, msg='la cuenta del motorizado, en cero')
+        (accion,) = self.acciones()
+        self.assertEqual((accion.estado, accion.canal, accion.create_uid), ('hecha', 'sistema', self.contadora))
+        for documento in (orden, entrega):
+            self.assertIn('automático, autorizado por Contadora Motorizado', self.notas(documento), documento)
+        listado = self.env['brian.herramientas'].with_user(self.contadora).ejecutar('envios_por_pagar')['datos']
+        self.assertEqual(listado['por_pagar'], 0)
+
+    def test_si_quien_lo_encendio_ya_no_puede_pagar_llegan_las_tarjetas(self):
+        self.encender()
+        self.contadora.write({'group_ids': [(3, self.env.ref('account.group_account_user').id)]})
+        self.assertFalse(M.puede_pagar(self.contadora))
+        self.vincular(self.contadora2, '5554021')
+        orden, _factura = self.venta_facturada()
+        entrega = self.despachar(orden)
+        self.assertEqual(entrega.state, 'done', 'la entrega sale igual')
+        registro = self.por_pagar(orden)
+        self.assertEqual(registro.estado, 'por_pagar')
+        self.assertFalse(self.facturas_del_motorizado())
+        self.assertEqual(len(self.avisos_a('5554021')), 1, 'la tarjeta de siempre a quien sí puede pagar')
+        for documento in (orden, entrega):
+            self.assertIn('No se le pudo pagar solo el envío al motorizado', self.notas(documento))
+            self.assertIn('ya no es de Gerencia ni de contabilidad', self.notas(documento))
+        aviso = self.env['brian.herramientas'].with_user(self.contadora2).ejecutar(
+            'ver_ajustes_del_motorizado')['datos']
+        self.assertIn('No se está pagando solo', aviso['pagar_solo_aviso'])
+        # Y la persona lo paga como siempre.
+        tarjeta = self.acciones().filtered(lambda a: a.create_uid == self.contadora2)
+        self.pulsar(f'brian:c:{tarjeta.id}', '5554021')
+        self.assertEqual((registro.estado, registro.automatico), ('pagado', False))
+
+    def test_si_la_contabilidad_falla_llegan_las_tarjetas_y_queda_el_porque(self):
+        """Un periodo cerrado, un diario que no sirve…: el error de la contabilidad se dice y no queda nada a medias."""
+        self.encender()
+        self.vincular(self.contadora, '5554031')
+        orden, _factura = self.venta_facturada()
+        with patch.object(type(self.env['dcasa.envio.motorizado']), '_pagar',
+                          side_effect=UserError('El periodo está cerrado (prueba).')):
+            entrega = self.despachar(orden)
+        self.assertEqual(entrega.state, 'done')
+        registro = self.por_pagar(orden)
+        self.assertEqual(registro.estado, 'por_pagar')
+        self.assertFalse(self.facturas_del_motorizado())
+        self.assertIn('El periodo está cerrado (prueba)', self.notas(orden))
+        self.assertEqual(len(self.avisos_a('5554031')), 1, 'llega la tarjeta de siempre')
+        estados = sorted(self.acciones().mapped('estado'))
+        self.assertEqual(estados, ['error', 'por_confirmar'], 'el intento queda en la bitácora con su error')
+
+    def test_un_error_inesperado_tampoco_tumba_la_entrega(self):
+        self.encender()
+        orden, _factura = self.venta_facturada()
+        with patch.object(type(self.env['brian.herramientas']), 'ejecutar', side_effect=RuntimeError('falla')):
+            entrega = self.despachar(orden)
+        self.assertEqual(entrega.state, 'done')
+        self.assertEqual(self.por_pagar(orden).estado, 'por_pagar')
+        self.assertIn('error inesperado', self.notas(orden))
+
+    def test_dos_veces_paga_una_sola(self):
+        self.encender()
+        orden, _factura = self.venta_facturada()
+        entrega = self.despachar(orden)
+        registro = self.por_pagar(orden)
+        self.assertEqual(registro.estado, 'pagado')
+        Motorizado = self.env['dcasa.envio.motorizado']
+        Motorizado._preparar_de_la_entrega(entrega)
+        self.assertEqual(Motorizado._pagar_solo_tras_el_cobro(orden), '', '«Pago correcto» después: ya está pagado')
+        pagado, por_que = registro._pagar_solo()
+        self.assertFalse(pagado)
+        self.assertIn('ya se le pagó', por_que)
+        self.assertTrue(registro.with_user(self.contadora).with_context(**{M.CLAVE_AUTO: True})._pagar()['repetido'])
+        self.assertEqual(len(self.por_pagar(orden)), 1)
+        self.assertEqual(len(self.facturas_del_motorizado()), 1)
+        self.assertEqual(len(registro.factura_id.matched_payment_ids), 1, 'un solo pago')
+
+    def test_si_salio_antes_de_facturar_lo_paga_el_cobro(self):
+        """Bodega despachó antes de que existiera la factura: al despachar no hay nada que pagar; al cobrar, sí."""
+        self.encender()
+        orden = self.orden((self.sofa, 1))
+        self.poner(orden, 'Costa Inventada')
+        orden.action_confirm()
+        self.despachar(orden)
+        self.assertFalse(self.por_pagar(orden), 'sin factura, nada que pagar todavía')
+        factura = orden._create_invoices()
+        factura.action_post()
+        linea = self.env['dcasa.envio.motorizado']._pagar_solo_tras_el_cobro(orden)
+        self.assertIn('se le pagó solo al motorizado', linea)
+        registro = self.por_pagar(orden)
+        self.assertEqual((registro.estado, registro.automatico, registro.monto), ('pagado', True, 45.0))
+
+    def test_solo_gerencia_y_contabilidad_lo_encienden_y_cada_cambio_queda_anotado(self):
+        empresa = self.env.company
+        for usuario in (self.caja, self.vendedora, self.bodega):
+            with self.subTest(usuario=usuario.login):
+                with self.assertRaises(AccessError):
+                    self.env['dcasa.envio.motorizado.ajustes'].with_user(usuario).create(
+                        {'pagar_solo': True}).action_guardar()
+                with self.assertRaises(AccessError):
+                    empresa.with_user(usuario)._dcasa_motorizado_poner_auto(True)
+        self.assertFalse(empresa.dcasa_motorizado_auto)
+        self.encender(self.gerencia)
+        self.assertEqual(empresa.dcasa_motorizado_auto_por, self.gerencia)
+        de_nuevo = self.env['dcasa.envio.motorizado.ajustes'].with_user(self.contadora).create({})
+        self.assertTrue(de_nuevo.pagar_solo, 'la pantalla abre con lo guardado')
+        self.assertIn('autorizado por Gerencia Envíos', de_nuevo.pagar_solo_estado)
+        de_nuevo.action_guardar()
+        self.assertEqual(empresa.dcasa_motorizado_auto_por, self.gerencia, 'guardar sin cambiarlo no lo pasa a otro')
+        de_nuevo.write({'pagar_solo': False})
+        de_nuevo.action_guardar()
+        self.assertEqual((empresa.dcasa_motorizado_auto, empresa.dcasa_motorizado_auto_por,
+                          empresa.dcasa_motorizado_auto_desde), (False, self.env['res.users'], False))
+        notas = self.notas(empresa.partner_id)
+        self.assertIn('«Pagar solo al motorizado» encendido por Gerencia Envíos', notas)
+        self.assertIn('«Pagar solo al motorizado» apagado por Contadora Motorizado', notas)
+
+    def test_por_el_mcp_se_ve_y_se_cambia_y_es_sensible(self):
+        Herramientas = self.env['brian.herramientas'].with_user(self.contadora)
+        vistos = Herramientas.ejecutar('ver_ajustes_del_motorizado')['datos']
+        self.assertFalse(vistos['pagar_solo'])
+        self.assertIn('apagado', vistos['pagar_solo_estado'])
+        respuesta = Herramientas.ejecutar('cambiar_ajustes_del_motorizado', {'pagar_solo': True}, canal='mcp')
+        self.assertTrue(respuesta['requiere_confirmacion'], respuesta)
+        self.assertIn('ahora: encendido a nombre de Contadora Motorizado', respuesta['resumen'])
+        self.assertNotIn('• Ahora: cuenta', respuesta['resumen'], 'solo cambia el interruptor')
+        self.assertFalse(self.env.company.dcasa_motorizado_auto, 'nada antes de confirmar')
+        hecho = Herramientas.confirmar(respuesta['accion_id'])
+        self.assertTrue(hecho['ok'], hecho)
+        self.assertEqual(self.env.company.dcasa_motorizado_auto_por, self.contadora)
+        vistos = Herramientas.ejecutar('ver_ajustes_del_motorizado')['datos']
+        self.assertEqual((vistos['pagar_solo'], vistos['pagar_solo_autorizado_por']), (True, 'Contadora Motorizado'))
+        self.assertTrue(vistos['pagar_solo_desde'])
+        self.assertNotIn('pagar_solo_aviso', vistos)
+        apagar = Herramientas.ejecutar('cambiar_ajustes_del_motorizado', {'pagar_solo': False}, canal='mcp')
+        self.assertIn('se vuelve a pedir permiso', apagar['resumen'])
+        self.assertTrue(Herramientas.confirmar(apagar['accion_id'])['ok'])
+        self.assertFalse(self.env.company.dcasa_motorizado_auto)
+        nada = Herramientas.ejecutar('cambiar_ajustes_del_motorizado', {}, canal='mcp')
+        self.assertIn('pagar_solo', nada['error'])
+        spec = self.env['brian.herramientas']._todas()['cambiar_ajustes_del_motorizado']
+        self.assertIn('pagar_solo', spec['parametros'])
