@@ -24,6 +24,7 @@ cliente junto con la respuesta; esta herramienta NO habla con el canal.
 """
 import json
 import logging
+import re
 from datetime import timedelta
 
 from odoo import SUPERUSER_ID, Command, api, fields, models
@@ -70,6 +71,20 @@ def _no_cotizable_combo(plantilla):
 
 def _dinero(valor):
     return P.precio_texto(valor, mas_itbms=False)
+
+
+def _opcion_palabra_por_palabra(variantes, opcion):
+    """Las variantes que traen cada palabra de la «opcion» entera, también las de una letra (las tallas S y M de los
+    kits, 2026-12-14): ``P.puntuar`` no cuenta las palabras de una letra y «talla S» no se distinguía de «talla M»."""
+    buscadas = re.findall(r'[a-z0-9]+', P.normalizar(opcion))
+
+    def coincide(variante):
+        valores = variante.product_template_attribute_value_ids
+        texto = ' '.join([variante.with_context(display_default_code=False).display_name,
+                          *valores.mapped('name'), *valores.attribute_id.mapped('name')])
+        return set(buscadas) <= set(re.findall(r'[a-z0-9]+', P.normalizar(texto)))
+
+    return variantes.filtered(coincide) if buscadas else variantes.browse()
 
 
 class BrianHerramientasJuanCotizacion(models.AbstractModel):
@@ -132,6 +147,11 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         if len(variantes) > 1 and opcion:
             nombres = {v.id: v.with_context(display_default_code=False).display_name for v in variantes}
             variantes = variantes.filtered(lambda v: P.puntuar(opcion, nombres[v.id], '', ''))
+        if len(variantes) != 1 and opcion:
+            # Solo si la búsqueda de siempre no decidió: la opción dicha palabra por palabra («S», «talla M»).
+            exacta = _opcion_palabra_por_palabra(plantilla.sudo().product_variant_ids, opcion)
+            if len(exacta) == 1:
+                variantes = exacta
         if len(variantes) == 1:
             return variantes, None
         todas = plantilla.sudo().product_variant_ids[:MAX_VARIANTES]
@@ -317,7 +337,11 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
                 # 2026-10-23): el colchón a su precio normal y el descuento del combo aparte. No calcula nada.
                 fila['precio_unitario_texto'] = P.precio_texto(papel['precio'], mas_itbms)
                 fila['subtotal_texto'] = _dinero(papel['importe'])
-                fila['combo'] = f'Descuento combo cama + colchón: −{_dinero(papel["descuento"])}'
+                # Kit armable (dcasa_catalogo, models/kit.py): igual, la pieza a su precio normal y «Descuento Kit …».
+                texto = papel.get('texto') or 'Descuento combo cama + colchón'
+                fila['combo'] = f'{texto}: −{_dinero(papel["descuento"])}'
+                if linea.dcasa_kit_id:
+                    fila['kit'] = linea.dcasa_kit_id.name
             elif linea.dcasa_combo_con_precio and linea.dcasa_combo_ahorro > 0:
                 fila['combo'] = 'Combo cama + colchón'
             promocion = linea._dcasa_par_etiqueta()

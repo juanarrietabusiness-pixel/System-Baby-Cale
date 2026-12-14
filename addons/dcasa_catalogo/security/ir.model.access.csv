@@ -3,3 +3,7 @@ access_dcasa_producto_mayusculas,dcasa producto mayusculas,model_dcasa_producto_
 access_dcasa_producto_mayusculas_linea,dcasa producto mayusculas linea,model_dcasa_producto_mayusculas_linea,product.group_product_manager,1,1,1,1
 access_dcasa_producto_repetido,dcasa producto repetido,model_dcasa_producto_repetido,product.group_product_manager,1,0,0,0
 access_dcasa_producto_unir,dcasa producto unir,model_dcasa_producto_unir,product.group_product_manager,1,1,1,1
+access_dcasa_kit_user,dcasa kit user,model_dcasa_kit,base.group_user,1,0,0,0
+access_dcasa_kit_gerencia,dcasa kit gerencia,model_dcasa_kit,sales_team.group_sale_manager,1,1,1,1
+access_dcasa_kit_pieza_user,dcasa kit pieza user,model_dcasa_kit_pieza,base.group_user,1,0,0,0
+access_dcasa_kit_pieza_gerencia,dcasa kit pieza gerencia,model_dcasa_kit_pieza,sales_team.group_sale_manager,1,1,1,1

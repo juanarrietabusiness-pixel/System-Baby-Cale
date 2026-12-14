@@ -113,6 +113,8 @@ class BrianHerramientasVentas(models.AbstractModel):
                 'subtotal': c.moneda(linea.price_total),
                 # Combo cama + colchón armado en la venta: «Combo · ahorras $40.00» (dcasa_catalogo).
                 **({'combo': linea.dcasa_combo_texto} if linea.dcasa_combo_texto else {}),
+                # Pieza de un kit armado en la venta (dcasa_catalogo, models/kit.py).
+                **({'kit': linea.dcasa_kit_id.name} if linea.dcasa_kit_id else {}),
             } for linea in orden.order_line.filtered(lambda ln: not ln.display_type)],
             'total': c.moneda(orden.amount_total),
             'itbms': c.moneda(orden.amount_tax),

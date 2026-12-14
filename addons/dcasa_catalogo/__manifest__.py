@@ -34,10 +34,14 @@ Carga el catálogo del negocio en Odoo: el mismo producto para el inventario, la
 * Promoción por pares («2 cajas por $35.00», decisión del dueño de Baby Caleb, 2026-11-24): «Precio por par» de cada
   variante (solo Gerencia; el de DANY-AW600 entra por data/catalogo.json). Cada par va a ese precio y una suelta a su
   precio normal, igual en la web, el chat, Juan y el panel (models/precio_par.py). Ver docs/CATALOGO.md.
+* Kits armables («Kit Primera Navidad», pedido del dueño de Baby Caleb, 2026-12-14): varias piezas que ya existen,
+  juntas, a un precio que pone Gerencia en Ventas › Productos › Kits (con vigencia opcional). No es un producto: la
+  venta arma sola los kits completos y cada pieza va a su parte del precio del kit, sin líneas negativas; el papel
+  dice «Descuento Kit …». Juan los conoce y Brian los crea, los cambia y los arma por MCP (models/kit.py).
 * Idempotente: volver a correr la carga solo crea lo que falta; no pisa lo que se cambió en Odoo (precios, fotos,
   textos, existencias).
 """,
-    'version': '19.0.2.4.0',
+    'version': '19.0.2.5.0',
     'category': 'Sales',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
@@ -52,6 +56,7 @@ Carga el catálogo del negocio en Odoo: el mismo producto para el inventario, la
         'views/product_templates.xml',
         'views/combos_views.xml',
         'views/report_combos.xml',
+        'views/kits_views.xml',
         'security/ir.model.access.csv',
         'views/productos_limpios_views.xml',
     ],

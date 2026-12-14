@@ -1501,6 +1501,46 @@
    ]
   },
   {
+   "id": "kits-armables",
+   "categoria": "productos",
+   "grupo": "Catálogo",
+   "titulo": "Crear un kit: varios productos juntos a un precio especial",
+   "logras": "Juntas productos que ya tienes (por ejemplo, un pañal y unas toallitas) y les pones un precio de kit. No creas un producto nuevo: cuando en una cotización van todas las piezas, el kit se arma solo, cada pieza sale a su precio normal y debajo «Descuento Kit …». Juan también lo ofrece y lo cotiza.",
+   "destino": {
+    "menu": "dcasa_catalogo.menu_kits"
+   },
+   "pasos": [
+    {
+     "texto": "Abre «Kits» y toca «Nuevo».",
+     "destino": {
+      "menu": "dcasa_catalogo.menu_kits"
+     }
+    },
+    {
+     "texto": "Escribe el nombre (así sale en la cotización) y el precio de un kit completo, sin ITBMS.",
+     "destino": null
+    },
+    {
+     "texto": "En «Piezas», agrega una fila por pieza. Si sirven varias tallas, ponlas todas en la misma fila (por ejemplo RN, S y M).",
+     "destino": null
+    },
+    {
+     "texto": "Si el kit tiene fecha de fin, ponla en «Hasta»: ese día todavía vale. Guarda.",
+     "destino": null
+    }
+   ],
+   "nota": "Solo Gerencia los crea y los cambia. El precio del kit tiene que ser menor que las piezas sueltas. Para quitar un kit, apágalo con «Activo». Las cotizaciones que ya estaban se ponen al día cuando les cambias una línea. También se puede pedir a Brian: «crea el Kit Mamá con MOON-FUL + DANY-AW600» y su precio.",
+   "palabras": [
+    "kit",
+    "kits",
+    "combo de productos",
+    "paquete",
+    "promocion",
+    "precio especial",
+    "navidad"
+   ]
+  },
+  {
    "id": "promocion-por-pares",
    "categoria": "productos",
    "grupo": "Catálogo",
