@@ -12,8 +12,9 @@ bien si Juan pregunta si quiere que le sume a la cotización el envío … tiene
 
 * ``cotizar_envio`` (lectura): el precio de la calculadora (``dcasa_envios``: la misma tabla, la misma tarifa, el mismo
   texto de «Copiar el precio») y la promoción vigente, aplicada a la cotización de ESTA conversación si hay una. Un
-  solo estado por respuesta (``precio``, ``varios``, ``no_encontrado``, ``aparte``, ``en_revision`` o ``apagado``),
-  cada uno con la frase lista para el cliente y lo que el modelo tiene que hacer.
+  solo estado por respuesta (``precio``, ``varios``, ``confirmar_lugar``, ``no_encontrado``, ``pedir_ubicacion``,
+  ``pedir_referencia``, ``aparte``, ``en_revision``, ``apagado``…), cada uno con la frase lista para el cliente y lo
+  que el modelo tiene que hacer.
 * ``agregar_envio`` (construcción): suma o reemplaza el envío en la cotización de ESTA conversación (borrador o
   enviada, nunca una venta confirmada) por el mismo camino que «Agregar envío» (``sale.order._dcasa_envio_poner``) y
   vuelve a armar el PDF como ``cotizar``.
@@ -33,14 +34,30 @@ bien si Juan pregunta si quiere que le sume a la cotización el envío … tiene
   el lugar de la tabla que pone el precio, que puede ser un sitio conocido cercano (2026-12-02: «Envío a Basílica Menor
   Don Bosco…»). El precio no cambia.
 
+Incidente del 2026-12-14 (una clienta copió tal cual una opción de la lista y Juan le cotizó otro lugar, que no
+estaba en la lista): con conversación, el servidor ya no se fía de lo que mande el modelo.
+
+* Recuerda en la conversación (``dcasa.conversacion.envio_eleccion``) las opciones que mostró (2 horas, o hasta otra
+  búsqueda). Lo que elige el cliente —«1», «la 2», «el segundo», el nombre o la opción copiada, sin importar
+  mayúsculas, tildes ni espacios— se resuelve contra esas opciones, sin buscar de nuevo. Un ``lugar_id`` que no está
+  entre ellas se rechaza.
+* Antes del precio pregunta «¿El envío es para …?» (estado ``confirmar_lugar``, sin cifras) y solo con el «sí»
+  (``lugar_confirmado=true`` con ese mismo lugar) da el precio.
+* Si no lo encuentra, o el cliente dice que no es ninguno (``no_es_ninguno``), no adivina: le pide su ubicación por
+  WhatsApp (📎 › Ubicación) o, donde no se puede compartir, un punto de referencia.
+* El punto que compartió el cliente o la ubicación guardada que confirmó (``dcasa_ubicacion``) no son una suposición:
+  dan el precio sin preguntar. El chat de la tienda (sin conversación) sigue como antes.
+
 Los nombres de las cifras no dicen «precio» a propósito: el Worker le pone «+ ITBMS» a todo número que venga en un
 campo «precio» (los de los productos). El del envío lleva ITBMS solo si el producto del transportista lo tiene (con la
 posición fiscal de la venta), y la frase ya lo dice. ``respaldo_envio`` (que el modelo no ve) le dice a la guardia del
 Worker cada cifra del envío con su papel y su lugar (revisión adversarial I1, I2, I5, M1, M2).
 """
 import json
+import re
+from datetime import timedelta
 
-from odoo import api, models
+from odoo import api, fields, models
 from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
 from odoo.addons.dcasa_envios.motor import buscador, choferes
 from odoo.addons.dcasa_envios.motor import tarjeta as motor_tarjeta
@@ -66,6 +83,27 @@ A_VENDEDORA_SEGUIDO = 'llama a pasar_a_vendedora y dile al cliente exactamente e
 FECHA_DE_ENTREGA = ('Si pregunta qué día le llega: lo único que puedes decir es la condición del mismo día tal cual '
                     'la trae buscar_conocimiento (el horario de los envíos: «si el pago entra antes de …, sale hoy»); '
                     'el día y la hora de llegada se los confirma el equipo.')
+# Lo que se le mostró al cliente vale 2 horas (o hasta otra búsqueda); el lugar que confirmó, 24 horas.
+VIGENCIA_OPCIONES = timedelta(hours=2)
+VIGENCIA_CONFIRMADO = timedelta(hours=24)
+# Donde el cliente puede mandar su ubicación desde el chat (el pin). En Instagram, Messenger y la tienda, no.
+CANALES_CON_PIN = ('whatsapp_qr', 'whatsapp_cloud', 'telegram')
+PEDIR_PIN = '¿Me comparte su ubicación? Toque 📎 › Ubicación.'
+PEDIR_REFERENCIA = '¿Me dice un punto de referencia cercano, como un barrio, un PH, un súper o una iglesia?'
+# Cómo elige de la lista: «1», «la 2», «el segundo», «opción 3», «la última».
+ORDINALES = {
+    'uno': 1, 'primero': 1, 'primera': 1, 'primer': 1, '1ro': 1, '1ra': 1, '1er': 1, '1o': 1, '1a': 1,
+    'dos': 2, 'segundo': 2, 'segunda': 2, '2do': 2, '2da': 2, '2o': 2, '2a': 2,
+    'tres': 3, 'tercero': 3, 'tercera': 3, 'tercer': 3, '3ro': 3, '3ra': 3, '3er': 3, '3o': 3, '3a': 3,
+    'cuatro': 4, 'cuarto': 4, 'cuarta': 4, '4to': 4, '4ta': 4, '4o': 4, '4a': 4,
+    'cinco': 5, 'quinto': 5, 'quinta': 5, '5to': 5, '5ta': 5, '5o': 5, '5a': 5,
+    'ultimo': -1, 'ultima': -1,
+}
+RELLENO_DE_ELEGIR = frozenset((
+    'el la los las lo es son de del opcion numero num nro no n seria sera esa ese esta este eso mi mio mia lugar que '
+    'por favor porfa si ok dale bueno pues creo yo y a en option').split(' '))
+RE_NO_ALFANUMERICO = re.compile(r'[^a-z0-9ñ]+')
+SIN_CAMBIO = object()       # ``_j_envio_recordar``: lo que no se pasa se queda como estaba
 
 
 def _no_sumado(motivo, mensaje, **extra):
@@ -334,7 +372,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
     def _j_envio_mismo_nombre(tarjeta):
         return {
             'estado': 'no_encontrado', 'motivo': 'mismo_nombre', 'parecidos': [],
-            'frase_para_el_cliente': f'Hay más de un lugar llamado «{tarjeta["nombre"]}» en esa zona. ¿Me dices un '
+            'frase_para_el_cliente': f'Hay más de un lugar llamado «{tarjeta["nombre"]}» en esa zona. ¿Me dice un '
                                      'punto de referencia cercano, como un súper, una iglesia o un PH?',
             'instruccion': 'Hay dos lugares con el mismo nombre y la misma zona y no cuestan lo mismo: no des ningún '
                            'precio. Pídele un punto de referencia cercano (nunca la dirección exacta) y vuelve a '
@@ -355,14 +393,19 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
     @herramienta(
         nombre=PREFIJO + 'cotizar_envio',
         descripcion='Cuánto cuesta el envío a donde dice el cliente (barrio, PH o punto de referencia; nunca la '
-                    'dirección exacta), con la promoción vigente. Devuelve el estado, la frase para el cliente y qué '
-                    'hacer. Esas cifras solo salen de aquí.',
+                    'dirección exacta), con la promoción vigente. Confirma el lugar antes del precio. Devuelve el '
+                    'estado, la frase y qué hacer. Esas cifras solo salen de aquí.',
         parametros={
             'lugar': {'type': 'string', 'description': 'A dónde va, como lo escribe el cliente: «Villa Lucre», «PH '
-                                                       'Ocean Park», «cerca del hospital». Sin número de '
-                                                       'casa, apartamento ni piso.'},
-            'lugar_id': {'type': 'integer', 'description': 'Solo si el cliente eligió uno de la lista que devolvió '
-                                                           'antes esta herramienta (estado «varios»): su lugar_id.'},
+                                                       'Ocean Park», «cerca del hospital». Si elige de la lista («la '
+                                                       '2», el nombre que copió), tal cual. Sin número de casa, '
+                                                       'apartamento ni piso.'},
+            'lugar_id': {'type': 'integer', 'description': 'Solo el lugar_id de una opción que devolvió esta '
+                                                           'herramienta (estado «varios» o «confirmar_lugar»).'},
+            'lugar_confirmado': {'type': 'boolean', 'description': 'true solo con el lugar_id de «confirmar_lugar», '
+                                                                   'después de que el cliente dijo que sí es ahí.'},
+            'no_es_ninguno': {'type': 'boolean', 'description': 'true si el cliente dijo que no es ninguno de la '
+                                                                'lista o que no es ese lugar.'},
             'confirmada': {'type': 'boolean', 'description': 'Sin lugar: true solo después de que el cliente te '
                                                              'confirmó que el envío va a la ubicación que ya teníamos '
                                                              '(estado «confirmar_ubicacion»). Nunca si dijo que se '
@@ -370,14 +413,18 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         },
         nivel='lectura', categoria='ventas', grupos=GRUPOS,
         ejemplos=['«¿cuánto cuesta el envío a Villa Lucre?» → cotizar_envio(lugar=Villa Lucre)',
-                  'eligió «el de San Miguelito» de la lista → cotizar_envio(lugar_id=…)',
+                  'eligió «la 2» de la lista → cotizar_envio(lugar=la 2) o cotizar_envio(lugar_id=…)',
+                  '«sí, ahí es» (confirmar_lugar) → cotizar_envio(lugar_id=…, lugar_confirmado=true)',
+                  '«no es ninguno» → cotizar_envio(no_es_ninguno=true)',
                   '«sí, a la misma de la vez pasada» → cotizar_envio(confirmada=true)'],
     )
-    def _juan_cotizar_envio(self, lugar=None, lugar_id=None, confirmada=False):
+    def _juan_cotizar_envio(self, lugar=None, lugar_id=None, confirmada=False, lugar_confirmado=False,
+                            no_es_ninguno=False):
         por_ubicacion = self.env.context.get('juan_envio_por_ubicacion')
         # La zona del cliente (si la API la sacó de su ubicación): nombra el destino en vez del lugar de la tabla.
         destino = self.env.context.get('juan_envio_destino') if por_ubicacion else None
-        datos = self._j_cotizar_envio(lugar, lugar_id, confirmada=confirmada is True, destino=destino)
+        datos = self._j_cotizar_envio(lugar, lugar_id, confirmada=confirmada is True, destino=destino,
+                                      lugar_confirmado=lugar_confirmado is True, no_es_ninguno=no_es_ninguno is True)
         if por_ubicacion:
             # El lugar salió de la ubicación del cliente (la API la cambió por el lugar más cercano): lo dice, sin
             # coordenadas (contrato de «Brian de la tienda» §4).
@@ -392,21 +439,40 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             else self.env['dcasa.conversacion']
 
     @api.model
-    def _j_cotizar_envio(self, lugar=None, lugar_id=None, confirmada=False, destino=None):
+    def _j_cotizar_envio(self, lugar=None, lugar_id=None, confirmada=False, destino=None, lugar_confirmado=False,
+                         no_es_ninguno=False, de_confianza=False):
         """``confirmada``: el cliente confirmó que el envío va a su ubicación guardada (lo usa ``dcasa_ubicacion``; aquí
         no hay ubicación guardada). ``destino``: la zona del cliente («Brisas del Golf, San Miguelito») cuando el lugar
         sale de su ubicación: la frase lo nombra así y no con el lugar de la tabla, que puede ser un sitio conocido
-        (2026-12-02). El precio y la promoción no cambian."""
+        (2026-12-02). El precio y la promoción no cambian.
+
+        Con conversación (incidente del 2026-12-14): el lugar sale de lo que se le mostró al cliente y el precio, de su
+        «sí» (``lugar_confirmado``). ``de_confianza``: el lugar no es una suposición (el punto que compartió o la
+        ubicación guardada que confirmó, ``dcasa_ubicacion``): precio sin preguntar, y queda como el confirmado."""
         conv = self._j_conversacion_opcional()
         apagado = self._j_envios_encendidos()
         if apagado:
             return apagado
+        if conv and not de_confianza:
+            return self._j_cotizar_envio_eligiendo(conv, lugar, lugar_id, lugar_confirmado, no_es_ninguno)
+        if no_es_ninguno and lugar_id is None and not (isinstance(lugar, str) and lugar.strip()):
+            return self._j_envio_pedir_ubicacion(conv)
         if lugar_id is not None:
             tarjeta = self._j_envio_tarjeta(self._j_envio_lugar(lugar_id))
         else:
             tarjeta = self._j_envio_buscar(lugar)
             if 'estado' in tarjeta:              # no encontrado, varios o dos iguales con otro precio
+                tarjeta.pop('_candidatos', None)
                 return tarjeta
+        datos = self._j_envio_precio(conv, tarjeta, destino)
+        if conv and datos.get('estado') == 'precio':
+            # Su punto manda sobre la lista o la pregunta de antes, que ya no valen.
+            self._j_envio_recordar(conv, opciones=None, pendiente=None, confirmado=self._j_envio_candidato(tarjeta))
+        return datos
+
+    @api.model
+    def _j_envio_precio(self, conv, tarjeta, destino=None):
+        """El precio de un lugar ya decidido (o la respuesta sin precio: aparte, sin revisar, dos iguales)."""
         destino = ' '.join(str(destino or '').split())[:MAX_LUGAR] or None
         sin_precio = self._j_envio_sin_precio_para_el_cliente(tarjeta, destino=destino)
         if sin_precio:
@@ -428,9 +494,314 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             datos['instruccion'] += ' No calcules nada: las cifras de la promoción son las de la frase.'
         return datos
 
+    # ------------------------------------------------------------------
+    # cotizar_envio con conversación: elegir de lo mostrado y confirmar antes del precio (2026-12-14)
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _j_cotizar_envio_eligiendo(self, conv, lugar, lugar_id, lugar_confirmado, no_es_ninguno):
+        memoria = self._j_envio_memoria(conv)
+        if no_es_ninguno:
+            # No es ninguno de la lista, o no es el lugar que se le preguntó: no se adivina otro.
+            self._j_envio_recordar(conv, opciones=None, pendiente=None)
+            return self._j_envio_pedir_ubicacion(conv)
+        texto = R.quitar_direccion_exacta(' '.join(str(lugar or '').split()))[:MAX_LUGAR]
+        candidato, respuesta = self._j_envio_resolver(memoria, texto, lugar_id)
+        if respuesta:
+            return respuesta
+        if candidato:
+            tarjeta = self._j_envio_tarjeta(self._j_envio_lugar(candidato['lugar_id']))
+        else:
+            # Lo que escribió no es de lo mostrado: una búsqueda nueva, que reemplaza la lista.
+            tarjeta = self._j_envio_buscar(texto)
+            if 'estado' in tarjeta:
+                return self._j_envio_recordar_busqueda(conv, tarjeta)
+            self._j_envio_recordar(conv, opciones=None, pendiente=None)
+            memoria = self._j_envio_memoria(conv)
+        sin_precio = self._j_envio_sin_precio_para_el_cliente(tarjeta)
+        if sin_precio:                            # aparte, sin revisar o dos iguales: no hay precio que confirmar
+            return sin_precio
+        elegido = self._j_envio_candidato(tarjeta)
+        ya_confirmado = (memoria.get('confirmado') or {}).get('lugar_id') == elegido['lugar_id']
+        preguntado = (memoria.get('pendiente') or {}).get('lugar_id') == elegido['lugar_id']
+        if not ya_confirmado and not (preguntado and lugar_confirmado):
+            # Primero, «¿El envío es para …?», sin precio. Sin esa pregunta antes, un «true» no vale.
+            self._j_envio_recordar(conv, pendiente=elegido)
+            return self._j_envio_confirmar_lugar(tarjeta, elegido)
+        datos = self._j_envio_precio(conv, tarjeta)
+        if datos.get('estado') == 'precio':
+            self._j_envio_recordar(conv, opciones=None, pendiente=None, confirmado=elegido)
+        return datos
+
+    @api.model
+    def _j_envio_resolver(self, memoria, texto, lugar_id):
+        """``(candidato, None)`` con la opción que eligió (o ``(None, None)``: es otro lugar, a buscar), o ``(None,
+        respuesta)``: no quedó claro cuál, la lista venció o el ``lugar_id`` no se le mostró."""
+        candidato = None
+        if texto:
+            como, elegidos = self._j_envio_elegir(texto, memoria)
+            if como == 'numero_sin_lista':
+                return None, self._j_envio_lista_vencida()
+            if como == 'ambiguo':
+                return None, self._j_envio_otra_vez_la_lista(memoria)
+            if como == 'uno':
+                candidato = elegidos[0]
+        if lugar_id is None:
+            return candidato, None
+        ofrecido = self._j_envio_ofrecido(memoria, lugar_id)
+        if candidato and ofrecido and candidato['lugar_id'] != ofrecido['lugar_id']:
+            return None, self._j_envio_otra_vez_la_lista(memoria)       # dijo una cosa y mandó el id de otra
+        if not candidato and not ofrecido:
+            return None, self._j_envio_lugar_no_ofrecido(memoria)
+        return candidato or ofrecido, None
+
+    @api.model
+    def _j_envio_recordar_busqueda(self, conv, datos):
+        """Una búsqueda nueva sin un lugar claro: «varios» reemplaza la lista; «no encontrado» la olvida (y por WhatsApp
+        pide su ubicación)."""
+        candidatos = datos.pop('_candidatos', None)
+        if datos['estado'] == 'varios':
+            self._j_envio_recordar(conv, opciones=candidatos, pendiente=None)
+        elif datos['estado'] == 'no_encontrado':
+            self._j_envio_recordar(conv, opciones=None, pendiente=None)
+            datos = self._j_envio_no_encontrado_con_pin(conv, datos)
+        return datos
+
+    @staticmethod
+    def _j_envio_ahora():
+        return fields.Datetime.now()
+
+    @api.model
+    def _j_envio_memoria(self, conv):
+        """Lo que la conversación recuerda de lo mostrado, sin lo vencido: ``opciones`` (la lista de «varios», en
+        orden), ``pendiente`` (el lugar de «¿El envío es para …?») y ``confirmado`` (el que dijo que sí)."""
+        guardado = conv.sudo().envio_eleccion
+        guardado = guardado if isinstance(guardado, dict) else {}
+        ahora = self._j_envio_ahora()
+
+        def vigente(cuando, vigencia):
+            try:
+                return bool(cuando) and fields.Datetime.to_datetime(cuando) + vigencia >= ahora
+            except (TypeError, ValueError):
+                return False
+
+        def valido(candidato):
+            return isinstance(candidato, dict) and isinstance(candidato.get('lugar_id'), int) \
+                and not isinstance(candidato.get('lugar_id'), bool)
+
+        memoria = {}
+        opciones = guardado.get('opciones')
+        if isinstance(opciones, list) and vigente(guardado.get('opciones_el'), VIGENCIA_OPCIONES):
+            memoria['opciones'] = [o for o in opciones if valido(o)]
+            memoria['opciones_el'] = guardado['opciones_el']
+        for clave, vigencia in (('pendiente', VIGENCIA_OPCIONES), ('confirmado', VIGENCIA_CONFIRMADO)):
+            valor = guardado.get(clave)
+            if valido(valor) and vigente(valor.get('el'), vigencia):
+                memoria[clave] = valor
+        return memoria
+
+    @api.model
+    def _j_envio_recordar(self, conv, opciones=SIN_CAMBIO, pendiente=SIN_CAMBIO, confirmado=SIN_CAMBIO):
+        """Guarda en la conversación lo mostrado (``None`` lo olvida; lo que no se pasa, se queda como estaba)."""
+        memoria = self._j_envio_memoria(conv)
+        cuando = fields.Datetime.to_string(self._j_envio_ahora())
+        if opciones is not SIN_CAMBIO:
+            memoria.pop('opciones', None)
+            memoria.pop('opciones_el', None)
+            if opciones:
+                memoria.update(opciones=list(opciones), opciones_el=cuando)
+        for clave, valor in (('pendiente', pendiente), ('confirmado', confirmado)):
+            if valor is not SIN_CAMBIO:
+                memoria.pop(clave, None)
+                if valor:
+                    memoria[clave] = dict(valor, el=cuando)
+        conv.sudo().write({'envio_eleccion': memoria or False})
+
+    @classmethod
+    def _j_envio_candidato(cls, tarjeta):
+        """Un lugar como se le muestra al cliente, para recordarlo: id, nombre, «como lo ve» y las partes de la zona."""
+        nombre = tarjeta.get('nombre') or ''
+        corr = tarjeta.get('corr') or ''
+        partes = [p for p in (corr if corr != nombre else '', tarjeta.get('dist') or '') if p]
+        return {'lugar_id': tarjeta['id'], 'nombre': nombre, 'etiqueta': cls._j_envio_como_lo_ve(tarjeta),
+                'partes': partes, 'zona': tarjeta.get('zona') or ''}
+
+    @staticmethod
+    def _j_envio_compacto(texto):
+        """Para comparar lo que escribió con una opción: sin tildes, mayúsculas, signos, espacios ni palabras de relleno
+        o genéricas («PH», «torre»): «Costa inventada (santa prueba, panama)» = «Costa Inventada (Santa Prueba,
+        Panamá)»."""
+        return ''.join(t for t in buscador.tokens(texto) if t not in buscador.GENERICAS)
+
+    @classmethod
+    def _j_envio_formas(cls, candidato):
+        """Cómo puede nombrar el cliente esa opción: el nombre, el nombre con su corregimiento o distrito, o la opción
+        completa como se le mostró."""
+        nombre, partes = candidato.get('nombre') or '', [p for p in candidato.get('partes') or [] if p]
+        formas = {nombre, candidato.get('etiqueta') or '', ' '.join([nombre] + partes)}
+        formas.update(f'{nombre} {parte}' for parte in partes)
+        return {f for f in map(cls._j_envio_compacto, formas) if f}
+
+    @staticmethod
+    def _j_envio_numero_elegido(texto):
+        """El número de la opción si eligió por número («1», «la 2», «el segundo», «opción 3», «la última»); si no,
+        ``None``. -1 es la última."""
+        palabras = [p for p in RE_NO_ALFANUMERICO.split(buscador.sin_tildes(texto)) if p]
+        resto = [p for p in palabras if p not in RELLENO_DE_ELEGIR]
+        if len(resto) != 1:
+            return None
+        palabra = resto[0]
+        if palabra.isdigit():
+            return int(palabra) if len(palabra) <= 2 else None
+        return ORDINALES.get(palabra)
+
+    @api.model
+    def _j_envio_elegir(self, texto, memoria):
+        """Qué eligió de lo mostrado: ``('uno', [candidato])``, ``('ambiguo', [...])`` (más de uno, o un número que no
+        está en la lista), ``('numero_sin_lista', [])`` (eligió por número y la lista ya venció) o ``('ninguno', [])``
+        (no es de lo mostrado: es otro lugar)."""
+        opciones = memoria.get('opciones') or []
+        numero = self._j_envio_numero_elegido(texto)
+        if numero is not None:
+            if not opciones:
+                return 'numero_sin_lista', []
+            if numero == -1:
+                return 'uno', [opciones[-1]]
+            return ('uno', [opciones[numero - 1]]) if 1 <= numero <= len(opciones) else ('ambiguo', [])
+        buscado = self._j_envio_compacto(texto)
+        if not buscado:
+            return 'ninguno', []
+        candidatos = list(opciones) + [memoria[c] for c in ('pendiente', 'confirmado') if memoria.get(c)]
+        iguales = {}
+        for candidato in candidatos:
+            if buscado in self._j_envio_formas(candidato):
+                iguales.setdefault(candidato['lugar_id'], candidato)
+        if len(iguales) == 1:
+            return 'uno', list(iguales.values())
+        return ('ambiguo', list(iguales.values())) if iguales else ('ninguno', [])
+
+    @staticmethod
+    def _j_envio_ofrecido(memoria, lugar_id):
+        """La opción mostrada (o el lugar preguntado o confirmado) con ese ``lugar_id``, o ``None``."""
+        if isinstance(lugar_id, str) and lugar_id.strip().isdigit():
+            lugar_id = int(lugar_id.strip())
+        if isinstance(lugar_id, float) and lugar_id.is_integer():
+            lugar_id = int(lugar_id)
+        if isinstance(lugar_id, bool) or not isinstance(lugar_id, int):
+            return None
+        candidatos = list(memoria.get('opciones') or []) + [memoria[c] for c in ('pendiente', 'confirmado')
+                                                            if memoria.get(c)]
+        return next((c for c in candidatos if c['lugar_id'] == lugar_id), None)
+
+    @staticmethod
+    def _j_envio_lista_numerada(candidatos):
+        return '; '.join(f'{i}) {c["etiqueta"]}' for i, c in enumerate(candidatos, 1))
+
+    @classmethod
+    def _j_envio_varios(cls, candidatos, frase):
+        return {
+            'estado': 'varios',
+            'opciones': [{'numero': i, 'lugar_id': c['lugar_id'], 'nombre': c['nombre'], 'zona': c.get('zona') or ''}
+                         for i, c in enumerate(candidatos, 1)],
+            'frase_para_el_cliente': frase,
+            'instruccion': 'Pregúntale cuál es con la frase (número, nombre y zona; sin precios) y no le des ningún '
+                           'precio todavía. Cuando conteste, vuelve a llamar a cotizar_envio con lo que eligió: el '
+                           'lugar_id de esa opción, o lugar=lo que escribió («la 2», el nombre que copió), tal cual. '
+                           'Nunca busques otro lugar ni uses un lugar_id que no esté en «opciones». Si dice que no es '
+                           'ninguno, llama con no_es_ninguno=true.',
+        }
+
+    @api.model
+    def _j_envio_otra_vez_la_lista(self, memoria):
+        """No quedó claro cuál eligió: la misma lista otra vez."""
+        opciones = memoria.get('opciones') or []
+        if not opciones:
+            return self._j_envio_lista_vencida()
+        return self._j_envio_varios(
+            opciones, f'¿Cuál de estos es el suyo? {self._j_envio_lista_numerada(opciones)}. Me dice el número, por '
+                      'favor.')
+
+    @staticmethod
+    def _j_envio_lista_vencida():
+        return {
+            'estado': 'sin_lista', 'motivo': 'lista_vencida',
+            'frase_para_el_cliente': '¿Me confirma a qué barrio, PH o punto de referencia va el envío?',
+            'instruccion': 'La lista de lugares que le mostraste ya venció (o no hay ninguna): no adivines cuál era ni '
+                           'des ningún precio. Pregúntale otra vez a dónde va el envío y llama a cotizar_envio con '
+                           'lugar=lo que escriba.',
+        }
+
+    @api.model
+    def _j_envio_lugar_no_ofrecido(self, memoria):
+        """Un ``lugar_id`` que no se le mostró al cliente (ni se le preguntó): no se usa."""
+        opciones = memoria.get('opciones') or []
+        if opciones:
+            datos = self._j_envio_otra_vez_la_lista(memoria)
+            datos.update(motivo='lugar_no_ofrecido',
+                         instruccion='Ese lugar_id no es de la lista que le mostraste: no lo uses ni des ningún '
+                                     'precio. ' + datos['instruccion'])
+            return datos
+        return {
+            'estado': 'lugar_no_ofrecido', 'motivo': 'lugar_no_ofrecido',
+            'instruccion': 'Ese lugar_id no salió de una búsqueda de esta conversación (o ya venció): no lo uses ni '
+                           'des ningún precio. Llama a cotizar_envio con lugar=lo que escribió el cliente (el barrio, '
+                           'el PH o el punto de referencia).',
+        }
+
+    @staticmethod
+    def _j_envio_confirmar_lugar(tarjeta, elegido):
+        return {
+            'estado': 'confirmar_lugar',
+            'lugar': {'lugar_id': elegido['lugar_id'], 'nombre': elegido['nombre'], 'zona': tarjeta.get('zona') or ''},
+            'frase_para_el_cliente': f'¿El envío es para {elegido["etiqueta"]}?',
+            'instruccion': 'Todavía no hay precio: hazle al cliente esa pregunta tal cual, sin ninguna cifra. Si dice '
+                           f'que sí, vuelve a llamar a cotizar_envio con lugar_id={elegido["lugar_id"]} y '
+                           'lugar_confirmado=true. Si dice que no, llama con no_es_ninguno=true. Si nombra otro '
+                           'lugar, llama con lugar=lo que escribió.',
+        }
+
+    @api.model
+    def _j_envio_con_pin(self, conv):
+        """¿El cliente puede mandar su ubicación desde este chat (WhatsApp)? En Instagram, Messenger y la tienda, no."""
+        return bool(conv) and conv.canal in CANALES_CON_PIN
+
+    @api.model
+    def _j_envio_pedir_ubicacion(self, conv):
+        """No es ninguno de la lista (o no es el lugar que se le preguntó): su ubicación, o un punto de referencia."""
+        if self._j_envio_con_pin(conv):
+            return {
+                'estado': 'pedir_ubicacion', 'motivo': 'no_es_ninguno',
+                'frase_para_el_cliente': PEDIR_PIN,
+                'instruccion': 'No adivines otro lugar ni des ningún precio: pídele su ubicación con la frase. Cuando '
+                               'la comparta, el sistema la cotiza solo. Si prefiere escribirlo, llama a cotizar_envio '
+                               'con el barrio, el PH o el punto de referencia que diga (nunca la dirección exacta).',
+            }
+        return {
+            'estado': 'pedir_referencia', 'motivo': 'no_es_ninguno',
+            'frase_para_el_cliente': PEDIR_REFERENCIA,
+            'instruccion': 'No adivines otro lugar ni des ningún precio: pídele un punto de referencia cercano (nunca '
+                           'la dirección exacta) y vuelve a llamar con lugar=lo que diga. Si no lo sabe, '
+                           + A_VENDEDORA_SEGUIDO,
+        }
+
+    @api.model
+    def _j_envio_no_encontrado_con_pin(self, conv, datos):
+        """No está en la tabla: por WhatsApp se le pide su ubicación en vez de adivinar (2026-12-14)."""
+        if not self._j_envio_con_pin(conv):
+            return datos
+        texto = datos.get('buscado') or ''
+        return dict(
+            datos,
+            frase_para_el_cliente=f'No encontré «{texto}» en nuestra tabla de envíos. {PEDIR_PIN}',
+            instruccion='No está en la tabla: no adivines ni des ningún precio. Si alguno de «parecidos» parece ser lo '
+                        'que quiso decir, pregúntale si es ese. Si no, pídele su ubicación con la frase: cuando la '
+                        'comparta, el sistema la cotiza solo. Si no puede, pídele un punto de referencia cercano '
+                        '(nunca la dirección exacta). Si ya lo intentaste o no lo sabe, ' + A_VENDEDORA_SEGUIDO)
+
     @api.model
     def _j_envio_buscar(self, lugar):
-        """El lugar claro (su tarjeta) o la respuesta que toca: no encontrado, varios o dos iguales con otro precio."""
+        """El lugar claro (su tarjeta) o la respuesta que toca: no encontrado, varios o dos iguales con otro precio.
+        Con «varios», ``_candidatos`` (que quien llama quita) trae las opciones mostradas para recordarlas."""
         texto = R.quitar_direccion_exacta(' '.join(str(lugar or '').split()))[:MAX_LUGAR]
         if not buscador.tokens(texto):
             raise BrianError('Pregúntale al cliente a dónde va el envío: el barrio, el PH o un punto de referencia '
@@ -440,10 +811,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         datos = self.env['dcasa.envio.lugar'].sudo().buscar_para_cotizar(texto, limite=MAX_COINCIDENCIAS)
         if not datos['total']:
             return {
-                'estado': 'no_encontrado',
+                'estado': 'no_encontrado', 'buscado': texto,
                 'parecidos': [s['nombre'] for s in datos['sugerencias']][:MAX_PARECIDOS],
-                'frase_para_el_cliente': f'No encontré «{texto}» en nuestra tabla de envíos. ¿Me dices un punto de '
-                                         'referencia cercano, como un barrio, un PH, un súper o una iglesia?',
+                'frase_para_el_cliente': f'No encontré «{texto}» en nuestra tabla de envíos. {PEDIR_REFERENCIA}',
                 'instruccion': 'No está en la tabla. Si alguno de «parecidos» parece ser lo que quiso decir, '
                                'pregúntale si es ese. Si no, pídele un punto de referencia cercano (nunca la dirección '
                                'exacta) y vuelve a llamar. Si ya lo intentaste o no lo sabe, ' + A_VENDEDORA_SEGUIDO,
@@ -455,17 +825,14 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         tarjeta, mismo_precio = self._j_envio_claro(texto, grupos) if completos else (None, None)
         if tarjeta is not None:
             return tarjeta if mismo_precio else self._j_envio_mismo_nombre(tarjeta)
-        # Se muestran los primeros. Dos que el cliente ve iguales son UNA opción (con el id del primero): si no cuestan
-        # lo mismo, al elegirla se le pide un punto de referencia (``_j_envio_sin_precio_para_el_cliente``).
-        mostrados = grupos[:MAX_OPCIONES]
-        nombres = '; '.join(self._j_envio_como_lo_ve(g[0]) for g in mostrados)
-        return {
-            'estado': 'varios',
-            'opciones': [{'lugar_id': g[0]['id'], 'nombre': g[0]['nombre'], 'zona': g[0]['zona']} for g in mostrados],
-            'frase_para_el_cliente': f'Encontré varios lugares parecidos: {nombres}. ¿Cuál es el tuyo?',
-            'instruccion': 'Pregúntale cuál es (con el nombre y la zona, sin precios) y vuelve a llamar a '
-                           'cotizar_envio con el lugar_id que elija. Si no es ninguno, pídele un punto de referencia.',
-        }
+        # Se muestran los primeros, numerados. Dos que el cliente ve iguales son UNA opción (con el id del primero): si
+        # no cuestan lo mismo, al elegirla se le pide un punto de referencia (``_j_envio_sin_precio_para_el_cliente``).
+        candidatos = [self._j_envio_candidato(g[0]) for g in grupos[:MAX_OPCIONES]]
+        datos = self._j_envio_varios(
+            candidatos, f'Encontré varios lugares parecidos: {self._j_envio_lista_numerada(candidatos)}. ¿Cuál es el '
+                        'suyo?')
+        datos['_candidatos'] = candidatos
+        return datos
 
     @api.model
     def _j_envio_sin_precio_para_el_cliente(self, tarjeta, destino=None):
@@ -509,8 +876,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         """La ubicación del cliente no cae cerca de ningún lugar de la tabla (o no es de Panamá)."""
         return {
             'estado': 'no_encontrado', 'motivo': 'lejos', 'por_ubicacion': True, 'parecidos': [],
-            'frase_para_el_cliente': 'No encontré un lugar de nuestra tabla de envíos cerca de tu ubicación. ¿Me '
-                                     'dices el barrio, el PH o un punto de referencia?',
+            'frase_para_el_cliente': 'No encontré un lugar de nuestra tabla de envíos cerca de su ubicación. ¿Me '
+                                     'dice el barrio, el PH o un punto de referencia?',
             'instruccion': 'No des ningún precio. Pídele el barrio, el PH o un punto de referencia (nunca la dirección '
                            'exacta) y vuelve a llamar con «lugar». Si no lo sabe, ofrece WhatsApp.',
         }
@@ -600,8 +967,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             prometido=puesto.get('terminos') if ya_estaba else None)
         cotizacion = self._j_cotizacion_como_dict(orden)
         respaldo_envio = dict(datos['respaldo_envio'], total=cotizacion['total'])     # «el total queda en $X» (M1)
-        listo = (f'Ese envío ya estaba en tu cotización {orden.name}.' if ya_estaba else
-                 f'Listo, te sumé el envío a la cotización {orden.name}.')
+        listo = (f'Ese envío ya estaba en su cotización {orden.name}.' if ya_estaba else
+                 f'Listo, le sumé el envío a la cotización {orden.name}.')
         respuesta = {
             'sumado': True, 'ya_estaba': bool(ya_estaba), 'cotizacion': cotizacion, 'respaldo_envio': respaldo_envio,
             'envio_normal_texto': datos['envio_normal_texto'], 'promocion': datos['promocion'],

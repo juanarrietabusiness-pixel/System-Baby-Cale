@@ -83,6 +83,7 @@ from . import test_pago_motorizado
 from . import test_revision_factura_al_cliente
 from . import test_preguntas_equipo
 from . import test_cierre_envio
+from . import test_envio_elegir_lugar
 from . import test_venta_en_linea
 from . import test_telegram_menu
 from . import test_telegram_envio_aparte

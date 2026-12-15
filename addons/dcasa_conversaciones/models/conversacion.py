@@ -131,6 +131,11 @@ class DcasaConversacion(models.Model):
         'Nota para el asistente', readonly=True,
         help='Lo que una vendedora le dejó dicho al devolverle la conversación (p. ej. «ya quedó la cita»). '
              'El asistente la lee en cada respuesta hasta que otra persona tome la conversación.')
+    envio_eleccion = fields.Json(
+        'Lugares de envío ofrecidos', readonly=True, copy=False, groups='base.group_user',
+        help='Lo que cotizar_envio le mostró al cliente (la lista de «varios» y la pregunta «¿El envío es para …?») y '
+             'el lugar que confirmó, cada uno con su hora: el asistente solo elige de ahí y da el precio después del '
+             '«sí» del cliente (incidente del 2026-12-14). Lo escribe el sistema.')
     ultimo_cliente_msg_id = fields.Integer(
         'Último mensaje del cliente (id)', readonly=True, copy=False,
         help='Id del último mensaje del cliente: con él se sabe, sin contar nada, si hay algo sin leer.')

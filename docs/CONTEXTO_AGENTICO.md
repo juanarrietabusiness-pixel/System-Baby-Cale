@@ -2667,3 +2667,17 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **En las pruebas, «la llave se lee una vez por envío» dejó de ser cierto:** ahora se lee para ver que está y otra
   vez al enviar (la cuenta va en medio). Una prueba que hacía fallar «la primera lectura» del `Global` tuvo que fallar
   las dos del primer envío.
+## Lo que enseñó la conversación 318: el envío a un lugar que no estaba en la lista (2026-12-14)
+
+- **El servidor no se fía del lugar que manda el modelo.** La clienta copió tal cual una opción de «varios» y Caleb le
+  cotizó otro lugar, que no estaba en la lista (volvió a buscar con texto libre o mandó un `lugar_id` equivocado; lo
+  mismo había pasado antes en ese chat). Ahora `cotizar_envio` recuerda lo que mostró en la conversación
+  (`dcasa.conversacion.envio_eleccion`, 2 horas o hasta otra búsqueda), resuelve «1», «la 2», «el segundo», el nombre o
+  la opción copiada (sin mayúsculas, tildes ni espacios) contra eso y rechaza un `lugar_id` que no se mostró.
+- **Ningún precio sin el «sí» del cliente al lugar.** Antes del precio, `confirmar_lugar` («¿El envío es para …?», sin
+  cifras); el precio sale solo con `lugar_confirmado=true` y el mismo lugar que se preguntó (un `true` sin pregunta
+  antes no vale). «No es ninguno» o «no» → `no_es_ninguno=true`: por WhatsApp se pide el pin («Toque 📎 ›
+  Ubicación»), en Instagram y Messenger un punto de referencia. El pin y la ubicación guardada confirmada no pasan por
+  la pregunta (no son una suposición); el chat de la tienda, sin conversación, sigue igual.
+- **En las pruebas**, `envio()` de `EnviosJuanCase` ya hace las dos llamadas (la segunda con el «sí») y `envio_a(lugar)`
+  llega a un lugar como Juan (buscándolo por su nombre); `una()` es una sola llamada, tal cual.

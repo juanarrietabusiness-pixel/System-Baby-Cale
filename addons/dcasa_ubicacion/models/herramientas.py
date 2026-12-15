@@ -7,6 +7,8 @@ Juan:
   el lugar de la tabla que pone el precio). Si el punto es de antes (no lo puso ni lo confirmó en este chat en las
   últimas 24 horas), primero ``confirmar_ubicacion``: sin precio ni vendedora, Juan le pregunta si sigue siendo ahí y
   solo con su sí (``confirmada=true``) cotiza con él (2026-12-02: «me mudé…» y Juan cotizó con la dirección de antes).
+  Ese punto no es una suposición: no pasa por «¿El envío es para …?» (``confirmar_lugar``, 2026-12-14), que es para
+  lo que se busca con lo que escribe la clienta.
 
 Brian (todo el equipo; por MCP también):
 * ``ubicacion_de_entrega``: el punto de entrega de una venta (zona, referencia, de dónde salió, Waze y Google Maps).
@@ -43,11 +45,16 @@ class BrianHerramientasUbicacion(models.AbstractModel):
     # ------------------------------------------------------------------
 
     @api.model
-    def _j_cotizar_envio(self, lugar=None, lugar_id=None, confirmada=False, destino=None):
-        sin_lugar = lugar_id is None and not (isinstance(lugar, str) and lugar.strip())
+    def _j_cotizar_envio(self, lugar=None, lugar_id=None, confirmada=False, destino=None, lugar_confirmado=False,
+                         no_es_ninguno=False, de_confianza=False):
+        # «No es ninguno» (2026-12-14) tampoco va al punto guardado: se le pide el de ahora.
+        sin_lugar = lugar_id is None and not (isinstance(lugar, str) and lugar.strip()) and not no_es_ninguno \
+            and not de_confianza
         conv = self._j_conversacion_opcional() if sin_lugar else None
         if not conv:
-            return super()._j_cotizar_envio(lugar=lugar, lugar_id=lugar_id, confirmada=confirmada, destino=destino)
+            return super()._j_cotizar_envio(lugar=lugar, lugar_id=lugar_id, confirmada=confirmada, destino=destino,
+                                            lugar_confirmado=lugar_confirmado, no_es_ninguno=no_es_ninguno,
+                                            de_confianza=de_confianza)
         ficha = conv._dcasa_ubic_destino()
         apagado = self._j_envios_encendidos()
         if apagado:
@@ -68,8 +75,10 @@ class BrianHerramientasUbicacion(models.AbstractModel):
             return self._j_envio_confirmar_ubicacion(donde)
         if not ficha.dcasa_ubic_lugar_id:
             return self._j_envio_sin_lugar_cerca()
-        # Nombrado con SU zona: el lugar de la tabla que pone el precio puede ser un sitio conocido cercano.
-        datos = super()._j_cotizar_envio(lugar_id=ficha.dcasa_ubic_lugar_id.id, destino=donde or None)
+        # Nombrado con SU zona: el lugar de la tabla que pone el precio puede ser un sitio conocido cercano. Es su
+        # punto (o el guardado que confirmó), no una suposición: precio sin «¿El envío es para …?» (2026-12-14).
+        datos = super()._j_cotizar_envio(lugar_id=ficha.dcasa_ubic_lugar_id.id, destino=donde or None,
+                                         de_confianza=True)
         datos['por_ubicacion'] = True
         return datos
 

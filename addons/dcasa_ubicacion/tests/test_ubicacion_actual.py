@@ -105,10 +105,30 @@ class TestUbicacionDeAntes(CotizarComoJuan):
 
     def test_con_un_lugar_escrito_no_se_pregunta_por_el_punto(self):
         self.punto_de_antes()
-        datos = self.cotizar(lugar='Villa Prueba II')
+        # Lo escrito sí se confirma (2026-12-14): «¿El envío es para …?», sin precio, y con su «sí» el precio.
+        pregunta = self.cotizar(lugar='Villa Prueba II')
+        self.assertEqual(pregunta['estado'], 'confirmar_lugar')
+        self.assertNotIn('$', json.dumps(pregunta, ensure_ascii=False))
+        datos = self.cotizar(lugar_id=pregunta['lugar']['lugar_id'], lugar_confirmado=True)
         self.assertEqual(datos['estado'], 'precio')
         self.assertNotIn('zona_de_entrega', datos, 'lo que escribió se nombra como lo escribió')
         self.assertFalse(self.conv.dcasa_ubic_confirmada_el)
+
+    def test_el_punto_guardado_y_confirmado_no_pasa_por_confirmar_lugar(self):
+        """El punto de la clienta no es una suposición (2026-12-14): con su «sí» a la ubicación de antes, el precio
+        sale enseguida, sin «¿El envío es para …?», y ese lugar queda como el confirmado."""
+        self.punto_de_antes()
+        datos = self.cotizar(confirmada=True)
+        self.assertEqual(datos['estado'], 'precio')
+        self.assertEqual(self.conv.envio_eleccion['confirmado']['lugar_id'], self.villa.id)
+        # Volver a cotizar ese mismo lugar (por su lugar_id) tampoco pregunta.
+        self.assertEqual(self.cotizar(lugar_id=self.villa.id)['estado'], 'precio')
+
+    def test_no_es_ninguno_no_usa_el_punto_guardado(self):
+        self.punto_de_antes()
+        datos = self.cotizar(no_es_ninguno=True)
+        self.assertEqual(datos['estado'], 'pedir_ubicacion', 'por WhatsApp: su ubicación de ahora')
+        self.assertNotIn('$', json.dumps(datos, ensure_ascii=False))
 
     def test_confirmada_esta_en_el_esquema_de_juan(self):
         catalogo = {t['name']: t for t in self.env['brian.herramientas'].with_user(self.juan).catalogo()}
