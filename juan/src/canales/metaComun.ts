@@ -51,7 +51,11 @@ export interface MetaCambio {
 
 export interface MetaCuerpo {
   object?: string;
-  entry?: { id?: string; time?: number; messaging?: MetaEvento[]; changes?: MetaCambio[] }[];
+  /**
+   * `standby`: los mensajes de un hilo cuya receptora principal es OTRA app (protocolo de traspaso de Meta). Llegan con el mismo formato
+   * que `messaging`, pero no son para contestar: aquí nunca se leen como mensajes (instagramLogin.ts solo los cuenta para /salud).
+   */
+  entry?: { id?: string; time?: number; messaging?: MetaEvento[]; standby?: MetaEvento[]; changes?: MetaCambio[] }[];
 }
 
 export interface OpcionesMeta {
@@ -136,10 +140,31 @@ export const MAX_FOTO_INSTAGRAM_BYTES = 8 * 1024 * 1024;
 /** Lo más grande que Instagram por inicio de sesión de Instagram acepta como archivo (documentación de Meta: pdf, hasta 25 MB). */
 export const MAX_PDF_INSTAGRAM_BYTES = 25 * 1024 * 1024;
 
+/**
+ * Lo que dice el envío por Instagram (inicio de sesión de Instagram) cuando no se sabe el `user_id` de la cuenta del negocio: no se
+ * manda por `me` (Meta contesta «no es el dueño del hilo», 2534037). Llega tal cual a «Por qué no salió» en Odoo.
+ */
+export const SIN_CUENTA_INSTAGRAM = "no sé el número de la cuenta de Instagram: Meta no contestó /me";
+
+/** Meta: el hilo es de otra app (protocolo de traspaso), o se envió por `me` cuando hacía falta el `user_id` de la cuenta. */
+const NO_ES_DUENO_DEL_HILO = 2534037;
+
+/** Lo que dijo Meta de un error, legible: el 2534037 en palabras (el texto de Meta solo dice «(#10) …» o va en inglés). */
+function detalleDeMeta(error: { message?: string; error_subcode?: unknown } | undefined): string {
+  if (Number(error?.error_subcode) === NO_ES_DUENO_DEL_HILO) return `Meta: no es el dueño del hilo (${NO_ES_DUENO_DEL_HILO})`;
+  return error?.message ?? "sin detalle";
+}
+
 /** Por dónde habla la maquinaria con Meta. */
 export interface PuertaMeta {
-  /** La URL de una ruta de la Graph API (`me/messages`, `<id>?fields=…`). */
+  /** La URL de una ruta de la Graph API (`<cuenta>/messages`, `<id>?fields=…`). */
   url(env: Env, ruta: string): string;
+  /**
+   * La cuenta por la que se ENVÍA (`<cuenta>/messages`, `<cuenta>/message_attachments`, `<cuenta>/conversations`): la página dice
+   * `"me"` (Messenger, como siempre); Instagram por inicio de sesión de Instagram, el `user_id` de la cuenta del negocio (nunca `me`).
+   * null = no se sabe: no se envía y el error es SIN_CUENTA_INSTAGRAM. Puede lanzar con un motivo ya legible.
+   */
+  cuenta(env: Env): Promise<string | null>;
   /** La llave con que se habla (null/undefined = falta). */
   llave(env: Env): Promise<string | undefined>;
   /** El nombre del secreto, para el error «Falta …». */
@@ -162,7 +187,7 @@ export interface MaquinaMeta {
   nombreDePerfil(canal: "messenger" | "instagram", para: string, env: Env): Promise<string | null>;
   fotoDePerfil(para: string, env: Env): Promise<{ bytes: Uint8Array; mime: string } | null>;
   escribiendo(para: string, env: Env): Promise<void>;
-  /** La respuesta privada a un comentario (`me/messages` con `recipient: {comment_id}`): UNA por comentario, dentro de 7 días. */
+  /** La respuesta privada a un comentario (`<cuenta>/messages` con `recipient: {comment_id}`): UNA por comentario, dentro de 7 días. */
   responderEnPrivado(idComentario: string, texto: string, env: Env): Promise<{ id?: string; destinatario?: string }>;
   /** La respuesta pública debajo de un comentario: Facebook `/{comment-id}/comments`, Instagram `/{ig-comment-id}/replies`. */
   responderEnPublico(red: "facebook" | "instagram", idComentario: string, texto: string, env: Env): Promise<{ id?: string }>;
@@ -177,14 +202,25 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
   /** El cuerpo de un mensaje de respuesta, con `messaging_type` si la puerta lo pide. */
   const respuesta = (cuerpo: { recipient: { id: string }; message: unknown }) => (puerta.messagingType ? { recipient: cuerpo.recipient, messaging_type: "RESPONSE", message: cuerpo.message } : cuerpo);
 
-  async function publicar(env: Env, init: { headers: Record<string, string>; body: BodyInit }): Promise<string | undefined> {
+  /**
+   * Por qué cuenta se envía (`me` por la página; el `user_id` por inicio de sesión de Instagram). Primero la llave (sin ella, «Falta …»
+   * como siempre); si la cuenta no se sabe, NO se envía (nunca se cae a `me`) y el error lo dice.
+   */
+  async function cuentaDeEnvio(env: Env): Promise<string> {
+    if (!(await puerta.llave(env))) throw falta();
+    const cuenta = await puerta.cuenta(env);
+    if (!cuenta) throw new Error(SIN_CUENTA_INSTAGRAM);
+    return cuenta;
+  }
+
+  async function publicar(env: Env, yo: string, init: { headers: Record<string, string>; body: BodyInit }): Promise<string | undefined> {
     const token = await puerta.llave(env);
     if (!token) throw falta();
-    const r = await f(puerta.url(env, "me/messages"), { method: "POST", headers: { ...init.headers, authorization: `Bearer ${token}` }, body: init.body });
-    const j = (await r.json().catch(() => ({}))) as { message_id?: string; error?: { message?: string; code?: number } };
+    const r = await f(puerta.url(env, `${yo}/messages`), { method: "POST", headers: { ...init.headers, authorization: `Bearer ${token}` }, body: init.body });
+    const j = (await r.json().catch(() => ({}))) as { message_id?: string; error?: { message?: string; code?: number; error_subcode?: number } };
     // Fuera de la ventana de 24 h, sin permiso o con un destinatario inválido, Meta contesta con un error concreto.
     if (!r.ok || j.error) {
-      const error = `meta send ${r.status}: ${j.error?.message ?? "sin detalle"} (código ${j.error?.code ?? "?"})`;
+      const error = `meta send ${r.status}: ${detalleDeMeta(j.error)} (código ${j.error?.code ?? "?"})`;
       if (rechazoDeLlave(j.error?.code)) await puerta.rechazoDeLlave?.(env, error.replace(/^meta send /, "HTTP ").slice(0, 160)).catch(() => {});
       throw new Error(error);
     }
@@ -192,8 +228,8 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
     return j.message_id;
   }
 
-  const enviarUno = (env: Env, cuerpo: Record<string, unknown>) =>
-    publicar(env, { headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
+  const enviarUno = (env: Env, yo: string, cuerpo: Record<string, unknown>) =>
+    publicar(env, yo, { headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
 
   /**
    * Juan baja el archivo (la URL firmada de Odoo) para SUBÍRSELO a Meta: con `payload.url` Meta tenía que bajarlo él mismo desde
@@ -221,20 +257,21 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
     return { bytes, mime };
   }
 
-  async function enviarSubiendo(env: Env, destino: { id: string }, m: MedioSaliente, archivo: { bytes: ArrayBuffer; mime: string }): Promise<string | undefined> {
+  async function enviarSubiendo(env: Env, yo: string, destino: { id: string }, m: MedioSaliente, archivo: { bytes: ArrayBuffer; mime: string }): Promise<string | undefined> {
     const imagen = m.tipo === "imagen";
     const cuerpo = new FormData();
     cuerpo.append("recipient", JSON.stringify(destino));
     if (puerta.messagingType) cuerpo.append("messaging_type", "RESPONSE");
     cuerpo.append("message", JSON.stringify({ attachment: { type: imagen ? "image" : "file", payload: { is_reusable: false } } }));
     cuerpo.append("filedata", new Blob([archivo.bytes], { type: archivo.mime }), m.nombre || (imagen ? "foto.jpg" : "archivo"));
-    return publicar(env, { headers: {}, body: cuerpo }); // (sin content-type: lo pone FormData con su «boundary»)
+    return publicar(env, yo, { headers: {}, body: cuerpo }); // (sin content-type: lo pone FormData con su «boundary»)
   }
 
   // Instagram no documenta `is_reusable` en el envío: solo `url` (Messenger sí lo acepta).
-  const porUrl = (env: Env, destino: { id: string }, m: MedioSaliente, canal: "messenger" | "instagram") =>
+  const porUrl = (env: Env, yo: string, destino: { id: string }, m: MedioSaliente, canal: "messenger" | "instagram") =>
     enviarUno(
       env,
+      yo,
       respuesta({
         recipient: destino,
         message: { attachment: { type: m.tipo === "imagen" ? "image" : "file", payload: canal === "instagram" ? { url: m.url } : { url: m.url, is_reusable: true } } },
@@ -250,8 +287,8 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
       return `${x.slice(0, i)}: ${corto(x.slice(i + 2))}`;
     });
 
-  /** Sube la foto aparte (`me/message_attachments`, `platform=instagram`) y devuelve su `attachment_id`, o null (con el motivo en `fallos`). */
-  async function subirFotoInstagram(env: Env, m: MedioSaliente, archivo: { bytes: ArrayBuffer; mime: string }, fallos: string[]): Promise<string | null> {
+  /** Sube la foto aparte (`<cuenta>/message_attachments`, `platform=instagram`) y devuelve su `attachment_id`, o null (con el motivo en `fallos`). */
+  async function subirFotoInstagram(env: Env, yo: string, m: MedioSaliente, archivo: { bytes: ArrayBuffer; mime: string }, fallos: string[]): Promise<string | null> {
     const token = await puerta.llave(env);
     if (!token) return null;
     try {
@@ -259,10 +296,10 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
       cuerpo.append("platform", "instagram");
       cuerpo.append("message", JSON.stringify({ attachment: { type: "image", payload: { is_reusable: true } } }));
       cuerpo.append("filedata", new Blob([archivo.bytes], { type: archivo.mime }), m.nombre || (archivo.mime === "image/png" ? "foto.png" : "foto.jpg"));
-      const r = await f(puerta.url(env, "me/message_attachments"), { method: "POST", headers: { authorization: `Bearer ${token}` }, body: cuerpo });
-      const j = (await r.json().catch(() => ({}))) as { attachment_id?: unknown; error?: { message?: string; code?: number } };
+      const r = await f(puerta.url(env, `${yo}/message_attachments`), { method: "POST", headers: { authorization: `Bearer ${token}` }, body: cuerpo });
+      const j = (await r.json().catch(() => ({}))) as { attachment_id?: unknown; error?: { message?: string; code?: number; error_subcode?: number } };
       if (r.ok && typeof j.attachment_id === "string" && j.attachment_id) return j.attachment_id;
-      fallos.push(`aparte: HTTP ${r.status} ${(j.error?.message ?? "sin attachment_id").slice(0, 120)} (código ${j.error?.code ?? "?"})`);
+      fallos.push(`aparte: HTTP ${r.status} ${(j.error ? detalleDeMeta(j.error) : "sin attachment_id").slice(0, 120)} (código ${j.error?.code ?? "?"})`);
       return null;
     } catch (e) {
       fallos.push(`aparte: ${motivo(e)}`);
@@ -272,24 +309,24 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
 
   /**
    * Instagram (2026-11-10: el texto salía y la foto no, «(#100) Error al subir el producto»). Se prueba, en orden, hasta que uno
-   * sale: (1) subir y enviar en la MISMA llamada, como Messenger (la documentación de Meta lo da para Instagram: `me/messages` con
+   * sale: (1) subir y enviar en la MISMA llamada, como Messenger (la documentación de Meta lo da para Instagram: `<cuenta>/messages` con
    * `filedata`); (2) subir aparte y mandar con `attachment_id`; (3) por URL, como antes. Un rechazo de Meta no deja salir nada, así
    * que probar el siguiente no duplica. Si ninguno sale, el error dice qué contestó Meta a cada intento: se ve en Odoo («Por qué
    * no salió») sin tener que abrir los registros.
    */
-  async function enviarFotoInstagram(env: Env, destino: { id: string }, m: MedioSaliente): Promise<string | undefined> {
+  async function enviarFotoInstagram(env: Env, yo: string, destino: { id: string }, m: MedioSaliente): Promise<string | undefined> {
     const fallos: string[] = [];
     const archivo = await bajarParaSubir(m, "instagram", MAX_FOTO_INSTAGRAM_BYTES, "la foto pasa de 8 MB (límite de Instagram)");
     if (archivo) {
       try {
-        return await enviarSubiendo(env, destino, m, archivo);
+        return await enviarSubiendo(env, yo, destino, m, archivo);
       } catch (e) {
         fallos.push(`envío: ${motivo(e)}`);
       }
-      const adjunto = await subirFotoInstagram(env, m, archivo, fallos);
+      const adjunto = await subirFotoInstagram(env, yo, m, archivo, fallos);
       if (adjunto) {
         try {
-          return await enviarUno(env, respuesta({ recipient: destino, message: { attachment: { type: "image", payload: { attachment_id: adjunto } } } }));
+          return await enviarUno(env, yo, respuesta({ recipient: destino, message: { attachment: { type: "image", payload: { attachment_id: adjunto } } } }));
         } catch (e) {
           fallos.push(`attachment_id: ${motivo(e)}`);
         }
@@ -298,7 +335,7 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
       fallos.push("bajar: Juan no pudo bajar la foto de Odoo");
     }
     try {
-      const id = await porUrl(env, destino, m, "instagram");
+      const id = await porUrl(env, yo, destino, m, "instagram");
       if (fallos.length) console.warn("[juan] instagram: la foto salió por URL después de:", fallos.join(" · "));
       return id;
     } catch (e) {
@@ -313,7 +350,7 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
    * Un PDF por Instagram con inicio de sesión de Instagram (Meta: `file`, solo pdf, hasta 25 MB). Se prueba (1) subirlo en el mismo
    * envío y (2) por URL; si Meta no lo acepta (o no es un PDF, o pasa de 25 MB), sale como hoy por la página: el enlace en el texto.
    */
-  async function enviarPdfInstagram(env: Env, destino: { id: string }, m: MedioSaliente): Promise<string | undefined> {
+  async function enviarPdfInstagram(env: Env, yo: string, destino: { id: string }, m: MedioSaliente): Promise<string | undefined> {
     const fallos: string[] = [];
     const pareceSer = /application\/pdf/i.test(m.mime ?? "") || /\.pdf$/i.test(m.nombre ?? "") || /\.pdf$/i.test(urlSinConsulta(m.url));
     let archivo: { bytes: ArrayBuffer; mime: string } | null = null;
@@ -328,13 +365,13 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
     if (!grande && esPdf) {
       if (archivo) {
         try {
-          return await enviarSubiendo(env, destino, { ...m, nombre: m.nombre || "documento.pdf" }, { ...archivo, mime: "application/pdf" });
+          return await enviarSubiendo(env, yo, destino, { ...m, nombre: m.nombre || "documento.pdf" }, { ...archivo, mime: "application/pdf" });
         } catch (e) {
           fallos.push(`envío: ${motivo(e)}`);
         }
       }
       try {
-        const id = await porUrl(env, destino, m, "instagram");
+        const id = await porUrl(env, yo, destino, m, "instagram");
         if (fallos.length) console.warn("[juan] instagram: el PDF salió por URL después de:", fallos.join(" · "));
         return id;
       } catch (e) {
@@ -346,7 +383,7 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
     // Como hoy por la página: el enlace en el texto (el cliente lo abre igual).
     console.warn("[juan] instagram: el documento va como enlace:", fallos.join(" · "));
     try {
-      return await enviarUno(env, respuesta({ recipient: destino, message: { text: enlaceDeMedio(m) } }));
+      return await enviarUno(env, yo, respuesta({ recipient: destino, message: { text: enlaceDeMedio(m) } }));
     } catch (e) {
       fallos.push(`enlace: ${motivo(e)}`);
       throw new Error(`Instagram no aceptó el documento · ${resumir(fallos).join(" · ")}`.slice(0, 200));
@@ -358,9 +395,9 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
     const token = await puerta.llave(env);
     if (!token) throw falta();
     const r = await f(puerta.url(env, ruta), { method: "POST", headers: { ...init.headers, authorization: `Bearer ${token}` }, body: init.body });
-    const j = (await r.json().catch(() => ({}))) as Record<string, unknown> & { error?: { message?: string; code?: number } };
+    const j = (await r.json().catch(() => ({}))) as Record<string, unknown> & { error?: { message?: string; code?: number; error_subcode?: number } };
     if (!r.ok || j.error) {
-      const error = `meta ${r.status}: ${j.error?.message ?? "sin detalle"} (código ${j.error?.code ?? "?"})`;
+      const error = `meta ${r.status}: ${detalleDeMeta(j.error)} (código ${j.error?.code ?? "?"})`;
       if (rechazoDeLlave(j.error?.code)) await puerta.rechazoDeLlave?.(env, error.replace(/^meta /, "HTTP ").slice(0, 160)).catch(() => {});
       throw new Error(error);
     }
@@ -375,10 +412,13 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
       const docs = canal === "messenger" || puerta.pdfEnInstagram;
       let burbujas = 0;
       let medios = 0;
+      // La cuenta se averigua UNA vez por envío y solo si algo va a salir (un documento que esta vía no manda no la necesita).
+      let yo: string | undefined;
+      const cuenta = async () => (yo ??= await cuentaDeEnvio(env));
       try {
         for (let i = 0; i < salida.burbujas.length; i++) {
           if (i > 0) await dormir(salida.esperaMs ?? 1000);
-          const id = await enviarUno(env, respuesta({ recipient: destino, message: { text: sinNegritas(salida.burbujas[i]) } }));
+          const id = await enviarUno(env, await cuenta(), respuesta({ recipient: destino, message: { text: sinNegritas(salida.burbujas[i]) } }));
           burbujas++;
           if (id) ids.push(id);
         }
@@ -388,12 +428,14 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
             continue;
           }
           if (!(await puerta.llave(env))) throw falta();
+          // Antes de bajar el archivo: sin la cuenta, el error es ese (no «Instagram no aceptó la foto» tras tres intentos).
+          const de = await cuenta();
           let id: string | undefined;
           if (canal === "instagram") {
-            id = m.tipo === "documento" ? await enviarPdfInstagram(env, destino, m) : await enviarFotoInstagram(env, destino, m);
+            id = m.tipo === "documento" ? await enviarPdfInstagram(env, de, destino, m) : await enviarFotoInstagram(env, de, destino, m);
           } else {
             const archivo = await bajarParaSubir(m, "messenger", MAX_ADJUNTO_MESSENGER_BYTES, "el archivo pasa de 25 MB (límite de Messenger)");
-            id = archivo ? await enviarSubiendo(env, destino, m, archivo) : await porUrl(env, destino, m, "messenger");
+            id = archivo ? await enviarSubiendo(env, de, destino, m, archivo) : await porUrl(env, de, destino, m, "messenger");
           }
           medios++;
           if (id) ids.push(id);
@@ -430,8 +472,11 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
         : [texto(perfil?.first_name), texto(perfil?.last_name)].filter(Boolean).join(" ");
       if (limpiarNombre(delPerfil)) return limpiarNombre(delPerfil);
       // 2) Sin ese permiso: la conversación con esa persona trae sus participantes (Messenger: `name`; Instagram: `username`), con los
-      //    permisos de mensajes que ya tiene la llave.
-      const conv = await deGraph(`me/conversations?platform=${ig ? "instagram" : "messenger"}&user_id=${para}&fields=participants`);
+      //    permisos de mensajes que ya tiene la llave. Por la cuenta del negocio (`me` por la página; el `user_id` por inicio de sesión de
+      //    Instagram): sin saberla, no se pregunta.
+      const yo = await cuentaDeEnvio(env).catch(() => null);
+      if (!yo) return null;
+      const conv = await deGraph(`${yo}/conversations?platform=${ig ? "instagram" : "messenger"}&user_id=${para}&fields=participants`);
       const datos = (conv?.data as { participants?: { data?: { id?: string; name?: string; username?: string }[] } }[] | undefined) ?? [];
       const quien = datos.flatMap((c) => c.participants?.data ?? []).find((p) => p.id === para);
       const deLaConversacion = ig ? (texto(quien?.username) ? `@${texto(quien?.username)}` : texto(quien?.name)) : texto(quien?.name);
@@ -461,7 +506,9 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
     },
 
     async escribiendo(para, env) {
-      await enviarUno(env, { recipient: { id: para }, sender_action: "typing_on" }).catch(() => {});
+      await cuentaDeEnvio(env)
+        .then((yo) => enviarUno(env, yo, { recipient: { id: para }, sender_action: "typing_on" }))
+        .catch(() => {});
     },
 
     // ── Comentarios de publicaciones (2026-11-12) ──
@@ -472,7 +519,7 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
 
     async responderEnPrivado(idComentario, texto, env) {
       if (!ID_DE_COMENTARIO.test(idComentario)) throw new Error("id de comentario inválido");
-      const j = await graphPost(env, "me/messages", {
+      const j = await graphPost(env, `${await cuentaDeEnvio(env)}/messages`, {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ recipient: { comment_id: idComentario }, message: { text: sinNegritas(texto) } }),
       });

@@ -144,6 +144,33 @@ describe("informeDeSalud", () => {
     }
   });
 
+  it("lo que el canal dice de sí mismo (problemas, avisos, standby) va en su detalle del informe con token, aunque esté apagado; nunca en el público", async () => {
+    // Para `estado_de_instagram` de Brian: antes de encender Instagram ya se ve qué le pasa.
+    const instagram = {
+      canales: ["instagram"],
+      configurado: () => true,
+      faltantes: () => [],
+      saludLocal: async () => ({
+        puerta: "inicio_sesion_instagram",
+        standby: { cantidad: 3, ultimo: "2026-10-09" },
+        problemas: ["desde el 2026-10-08 otra app es la receptora principal de mensajes de Instagram (llegan en «standby»): el asistente no puede contestarlos"],
+        avisos: ["un aviso de prueba"],
+      }),
+    };
+    const adaptadores = [instagram as any, ...crearAdaptadores().filter((a) => !a.canales.includes("instagram"))];
+    const apagado = await informeDeSalud(deps(todo, {}, { adaptadores }));
+    expect(apagado.canales.instagram).toMatchObject({ activo: false, standby: { cantidad: 3, ultimo: "2026-10-09" }, avisos: ["un aviso de prueba"] });
+    expect(apagado.canales.instagram.problemas?.[0]).toContain("standby");
+    expect(apagado.problemas.join(" ")).not.toContain("standby"); // apagado: arriba no es un problema (como siempre)
+    const encendido = await informeDeSalud(deps(todo, { canales_activos: { instagram: true } }, { adaptadores }));
+    expect(encendido.problemas.join(" ")).toContain("standby");
+    const publico = await informePublico(deps(todo, { canales_activos: { instagram: true } }, { adaptadores }));
+    expect(publico.canales.instagram.standby).toEqual({ cantidad: 3, ultimo: "2026-10-09" });
+    expect(Object.keys(publico.canales.instagram)).not.toContain("problemas"); // el detalle por canal no sale en el público
+    expect(Object.keys(publico.canales.instagram)).not.toContain("avisos");
+    expect(JSON.stringify(publico)).not.toContain("un aviso de prueba");
+  });
+
   it("el informe público no consulta al puente por la red (no se puede usar para molestarlo)", async () => {
     let llamadas = 0;
     const env = { ...todo, PUENTE: { fetch: async () => (llamadas++, Response.json({ conectado: true })) } } as unknown as Env;

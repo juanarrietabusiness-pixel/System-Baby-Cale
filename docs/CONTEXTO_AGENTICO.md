@@ -2631,3 +2631,24 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   una salida 75, la memoria de un día con el tope de 128 MB) se mira en staging y después en `estado_del_whatsapp`.
   `containerFetch` de `@cloudflare/containers` 0.3.7 **devuelve** un 500/503 cuando el arranque falla, no lanza: un
   `try/catch` alrededor no lo ve (ver JUAN_PUENTE.md, apartado H).
+
+## Lo que enseñó Instagram por inicio de sesión de Instagram (2026-12, fases A y B del plan de Instagram)
+
+- **Por `graph.instagram.com` no se envía a `me/messages`.** Meta contesta «(#10) … no es el dueño del hilo»
+  (subcódigo 2534037) aunque la llave sea buena; el CRM viejo, que sí contestaba, envía a `<user_id>/messages` con el
+  `user_id` que da `GET /me?fields=user_id,username`. Juan guarda ese `user_id` con la cuenta (Durable Object `Global`,
+  `instagram_cuenta`), lo pide a `/me` antes del primer envío si una cuenta guardada de antes no lo trae, y **nunca**
+  cae a `me` ni a `INSTAGRAM_ACCOUNT_ID`: sin el número no sale nada y el motivo llega a «Por qué no salió». El 2534037
+  sale con palabras («Meta: no es el dueño del hilo (2534037)»). Messenger (`graph.facebook.com`) sigue con `me`.
+- **La firma de `/webhooks/instagram` es solo con `INSTAGRAM_APP_SECRET`** y lo que no cuadra es 403 (antes 401, y se
+  aceptaba la de Facebook mientras no llegara una de Instagram). Un aviso firmado con `META_APP_SECRET` ya no entra.
+- **`standby` no es un mensaje para contestar:** son hilos cuya receptora principal es otra app. Se cuentan (7 días) y
+  `/salud` lo dice con una frase **sin la cifra** (la cifra va en `standby.cantidad`): el cron avisa una vez por frase
+  exacta, y una frase con el número avisaría cada hora.
+- **Los problemas de un canal apagado no salen arriba en `/salud`, pero sí en su detalle de `/odoo/salud`**
+  (`canales.instagram.problemas`/`avisos`, nunca en el público): así `estado_de_instagram` dice qué falta antes de
+  encenderlo. Con Instagram apagado en Ajustes de Juan, lo que llega se descarta (no se guarda): la tarjeta de
+  `cambiar_canal_instagram` lo dice al apagar.
+- **En las pruebas, «la llave se lee una vez por envío» dejó de ser cierto:** ahora se lee para ver que está y otra
+  vez al enviar (la cuenta va en medio). Una prueba que hacía fallar «la primera lectura» del `Global` tuvo que fallar
+  las dos del primer envío.

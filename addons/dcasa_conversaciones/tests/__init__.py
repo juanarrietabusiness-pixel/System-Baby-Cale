@@ -85,3 +85,4 @@ from . import test_cierre_envio
 from . import test_venta_en_linea
 from . import test_telegram_menu
 from . import test_telegram_envio_aparte
+from . import test_estado_instagram

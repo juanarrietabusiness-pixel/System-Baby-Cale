@@ -323,6 +323,15 @@ cuenta personal y que todo lo haga el jefe»). Juan ya la trae (Desplegar Juan 2
 sobre si basta el acceso estándar para la cuenta propia: lo dice la prueba del último paso. Si no alcanza, el camino es la
 revisión de la app (como Messenger).
 
+> **Desde 2026-12 (Baby Caleb, como el CRM viejo que sí contestaba):** por esta puerta Juan **envía a
+> `<user_id>/messages`** (el número de la cuenta que da `GET /me`), **nunca a `me/messages`**: con `me` Meta contesta «no es
+> el dueño del hilo» (subcódigo 2534037, que ahora sale con esas palabras en «Por qué no salió»). Si todavía no sabe el
+> número, se lo pregunta a `/me` antes de enviar; si Meta no lo da, no sale nada y el motivo llega a Odoo. La firma de
+> `/webhooks/instagram` se comprueba **solo** con `INSTAGRAM_APP_SECRET` (firma mala o ausente: 403; la clave de
+> Facebook ya no sirve aquí). Lo que llega en `standby` (otra app es la receptora principal de la cuenta) no se
+> contesta: se cuenta y `/salud` lo dice. Brian lo ve con `estado_de_instagram` y enciende o apaga el canal con
+> `cambiar_canal_instagram` (sensible). Messenger y `/webhooks/meta` no cambian.
+
 Para que Juan conteste el Instagram de D'CASA (@dcasapty) a **todos** los clientes, no solo a quien tiene un papel en la
 app. Se hace **desde la cuenta propia del jefe** (la de Facebook que es administradora del portafolio DCasa Pty), **no
 desde la cuenta de la agencia**.
@@ -466,6 +475,9 @@ Abre `https://dcasa-juan.dcasapty.workers.dev/salud` y mira `canales › instagr
     atiende lo que Meta le firma. Revisa la llave o agrega `INSTAGRAM_ACCOUNT_ID` (paso 5).
   - «se ignoran avisos de Instagram de otra cuenta (…1234)»: llegan mensajes de una cuenta que Juan no reconoce como la
     de D'CASA (`ignorados` dice cuántos y cuándo). Si esa sí es la de D'CASA, borra o corrige `INSTAGRAM_ACCOUNT_ID`.
+  - «otra app es la receptora principal de mensajes de Instagram (llegan en «standby»)» (2026-12): Meta le entrega los
+    hilos a otra app (la bandeja de Meta, otro CRM) y Juan no puede contestarlos; `standby` dice cuántos en 7 días y
+    el último. Se arregla en Meta, dejando a esta app como la receptora principal de la cuenta.
 
 #### Paso 9. Probar con una cuenta que NO tenga ningún papel
 
