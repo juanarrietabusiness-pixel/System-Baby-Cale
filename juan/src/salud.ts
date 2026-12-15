@@ -5,11 +5,11 @@
 // docs/JUAN.md). Mientras falten, no se cae: responde con un mensaje claro. Aquí solo viajan NOMBRES de
 // secretos y estados; jamás un valor.
 
-import { canalActivo, diaDelNegocio, mesDelNegocio, type Config, type ProveedorIa } from "./config";
+import { canalActivo, diaDelNegocio, mesDelNegocio, MODELOS_POR_DEFECTO, type Config, type ProveedorIa } from "./config";
 import type { Env } from "./env";
 import type { AdaptadorCanal, CanalId, EstadoDeLlave, SaludCanal, SaludLocal } from "./canales/tipos";
 import { TODOS_LOS_CANALES } from "./canales/tipos";
-import { entrenaConLosMensajes, modelosDelPapel, NOMBRE_DE_LA_CLAVE, clavePresente } from "./motor/proveedores";
+import { entrenaConLosMensajes, modelosDelPapel, NOMBRE_DE_LA_CLAVE, clavePresente, retiroDelModelo } from "./motor/proveedores";
 import { precioDe } from "./motor/precios";
 
 /** Lo que el Worker necesita SIEMPRE (la clave de la IA depende de qué proveedor se elija en Odoo: ver `clavesDeIa`). */
@@ -194,7 +194,14 @@ export async function informeDeSalud(d: DepsSalud): Promise<InformeDeSalud> {
     const m = modelosDelPapel(cfg, papel);
     if (!m) continue;
     for (const modelo of new Set([m.rapido, m.inteligente])) {
-      if (entrenaConLosMensajes(modelo)) {
+      const retiro = retiroDelModelo(modelo, d.ahora());
+      const quien = papel === "principal" ? "" : " (del respaldo)";
+      if (retiro === "retirado") {
+        problemas.push(`el modelo ${modelo}${quien} ya no existe: Meta retiró los «contributor» el 16 de diciembre de 2026 y no contesta; elige otro en Ajustes de Juan (p. ej. ${MODELOS_POR_DEFECTO.meta.rapido})`);
+      } else if (retiro === "por_retirar") {
+        avisos.push(`el modelo ${modelo}${quien} deja de funcionar el 16 de diciembre de 2026 a las 8 a. m. hora del Pacífico (Meta retira los «contributor»): cámbialo antes en Ajustes de Juan (p. ej. ${MODELOS_POR_DEFECTO.meta.rapido})`);
+      }
+      if (entrenaConLosMensajes(modelo) && retiro !== "retirado") {
         avisos.push(`el modelo ${modelo} puede usar los mensajes de los clientes para entrenar; confirma que el texto de privacidad lo diga (Ley 81 de 2019)`);
       }
       if (!precioDe(modelo, cfg.precios_ia).conPrecio) {

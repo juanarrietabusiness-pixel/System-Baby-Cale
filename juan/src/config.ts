@@ -10,12 +10,18 @@ export type ProveedorIa = "anthropic" | "meta" | "openai";
 export const PROVEEDORES_IA: readonly ProveedorIa[] = ["anthropic", "meta", "openai"];
 
 /**
- * Modelos de cada proveedor cuando Odoo no dice cuál. Meta: SIEMPRE el estándar (`muse-spark-1.3`); el nivel «contributor»
- * entrena con los mensajes y solo se usa si la dueña lo escribe a propósito en Odoo. OpenAI: sin modelo por defecto (hay que elegirlo).
+ * Modelos de cada proveedor cuando Odoo no dice cuál. OpenAI: sin modelo por defecto (hay que elegirlo).
+ *
+ * Meta: `muse-ember-1.1` en los dos niveles (pedido del dueño, 2026-12-14: «en vez de Muse Spark usaremos Ember»). Lo dicen las
+ * páginas oficiales, leídas ese día: Ember es el de Meta para «tool calls, tight tool loops, and latency-sensitive turns» y para lo de
+ * mucho volumen (dev.meta.ai/docs/choose-a-model), acepta el mismo cuerpo que Muse Spark (dev.meta.ai/docs/muse-ember) y es el que Meta
+ * sugiere como el barato cuando se van los «contributor» (dev.meta.ai/docs/pricing-rate-limits). Es Standard mode: no entrena con los
+ * mensajes. Ningún «contributor»: entrenaba con los mensajes y Meta lo retira el 2026-12-16. Un modelo que ya está escrito en Odoo
+ * NUNCA se cambia por este: este solo vale cuando Odoo no dice ninguno (p. ej. el respaldo que nunca se eligió).
  */
 export const MODELOS_POR_DEFECTO: Record<ProveedorIa, { rapido: string; inteligente: string }> = {
   anthropic: { rapido: "claude-haiku-4-5", inteligente: "claude-sonnet-5-5" },
-  meta: { rapido: "muse-spark-1.3", inteligente: "muse-spark-1.3" },
+  meta: { rapido: "muse-ember-1.1", inteligente: "muse-ember-1.1" },
   openai: { rapido: "", inteligente: "" },
 };
 
@@ -423,7 +429,7 @@ const precioNumero = (v: unknown): number | null => {
   return Number.isFinite(n) && n >= 0 && n <= 1000 ? n : null;
 };
 
-/** `{ "muse-spark-1.3": { entrada: 1.25, salida: 4.25, entrada_cache: 0.15 } }`; también acepta input/output/cache_read. */
+/** `{ "<modelo>": { entrada, salida, entrada_cache? } }` en dólares por millón de tokens (los carga la dueña en Odoo); también acepta input/output/cache_read. */
 export function normalizarPrecios(v: unknown): Record<string, PrecioModelo> {
   if (!esObjeto(v)) return {};
   const salida: Record<string, PrecioModelo> = {};

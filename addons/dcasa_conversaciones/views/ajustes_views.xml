@@ -115,20 +115,33 @@
                     </group>
                     <group>
                         <group string="Inteligencia artificial">
+                            <field name="ia_principal_atajo"/>
                             <field name="proveedor_ia"/>
-                            <field name="proveedor_respaldo_ia"/>
                             <field name="modelo_rapido"/>
                             <field name="modelo_inteligente"/>
                             <field name="presupuesto_ia_mensual_usd"/>
                             <field name="aviso_contributor" invisible="1"/>
                             <div class="alert alert-warning" role="alert" colspan="2" invisible="not aviso_contributor">
-                                Elegiste un modelo «contributor»: entrena con las conversaciones de tus clientes.
-                                La política de privacidad del sitio tiene que decirlo.
+                                Hay un modelo «contributor» guardado: Meta los retira y desde entonces no contestan.
+                                Elige otro en la lista (por ejemplo Muse Ember 1.1).
                             </div>
                             <div class="text-muted" colspan="2">
-                                Los modelos con «contributor» en el nombre entrenan con las conversaciones de tus
-                                clientes; si los eliges, la política de privacidad del sitio debe decirlo. Las claves de
-                                acceso a la IA no se guardan en Odoo: viven solo en el Worker de Juan.
+                                Elige en «IA de la lista» y se llenan solos el proveedor y los dos modelos; con «Otro»
+                                los escribes tú. Modelos de Meta (Muse): muse-ember-1.1, muse-ember-1.0,
+                                muse-spark-1.3, muse-spark-1.2 y muse-spark-1.1. Un modelo que ya está guardado no se
+                                cambia solo. Las claves de acceso a la IA no se guardan en Odoo: viven solo en el
+                                Worker de Juan.
+                            </div>
+                            <separator string="Respaldo (si la IA principal falla)" colspan="2"/>
+                            <field name="ia_respaldo_atajo"/>
+                            <field name="proveedor_respaldo_ia"/>
+                            <field name="modelo_rapido_respaldo" invisible="not proveedor_respaldo_ia"
+                                   required="proveedor_respaldo_ia"/>
+                            <field name="modelo_inteligente_respaldo" invisible="not proveedor_respaldo_ia"
+                                   required="proveedor_respaldo_ia"/>
+                            <div class="text-muted" colspan="2">
+                                Si la IA principal no contesta, el asistente prueba con esta. Tiene que ser de otro
+                                proveedor y necesita su clave en el Worker de Juan.
                             </div>
                         </group>
                         <group string="Cuando una vendedora toma la conversación">
@@ -159,6 +172,16 @@
                             <field name="precio_inteligente_entrada_usd_mtok"/>
                             <field name="precio_inteligente_salida_usd_mtok"/>
                             <field name="precio_inteligente_cache_usd_mtok"/>
+                        </group>
+                        <group string="Respaldo: modelo rápido" invisible="not proveedor_respaldo_ia">
+                            <field name="precio_respaldo_rapido_entrada_usd_mtok"/>
+                            <field name="precio_respaldo_rapido_salida_usd_mtok"/>
+                            <field name="precio_respaldo_rapido_cache_usd_mtok"/>
+                        </group>
+                        <group string="Respaldo: modelo inteligente" invisible="not proveedor_respaldo_ia">
+                            <field name="precio_respaldo_inteligente_entrada_usd_mtok"/>
+                            <field name="precio_respaldo_inteligente_salida_usd_mtok"/>
+                            <field name="precio_respaldo_inteligente_cache_usd_mtok"/>
                         </group>
                         <div class="text-muted" colspan="2">
                             Déjalos en 0 si no sabes el precio: sin precio verificado el Worker no calcula el gasto en

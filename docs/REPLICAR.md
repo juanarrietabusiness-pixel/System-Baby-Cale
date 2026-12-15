@@ -584,7 +584,8 @@ Sacadas de [CONTEXTO_AGENTICO.md](CONTEXTO_AGENTICO.md), donde está cada una co
 17. **Capturas de referencia visual:** si cambia la marca, se regeneran a propósito y en el mismo commit; Chromium y las
     fuentes de cada máquina pintan distinto (el CI tolera 6 %, en local 1,5 %).
 18. **WhatsApp:** la llave del Explorador de la API Graph vence en horas; suscribirse a los webhooks solo en el número
-    real. Un modelo «contributor» de Meta entrena con las conversaciones: la política de privacidad lo tiene que decir.
+    real. Los modelos «contributor» de Meta (entrenaban con las conversaciones) los retiró Meta el 16 de diciembre de
+    2026: ya no se pueden elegir; el de Meta es Muse Ember (`docs/JUAN.md` §8).
 19. **Un módulo que agrega una exigencia** (motivo, grupo, candado) rompe a los demás que escriben ese modelo: buscarlos
     antes de unir (CI #211).
 

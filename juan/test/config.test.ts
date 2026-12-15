@@ -10,6 +10,7 @@ import {
   CONFIG_TTL_MS,
   dentroDeHorario,
   mesDelNegocio,
+  MODELOS_POR_DEFECTO,
   normalizarChats,
   modeloValido,
   normalizarConfig,
@@ -137,9 +138,12 @@ describe("proveedor de IA y modelos", () => {
     expect([c.proveedor_ia, c.modelo_rapido, c.modelo_inteligente]).toEqual(["anthropic", "claude-haiku-4-5", "claude-sonnet-5-5"]);
   });
 
-  it("Meta: si Odoo no dice modelo, el estándar (nunca el contributor)", () => {
+  it("Meta: si Odoo no dice modelo, Muse Ember 1.1 (Standard mode; nunca un contributor)", () => {
     const c = normalizarConfig({ proveedor_ia: "meta" });
-    expect([c.modelo_rapido, c.modelo_inteligente]).toEqual(["muse-spark-1.3", "muse-spark-1.3"]);
+    expect([c.modelo_rapido, c.modelo_inteligente]).toEqual(["muse-ember-1.1", "muse-ember-1.1"]);
+    expect(MODELOS_POR_DEFECTO.meta).toEqual({ rapido: "muse-ember-1.1", inteligente: "muse-ember-1.1" });
+    // Los modelos de Meta que dicen sus páginas (2026-12-14) tienen la forma que el Worker acepta.
+    for (const m of ["muse-ember-1.1", "muse-ember-1.0", "muse-spark-1.3", "muse-spark-1.2", "muse-spark-1.1"]) expect(modeloValido("meta", m)).toBe(m);
   });
 
   it("un modelo con la forma de OTRO proveedor se descarta (Odoo no apunta al Worker a cualquier parte)", () => {
@@ -150,7 +154,7 @@ describe("proveedor de IA y modelos", () => {
     expect(modeloValido("openai", "gpt-5-mini")).toBe("gpt-5-mini");
     expect(modeloValido("openai", "https://malo.example/x")).toBe("");
     expect(modeloValido("anthropic", 42)).toBe("");
-    expect(normalizarConfig({ proveedor_ia: "meta", modelo_rapido: "claude-haiku-4-5" }).modelo_rapido).toBe("muse-spark-1.3");
+    expect(normalizarConfig({ proveedor_ia: "meta", modelo_rapido: "claude-haiku-4-5" }).modelo_rapido).toBe("muse-ember-1.1");
   });
 
   it("proveedor desconocido → Claude; mayúsculas y espacios no estorban", () => {

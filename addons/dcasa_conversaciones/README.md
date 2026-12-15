@@ -51,7 +51,11 @@ con el nombre público «el equipo de D'CASA». El contrato completo con el Work
 * **Adjuntos**: el puente los baja con una URL firmada (HMAC con `database.secret`) que vale 15 minutos y deja de valer si el
   archivo cambia; solo sirve adjuntos de mensajes de conversaciones.
 * **Las claves de la IA no se guardan en Odoo** (viven en el Worker `juan`); Odoo solo guarda proveedor, modelos y precios
-  (los precios van vacíos: no se inventa ninguno). Un modelo con «contributor» en el nombre avisa en los ajustes.
+  de la IA principal y del respaldo (los precios van vacíos: no se inventa ninguno; si un modelo cambia sin su precio, el
+  precio vuelve a 0). Se eligen de una lista («IA de la lista», «Respaldo de la lista») o a mano; Meta es «Meta (Muse)» con
+  `muse-ember-1.1` de fábrica. Un modelo guardado no se cambia solo; los «contributor» (Meta los retira) ya no se pueden
+  elegir y uno que quedó guardado avisa en los ajustes. Por Brian/MCP: `ver_ia_de_caleb` y `cambiar_ia_de_caleb`
+  (solo Gerencia; cambiar es sensible).
 * **Etiquetas**: el asistente solo pone las que ya existen; no crea etiquetas.
 
 ## La pantalla (panel)

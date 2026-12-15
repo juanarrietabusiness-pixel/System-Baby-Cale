@@ -129,16 +129,58 @@ ENV_TOKEN_ODOO = 'JUAN_ODOO_TOKEN'
 ENV_TOKEN_WORKER = 'JUAN_WORKER_TOKEN'
 LARGO_MINIMO_TOKEN = 32
 
-PROVEEDORES_IA = [('anthropic', 'Anthropic (Claude)'), ('meta', 'Meta (Muse Spark)'), ('openai', 'OpenAI')]
+PROVEEDORES_IA = [('anthropic', 'Anthropic (Claude)'), ('meta', 'Meta (Muse)'), ('openai', 'OpenAI')]
 # Modelos por defecto (rápido, inteligente) de cada proveedor. OpenAI queda vacío a propósito: no se inventa un
 # nombre de modelo; la dueña lo escribe (y el formulario no deja guardar sin él).
+# Meta: Muse Ember 1.1 en los dos (pedido del dueño, 2026-12-14: «en vez de Muse Spark usaremos Ember»). La
+# documentación oficial (dev.meta.ai/docs/choose-a-model y /docs/muse-ember, leídas el 2026-12-14) lo da como el
+# modelo de bajo costo para conversar y llamar herramientas, en modo estándar (no entrena con los mensajes) y con el
+# mismo cuerpo de petición que Muse Spark. Es solo el valor para una configuración nueva: un modelo ya guardado en
+# Odoo nunca se cambia por este.
 MODELOS_POR_PROVEEDOR = {
     'anthropic': ('claude-haiku-4-5', 'claude-sonnet-5-5'),
-    'meta': ('muse-spark-1.3', 'muse-spark-1.3'),
+    'meta': ('muse-ember-1.1', 'muse-ember-1.1'),
     'openai': ('', ''),
+}
+# La forma del nombre de un modelo de cada proveedor: la misma que exige el Worker (juan/src/config.ts,
+# FORMA_DE_MODELO). Un nombre con otra forma el Worker lo descarta en silencio y usa el de fábrica; aquí se avisa antes.
+FORMA_DE_MODELO = {
+    'anthropic': re.compile(r'claude-[a-z0-9.-]{3,60}'),
+    'meta': re.compile(r'muse-[a-z0-9.-]{3,60}'),
+    'openai': re.compile(r'(?:gpt|chatgpt|o\d)[a-z0-9.-]{0,60}'),
+}
+COMO_EMPIEZA_EL_MODELO = {'anthropic': '«claude-»', 'meta': '«muse-»', 'openai': '«gpt», «chatgpt» u «o» y un número'}
+# Los modelos de Meta en modo estándar que publica la documentación oficial (dev.meta.ai/docs/choose-a-model,
+# 2026-12-14). Los «contributor» (entrenan con los mensajes) Meta los retira el 16 de diciembre de 2026 a las 8 a. m.
+# hora del Pacífico y desde entonces no contestan: ya no se pueden elegir.
+MODELOS_DE_META = ('muse-ember-1.1', 'muse-ember-1.0', 'muse-spark-1.3', 'muse-spark-1.2', 'muse-spark-1.1')
+# Elegir la IA de una lista (para el principal y para el respaldo): proveedor, modelo rápido y modelo inteligente.
+# «otro» = la dueña escribe los modelos a mano; «ninguno» (solo el respaldo) = sin respaldo.
+ATAJOS_IA = {
+    'meta_ember': ('meta', 'muse-ember-1.1', 'muse-ember-1.1'),
+    'meta_ember_spark': ('meta', 'muse-ember-1.1', 'muse-spark-1.3'),
+    'meta_spark': ('meta', 'muse-spark-1.3', 'muse-spark-1.3'),
+    'anthropic': ('anthropic', *MODELOS_POR_PROVEEDOR['anthropic']),
+}
+OPCIONES_ATAJO_IA = [
+    ('meta_ember', 'Meta: Muse Ember 1.1 en los dos (el más económico de Meta)'),
+    ('meta_ember_spark', 'Meta: Ember 1.1 para lo rápido y Spark 1.3 para lo difícil'),
+    ('meta_spark', 'Meta: Muse Spark 1.3 en los dos'),
+    ('anthropic', 'Anthropic (Claude): los modelos de fábrica'),
+    ('otro', 'Otro: escribo los modelos abajo'),
+]
+OPCIONES_ATAJO_RESPALDO = [('ninguno', 'Sin respaldo'), *OPCIONES_ATAJO_IA]
+CAMPOS_IA = {
+    'principal': ('proveedor_ia', 'modelo_rapido', 'modelo_inteligente'),
+    'respaldo': ('proveedor_respaldo_ia', 'modelo_rapido_respaldo', 'modelo_inteligente_respaldo'),
 }
 NIVELES_IA = ('rapido', 'inteligente')
 TIPOS_PRECIO = ('entrada', 'salida', 'cache')
+# El precio de cada modelo (entrada, salida, caché), por campo de modelo.
+PRECIO_DEL_MODELO = {
+    f'modelo_{nivel}{sufijo}': tuple(f'precio_{prefijo}{nivel}_{tipo}_usd_mtok' for tipo in TIPOS_PRECIO)
+    for prefijo, sufijo in (('', ''), ('respaldo_', '_respaldo')) for nivel in NIVELES_IA
+}
 MAX_LECCIONES = 20
 MAX_LARGO_LECCION = 300
 # «Volver a pedir» (decisión del dueño, 2026-12-02; models/recompra.py): a los 20 días del pago, de 7 a 90.
@@ -194,6 +236,43 @@ def quitar_nombre(texto):
     t = re.sub(r'^([¡¿«"(]?)\s+', r'\1', t)
     letra = re.search(r'[^\W\d_]', t)
     return t[:letra.start()] + t[letra.start()].upper() + t[letra.start() + 1:] if letra else t
+
+
+def modelo_retirado(modelo):
+    """Un modelo «contributor» de Meta: retirado el 16 de diciembre de 2026 (dev.meta.ai/docs/pricing-rate-limits)."""
+    return 'contributor' in (modelo or '').lower()
+
+
+def modelo_con_forma(proveedor, modelo):
+    """El nombre tiene la forma de un modelo de ese proveedor (la que exige el Worker)."""
+    forma = FORMA_DE_MODELO.get(proveedor)
+    return bool(forma and forma.fullmatch((modelo or '').strip()))
+
+
+def atajo_de(proveedor, rapido, inteligente):
+    """La opción de la lista que corresponde a este proveedor y estos modelos, o «otro»."""
+    elegido = (proveedor or '', (rapido or '').strip(), (inteligente or '').strip())
+    return next((clave for clave, valores in ATAJOS_IA.items() if valores == elegido), 'otro')
+
+
+def problema_de_modelos(env, proveedor, rapido, inteligente, papel='principal'):
+    """Qué está mal en estos modelos, en palabras de la dueña, o '' si sirven (el formulario, Brian y el MCP)."""
+    quien = env._('del respaldo') if papel == 'respaldo' else env._('principal')
+    nombre = dict(PROVEEDORES_IA).get(proveedor, proveedor or '')
+    for escrito in (rapido, inteligente):
+        modelo = (escrito or '').strip()
+        if not modelo:
+            return env._('Escribe el modelo rápido y el inteligente %(quien)s (%(proveedor)s). Para OpenAI no hay uno '
+                         'por defecto: pon el que quieras usar.', quien=quien, proveedor=nombre)
+        if modelo_retirado(modelo):
+            return env._('«%(modelo)s» es un modelo «contributor»: Meta los retira el 16 de diciembre de 2026 y desde '
+                         'entonces no contestan. Elige otro, p. ej. %(ejemplo)s.',
+                         modelo=modelo, ejemplo=MODELOS_POR_PROVEEDOR['meta'][0])
+        if not modelo_con_forma(proveedor, modelo):
+            return env._('«%(modelo)s» no es un modelo de %(proveedor)s (%(quien)s): su nombre empieza por '
+                         '%(comienzo)s, en minúsculas y sin espacios.', modelo=modelo[:100], proveedor=nombre,
+                         quien=quien, comienzo=COMO_EMPIEZA_EL_MODELO.get(proveedor, ''))
+    return ''
 
 
 PRIVACIDAD = ""
@@ -322,9 +401,31 @@ class JuanAjustes(models.Model):
     presupuesto_ia_mensual_usd = fields.Float(
         'Tope de IA al mes (USD)', default=30.0, tracking=True,
         help='Al llegar, el asistente baja al modelo barato; nunca se queda sin contestar por dinero.')
-    modelo_rapido = fields.Char('Modelo rápido (barato)', default='claude-haiku-4-5', tracking=True)
-    modelo_inteligente = fields.Char('Modelo inteligente', default='claude-sonnet-5-5', tracking=True)
-    aviso_contributor = fields.Boolean('Entrena con las conversaciones', compute='_compute_aviso_contributor')
+    # Los modelos se calculan del proveedor solo cuando no le sirven (al cambiar de proveedor, o en una base nueva):
+    # uno que ya está guardado y tiene la forma del proveedor no se toca nunca (pedido del dueño, 2026-12-14).
+    modelo_rapido = fields.Char(
+        'Modelo rápido (barato)', compute='_compute_modelo_rapido', store=True, readonly=False, tracking=True,
+        help='El nombre exacto del modelo. Meta: ' + ', '.join(MODELOS_DE_META) + '.')
+    modelo_inteligente = fields.Char(
+        'Modelo inteligente', compute='_compute_modelo_inteligente', store=True, readonly=False, tracking=True,
+        help='El de las preguntas difíciles. Puede ser el mismo que el rápido.')
+    # El respaldo con sus propios modelos (2026-12-14): antes Odoo no los mandaba y el Worker usaba siempre los de
+    # fábrica del proveedor de respaldo, sin que la dueña pudiera elegirlos ni cargar su precio.
+    modelo_rapido_respaldo = fields.Char(
+        'Modelo rápido del respaldo', compute='_compute_modelo_rapido_respaldo', store=True, readonly=False,
+        tracking=True, help='El modelo rápido que usa el respaldo si el principal falla.')
+    modelo_inteligente_respaldo = fields.Char(
+        'Modelo inteligente del respaldo', compute='_compute_modelo_inteligente_respaldo', store=True, readonly=False,
+        tracking=True, help='El modelo inteligente que usa el respaldo si el principal falla.')
+    # Elegir de una lista, sin escribir nombres: pone el proveedor y los dos modelos (o deja escribirlos a mano).
+    ia_principal_atajo = fields.Selection(
+        OPCIONES_ATAJO_IA, 'IA de la lista', compute='_compute_atajo_principal', inverse='_inverse_atajo_principal',
+        help='Elige y se llenan solos el proveedor y los dos modelos. «Otro» deja escribirlos a mano.')
+    ia_respaldo_atajo = fields.Selection(
+        OPCIONES_ATAJO_RESPALDO, 'Respaldo de la lista', compute='_compute_atajo_respaldo',
+        inverse='_inverse_atajo_respaldo',
+        help='Elige y se llenan solos el proveedor de respaldo y sus dos modelos. Tiene que ser de otro proveedor.')
+    aviso_contributor = fields.Boolean('Modelo que Meta retira', compute='_compute_aviso_contributor')
     # Precios en dólares por millón de tokens. Vacío (0) = sin precio verificado: no se inventa ninguno.
     precio_rapido_entrada_usd_mtok = fields.Float('Rápido: entrada', digits=(12, 4), tracking=True)
     precio_rapido_salida_usd_mtok = fields.Float('Rápido: salida', digits=(12, 4), tracking=True)
@@ -332,6 +433,15 @@ class JuanAjustes(models.Model):
     precio_inteligente_entrada_usd_mtok = fields.Float('Inteligente: entrada', digits=(12, 4), tracking=True)
     precio_inteligente_salida_usd_mtok = fields.Float('Inteligente: salida', digits=(12, 4), tracking=True)
     precio_inteligente_cache_usd_mtok = fields.Float('Inteligente: caché', digits=(12, 4), tracking=True)
+    precio_respaldo_rapido_entrada_usd_mtok = fields.Float('Respaldo rápido: entrada', digits=(12, 4), tracking=True)
+    precio_respaldo_rapido_salida_usd_mtok = fields.Float('Respaldo rápido: salida', digits=(12, 4), tracking=True)
+    precio_respaldo_rapido_cache_usd_mtok = fields.Float('Respaldo rápido: caché', digits=(12, 4), tracking=True)
+    precio_respaldo_inteligente_entrada_usd_mtok = fields.Float(
+        'Respaldo inteligente: entrada', digits=(12, 4), tracking=True)
+    precio_respaldo_inteligente_salida_usd_mtok = fields.Float(
+        'Respaldo inteligente: salida', digits=(12, 4), tracking=True)
+    precio_respaldo_inteligente_cache_usd_mtok = fields.Float(
+        'Respaldo inteligente: caché', digits=(12, 4), tracking=True)
 
     # --- Textos ------------------------------------------------------------------------------------
     mensaje_bienvenida = fields.Text('Mensaje de bienvenida', default=BIENVENIDA, translate=False)
@@ -740,24 +850,28 @@ class JuanAjustes(models.Model):
                     'Los días sin respuesta son 0 (nunca) o de 14 a 365: los seguimientos terminan antes de '
                     'una semana.'))
 
-    @api.constrains('proveedor_ia', 'proveedor_respaldo_ia', 'modelo_rapido', 'modelo_inteligente')
+    @api.constrains(*CAMPOS_IA['principal'], *CAMPOS_IA['respaldo'])
     def _check_ia(self):
         for registro in self:
             if registro.proveedor_respaldo_ia and registro.proveedor_respaldo_ia == registro.proveedor_ia:
                 raise ValidationError(self.env._('El proveedor de respaldo tiene que ser distinto del principal.'))
-            for nivel in (registro.modelo_rapido, registro.modelo_inteligente):
-                if not (nivel or '').strip() or len(nivel) > 100 or any(c.isspace() for c in nivel.strip()):
-                    raise ValidationError(self.env._(
-                        'Escribe el nombre del modelo rápido y del inteligente (una sola palabra, p. ej. '
-                        'claude-haiku-4-5). Para OpenAI no hay uno por defecto: pon el que quieras usar.'))
+            for papel, (proveedor, rapido, inteligente) in CAMPOS_IA.items():
+                if papel == 'respaldo' and not registro.proveedor_respaldo_ia:
+                    continue
+                problema = problema_de_modelos(
+                    self.env, registro[proveedor], registro[rapido], registro[inteligente], papel)
+                if problema:
+                    raise ValidationError(problema)
 
-    @api.constrains(*[f'precio_{n}_{t}_usd_mtok' for n in NIVELES_IA for t in TIPOS_PRECIO])
+    @api.constrains(*[f'precio_{p}{n}_{t}_usd_mtok' for p in ('', 'respaldo_') for n in NIVELES_IA
+                      for t in TIPOS_PRECIO])
     def _check_precios(self):
         for registro in self:
-            for nivel in NIVELES_IA:
-                for tipo in TIPOS_PRECIO:
-                    if registro[f'precio_{nivel}_{tipo}_usd_mtok'] < 0:
-                        raise ValidationError(self.env._('Los precios de la IA no pueden ser negativos.'))
+            for prefijo in ('', 'respaldo_'):
+                for nivel in NIVELES_IA:
+                    for tipo in TIPOS_PRECIO:
+                        if registro[f'precio_{prefijo}{nivel}_{tipo}_usd_mtok'] < 0:
+                            raise ValidationError(self.env._('Los precios de la IA no pueden ser negativos.'))
 
     @api.constrains('lecciones_aprendidas')
     def _check_lecciones(self):
@@ -872,22 +986,99 @@ class JuanAjustes(models.Model):
         self.ensure_one()
         return {canal: bool(self[f'canal_{canal}']) for canal, _nombre in CANALES}
 
-    @api.depends('modelo_rapido', 'modelo_inteligente')
+    @api.depends('modelo_rapido', 'modelo_inteligente', 'modelo_rapido_respaldo', 'modelo_inteligente_respaldo')
     def _compute_aviso_contributor(self):
         for registro in self:
-            registro.aviso_contributor = any(
-                'contributor' in (modelo or '').lower()
-                for modelo in (registro.modelo_rapido, registro.modelo_inteligente))
+            registro.aviso_contributor = any(modelo_retirado(registro[campo]) for campo in (
+                'modelo_rapido', 'modelo_inteligente', 'modelo_rapido_respaldo', 'modelo_inteligente_respaldo'))
 
-    @api.onchange('proveedor_ia')
-    def _onchange_proveedor_ia(self):
-        """Al cambiar de proveedor, los modelos pasan a los suyos (si seguían siendo los de otro proveedor)."""
-        rapido, inteligente = MODELOS_POR_PROVEEDOR.get(self.proveedor_ia, ('', ''))
-        conocidos = {m for par in MODELOS_POR_PROVEEDOR.values() for m in par if m}
-        if not self.modelo_rapido or self.modelo_rapido in conocidos:
-            self.modelo_rapido = rapido
-        if not self.modelo_inteligente or self.modelo_inteligente in conocidos:
-            self.modelo_inteligente = inteligente
+    def _poner_modelo_del_proveedor(self, papel, nivel):
+        """El modelo de un nivel pasa al del proveedor solo si no le sirve (vacío o de otro proveedor).
+
+        Un modelo guardado que tiene la forma del proveedor se queda tal cual, aunque sea viejo o «contributor»: nunca
+        se cambia en silencio (si Meta lo retira, el formulario y /salud lo avisan). Un cálculo por campo, no uno para
+        los dos: si se guarda un solo modelo junto con el proveedor, el otro igual pasa al del proveedor nuevo."""
+        campo_proveedor = CAMPOS_IA[papel][0]
+        campo = CAMPOS_IA[papel][1 + NIVELES_IA.index(nivel)]
+        for registro in self:
+            proveedor = registro[campo_proveedor]
+            actual = (registro[campo] or '').strip()
+            de_fabrica = MODELOS_POR_PROVEEDOR.get(proveedor or '', ('', ''))[NIVELES_IA.index(nivel)]
+            registro[campo] = actual if proveedor and modelo_con_forma(proveedor, actual) else (de_fabrica or False)
+
+    @api.depends('proveedor_ia')
+    def _compute_modelo_rapido(self):
+        self._poner_modelo_del_proveedor('principal', 'rapido')
+
+    @api.depends('proveedor_ia')
+    def _compute_modelo_inteligente(self):
+        self._poner_modelo_del_proveedor('principal', 'inteligente')
+
+    @api.depends('proveedor_respaldo_ia')
+    def _compute_modelo_rapido_respaldo(self):
+        self._poner_modelo_del_proveedor('respaldo', 'rapido')
+
+    @api.depends('proveedor_respaldo_ia')
+    def _compute_modelo_inteligente_respaldo(self):
+        self._poner_modelo_del_proveedor('respaldo', 'inteligente')
+
+    @api.depends(*CAMPOS_IA['principal'])
+    def _compute_atajo_principal(self):
+        for registro in self:
+            registro.ia_principal_atajo = atajo_de(*(registro[c] for c in CAMPOS_IA['principal']))
+
+    @api.depends(*CAMPOS_IA['respaldo'])
+    def _compute_atajo_respaldo(self):
+        for registro in self:
+            registro.ia_respaldo_atajo = (atajo_de(*(registro[c] for c in CAMPOS_IA['respaldo']))
+                                          if registro.proveedor_respaldo_ia else 'ninguno')
+
+    @api.model
+    def _valores_de_atajo(self, papel, atajo):
+        """Los campos que pone una opción de la lista (el proveedor primero); vacío para «otro»."""
+        if papel == 'respaldo' and atajo == 'ninguno':
+            return {'proveedor_respaldo_ia': False}
+        if atajo not in ATAJOS_IA:
+            return {}
+        return dict(zip(CAMPOS_IA[papel], ATAJOS_IA[atajo], strict=True))
+
+    @api.onchange('ia_principal_atajo')
+    def _onchange_ia_principal_atajo(self):
+        self.update(self._valores_de_atajo('principal', self.ia_principal_atajo))
+
+    @api.onchange('ia_respaldo_atajo')
+    def _onchange_ia_respaldo_atajo(self):
+        self.update(self._valores_de_atajo('respaldo', self.ia_respaldo_atajo))
+
+    def _inverse_atajo_principal(self):
+        for registro in self:
+            valores = self._valores_de_atajo('principal', registro.ia_principal_atajo)
+            if valores:
+                registro.write(valores)
+
+    def _inverse_atajo_respaldo(self):
+        for registro in self:
+            valores = self._valores_de_atajo('respaldo', registro.ia_respaldo_atajo)
+            if valores:
+                registro.write(valores)
+
+    def write(self, vals):
+        """Un precio es de UN modelo: si el modelo de un nivel cambia y su precio no llega en el mismo guardado, el
+        precio viejo vuelve a 0 (sin precio verificado). Así el Worker no le cuenta al modelo nuevo la tarifa de otro
+        (más barata o más cara): sin precio usa su tarifa de reserva y avisa en /salud y en Costos de IA."""
+        if not any(campo in vals for campo in (*CAMPOS_IA['principal'], *CAMPOS_IA['respaldo'],
+                                               'ia_principal_atajo', 'ia_respaldo_atajo')):
+            return super().write(vals)
+        antes = {registro.id: {campo: registro[campo] or '' for campo in PRECIO_DEL_MODELO} for registro in self}
+        resultado = super().write(vals)
+        for registro in self:
+            viejos = {}
+            for campo, precios in PRECIO_DEL_MODELO.items():
+                if (registro[campo] or '') != antes[registro.id][campo] and not any(p in vals for p in precios):
+                    viejos.update({p: 0.0 for p in precios if registro[p]})
+            if viejos:
+                super(JuanAjustes, registro).write(viejos)
+        return resultado
 
     @api.private
     def lista_lecciones(self):
@@ -895,10 +1086,11 @@ class JuanAjustes(models.Model):
         return [linea.strip() for linea in (self.lecciones_aprendidas or '').splitlines() if linea.strip()]
 
     @api.private
-    def precios_ia(self):
+    def precios_ia(self, papel='principal'):
         """Precios por nivel y tipo; ``None`` donde no hay precio verificado (0 o vacío): nunca una cifra inventada."""
         self.ensure_one()
-        return {nivel: {tipo: (self[f'precio_{nivel}_{tipo}_usd_mtok'] or None) for tipo in TIPOS_PRECIO}
+        prefijo = 'respaldo_' if papel == 'respaldo' else ''
+        return {nivel: {tipo: (self[f'precio_{prefijo}{nivel}_{tipo}_usd_mtok'] or None) for tipo in TIPOS_PRECIO}
                 for nivel in NIVELES_IA}
 
     @api.private
@@ -911,8 +1103,11 @@ class JuanAjustes(models.Model):
         """
         self.ensure_one()
         resultado = {}
-        for nivel, nombre in (('rapido', self.modelo_rapido), ('inteligente', self.modelo_inteligente)):
-            modelo, precios = (nombre or '').strip(), self.precios_ia()[nivel]
+        filas = [(self[f'modelo_{nivel}'], self.precios_ia()[nivel]) for nivel in NIVELES_IA]
+        if self.proveedor_respaldo_ia:
+            filas += [(self[f'modelo_{nivel}_respaldo'], self.precios_ia('respaldo')[nivel]) for nivel in NIVELES_IA]
+        for nombre, precios in filas:
+            modelo = (nombre or '').strip()
             if not modelo or not precios['entrada'] or not precios['salida']:
                 continue
             fila = {'entrada': precios['entrada'], 'salida': precios['salida']}
@@ -960,6 +1155,10 @@ class JuanAjustes(models.Model):
             'proveedor_respaldo_ia': self.proveedor_respaldo_ia or None,
             'modelo_rapido': self.modelo_rapido or '',
             'modelo_inteligente': self.modelo_inteligente or '',
+            # Los modelos del respaldo (2026-12-14); vacíos sin respaldo (el Worker usa entonces los de fábrica).
+            'modelo_rapido_respaldo': (self.modelo_rapido_respaldo or '') if self.proveedor_respaldo_ia else '',
+            'modelo_inteligente_respaldo': (self.modelo_inteligente_respaldo or '') if self.proveedor_respaldo_ia
+            else '',
             'modelos_por_defecto': {proveedor: {'rapido': rapido, 'inteligente': inteligente}
                                     for proveedor, (rapido, inteligente) in MODELOS_POR_PROVEEDOR.items()},
             'precios': self.precios_ia(),

@@ -88,6 +88,13 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 - **El `<body>` del panel es una rejilla (barra lateral + contenido).** Lo que Odoo o una librería cuelgan del
   `<body>` para medir cae en la columna de la barra (68 px) y mide mal: así se cortaban las fechas de todas las listas
   (2026-11-11). `barra_lateral.scss` hace que lo que no es de la rejilla ocupe el ancho entero; no quitar esa regla.
+- **Dos campos calculados con el MISMO método se protegen juntos al guardar (2026-12-14).** Si se guarda uno, Odoo
+  tampoco recalcula el otro: guardar «proveedor + un modelo» dejaba el otro modelo vacío o del proveedor viejo. Un campo
+  guardado y editable que se calcula de otro (p. ej. los modelos de la IA en *Ajustes de Juan*) lleva su propio método.
+  Y antes de un `UPDATE` a mano en una prueba, `flush_recordset()`: `invalidate_recordset()` escribe lo pendiente encima.
+- **Meta y el razonamiento (2026-12-14):** Muse Ember sin `reasoning_effort` razona al máximo y el razonamiento cuenta
+  dentro de `max_completion_tokens`; con un tope chico la respuesta llega vacía. El Worker de Juan siempre manda el
+  esfuerzo y un piso de salida (`juan/src/motor/proveedores.ts`); Brian todavía no lo manda: no pasarlo a Ember sin eso.
 
 ## 5. Dónde está cada cosa
 

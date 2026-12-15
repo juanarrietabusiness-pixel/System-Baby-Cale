@@ -2915,6 +2915,35 @@
    ]
   },
   {
+   "id": "juan-ia",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "tambien": [
+    "administrar"
+   ],
+   "titulo": "Elegir la inteligencia artificial del asistente y su respaldo",
+   "logras": "En Ajustes de Juan, en «Inteligencia artificial», eliges de la lista la IA que conversa con las clientas (por ejemplo «Meta: Muse Ember 1.1 en los dos») y se llenan solos el proveedor y los dos modelos. Debajo, en «Respaldo», eliges la que contesta si la principal falla, con sus propios modelos. Con «Otro» escribes los modelos a mano.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
+   },
+   "nota": "La principal y el respaldo tienen que ser de proveedores distintos, y cada uno necesita su clave en el Worker de Juan (en Odoo no se guardan claves). Un modelo que ya está guardado no se cambia solo. Meta retira los modelos «contributor»: si ves el aviso amarillo, elige otro de la lista. Cuando cambias un modelo, su precio vuelve a 0 hasta que cargues el suyo en «Precios de la IA», sin cifras de memoria. Solo Gerencia; también se cambia con Brian o por MCP (pide confirmación).",
+   "brian": "¿Qué inteligencia artificial usa el bot y cuál es su respaldo?",
+   "palabras": [
+    "ia del bot",
+    "inteligencia artificial",
+    "modelo de ia",
+    "proveedor de ia",
+    "respaldo",
+    "muse",
+    "muse ember",
+    "ember",
+    "spark",
+    "meta",
+    "contributor",
+    "cambiar la ia"
+   ]
+  },
+  {
    "id": "juan-enlace-pago",
    "categoria": "tienda",
    "grupo": "Conversaciones",
