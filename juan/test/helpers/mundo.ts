@@ -67,6 +67,15 @@ export function crearMundo(op: OpcionesMundo = {}) {
     fallosDeGlobal: false,
     ahora: () => t,
     alarmaProgramada: () => alarma,
+    /** Los plazos que el motor le puso a cada llamada a la IA (`DepsMotor.plazo`), en orden. Ninguno vence solo. */
+    plazos: [] as { ms: number; control: AbortController }[],
+    /** Hace vencer el último plazo pedido: el reloj avanza lo que duraba (la llamada estuvo colgada todo ese tiempo) y se corta. */
+    vencerPlazo() {
+      const p = mundo.plazos.at(-1);
+      if (!p) throw new Error("el motor no le puso plazo a la llamada");
+      t += p.ms;
+      p.control.abort(new Error(`plazo de ${p.ms} ms vencido`));
+    },
     guion(pasos: PasoDelGuion[], id?: string): ModeloGuionado {
       mundo.modelo = modeloGuionado(pasos, id);
       return mundo.modelo;
@@ -131,6 +140,12 @@ export function crearMundo(op: OpcionesMundo = {}) {
       reservarRespuestaPrivada: async (tope: number) => sqlGlobal.reservarRespuestaPrivada(tope, t),
     },
     dormir: async () => {},
+    // Plazos de la IA con el reloj de mentira: no vencen solos (la prueba los vence con `vencerPlazo`).
+    plazo: (ms) => {
+      const control = new AbortController();
+      mundo.plazos.push({ ms, control });
+      return { senal: control.signal, soltar: () => {} };
+    },
     uuid: (() => {
       let u = 0;
       return () => `00000000-0000-4000-8000-${String(++u).padStart(12, "0")}`;
@@ -169,7 +184,8 @@ export function crearMundo(op: OpcionesMundo = {}) {
       alarma = null;
       await mundo.motor.alarma();
     }
-    t = fin;
+    // Una llamada colgada hasta su plazo (`vencerPlazo`) ya movió el reloj más allá: el tiempo no vuelve atrás.
+    t = Math.max(t, fin);
   }
 
   async function escribir(texto: string | undefined, extra: Partial<Entrante> = {}) {

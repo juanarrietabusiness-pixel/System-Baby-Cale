@@ -987,9 +987,12 @@ sin anunciarse como asistente, y nunca dice ser humano (Parte 1, «Qué es»).
    no se envía.
 9. Sale en burbujas cortas, con una pausa de 1 segundo entre ellas. Todo se registra en Odoo.
 
-Si la IA falla, reintenta a los 60 segundos y a los 5 minutos. Si sigue fallando, le dice al cliente
+Si la IA falla, reintenta **una vez a los 20 segundos**. Si sigue fallando, le dice al cliente
 con honestidad que una vendedora lo atiende y avisa a la vendedora. **El cliente nunca se queda sin
-respuesta.**
+respuesta.** Cada llamada a la IA tiene plazo (45 s Claude u OpenAI, 75 s Meta) y todas las de un turno
+juntas no pasan de 100 s: un proveedor colgado pasa al respaldo en vez de dejar al cliente esperando.
+Si el cliente escribe mientras un turno falla, su ráfaga de 7 s no se corre al reintento. (Antes: 60 s y
+5 min en silencio y sin plazo; incidente del 2026-12-14, conversación 318, `test/motor/rafaga-en-vuelo.test.ts`.)
 
 ### Gasto de IA
 
