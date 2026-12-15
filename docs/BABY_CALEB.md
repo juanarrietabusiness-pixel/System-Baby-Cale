@@ -509,8 +509,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   Lo que hizo el agente de Chrome ese día («KIT MAMÁ» $60 y «KIT PRIMERA NAVIDAD» $65 como productos nuevos) **no es
   lo pedido**. **Hecho el 2026-12-15, con el «sí» del dueño:** `crear_kit` armó «Kit Primera Navidad» ($65, NAT-RN / NAT-S
   / NAT-M + DANY-AW600x100, hasta el 24/12) y «Kit Mamá» ($60, MOON-FUL + DANY-AW600x100, sin fecha de fin). Los dos
-  productos de Chrome (sin publicar, sin foto) se archivan a mano en el panel: no hay herramienta de MCP para archivar un
-  producto (falta, por la regla «todo lleva MCP»).
+  productos de Chrome (sin publicar, sin foto, sin existencias) se archivan con `archivar_producto` de Brian (en
+  producción desde `a3b5fd53`, CI/CD #114, 2026-12-15): acción sensible, el dueño confirma la tarjeta.
 
   Pasos del dueño tras el despliegue:
   - poner Ember de respaldo y sus precios antes del 16-dic 08:00 (hora del Pacífico); Brian se queda en
@@ -525,7 +525,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   general) y «talla S, 60 pañales» (su caja trae 160). Ahora `buscar_productos` manda cada talla con su precio, su
   caja y su etiqueta, y «desde $X» si las tallas cuestan distinto (la tarjeta de Andrés en la web también lo dice). La
   guardia frena el precio o la cantidad de otra talla y una talla agotada ofrecida como disponible (`docs/JUAN.md`,
-  regla 16). La guardia sale con Caleb; los datos por talla, con el siguiente despliegue de Odoo. Pendiente: Caleb
+  regla 16). **En producción**: la guardia con Caleb `c729ed94`; los datos por talla con Odoo `a3b5fd53` (CI/CD #114,
+  sano el 2026-12-15; `ver_producto` de NAT-XL da $45 y caja de 112). Pendiente: Caleb
   contestó dos veces a «S» y «7 libras» (la ráfaga espera 7 s; si el segundo llega con la primera respuesta en
   camino, salen dos).
 
