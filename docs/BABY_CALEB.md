@@ -90,6 +90,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-08 | Los tres cuidados del conocimiento, también aquí | «Sí, pásalo también a Baby Caleb y súbelo», tras subirlos en D'CASA (`31f767f7`). Vale solo para ese cambio (código): no toca datos de producción |
 | 2026-12-09 | Meta (píxel y ventas) como en D'CASA | «Empieza a trabajar para que Baby Caleb lo tenga y esté al día y que solo tenga que hacer lo mismo que en D'CASA… Llévalo a producción lo antes posible.» y «yo después en babycaleb le generaré el token, pero tiene que ya estar en producción todo listo». Vale para publicar la parte de Meta de la política de privacidad y subirla. Los interruptores los enciende el dueño; «Ventas de la tienda» se queda apagado (no hay tienda física) |
 | 2026-12-14 | Casillas de los mensajes que Caleb manda solo | El 2026-12-11, tras el enlace del mapa que le llegó a una clienta al darle «Pago correcto»: «No queremos que se mande solo». El 2026-12-14: las casillas «por defecto deben estar activadas». En *Ajustes de Juan*, junto a «Recordarle el pago una vez»: **«Pedir la ubicación sola al confirmar»** (encendida; apagada, Caleb no le escribe y a la vendedora le queda el pendiente «📍 Pedirle la ubicación de entrega») y **«Mandar solo el comprobante de pago por WhatsApp»** (encendida; apagada, el mantenimiento no lo manda y «Pago correcto» sí; al volver a encenderla solo sale el de las facturas nuevas). Solo Gerencia; quedan en el historial. Por Brian/MCP: `ver_mensajes_automaticos` y `cambiar_mensajes_automaticos`. Plan: `docs/PLAN_INTERRUPTORES.md` |
+| 2026-12-14 | La IA de Caleb: Muse Ember | «Muse Spark Contributor dejará de existir; en vez de Muse Spark usaremos Ember. Que se pueda seleccionar y setear. Habilita Ember como respaldo.» Meta retira los «contributor» el 16 de diciembre de 2026 (8 a. m. hora del Pacífico; [precios y límites](https://dev.meta.ai/docs/pricing-rate-limits)). Hecho: el de Meta pasa a ser **`muse-ember-1.1`** en los dos niveles (Worker y Odoo); en Odoo «Meta (Muse)», elegir de una lista la IA principal y el respaldo, y **el respaldo con sus propios modelos y precios** (antes Odoo no los mandaba). Un modelo ya guardado nunca se cambia solo; uno «contributor» ya no se puede elegir. Por Brian/MCP (solo Gerencia): `ver_ia_de_caleb` y `cambiar_ia_de_caleb` (sensible). Brian sigue aparte (`BRIAN_MODELO`): pasar a `muse-spark-1.3` antes del 16 de diciembre. Ver `docs/JUAN.md` §8 |
 
 ## Estado
 
@@ -540,6 +541,14 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 5. **Lo que falta del lado del dueño:** reiniciar el puente (*Conexiones › Reiniciar*, sin QR), pegar el enlace de
    Yappy en *Ajustes de Juan › Enlace de pago*, escribir los *Datos para transferencia* (el campo ya existe), poner el
    Yappy Comercial de los documentos y apagar las respuestas automáticas de WhatsApp Business.
+
+6. **La IA de Caleb con Muse Ember (2026-12-14, en la rama, SIN desplegar):** antes del **16 de diciembre de 2026 a las
+   8 a. m. hora del Pacífico** (Meta apaga los «contributor») hay que desplegar Odoo y Juan. Después, el dueño: revisar
+   en *Ajustes de Juan* que el respaldo diga «Meta: Muse Ember 1.1 en los dos» (Odoo lo llena solo al actualizar si el
+   respaldo era Meta), cargar el precio de Ember en los precios del respaldo (de la página oficial, nunca de memoria) y
+   cambiar cualquier modelo «contributor» que quede (Juan o `BRIAN_MODELO` / *Ajustes › Brian*, a `muse-spark-1.3`). La
+   política de privacidad todavía nombra a Muse Spark y al modelo que entrena con las conversaciones: cambiar ese texto
+   necesita el «sí» del dueño.
 
 ### Lo demás pendiente
 

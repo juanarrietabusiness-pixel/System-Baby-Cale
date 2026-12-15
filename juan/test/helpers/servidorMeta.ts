@@ -1,7 +1,10 @@
-// Un servidor FALSO compatible con OpenAI (Chat Completions) que se porta como la API de Meta (Muse Spark),
-// según docs/auditoria/ronda3/brian-agente.md §2:
+// Un servidor FALSO compatible con OpenAI (Chat Completions) que se porta como la API de Meta (Muse Ember y Muse Spark), según
+// las páginas oficiales leídas el 2026-12-14 (dev.meta.ai/docs/choose-a-model, /docs/reasoning, /docs/tool-calling y
+// /docs/protocols/chat-completions):
 //   · exige `Authorization: Bearer <clave>`;
-//   · SIEMPRE razona: `reasoning_effort: "none"` (o cualquier valor fuera de minimal|low|medium|high|xhigh) → HTTP 400;
+//   · SIEMPRE razona: `reasoning_effort: "none"` (o cualquier valor fuera de minimal|low|medium|high|xhigh|max) → HTTP 400, y «max»
+//     solo en los modelos que lo aceptan (no en muse-spark-1.2, -1.1 ni en los «contributor»);
+//   · si no se manda `reasoning_effort`, razona en el nivel de fábrica del modelo: «max» en Ember y Wonder, «high» en Spark;
 //   · el razonamiento CUENTA dentro de `max_completion_tokens`: si se lo come todo, la respuesta llega vacía (finish_reason "length");
 //   · `max_tokens` (alias deprecado) → 400; usa `max_completion_tokens`;
 //   · `tool_choice` solo acepta "auto" (cualquier otro → 400);
@@ -35,7 +38,13 @@ export interface OpcionesServidorMeta {
   guion: (peticion: PeticionAMeta, n: number) => RespuestaDeMeta;
 }
 
-export const TOKENS_DE_RAZONAMIENTO: Record<string, number> = { minimal: 50, low: 300, medium: 1200, high: 4000, xhigh: 12000 };
+export const TOKENS_DE_RAZONAMIENTO: Record<string, number> = { minimal: 50, low: 300, medium: 1200, high: 4000, xhigh: 12000, max: 30000 };
+/** «max» no lo aceptan muse-spark-1.2, muse-spark-1.1 ni el muse-spark-1.3-contributor (dev.meta.ai/docs/reasoning). */
+const SIN_MAX = /^muse-spark-1\.[12](?:$|-)|contributor/;
+/** El nivel con el que razona el modelo si la petición no dice ninguno: «max» en Ember y Wonder, «high» en Spark. */
+export function esfuerzoDeFabrica(modelo: string): string {
+  return /^muse-(?:ember|wonder)-/.test(modelo) ? "max" : "high";
+}
 /** Lo mínimo que la respuesta visible necesita además del razonamiento. */
 const MINIMO_VISIBLE = 30;
 
@@ -64,7 +73,10 @@ export function crearServidorMeta(op: OpcionesServidorMeta) {
 
     // ── Las particularidades de Muse Spark ──
     if (cuerpo.reasoning_effort !== undefined && !(cuerpo.reasoning_effort in TOKENS_DE_RAZONAMIENTO)) {
-      return rechazar(400, `reasoning_effort "${cuerpo.reasoning_effort}" is not supported: Muse Spark always reasons (minimal, low, medium, high, xhigh)`);
+      return rechazar(400, `reasoning_effort "${cuerpo.reasoning_effort}" is not supported: the reasoning models always reason (minimal, low, medium, high, xhigh, max)`);
+    }
+    if (cuerpo.reasoning_effort === "max" && SIN_MAX.test(String(cuerpo.model ?? ""))) {
+      return rechazar(400, `reasoning_effort "max" is not available on ${cuerpo.model}`);
     }
     if ("max_tokens" in cuerpo) return rechazar(400, "max_tokens is deprecated for this model; use max_completion_tokens");
     if (cuerpo.tool_choice !== undefined && cuerpo.tool_choice !== "auto") return rechazar(400, 'only "auto" is supported for tool_choice');
@@ -79,7 +91,7 @@ export function crearServidorMeta(op: OpcionesServidorMeta) {
     const r = op.guion(peticion, n);
     if (r.estado) return rechazar(r.estado, `error simulado ${r.estado}`);
 
-    const esfuerzo: string = cuerpo.reasoning_effort ?? "medium";
+    const esfuerzo: string = cuerpo.reasoning_effort ?? esfuerzoDeFabrica(String(cuerpo.model ?? ""));
     const razonamiento = TOKENS_DE_RAZONAMIENTO[esfuerzo];
     const salidaVisible = r.salida ?? 40;
     const tope = cuerpo.max_completion_tokens as number;

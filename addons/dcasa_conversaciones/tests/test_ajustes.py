@@ -49,7 +49,8 @@ class TestAjustesPorDefecto(JuanCase):
             'cobra_itbms',    # Baby Caleb (2026-11-24): si el negocio cobra ITBMS (interruptor DCASA_COBRA_ITBMS)
             'enlace_pago_yappy',   # Baby Caleb (2026-12-02): el enlace de cobro de Yappy (vacío: cobra una vendedora)
             'datos_transferencia',   # Baby Caleb (2026-12-04): los datos para transferencia (vacío: una vendedora)
-            'venta_solo_en_linea'})   # Lote del jefe (3.1, 2026-12-04): la frase sin tienda física (vacía si la hay)
+            'venta_solo_en_linea',   # Lote del jefe (3.1, 2026-12-04): la frase sin tienda física (vacía si la hay)
+            'modelo_rapido_respaldo', 'modelo_inteligente_respaldo'})   # 2026-12-14: los modelos del respaldo
         # El horario de Baby Caleb (2026-11-18): lunes a sábado de 9:00 a 18:00.
         self.assertEqual(datos['horario'], {'inicio': '09:00', 'fin': '18:00', 'dias': [1, 2, 3, 4, 5, 6],
                                             'zona': 'America/Panama'})
@@ -289,7 +290,9 @@ class TestAjustesEditables(JuanCase):
         self.ajustes.precio_inteligente_salida_usd_mtok = 0
         self.assertNotIn('claude-sonnet-5-5', self.ajustes.como_json()['precios_ia'])
         # El mismo modelo en los dos niveles (p. ej. Meta): vale el más caro.
-        self.ajustes.write({'modelo_rapido': 'muse-spark-1.3', 'modelo_inteligente': 'muse-spark-1.3',
+        self.ajustes.write({'proveedor_ia': 'meta', 'modelo_rapido': 'muse-spark-1.3',
+                            'modelo_inteligente': 'muse-spark-1.3',
+                            'precio_rapido_entrada_usd_mtok': 1.0, 'precio_rapido_salida_usd_mtok': 5.0,
                             'precio_inteligente_salida_usd_mtok': 15.0})
         self.assertEqual(self.ajustes.como_json()['precios_ia'], {
             'muse-spark-1.3': {'entrada': 3.0, 'salida': 15.0}})

@@ -314,6 +314,16 @@ class TestServidor(TransactionCase):
             with self.subTest(consulta):
                 self.assertIn('juan-costos-pago', self.buscar(consulta)[:3], self.buscar(consulta))
 
+    def test_elegir_la_ia_del_asistente_es_de_gerencia(self):
+        """Ajustes de Juan › Inteligencia artificial y su respaldo (Muse Ember, 2026-12-14): Gerencia lo encuentra con
+        sus palabras; la vendedora no lo ve."""
+        self.assertIn('juan-ia', self.ids_de(self.gerencia))
+        self.assertNotIn('juan-ia', self.ids_de(self.vendedora))
+        for consulta in ('cambiar la IA del bot', 'muse ember', 'respaldo de la inteligencia artificial',
+                         'modelo contributor'):
+            with self.subTest(consulta):
+                self.assertIn('juan-ia', self.buscar(consulta)[:3], self.buscar(consulta))
+
     def test_la_marca_del_panel_es_de_los_administradores(self):
         """Ajustes › Marca del panel (2026-11-18): el administrador la encuentra con sus palabras; Gerencia que no es
         administradora y la vendedora no la ven (la pantalla es de Ajustes)."""

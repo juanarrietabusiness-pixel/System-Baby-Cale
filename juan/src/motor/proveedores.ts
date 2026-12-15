@@ -1,14 +1,21 @@
-// Quién pone la IA: Anthropic (Claude), Meta (Muse Spark) u OpenAI. Se elige en Odoo (`proveedor_ia`, con un
+// Quién pone la IA: Anthropic (Claude), Meta (Muse Ember o Muse Spark) u OpenAI. Se elige en Odoo (`proveedor_ia`, con un
 // `proveedor_respaldo_ia` opcional) sin tocar código. Si el elegido falla o no tiene clave, contesta el respaldo; si no hay
 // ninguno, el cliente recibe «una vendedora te atiende» y /salud lo dice. El bot nunca se queda mudo sin avisar.
 //
-// Meta usa su API compatible con OpenAI (Chat Completions, base https://api.meta.ai/v1; docs/auditoria/ronda3/brian-agente.md §2):
-//   · Muse Spark SIEMPRE razona: `reasoning_effort` ∈ minimal|low|medium|high|xhigh y `"none"` da HTTP 400 → «low» en el nivel
-//     rápido y «medium» en el inteligente;
-//   · el razonamiento cuenta dentro del tope de tokens de salida → ese tope es mucho más alto que con Claude;
+// Meta usa su API compatible con OpenAI (Chat Completions, base https://api.meta.ai/v1). Lo que sigue sale de las páginas oficiales,
+// leídas el 2026-12-14 (dev.meta.ai/docs/choose-a-model, /docs/muse-ember, /docs/muse-spark, /docs/reasoning, /docs/tool-calling y
+// /docs/protocols/chat-completions). Muse Ember y Muse Spark «take the same requests on the same endpoints»: lo mismo vale para los dos.
+//   · SIEMPRE razonan: `reasoning_effort` ∈ minimal|low|medium|high|xhigh|max y `"none"` da HTTP 400. Si NO se manda, Ember razona en
+//     «max» (Spark en «high»): por eso se manda siempre, «low» en el nivel rápido y «medium» en el inteligente (los dos los aceptan
+//     todos los modelos; «max» no lo aceptan muse-spark-1.2, -1.1 ni el -1.3-contributor);
+//   · el razonamiento cuenta dentro del tope de tokens de salida → ese tope es mucho más alto que con Claude, y ninguna petición a Meta
+//     sale con uno menor (con 60 tokens el razonamiento se los come y la respuesta llega vacía). Ember admite hasta 524 288 de salida;
 //   · el límite se manda como `max_completion_tokens` (`max_tokens` es un alias deprecado);
 //   · solo acepta `tool_choice: "auto"`; admite herramientas en paralelo;
 //   · la caché de prompt es automática por prefijo (no hay marcas como en Anthropic).
+// Los «contributor» (muse-spark-1.3-contributor y -1.2-contributor) entrenan con los mensajes y Meta los retira el 2026-12-16 a las
+// 8 a. m. hora del Pacífico: desde ahí sus peticiones fallan. No se cambian solos por otro modelo (cambiaría el precio sin que la dueña
+// lo sepa): /salud lo avisa antes y lo marca como problema después, y Odoo ya no deja escribirlos.
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -40,6 +47,7 @@ export const BASE_URL_POR_DEFECTO: Record<Exclude<ProveedorIa, "anthropic">, str
 };
 
 export const ESFUERZO_DE_RAZONAMIENTO_META: Record<Nivel, "low" | "medium"> = { rapido: "low", inteligente: "medium" };
+/** Los que acepta TODO modelo de Meta. «max» no entra a propósito: muse-spark-1.2, -1.1 y el -1.3-contributor lo rechazan. */
 const ESFUERZOS_VALIDOS = new Set(["minimal", "low", "medium", "high", "xhigh"]);
 
 /** Tokens máximos de salida. En Meta y OpenAI el razonamiento sale de aquí: con 700 se quedaría sin respuesta. */
@@ -108,12 +116,25 @@ export function entrenaConLosMensajes(modelo: string): boolean {
   return /contributor/i.test(modelo);
 }
 
+/**
+ * Cuándo deja Meta de contestar a los «contributor»: el 2026-12-16 a las 8 a. m. hora del Pacífico (16:00 UTC; en diciembre el
+ * Pacífico va a UTC−8). «requests to them will fail» (dev.meta.ai/docs/muse-spark y /docs/pricing-rate-limits, leídas el 2026-12-14).
+ */
+export const RETIRO_DE_LOS_CONTRIBUTOR_MS = Date.UTC(2026, 11, 16, 16, 0, 0);
+
+/** «retirado»: Meta ya no lo contesta; «por_retirar»: deja de contestar el 2026-12-16; null: sigue. Solo los «contributor». */
+export function retiroDelModelo(modelo: string, ahora: number): "retirado" | "por_retirar" | null {
+  if (!entrenaConLosMensajes(modelo)) return null;
+  return ahora >= RETIRO_DE_LOS_CONTRIBUTOR_MS ? "retirado" : "por_retirar";
+}
+
 // ── La petición a una API compatible con OpenAI (Meta, OpenAI) ───────────────
 
 /**
  * Ajusta el cuerpo de Chat Completions a lo que el proveedor acepta. Es una función pura para poder probarla.
  *   · `max_tokens` (alias deprecado) → `max_completion_tokens`;
- *   · Meta: `reasoning_effort` fijo por nivel (nunca «none», que da 400) y `tool_choice` solo «auto».
+ *   · Meta (Ember y Spark): `reasoning_effort` fijo por nivel y SIEMPRE presente (nunca «none», que da 400; sin él, Ember razonaría en
+ *     «max»), un tope de salida que nunca baja de `topeDeSalida` (el razonamiento sale de ahí) y `tool_choice` solo «auto».
  */
 export function ajustarCuerpo(proveedor: Exclude<ProveedorIa, "anthropic">, nivel: Nivel, cuerpo: Record<string, unknown>): Record<string, unknown> {
   const b: Record<string, unknown> = { ...cuerpo };
@@ -122,6 +143,8 @@ export function ajustarCuerpo(proveedor: Exclude<ProveedorIa, "anthropic">, nive
     delete b.max_tokens;
   }
   if (proveedor === "meta") {
+    const pedido = typeof b.max_completion_tokens === "number" && Number.isFinite(b.max_completion_tokens) ? b.max_completion_tokens : 0;
+    b.max_completion_tokens = Math.max(pedido, topeDeSalida("meta", nivel));
     const esfuerzo = ESFUERZO_DE_RAZONAMIENTO_META[nivel];
     b.reasoning_effort = ESFUERZOS_VALIDOS.has(esfuerzo) ? esfuerzo : "low";
     // Solo «auto». Ni «none», ni «required», ni una función nombrada: todos dan 400.

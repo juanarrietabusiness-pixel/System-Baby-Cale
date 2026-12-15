@@ -710,26 +710,34 @@ class TestProveedorDeIA(JuanCase):
         self.assertEqual((datos['modelo_rapido'], datos['modelo_inteligente']), ('muse-spark-1.3', 'muse-spark-1.3'))
 
     def test_al_cambiar_de_proveedor_los_modelos_pasan_a_los_suyos(self):
-        with self.env.cr.savepoint():
-            formulario = self.env['dcasa.juan.ajustes'].new({'proveedor_ia': 'anthropic'})
-            formulario.proveedor_ia = 'meta'
-            formulario._onchange_proveedor_ia()
-            self.assertEqual((formulario.modelo_rapido, formulario.modelo_inteligente),
-                             ('muse-spark-1.3', 'muse-spark-1.3'))
-            formulario.proveedor_ia = 'anthropic'
-            formulario._onchange_proveedor_ia()
-            self.assertEqual((formulario.modelo_rapido, formulario.modelo_inteligente),
-                             ('claude-haiku-4-5', 'claude-sonnet-5-5'))
-            # Un modelo escrito a mano no se pisa.
-            formulario.modelo_rapido = 'mi-modelo-propio'
-            formulario.proveedor_ia = 'meta'
-            formulario._onchange_proveedor_ia()
-            self.assertEqual(formulario.modelo_rapido, 'mi-modelo-propio')
+        # En el formulario (registro nuevo, como el onchange): al cambiar de proveedor llegan los suyos.
+        formulario = self.env['dcasa.juan.ajustes'].new({'proveedor_ia': 'anthropic'})
+        formulario.proveedor_ia = 'meta'
+        self.assertEqual((formulario.modelo_rapido, formulario.modelo_inteligente),
+                         ('muse-ember-1.1', 'muse-ember-1.1'))
+        formulario.proveedor_ia = 'anthropic'
+        self.assertEqual((formulario.modelo_rapido, formulario.modelo_inteligente),
+                         ('claude-haiku-4-5', 'claude-sonnet-5-5'))
+        # Guardando solo el proveedor (Brian, el MCP, una importación) pasa lo mismo.
+        self.ajustes.proveedor_ia = 'meta'
+        self.assertEqual((self.ajustes.modelo_rapido, self.ajustes.modelo_inteligente),
+                         ('muse-ember-1.1', 'muse-ember-1.1'))
+
+    def test_un_modelo_guardado_nunca_se_cambia_solo(self):
+        # La dueña eligió Spark a mano: ni otro guardado ni un cambio en el respaldo lo pisan con el de fábrica.
+        self.ajustes.write({'proveedor_ia': 'meta', 'modelo_rapido': 'muse-spark-1.2',
+                            'modelo_inteligente': 'muse-spark-1.3'})
+        self.ajustes.write({'proveedor_respaldo_ia': 'anthropic', 'presupuesto_ia_mensual_usd': 40})
+        self.ajustes.proveedor_ia = 'meta'
+        self.assertEqual((self.ajustes.modelo_rapido, self.ajustes.modelo_inteligente),
+                         ('muse-spark-1.2', 'muse-spark-1.3'))
+        self.assertEqual(self.ajustes.como_json()['modelo_rapido'], 'muse-spark-1.2')
 
     def test_los_modelos_por_defecto_de_cada_proveedor_viajan_en_config(self):
         por_defecto = self.ajustes.como_json()['modelos_por_defecto']
         self.assertEqual(por_defecto['anthropic'], {'rapido': 'claude-haiku-4-5', 'inteligente': 'claude-sonnet-5-5'})
-        self.assertEqual(por_defecto['meta'], {'rapido': 'muse-spark-1.3', 'inteligente': 'muse-spark-1.3'})
+        self.assertEqual(por_defecto['meta'], {'rapido': 'muse-ember-1.1', 'inteligente': 'muse-ember-1.1'},
+                         'Meta: Muse Ember 1.1 (pedido del dueño, 2026-12-14)')
         self.assertEqual(por_defecto['openai'], {'rapido': '', 'inteligente': ''}, 'OpenAI: no se inventa un modelo')
 
     def test_el_respaldo_no_puede_ser_el_mismo(self):
@@ -743,17 +751,30 @@ class TestProveedorDeIA(JuanCase):
 
     def test_aviso_de_los_modelos_contributor(self):
         self.assertFalse(self.ajustes.aviso_contributor)
-        self.ajustes.modelo_rapido = 'muse-spark-1.3-contributor'
+        # Meta los retira el 16-12-2026: ya no se pueden elegir…
+        for valores in ({'proveedor_ia': 'meta', 'modelo_rapido': 'muse-spark-1.3-contributor'},
+                        {'proveedor_respaldo_ia': 'meta', 'modelo_inteligente_respaldo': 'muse-spark-1.2-contributor'}):
+            with self.subTest(valores=valores), self.assertRaises(ValidationError) as error:
+                self.ajustes.write(valores)
+            self.assertIn('contributor', str(error.exception))
+        # …pero uno que ya estaba guardado (de antes) no se cambia solo: se avisa en el formulario.
+        self.ajustes.flush_recordset()
+        self.env.cr.execute("UPDATE dcasa_juan_ajustes SET proveedor_ia = 'meta', "
+                            "modelo_rapido = 'muse-spark-1.3-contributor' WHERE id = %s", [self.ajustes.id])
+        self.ajustes.invalidate_recordset()
         self.assertTrue(self.ajustes.aviso_contributor)
+        self.ajustes.presupuesto_ia_mensual_usd = 35   # guardar otra cosa no lo toca
+        self.assertEqual(self.ajustes.modelo_rapido, 'muse-spark-1.3-contributor')
         arch = self.env['dcasa.juan.ajustes'].get_view(view_type='form')['arch']
         self.assertIn('contributor', arch)
-        self.assertIn('la política de privacidad del sitio debe decirlo', arch)
+        self.assertIn('Meta los retira', arch)
 
     def test_en_odoo_no_hay_claves_de_api(self):
         campos = self.env['dcasa.juan.ajustes']._fields
         for nombre, campo in campos.items():
             if campo.type in ('char', 'text') and nombre not in (
-                    'nombre_publico', 'modelo_rapido', 'modelo_inteligente'):
+                    'nombre_publico', 'modelo_rapido', 'modelo_inteligente', 'modelo_rapido_respaldo',
+                    'modelo_inteligente_respaldo'):
                 self.assertNotRegex(nombre, r'(?i)(api|clave|key|secret|token)', nombre)
         self.assertFalse([n for n in campos if re.search(r'(?i)(api_?key|clave_api|secret)', n)])
         self.assertNotIn('sk-', json.dumps(self.ajustes.como_json()))

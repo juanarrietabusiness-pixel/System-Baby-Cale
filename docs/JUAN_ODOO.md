@@ -700,9 +700,9 @@ Las de ejemplo no llevan cifras ni políticas.
 | Asistente encendido (general y por canal) | Encendido. De fábrica: WhatsApp (QR) y Telegram encendidos; WhatsApp oficial, Messenger e Instagram apagados. **En producción, WhatsApp oficial encendido** desde el 2026-11-02 |
 | Horario laboral | 8:00 a. m. a 5:00 p. m., todos los días (hora de Panamá) |
 | Seguimiento | 1.º a las 5 h, 2.º a los 5 días, máximo 2, solo en horario laboral; no se mandan atrasados más de 6 h (0 = mandarlo igual) |
-| Proveedor de IA | De fábrica Anthropic (también **Meta** u **OpenAI**), con otro de respaldo opcional. **En producción: Meta** con el modelo «contributor» (decisión de la dueña, 2026-11-02; [JUAN.md §8](JUAN.md#8-cambiar-de-ia-desde-odoo-sin-tocar-código)) |
-| Modelos | rápido: `claude-haiku-4-5` · inteligente: `claude-sonnet-5-5` (Meta: `muse-spark-1.3`; **OpenAI: sin modelo por defecto, lo escribes tú**) |
-| Precios de la IA | **vacíos** a propósito: no se inventa ningún precio. Si los llenas (dólares por millón de tokens, por nivel: entrada, salida y caché), el Worker calcula el gasto con ellos |
+| Proveedor de IA | De fábrica Anthropic (también **Meta (Muse)** u **OpenAI**), con otro de respaldo opcional y de otro proveedor. Se elige de una lista («IA de la lista» y «Respaldo de la lista») o a mano ([JUAN.md §8](JUAN.md#8-cambiar-de-ia-desde-odoo-sin-tocar-código)) |
+| Modelos | Los de fábrica del proveedor (Meta: `muse-ember-1.1` en los dos desde el 2026-12-14; **OpenAI: sin modelo por defecto, lo escribes tú**). El respaldo tiene sus propios modelos. Un modelo ya guardado no se cambia solo |
+| Precios de la IA | **vacíos** a propósito: no se inventa ningún precio. Si los llenas (dólares por millón de tokens, por nivel: entrada, salida y caché; el respaldo en su propio grupo), el Worker calcula el gasto con ellos. Si cambias un modelo sin cargar su precio, ese precio vuelve a 0 |
 | Tope de IA al mes | 30 USD (al llegar, baja al modelo barato; nunca se queda sin contestar) |
 | Pausa al atender | 120 minutos (0 = hasta que la devuelvas) |
 | Juan envía las cotizaciones solo | **Encendido** (decisión de la dueña, 2026-10-10). El administrador lo apaga en *Ajustes de Juan*; la vendedora siempre puede mandarlas a mano con el botón «Cotización» |
@@ -720,10 +720,10 @@ Las de ejemplo no llevan cifras ni políticas.
 | El CRM se ajusta solo | Encendido · Días sin respuesta para archivarla: 30 |
 | Sofía | Revisar cada mañana y resumen por Telegram encendidos ([SOFIA.md](SOFIA.md)) |
 
-**Aviso importante sobre los modelos «contributor».** Si el nombre de un modelo lleva la palabra *contributor*, ese
-modelo **entrena con las conversaciones de tus clientes**. Odoo te lo avisa en rojo al elegirlo, y entonces la
-**política de privacidad del sitio tiene que decirlo**. Los modelos por defecto no son de ese tipo; producción usa uno desde
-el 2026-11-02 (decisión de la dueña) y la política del sitio lo dice.
+**Aviso importante sobre los modelos «contributor».** Meta los retira el 16 de diciembre de 2026 a las 8 a. m. hora
+del Pacífico y desde entonces no contestan ([precios y límites](https://dev.meta.ai/docs/pricing-rate-limits)). Odoo ya no
+deja elegirlos; si quedó uno guardado de antes, no se cambia solo: el formulario muestra un aviso amarillo y `/salud` lo
+avisa. Cámbialo en la lista (p. ej. «Meta: Muse Ember 1.1 en los dos»). Los modelos de fábrica nunca son de ese tipo.
 
 **Las claves de acceso a la IA no se guardan en Odoo**: viven solo en el Worker de Juan. Odoo solo guarda qué
 proveedor y qué modelo usar.

@@ -52,10 +52,11 @@ export function seccionContrato(e: Escena) {
         const cfg = normalizarConfig(await cliente().config());
         expect(cfg.proveedor_ia).toBe("anthropic");
         expect(cfg.proveedor_respaldo_ia).toBe("meta");
-        // Odoo no tiene campos para los modelos del respaldo: el Worker usa los de siempre de ese proveedor.
+        // Al elegir Meta de respaldo, Odoo llena sus modelos con los de fábrica (Muse Ember 1.1, 2026-12-14) y los publica.
+        expect([cfg.modelo_rapido_respaldo, cfg.modelo_inteligente_respaldo]).toEqual(["muse-ember-1.1", "muse-ember-1.1"]);
         expect(planDeIntentos(cfg, "rapido", ["anthropic", "meta"]).map((s) => `${s.proveedor}/${s.modelo}`)).toEqual([
           "anthropic/claude-haiku-4-5",
-          "meta/muse-spark-1.3",
+          "meta/muse-ember-1.1",
         ]);
         const crudo = (await cliente().config()) as Record<string, any>;
         expect(crudo.modelos_por_defecto.anthropic).toEqual({ rapido: "claude-haiku-4-5", inteligente: "claude-sonnet-5-5" });

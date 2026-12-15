@@ -19,11 +19,11 @@ Chrome** (la extensión), uno a la vez, y se le devuelve a la sesión de Claude 
 | 1 | Tú | 6 contraseñas en tu gestor | Ya |
 | 2 | Tú (celular) | Dos bots de Telegram con @BotFather | Ya |
 | 3 | Chrome | Correo: Resend y el dominio `babycaleb.com` (Bloque A) | Ya: la verificación del DNS tarda |
-| 4 | Chrome + tú | La llave de Meta (Muse Spark) (Bloque B) | Ya |
+| 4 | Chrome + tú | La llave de Meta (Muse) (Bloque B) | Ya |
 | 5 | Chrome + tú | Claves en `sistemabk` (Bloque C) | **Antes** del despliegue |
 | 6 | Claude Code | Despliegue + crear Juan y el puente de producción | Al terminar el paso 5 |
 | 7 | Chrome + tú | Claves en `sistemabk-chatbot` (Bloque D) | Después del paso 6 |
-| 8 | Chrome | Ajustes de Juan: Meta Muse Spark (Bloque E) | Después del 7 |
+| 8 | Chrome | Ajustes de Juan: la IA y su respaldo (Bloque E) | Después del 7 |
 | 9 | Tú | Telegram de Juan (registrar y `/miid`) | Después del 8 |
 | 10 | Chrome + tú | Telegram del administrador (Brian) (Bloques F y F2) | Después del 9 |
 | 11 | Chrome + tú | WhatsApp por QR (Bloque G) | Después del 10 |
@@ -71,9 +71,11 @@ Paso 5. Resend › API Keys › Create API Key: nombre «Odoo produccion», perm
 Paso 6. Devuélveme lo que viste en cada paso.
 ```
 
-## Paso 4 — Bloque B: la llave de Meta (Muse Spark)
+## Paso 4 — Bloque B: la llave de Meta (Muse)
 
-Juan contesta con **Meta Muse Spark nivel `-contributor`**, igual que D'CASA (decisión del dueño, 2026-11-18).
+La IA de Meta (Muse Ember o Muse Spark, en modo estándar) necesita esta llave. Los modelos «contributor» que se usaban
+antes los retira Meta el 16 de diciembre de 2026 (desde entonces no contestan); desde el 2026-12-14 el de Meta es
+**Muse Ember 1.1** (pedido del dueño). Ver `docs/JUAN.md` §8.
 
 ```text
 Necesito una llave nueva de la API de modelos de Meta para el bot de clientes de Baby Caleb. NUNCA copies,
@@ -127,22 +129,23 @@ Paso 4. Pulsa «Deploy». Dime qué nombres quedaron.
 
 `JUAN_ODOO_TOKEN` y `JUAN_WORKER_TOKEN` llevan **el mismo valor** que en `sistemabk` (paso 5); si no, no se entienden.
 
-## Paso 8 — Bloque E: Ajustes de Juan (Meta Muse Spark)
+## Paso 8 — Bloque E: Ajustes de Juan (la IA y su respaldo)
 
 ```text
 Paso 1. Entra a https://babycaleb.com/odoo › Conversaciones › Conexiones › «Abrir Ajustes de Juan».
-Paso 2. En la parte de la IA: «Proveedor de IA» = «Meta (Muse Spark)»; «Modelo rápido (barato)» = muse-spark-1.3-contributor;
-        «Modelo inteligente» = muse-spark-1.3-contributor; «Proveedor de respaldo»: vacío. «Tope de IA al mes»: no
-        lo cambies.
-Paso 3. Precios, en dólares por millón: «Rápido: entrada» 0.20, «Rápido: salida» 0.40, «Rápido: caché» 0.004;
-        «Inteligente: entrada» 0.20, «Inteligente: salida» 0.40, «Inteligente: caché» 0.004.
+Paso 2. En «Inteligencia artificial», en «IA de la lista», deja la que decidió el dueño (no la cambies sin que te lo
+        diga). En «Respaldo de la lista» elige «Meta: Muse Ember 1.1 en los dos». Revisa que ningún modelo diga
+        «contributor» (si sale un aviso amarillo, avísame). «Tope de IA al mes»: no lo cambies.
+Paso 3. Precios: NO escribas cifras de memoria. Pregúntame los de cada modelo (los de Meta salen de su página oficial
+        de precios, docs/JUAN.md §8) y ponlos en «Precios de la IA», también en los grupos del respaldo.
 Paso 4. Guarda. Pulsa «Probar conexión» y dime qué dice.
 Paso 5. Vuelve a Conversaciones › Conexiones › «Actualizar». Dime qué sale en verde y qué en rojo.
 Paso 6. Abre https://sistemabk-chatbot.juanarrietabusiness.workers.dev/salud y dime qué dice en
         «secretos_faltantes» y en «canales».
 ```
 
-Los precios son los que puso la dueña de D'CASA (el doble del real, a propósito, como margen): `docs/JUAN.md` §8.
+Los precios los decide el dueño con la página oficial de cada proveedor: `docs/JUAN.md` §8. Si cambias un modelo sin
+cargar su precio, ese precio vuelve a 0 (sin precio) y `/salud` lo avisa.
 
 ## Paso 9 — Telegram de Juan (tú)
 

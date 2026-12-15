@@ -66,11 +66,14 @@ Hazlo **dos veces**, una por caja:
 Si el primer despliegue dice que falta un permiso, el mensaje dice cuál: se agrega a esta misma llave (*Edit*) y se
 relanza. El día del dominio se le suma *Zone · Workers Routes · Edit* para `babycaleb.com` (`docs/DOMINIO.md`).
 
-## Paso 5 — La IA de Brian (`BRIAN_API_KEY`): Meta Muse Spark, igual que D'CASA
+## Paso 5 — La IA de Brian (`BRIAN_API_KEY`): Meta (Muse)
 
-Toda la IA de Baby Caleb corre con **Meta Muse Spark nivel `-contributor`**, el mismo de D'CASA (decisión del dueño,
-2026-11-18). El nombre del secreto sigue siendo `BRIAN_API_KEY` aunque la llave sea de Meta: así lo lee el sistema.
-El despliegue no arranca sin ella, aunque en staging no uses a Brian.
+La IA de Baby Caleb es de **Meta (Muse)**. Antes era el nivel `-contributor` (decisión del dueño, 2026-11-18), pero Meta
+**retira los «contributor» el 16 de diciembre de 2026 a las 8 a. m. hora del Pacífico** y desde entonces no contestan
+([dev.meta.ai/docs/pricing-rate-limits](https://dev.meta.ai/docs/pricing-rate-limits)). Para Brian se usa
+`muse-spark-1.3` (el reemplazo que da Meta): Brian todavía no manda el esfuerzo de razonamiento, y Muse Ember sin él
+razona al máximo y puede gastarse todo el tope de respuesta. El nombre del secreto sigue siendo `BRIAN_API_KEY` aunque la
+llave sea de Meta: así lo lee el sistema. El despliegue no arranca sin ella, aunque en staging no uses a Brian.
 
 1. Entra a la misma cuenta de desarrollador de Meta donde sacaste la llave de D'CASA (la de la API de modelos de Meta,
    `dev.meta.ai`).
@@ -103,24 +106,23 @@ En tu gestor de contraseñas, usa **Generar contraseña** con estas condiciones:
    - `URL_SITIO` → `https://sistemabk-staging.juanarrietabusiness.workers.dev` (sin `/` al final)
    - `BRIAN_PROVEEDOR` → `openai` (es la vía «compatible con OpenAI» por la que entra Meta; no es ChatGPT)
    - `BRIAN_BASE_URL` → `https://api.meta.ai/v1`
-   - `BRIAN_MODELO` → `muse-spark-1.3-contributor`
+   - `BRIAN_MODELO` → `muse-spark-1.3` (nunca uno con «contributor»: Meta los retira)
 
    **No** crees `CANONICAL_HOST`.
 4. Para producción (cuando toque): **New environment** › `production` › en **Deployment branches and tags** elige
    **Selected branches and tags** › **Add deployment branch or tag rule** › `main`. Las mismas diez claves con sus valores
    de producción, `URL_SITIO` = `https://sistemabk.juanarrietabusiness.workers.dev` hasta el día del dominio, y las mismas
-   tres variables de Brian (`openai`, `https://api.meta.ai/v1`, `muse-spark-1.3-contributor`).
+   tres variables de Brian (`openai`, `https://api.meta.ai/v1`, `muse-spark-1.3`).
 5. Avísale a Claude «ya están». Claude revisa que estén los nombres (sin ver los valores) y lanza el despliegue a staging.
 
 ## Lo que viene después (no hace falta ahora)
 
-- **La IA del bot de clientes (Juan), igual que D'CASA.** En el panel de Cloudflare › Workers & Pages ›
-  `sistemabk-chatbot` (y `-staging`) › Settings › Variables and Secrets: secreto `META_AI_API_KEY` con una llave de Meta
-  nueva (como en el paso 5). Y en el panel de Odoo, *Conversaciones › Configuración › Ajustes de Juan*: proveedor
-  **`meta`**; modelo rápido y modelo inteligente **`muse-spark-1.3-contributor`**; y en precios
-  `{"muse-spark-1.3-contributor": {"entrada": 0.20, "entrada_cache": 0.004, "salida": 0.40}}` (el doble del precio real a
-  propósito, como D'CASA: `docs/JUAN.md`). Sin respaldo de Anthropic: toda la IA es Meta. Esto vive en la base de datos,
-  no en el código, por eso no viene copiado.
+- **La IA del bot de clientes (Juan).** En el panel de Cloudflare › Workers & Pages › `sistemabk-chatbot` (y
+  `-staging`) › Settings › Variables and Secrets: secreto `META_AI_API_KEY` con una llave de Meta nueva (como en el paso
+  5), y la de Anthropic si es la principal o el respaldo. En el panel de Odoo, *Conversaciones › Configuración › Ajustes de
+  Juan*, se elige de la lista la IA principal y el respaldo (desde el 2026-12-14: «Meta: Muse Ember 1.1 en los dos»
+  como respaldo, pedido del dueño) y se cargan sus precios desde la página oficial de cada proveedor (`docs/JUAN.md` §8;
+  nunca de memoria). Esto vive en la base de datos, no en el código, por eso no viene copiado.
 - Las demás claves del bot de clientes (WhatsApp, Telegram) también van en el panel de Cloudflare, no en GitHub.
 - Opcionales: Telegram de Brian, correo (Resend), la puerta del equipo (Cloudflare Access), Turnstile.
 
@@ -158,7 +160,7 @@ Variables (no secretas):
   URL_SITIO = https://sistemabk-staging.juanarrietabusiness.workers.dev
   BRIAN_PROVEEDOR = openai
   BRIAN_BASE_URL = https://api.meta.ai/v1
-  BRIAN_MODELO = muse-spark-1.3-contributor
+  BRIAN_MODELO = muse-spark-1.3
 
 ═══ PRODUCCIÓN (GitHub › Environments › production › secrets) ═══
 PGBACKREST_CIPHER_PASS:              (NUNCA se cambia)
@@ -172,7 +174,7 @@ Variables (no secretas):
   URL_SITIO = https://sistemabk.juanarrietabusiness.workers.dev   (hasta el día del dominio)
   BRIAN_PROVEEDOR = openai
   BRIAN_BASE_URL = https://api.meta.ai/v1
-  BRIAN_MODELO = muse-spark-1.3-contributor
+  BRIAN_MODELO = muse-spark-1.3
 
 ═══ JUAN, el chatbot (panel de Cloudflare, NO GitHub) ═══
 STAGING  → mismo valor en sistemabk-staging y en sistemabk-chatbot-staging

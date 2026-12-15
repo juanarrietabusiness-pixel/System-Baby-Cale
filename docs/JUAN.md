@@ -677,6 +677,7 @@ Entrada: `env.DCASA.fetch("https://dcasa/dcasa/juan/v1/…")` por **service bind
  "presupuesto_ia_mensual_usd": 30, "pausa_por_defecto_minutos": 120,
  "proveedor_ia": "anthropic", "proveedor_respaldo_ia": null,
  "modelo_rapido": "claude-haiku-4-5", "modelo_inteligente": "claude-sonnet-5-5",
+ "modelo_rapido_respaldo": "", "modelo_inteligente_respaldo": "",
  "modelos_por_defecto": {"anthropic": {"rapido": "…", "inteligente": "…"}, "meta": {…}, "openai": {…}},
  "precios": {"rapido": {"entrada": null, "salida": null, "cache": null}, "inteligente": {…}},
  "precios_ia": {"claude-haiku-4-5": {"entrada": 1.0, "salida": 5.0, "entrada_cache": 0.1}},
@@ -813,9 +814,9 @@ mismo; pasar a una persona es lo último.
   seguimiento que repetiría lo último del asistente se descarta.
 
 `precios_ia` es **por nombre de modelo** (lo que lee el Worker) y solo trae los modelos con precio de entrada **y** de salida; `precios` es
-lo mismo por nivel (con `null` donde no hay precio). Odoo **no** publica los modelos del proveedor de respaldo
-(`modelo_rapido_respaldo`/`modelo_inteligente_respaldo` que el Worker sí sabe leer): se usan los de siempre de ese proveedor, y para
-OpenAI (que no tiene) el respaldo no funciona hasta que se agreguen esos campos en Odoo.
+lo mismo por nivel (con `null` donde no hay precio). Desde el 2026-12-14 Odoo publica también los modelos del respaldo
+(`modelo_rapido_respaldo`/`modelo_inteligente_respaldo`, vacíos sin respaldo) y el precio del respaldo va en `precios_ia`
+por nombre de modelo, como el del principal.
 
 ### Odoo → Worker
 
@@ -1083,7 +1084,7 @@ llegan a Odoo con un texto genérico (sin detalles internos).
 | `JUAN_WORKER_TOKEN` | `dcasa-juan` y `dcasa` (mismo valor) | Odoo se identifica ante Juan (`/odoo/*`). También firma los enlaces temporales de archivos. | Siempre. |
 | `WA_TOKEN` | `dcasa-juan` y el puente de WhatsApp (mismo valor) | Clave compartida entre Juan y el puente. | Solo si algún día se usa el puente QR (hoy no). |
 | `ANTHROPIC_API_KEY` | `dcasa-juan` | La IA (Claude). | Si `proveedor_ia` o el respaldo es `anthropic`. En producción todavía no está: se recomienda como respaldo ([PRIORIDADES.md](PRIORIDADES.md)). |
-| `META_AI_API_KEY` | `dcasa-juan` | La IA de Meta (Muse Spark). | Si en Odoo eliges `meta`, como producción (§8). |
+| `META_AI_API_KEY` | `dcasa-juan` | La IA de Meta (Muse: Ember o Spark). | Si en Odoo eliges `meta`, como producción (§8). |
 | `OPENAI_API_KEY` | `dcasa-juan` | La IA de OpenAI. | Opcional: solo si en Odoo eliges `openai`. |
 | `TELEGRAM_BOT_TOKEN_JUAN` | `dcasa-juan` | Enviar mensajes por Telegram. | Para probar con Telegram. |
 | `TELEGRAM_WEBHOOK_SECRET_JUAN` | `dcasa-juan` | Comprobar que lo que llega a `/webhooks/telegram` viene de Telegram. | Para probar con Telegram. |
@@ -1144,38 +1145,60 @@ Todo se decide en los Ajustes de Odoo, y Juan lo lee con una demora de hasta 60 
 
 | Campo en Odoo | Qué hace | Por defecto |
 |---|---|---|
-| `proveedor_ia` | Quién contesta: `anthropic`, `meta` u `openai`. | `anthropic` |
-| `modelo_rapido` | El modelo barato, para casi todo. | `claude-haiku-4-5` |
-| `modelo_inteligente` | El modelo fuerte: cliente molesto, consulta larga o enredada, búsqueda sin resultado. | `claude-sonnet-5-5` |
-| `proveedor_respaldo_ia` | Quién contesta si el principal falla o no tiene clave. Vacío = sin respaldo. | vacío |
-| `modelo_rapido_respaldo`, `modelo_inteligente_respaldo` | Los modelos del respaldo. Vacío = los de siempre de ese proveedor. | vacío |
-| `precios_ia` | Cuánto cuesta cada modelo, en dólares por millón de tokens (ver abajo). | vacío |
+| «IA de la lista» (`ia_principal_atajo`) | Elige de una lista y llena solos el proveedor y los dos modelos (p. ej. «Meta: Muse Ember 1.1 en los dos»). «Otro» = los escribes a mano. | — |
+| `proveedor_ia` | Quién contesta: `anthropic`, `meta` (en pantalla «Meta (Muse)») u `openai`. | `anthropic` |
+| `modelo_rapido` | El modelo barato, para casi todo. | el de fábrica del proveedor |
+| `modelo_inteligente` | El modelo fuerte: cliente molesto, consulta larga o enredada, búsqueda sin resultado. | el de fábrica del proveedor |
+| «Respaldo de la lista» (`ia_respaldo_atajo`) | Lo mismo para el respaldo, más «Sin respaldo». | Sin respaldo |
+| `proveedor_respaldo_ia` | Quién contesta si el principal falla o no tiene clave. Vacío = sin respaldo. Distinto del principal. | vacío |
+| `modelo_rapido_respaldo`, `modelo_inteligente_respaldo` | Los modelos del respaldo (desde el 2026-12-14 Odoo los manda y se editan). | los de fábrica de ese proveedor |
+| Precios de la IA (principal y respaldo) | Cuánto cuesta cada modelo, en dólares por millón de tokens (ver abajo). Viajan en `precios_ia`, por nombre de modelo. | vacío |
 | `presupuesto_ia_mensual_usd` | El tope del mes. Al llegar, baja al modelo barato; no apaga el bot. | 30 |
 
-### Pasar de Claude a Meta (Muse Spark)
+Modelos de fábrica: Anthropic, los de siempre; **Meta, `muse-ember-1.1` en los dos** (desde el 2026-12-14); OpenAI, ninguno
+(se escribe). Un modelo **solo se llena solo** cuando no le sirve al proveedor (al cambiar de proveedor o en una base
+nueva): uno ya guardado con la forma del proveedor **no se cambia nunca**. Cada modelo tiene que tener la forma de su
+proveedor (`claude-…`, `muse-…`, `gpt…`/`o…`): es la misma regla del Worker, que en silencio usaría el de fábrica.
 
-1. Pega `META_AI_API_KEY` en Juan.
-2. En Odoo: `proveedor_ia = meta`. Si no escribes modelos, usa `muse-spark-1.3` (el estándar).
-3. **Carga el precio** en `precios_ia`, por ejemplo:
-   ```json
-   {"muse-spark-1.3": {"entrada": 1.25, "entrada_cache": 0.15, "salida": 4.25}}
-   ```
-   Ese precio era un ejemplo **sin verificar** (la página oficial no se pudo leer); el que usa producción está abajo. Si un modelo no tiene precio, Juan **no lo cuenta como gratis**: usa
-   una tarifa de reserva alta y `/salud` avisa «el modelo ... no tiene precio cargado».
-4. Recomendado: `proveedor_respaldo_ia = anthropic`. Si Meta falla, contesta Claude y queda anotado.
-   Sin respaldo y sin clave, el cliente recibe «una vendedora te atiende» y la vendedora recibe el aviso.
+**El precio es del modelo:** si cambias un modelo y no cargas su precio en el mismo guardado, el precio de ese nivel vuelve
+a 0 (sin precio verificado). El de otro modelo no le sirve; sin precio, Juan usa su tarifa de reserva alta y `/salud`
+avisa «el modelo … no tiene precio cargado».
 
-**Los modelos `-contributor` de Meta** pueden usar los mensajes de los clientes para entrenar. Juan **nunca lo elige
-solo**: solo se usa si alguien escribe ese nombre en Odoo a propósito, y entonces `/odoo/salud` muestra un aviso. La
-auditoría (ronda 3) recomendaba no usarlo; **la dueña lo eligió el 2026-11-02** y la política de privacidad del sitio
-lo dice (Ley 81 de 2019). Lo que hay que saber de esa decisión:
+**Por Brian y el MCP (solo Gerencia):** `ver_ia_de_caleb` (la principal, el respaldo, si cada modelo tiene precio y los
+avisos) y `cambiar_ia_de_caleb` (sensible: pide confirmación en el panel o en Telegram y queda en la auditoría de Brian y en
+el historial de Ajustes de Juan). Ej.: «pon Muse Ember de respaldo» → `cambiar_ia_de_caleb(papel=respaldo, opcion=meta_ember)`.
+Opciones: `meta_ember`, `meta_ember_spark` (Ember para lo rápido, Spark 1.3 para lo difícil), `meta_spark`, `anthropic` y,
+para el respaldo, `ninguno`.
 
-- **Producción:** `proveedor_ia = meta` con `muse-spark-1.3-contributor` escrito en *Ajustes de Juan* › modelos. Es el
-  mismo modelo, entre 92 y 98 % más barato, con un límite de **150 consultas por minuto para toda la cuenta de Meta**
-  (incluye otros proyectos). Si Meta pasa el límite y no hay respaldo, el cliente recibe «una vendedora te atiende».
-- **Precio:** el real es $0.10 entrada / $0.002 caché / $0.20 salida por millón de tokens; en `precios_ia` la dueña
-  puso **el doble a propósito** (0.20 / 0.004 / 0.40) como margen, así que «Costos de IA» muestra el doble de lo real.
-  Lo gastado antes con `muse-spark-1.3` queda estimado (no se recalcula). Meta no separa el gasto por clave.
+### Meta (Muse): Muse Ember
+
+Lo de Meta sale de su documentación oficial, leída el 2026-12-14: [elegir modelo](https://dev.meta.ai/docs/choose-a-model),
+[Muse Ember](https://dev.meta.ai/docs/muse-ember), [Muse Spark](https://dev.meta.ai/docs/muse-spark),
+[razonamiento](https://dev.meta.ai/docs/reasoning), [herramientas](https://dev.meta.ai/docs/tool-calling),
+[Chat Completions](https://dev.meta.ai/docs/protocols/chat-completions) y
+[precios y límites](https://dev.meta.ai/docs/pricing-rate-limits).
+
+- **Modelos en modo estándar** (no entrenan con los mensajes): `muse-ember-1.1` (el recomendado), `muse-ember-1.0`,
+  `muse-spark-1.3`, `muse-spark-1.2`, `muse-spark-1.1`. Ember no tiene versión «contributor».
+- **Ember acepta el mismo cuerpo que Spark.** Diferencia que importa: sin `reasoning_effort`, Ember razona al máximo
+  («max») y Spark en «high». El razonamiento cuenta dentro de `max_completion_tokens`: por eso el Worker **siempre** manda
+  el esfuerzo (`low` el rápido, `medium` el inteligente), nunca «max» (no existe en spark-1.2/1.1) y nunca pide menos de
+  su tope de salida (antes, la clasificación de comentarios pedía 60 tokens y con Meta volvía vacía). `tool_choice` va
+  siempre en `auto` (otro valor da 400).
+- **Los «contributor» se retiran el 16 de diciembre de 2026 a las 8 a. m. hora del Pacífico** y desde entonces no
+  contestan (Meta propone pasar a `muse-spark-1.3`/`1.2` o, más barato, a Muse Ember 1.1). En Odoo ya no se pueden
+  elegir; uno que ya estaba guardado **no se cambia solo**: el formulario muestra un aviso amarillo y `/salud` avisa
+  antes de la fecha y lo marca como problema después.
+- **Precio:** lo carga la dueña en *Ajustes de Juan › Precios de la IA* (el del respaldo, en su propio grupo). La página
+  oficial decía el 2026-12-14, por millón de tokens: `muse-ember-1.1` 0,07 entrada · 0,002 caché · 0,35 salida (gratis
+  hasta el 15 de diciembre de 2026); `muse-ember-1.0` 0,10 · 0,004 · 0,50 hasta 200 000 tokens de entrada; `muse-spark-1.3`
+  estándar 1,25 · 0,15 · 4,25. Revísalo en la página antes de cargarlo: Odoo y el Worker no traen precios de Meta.
+- **Límites:** `muse-ember-1.1` 150 consultas y 3 000 000 de tokens por minuto; `muse-ember-1.0` 3 000 y 4 000 000.
+  Si Meta pasa el límite y no hay respaldo, el cliente recibe «una vendedora te atiende».
+
+Pasos para usarla: pega `META_AI_API_KEY` en Juan; en *Ajustes de Juan* elige «Meta: Muse Ember 1.1 en los dos» (como
+principal o como respaldo) y carga su precio. Recomendado: un respaldo de otro proveedor con su clave. Sin respaldo y sin
+clave, el cliente recibe «una vendedora te atiende» y la vendedora recibe el aviso.
 
 Los precios de Claude (Haiku, Sonnet, Opus) vienen integrados, sacados de la ronda 7. Revísalos
 cuando Anthropic los cambie. También viene integrado el del lector de imágenes de Workers AI
