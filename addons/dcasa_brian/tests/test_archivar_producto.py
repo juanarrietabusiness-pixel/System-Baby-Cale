@@ -76,7 +76,7 @@ class TestArchivarProducto(TransactionCase):
 
     def test_el_que_usa_el_sistema_no(self):
         premio = self.env.ref('dcasa_socios.product_premio_canje')
-        respuesta = self.ejecutar(self.gerencia, {'producto': premio.display_name, 'motivo': 'x'})
+        respuesta = self.ejecutar(self.gerencia, {'producto': premio.default_code, 'motivo': 'x'})
         self.assertFalse(respuesta['ok'])
         self.assertIn('lo usa el sistema', respuesta['error'])
         self.assertTrue(premio.active)
