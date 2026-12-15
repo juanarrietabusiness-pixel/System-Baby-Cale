@@ -517,7 +517,14 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   - la fase C de Instagram;
   - `lite` → `basic` del QR.
 
-  El puente del QR se despliega aparte (`desplegar-puente.yml`).
+  El puente del QR se despliega aparte (`desplegar-puente.yml`); el dueño dijo «sí» esa noche, tras Caleb.
+- **Precio, caja y disponibilidad por talla (2026-12-15, `a3cc1fe4`).** Caleb dijo «XL a $50» (vale $45; $50 es el
+  general) y «talla S, 60 pañales» (su caja trae 160). Ahora `buscar_productos` manda cada talla con su precio, su
+  caja y su etiqueta, y «desde $X» si las tallas cuestan distinto (la tarjeta de Andrés en la web también lo dice). La
+  guardia frena el precio o la cantidad de otra talla y una talla agotada ofrecida como disponible (`docs/JUAN.md`,
+  regla 16). La guardia sale con Caleb; los datos por talla, con el siguiente despliegue de Odoo. Pendiente: Caleb
+  contestó dos veces a «S» y «7 libras» (la ráfaga espera 7 s; si el segundo llega con la primera respuesta en
+  camino, salen dos).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
