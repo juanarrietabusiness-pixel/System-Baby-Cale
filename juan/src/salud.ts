@@ -30,6 +30,15 @@ export interface EstadoDeCanal extends SaludCanal {
   ignorados?: SaludLocal["ignorados"];
   /** Lo que dice Meta de la suscripción de la app a los mensajes, si se pudo consultar. */
   suscripcion?: SaludLocal["suscripcion"];
+  /** Mensajes en `standby` (otra app es la receptora principal): cuántos en 7 días y el último. Solo cuentas. */
+  standby?: SaludLocal["standby"];
+  /**
+   * Lo que el canal mismo dice que está mal o conviene saber (Instagram: la llave, la cuenta, la suscripción, `standby`…), aunque el
+   * canal esté apagado: así Brian (`estado_de_instagram`) lo dice antes de encenderlo. Solo en `/odoo/salud` (con token), nunca en el
+   * público; arriba, en `problemas`, solo entran los de los canales encendidos (como siempre).
+   */
+  problemas?: string[];
+  avisos?: string[];
 }
 
 export interface EstadoDeIa {
@@ -275,6 +284,9 @@ export async function informeDeSalud(d: DepsSalud): Promise<InformeDeSalud> {
       ...(local.cuenta ? { cuenta: local.cuenta } : {}),
       ...(local.ignorados ? { ignorados: local.ignorados } : {}),
       ...(local.suscripcion ? { suscripcion: local.suscripcion } : {}),
+      ...(local.standby ? { standby: local.standby } : {}),
+      ...(local.problemas?.length ? { problemas: [...local.problemas] } : {}),
+      ...(local.avisos?.length ? { avisos: [...local.avisos] } : {}),
     };
     if (activo && !s.configurado) problemas.push(`el canal ${id} está encendido pero faltan: ${(s.faltan ?? []).join(", ") || "credenciales"}`);
     if (activo && s.configurado && s.conectado === false) problemas.push(`el canal ${id} no está conectado${s.detalle ? ` (${s.detalle})` : ""}`);
@@ -338,10 +350,20 @@ export interface InformePublico {
   ia: { proveedor: ProveedorIa; respaldo: ProveedorIa | null; lista: boolean };
   /** Brian de la tienda, sin cifras: ¿listo?, ¿encendido?, ¿de dónde vienen los ajustes?, ¿pase?, ¿IA?, ¿presupuesto? */
   tienda: { listo: boolean; activo: boolean; ajustes: "odoo" | "fabrica"; pase: boolean; ia: boolean; presupuesto: "disponible" | "agotado" | "sin_dato" };
-  /** `puerta`, `llave`, `cuenta`, `ignorados` y `suscripcion` solo en los canales que las tienen (Instagram). */
+  /** `puerta`, `llave`, `cuenta`, `ignorados`, `suscripcion` y `standby` solo en los canales que las tienen (Instagram). Nunca los textos de problemas. */
   canales: Record<
     CanalId,
-    { activo: boolean; configurado: boolean; faltan: string[]; puerta?: string; llave?: EstadoDeLlave; cuenta?: string; ignorados?: SaludLocal["ignorados"]; suscripcion?: SaludLocal["suscripcion"] }
+    {
+      activo: boolean;
+      configurado: boolean;
+      faltan: string[];
+      puerta?: string;
+      llave?: EstadoDeLlave;
+      cuenta?: string;
+      ignorados?: SaludLocal["ignorados"];
+      suscripcion?: SaludLocal["suscripcion"];
+      standby?: SaludLocal["standby"];
+    }
   >;
 }
 
@@ -365,7 +387,7 @@ export async function informePublico(d: DepsSalud): Promise<InformePublico> {
     canales: Object.fromEntries(
       TODOS_LOS_CANALES.map((c) => {
         const k = i.canales[c];
-        const extra = { puerta: k.puerta, llave: k.llave, cuenta: k.cuenta, ignorados: k.ignorados, suscripcion: k.suscripcion };
+        const extra = { puerta: k.puerta, llave: k.llave, cuenta: k.cuenta, ignorados: k.ignorados, suscripcion: k.suscripcion, standby: k.standby };
         return [c, { activo: k.activo, configurado: k.configurado, faltan: k.faltan ?? [], ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined)) }];
       }),
     ) as InformePublico["canales"],

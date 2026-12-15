@@ -46,6 +46,7 @@ export const CLAVE_LLAVE = "instagram_llave";
 export const CLAVE_CUENTA = "instagram_cuenta";
 export const CLAVE_AJENOS = "instagram_ajenos";
 export const CLAVE_SUSCRIPCION = "instagram_suscripcion";
+export const CLAVE_STANDBY = "instagram_standby";
 export const URL_RENOVAR = "https://graph.instagram.com/refresh_access_token";
 
 /** Meta rechazó la llave (código 190: vencida, revocada o inválida). Se borra en cuanto algo sale bien con la vigente. */
@@ -75,8 +76,14 @@ export interface EstadoLlave {
 
 /** La cuenta de Instagram del negocio según `GET /me`. */
 export interface CuentaInstagram {
-  /** `user_id` (el id que traen los webhooks, según Meta) y el `id` de la app: se aceptan los dos. */
+  /** `user_id` (el id que traen los webhooks, según Meta) y el `id` de la app: se aceptan los dos para saber si un aviso es nuestro. */
   ids: string[];
+  /**
+   * El `user_id` solo (el número de la cuenta profesional de Instagram): por él se ENVÍA (`<user_id>/messages`), como el CRM viejo.
+   * Con `me` Meta contesta «no es el dueño del hilo» (subcódigo 2534037). Guardado aparte porque en `ids` no se sabe cuál es cuál.
+   * Una cuenta guardada antes del 2026-12 no lo trae: se vuelve a preguntar `/me` antes de enviar.
+   */
+  userId?: string;
   usuario?: string;
   /** Huella de la llave con la que se preguntó (si la dueña pega otra, se vuelve a preguntar). */
   semilla?: string;
@@ -94,6 +101,16 @@ export interface Ajenos {
 export interface Suscripcion {
   estado: "ok" | "no";
   ts: number;
+}
+
+/**
+ * Mensajes de clientes que llegaron como `standby` (2026-12, plan de Instagram A3): otra app de Meta es la receptora principal de
+ * esos hilos y esta solo los mira. Nunca se contestan; se cuentan (en una ventana de 7 días) para que /salud lo diga.
+ */
+export interface Standby {
+  desde: number;
+  ultimo: number;
+  cantidad: number;
 }
 
 /** Dónde se guardan la llave renovada y la cuenta: el Durable Object `Global` (en las pruebas, un mapa). */
@@ -292,38 +309,60 @@ export async function cuentaGuardada(env: Env, llavero: Llavero): Promise<Cuenta
   return c && Array.isArray(c.ids) && c.ids.length > 0 ? c : null;
 }
 
+/** Un id de Meta que sirve: solo cifras (5 a 30). Si no, "". */
+const idDeCuenta = (x: unknown): string => {
+  const v = typeof x === "string" || typeof x === "number" ? String(x) : "";
+  return /^\d{5,30}$/.test(v) ? v : "";
+};
+
+export interface ResultadoCuenta {
+  cuenta: CuentaInstagram | null;
+  /** Se le preguntó a Meta y no dijo cuál es (se devuelve la guardada vieja, si hay). */
+  fallo: boolean;
+  /** Por qué no se supo, en corto y sin la llave (para el error del envío, que llega a «Por qué no salió» en Odoo). */
+  motivo?: string;
+}
+
 /**
  * La cuenta del negocio según Meta: la guardada si es de esta misma llave; si no, se pregunta (`GET /me?fields=user_id,username`, con
  * la llave en la cabecera y un plazo) y se guarda. `fallo` = se preguntó y Meta no dijo cuál (se devuelve la guardada vieja, si hay).
+ * Con `conUserId` (el envío y el cron), una guardada de esta llave sin `userId` (de antes de guardarlo aparte) se vuelve a preguntar.
  */
-export async function descubrirCuenta(env: Env, d: DepsLlave & { llave(env: Env): Promise<string | undefined> }, plazoMs: number): Promise<{ cuenta: CuentaInstagram | null; fallo: boolean }> {
+export async function descubrirCuenta(
+  env: Env,
+  d: DepsLlave & { llave(env: Env): Promise<string | undefined> },
+  plazoMs: number,
+  opciones: { conUserId?: boolean } = {},
+): Promise<ResultadoCuenta> {
   const pegada = env.INSTAGRAM_TOKEN?.trim();
   if (!pegada) return { cuenta: null, fallo: false };
   const semilla = huella(pegada);
   const guardada = await cuentaGuardada(env, d.llavero);
-  if (guardada && guardada.semilla === semilla) return { cuenta: guardada, fallo: false };
+  if (guardada && guardada.semilla === semilla && (guardada.userId || !opciones.conUserId)) return { cuenta: guardada, fallo: false };
   const llave = await d.llave(env);
-  if (!llave) return { cuenta: guardada, fallo: true };
+  if (!llave) return { cuenta: guardada, fallo: true, motivo: "sin llave" };
   try {
     const r = await d.fetch(`${urlInstagram(env, "me")}?fields=user_id,username`, { headers: { authorization: `Bearer ${llave}` }, signal: AbortSignal.timeout(plazoMs) });
     const j = (await r.json().catch(() => null)) as Record<string, unknown> | null;
     // La documentación muestra `{data:[{user_id, username}]}`; la API suele contestar el objeto suelto: se aceptan los dos.
     const datos = (Array.isArray(j?.data) ? (j!.data as Record<string, unknown>[])[0] : j) ?? {};
-    const ids = [datos.user_id, datos.id].map((x) => (typeof x === "string" || typeof x === "number" ? String(x) : "")).filter((x) => /^\d{5,30}$/.test(x));
+    const userId = idDeCuenta(datos.user_id);
+    const ids = [userId, idDeCuenta(datos.id)].filter(Boolean);
     if (!r.ok || ids.length === 0) {
       const motivo = motivoDeMeta(r.status, j, llave);
       console.warn(`[juan] instagram: /me no dijo cuál es la cuenta (${motivo})`);
       if (esRechazoDeLlave(j)) await marcarRechazo(env, d, "al preguntar la cuenta (/me)", motivo).catch(() => {});
-      return { cuenta: guardada, fallo: true };
+      return { cuenta: guardada, fallo: true, motivo };
     }
     const usuario = typeof datos.username === "string" ? datos.username.replace(/[^\w.]/g, "").slice(0, 40) : undefined;
-    const cuenta: CuentaInstagram = { ids: [...new Set(ids)], ...(usuario ? { usuario } : {}), semilla, ts: d.ahora() };
+    const cuenta: CuentaInstagram = { ids: [...new Set(ids)], ...(userId ? { userId } : {}), ...(usuario ? { usuario } : {}), semilla, ts: d.ahora() };
     await actualizar<CuentaInstagram>(env, d.llavero, CLAVE_CUENTA, () => cuenta);
     await limpiarRechazo(env, d).catch(() => {});
-    return { cuenta, fallo: false };
+    if (!userId) console.warn("[juan] instagram: /me contestó sin user_id: no se puede enviar por Instagram hasta que lo diga");
+    return { cuenta, fallo: false, ...(userId ? {} : { motivo: "/me no trajo user_id" }) };
   } catch {
     console.warn("[juan] instagram: /me no contestó a tiempo (o no se pudo conectar con Meta)");
-    return { cuenta: guardada, fallo: true };
+    return { cuenta: guardada, fallo: true, motivo: "no contestó a tiempo" };
   }
 }
 
@@ -333,6 +372,15 @@ export async function anotarAjenos(env: Env, d: DepsLlave, cantidad: number, cue
   await actualizar<Ajenos>(env, d.llavero, CLAVE_AJENOS, (g) => {
     const sigue = g && ahora - g.ultimo < VENTANA_AJENOS_MS;
     return { desde: sigue ? g.desde : ahora, ultimo: ahora, cantidad: (sigue ? g.cantidad : 0) + cantidad, cuenta: `…${cuenta.slice(-4)}` };
+  });
+}
+
+/** Cuenta los mensajes en `standby` (otra app es la receptora principal), en una ventana de 7 días, para /salud. Sin datos de clientes. */
+export async function anotarStandby(env: Env, d: DepsLlave, cantidad: number): Promise<void> {
+  const ahora = d.ahora();
+  await actualizar<Standby>(env, d.llavero, CLAVE_STANDBY, (g) => {
+    const sigue = g && ahora - g.ultimo < VENTANA_AJENOS_MS;
+    return { desde: sigue ? g.desde : ahora, ultimo: ahora, cantidad: (sigue ? g.cantidad : 0) + cantidad };
   });
 }
 

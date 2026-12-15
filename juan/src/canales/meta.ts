@@ -44,6 +44,8 @@ const CAPACIDADES: Record<"messenger" | "instagram", Capacidades> = {
 /** La página de Facebook: `graph.facebook.com` con META_PAGE_TOKEN. */
 const PUERTA_DE_LA_PAGINA: PuertaMeta = {
   url: urlGraph,
+  // La página envía por `me` (como siempre: Messenger no cambia).
+  cuenta: async () => "me",
   llave: async (env) => env.META_PAGE_TOKEN || undefined,
   secreto: "META_PAGE_TOKEN",
   messagingType: true,

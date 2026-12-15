@@ -27,6 +27,8 @@ from . import sale_origen
 from . import cierre_cotizacion
 # Brian lee el Resumen, el Reparto y las cotizaciones que vencen solas (2026-11-06).
 from . import herramientas_conversaciones
+# Brian ve cómo está Instagram del asistente y lo enciende o apaga con confirmación (2026-12).
+from . import herramientas_instagram
 # Quincena y cancelación de las cotizaciones del asistente por herramienta (pedido del jefe, 2026-12-04).
 from . import herramientas_cierre
 # El envío siempre en la cotización, el envío por agencia y el pago con tarjeta (pedido del jefe, 2026-12-04 y 08).

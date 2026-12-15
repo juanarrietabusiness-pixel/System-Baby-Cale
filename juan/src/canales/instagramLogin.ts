@@ -5,13 +5,17 @@
 // cuenta propia del negocio, y Meta dice que para eso basta el acceso estándar (docs/JUAN_CANALES.md §3).
 //
 //   · GET  /webhooks/instagram → verificación con el MISMO META_VERIFY_TOKEN (solo con la puerta lista: INSTAGRAM_APP_SECRET puesto).
-//   · POST /webhooks/instagram → firma `X-Hub-Signature-256` con INSTAGRAM_APP_SECRET (la clave secreta de la app de Instagram,
-//     distinta de la de Facebook). El aviso tiene el mismo formato que por la página (`entry[].messaging[]`, `is_echo`).
+//   · POST /webhooks/instagram → firma `X-Hub-Signature-256` con INSTAGRAM_APP_SECRET y SOLO con ella (la clave secreta de la app de
+//     Instagram, distinta de la de Facebook; 2026-12, igual que el CRM viejo): firma mala o ausente, 403. El aviso tiene el mismo
+//     formato que por la página (`entry[].messaging[]`, `is_echo`).
+//   · `entry[].standby[]`: hilos cuya receptora principal es OTRA app. Nunca se contestan; se cuentan y /salud lo dice.
 //   · Solo se atienden los mensajes a la cuenta del negocio (los ids que da `GET /me` y, si está, INSTAGRAM_ACCOUNT_ID). Si todavía no
 //     se sabe cuál es, se atiende lo que Meta firma para la cuenta que manda el aviso (`entry.id` igual al lado de la tienda) y /salud
 //     lo dice: nunca se contesta con error por eso (Meta desuscribe una app que falla mucho).
-//   · El envío es la misma maquinaria que por la página (metaComun.ts) hablando con `graph.instagram.com/<v>/me/messages` y la llave
-//     de Instagram (la renovada, si Juan ya la renovó: instagramLlave.ts). Esta puerta además acepta PDF.
+//   · El envío es la misma maquinaria que por la página (metaComun.ts) hablando con `graph.instagram.com/<v>/<user_id>/messages` y la
+//     llave de Instagram (la renovada, si Juan ya la renovó: instagramLlave.ts). Esta puerta además acepta PDF. NUNCA por `me`: con
+//     `me` Meta contesta «no es el dueño del hilo» (2534037; el CRM viejo envía por el `user_id`). Sin saber el `user_id`, se le
+//     pregunta a `/me` antes de enviar; si Meta no lo da, no sale nada y el motivo llega a «Por qué no salió» en Odoo.
 //   · Antes del 200 esta puerta espera como mucho ~1 s (la cuenta y anotar avisos ajenos); con lo de rutas.ts (configuración ≤ 1 s
 //     y guardar ≤ 3 s) queda por debajo de los 5 s.
 //
@@ -26,13 +30,16 @@ import { firmaMetaValida } from "../seguridad";
 import { urlInstagram } from "./graph";
 import {
   anotarAjenos,
+  anotarStandby,
   CLAVE_AJENOS,
+  CLAVE_STANDBY,
   CLAVE_SUSCRIPCION,
   cuentaFija,
   cuentaGuardada,
   descubrirCuenta,
   diasQueQuedan,
   fechaPanama,
+  huella,
   leerEstado,
   leerGuardado,
   limpiarRechazo,
@@ -48,10 +55,11 @@ import {
   venceDe,
   type Ajenos,
   type DepsLlave,
+  type Standby,
   type Suscripcion,
 } from "./instagramLlave";
 import { anotarIgnorados, comentariosDeMeta, traeComentarios } from "./metaComentarios";
-import { eventosDeMeta, maquinaMeta, respuestaDeVerificacion, type MaquinaMeta, type MetaCuerpo, type OpcionesMeta } from "./metaComun";
+import { eventosDeMeta, maquinaMeta, respuestaDeVerificacion, SIN_CUENTA_INSTAGRAM, type MaquinaMeta, type MetaCuerpo, type OpcionesMeta } from "./metaComun";
 import { faltantesDe, json, ok200, type Capacidades, type ResultadoEnvio, type ResultadoWebhook, type Saliente, type SaludLocal } from "./tipos";
 
 export const RUTA_INSTAGRAM_LOGIN = "/webhooks/instagram";
@@ -69,6 +77,8 @@ const PLAZO_AJENOS_MS = 250;
 const MEMORIA_MS = 60_000;
 /** Si `/me` falló, no se vuelve a preguntar desde el webhook hasta dentro de esto (el cron sigue probando cada hora). */
 const ESPERA_TRAS_FALLO_MS = 10 * 60_000;
+/** El `GET /me` antes de enviar, cuando todavía no se sabe el `user_id` (el envío no está apurado por Meta como el webhook). */
+const PLAZO_ME_ENVIO_MS = 5_000;
 
 export interface PuertaInstagram {
   recibir(req: Request, env: Env): Promise<ResultadoWebhook>;
@@ -116,6 +126,16 @@ export function soloDeLaCuenta(cuerpo: MetaCuerpo, ids: ReadonlySet<string> | nu
   return { cuerpo: { ...cuerpo, entry }, ignorados, ajena };
 }
 
+/**
+ * Los mensajes de clientes que llegaron en `standby` (otra app es la receptora principal de esos hilos): ni los ecos ni las pruebas de
+ * Meta (`is_self`). Nunca se contestan; solo se cuentan para /salud.
+ */
+export function mensajesEnStandby(cuerpo: MetaCuerpo): number {
+  let n = 0;
+  for (const en of cuerpo.entry ?? []) for (const ev of en.standby ?? []) if (ev.message && ev.message.is_echo !== true && ev.message.is_self !== true) n++;
+  return n;
+}
+
 /** Una promesa con plazo: si no termina a tiempo, `defecto` (sin lanzar). */
 export async function conPlazo<T>(p: Promise<T>, ms: number, defecto: T): Promise<T> {
   let reloj: ReturnType<typeof setTimeout> | undefined;
@@ -131,10 +151,8 @@ export function crearPuertaInstagram(op: OpcionesMeta = {}): PuertaInstagram {
   const llavero = op.llavero ?? llaveroDelGlobal;
   const ahora = op.ahora ?? (() => Date.now());
   let recordada: { pegada: string; llave: string; rechazada: boolean; hasta: number } | null = null;
-  let cuentaRecordada: { pegada: string; ids: string[]; hasta: number } | null = null;
+  let cuentaRecordada: { pegada: string; ids: string[]; userId?: string; hasta: number } | null = null;
   let falloDeCuenta: { pegada: string; hasta: number } | null = null;
-  /** Ya llegó un aviso firmado con INSTAGRAM_APP_SECRET: no hace falta probar también la clave de Facebook. */
-  let firmaIgVista = false;
 
   /** La llave más nueva: la renovada por Juan (si viene de la pegada de ahora), si no la pegada. */
   async function llave(env: Env): Promise<string | undefined> {
@@ -172,14 +190,41 @@ export function crearPuertaInstagram(op: OpcionesMeta = {}): PuertaInstagram {
       if (fallo) falloDeCuenta = { pegada, hasta: t + ESPERA_TRAS_FALLO_MS };
       else {
         falloDeCuenta = null;
-        if (ids.length) cuentaRecordada = { pegada, ids, hasta: t + MEMORIA_MS };
+        if (ids.length) cuentaRecordada = { pegada, ids, ...(cuenta?.userId ? { userId: cuenta.userId } : {}), hasta: t + MEMORIA_MS };
       }
     }
     return [...new Set([...ids, ...(fija ? [fija] : [])])];
   }
 
+  /**
+   * Por qué cuenta se ENVÍA: el `user_id` que dio `/me` con ESTA llave (el de memoria, el guardado o, si no se sabe, se le pregunta a
+   * Meta ahora). Nunca `me`, nunca INSTAGRAM_ACCOUNT_ID (puede estar mal escrita) ni el de otra llave. Si Meta no lo da, lanza con el
+   * motivo (sin la llave): no sale nada.
+   */
+  async function cuentaParaEnviar(env: Env): Promise<string | null> {
+    const pegada = env.INSTAGRAM_TOKEN?.trim();
+    if (!pegada) return null;
+    const t = ahora();
+    if (cuentaRecordada?.userId && cuentaRecordada.pegada === pegada && t < cuentaRecordada.hasta) return cuentaRecordada.userId;
+    let resultado: Awaited<ReturnType<typeof descubrirCuenta>>;
+    try {
+      resultado = await descubrirCuenta(env, deps, PLAZO_ME_ENVIO_MS, { conUserId: true });
+    } catch (e) {
+      // El Durable Object `Global` no contestó (se reinicia): no se adivina la cuenta; el motor reintenta el envío.
+      throw new Error(`no sé el número de la cuenta de Instagram: no pude leer la cuenta guardada (${(e instanceof Error ? e.message : String(e)).slice(0, 80)})`);
+    }
+    const { cuenta, motivo } = resultado;
+    if (cuenta?.userId && cuenta.semilla === huella(pegada)) {
+      falloDeCuenta = null;
+      cuentaRecordada = { pegada, ids: cuenta.ids, userId: cuenta.userId, hasta: t + MEMORIA_MS };
+      return cuenta.userId;
+    }
+    throw new Error(motivo ? `${SIN_CUENTA_INSTAGRAM} (${motivo})`.slice(0, 200) : SIN_CUENTA_INSTAGRAM);
+  }
+
   const maquina = maquinaMeta(op, {
     url: urlInstagram,
+    cuenta: cuentaParaEnviar,
     llave,
     secreto: "INSTAGRAM_TOKEN",
     messagingType: false,
@@ -208,17 +253,10 @@ export function crearPuertaInstagram(op: OpcionesMeta = {}): PuertaInstagram {
       if (req.method === "GET") return nada(secretoIg ? respuestaDeVerificacion(req, env.META_VERIFY_TOKEN) : new Response("falta INSTAGRAM_APP_SECRET", { status: 403 }));
       if (req.method !== "POST") return nada(new Response("método no permitido", { status: 405 }));
 
-      // La firma se calcula sobre el cuerpo CRUDO, con la clave secreta de la app de INSTAGRAM. Meta escribe solo «la clave secreta
-      // de tu app» (developers.facebook.com/documentation/instagram-platform/webhooks/setup): mientras no haya llegado ninguno firmado
-      // con la de Instagram, si no cuadra y la de Facebook del negocio (META_APP_SECRET) sí, se acepta y queda anotado.
+      // La firma se calcula sobre el cuerpo CRUDO, SOLO con la clave secreta de la app de INSTAGRAM (2026-12, como el CRM viejo): la
+      // de Facebook (META_APP_SECRET) ya no sirve aquí. Firma mala, ausente o sin INSTAGRAM_APP_SECRET: 403 y no entra nada.
       const crudo = await req.text();
-      const firma = req.headers.get("x-hub-signature-256");
-      if (await firmaMetaValida(crudo, firma, secretoIg)) {
-        firmaIgVista = true;
-      } else {
-        if (!secretoIg || firmaIgVista || !(await firmaMetaValida(crudo, firma, env.META_APP_SECRET))) return nada(new Response("firma inválida", { status: 401 }));
-        console.warn("[juan] /webhooks/instagram: el aviso venía firmado con META_APP_SECRET (la clave de Facebook), no con INSTAGRAM_APP_SECRET");
-      }
+      if (!(await firmaMetaValida(crudo, req.headers.get("x-hub-signature-256"), secretoIg))) return nada(new Response("firma inválida", { status: 403 }));
       let cuerpo: MetaCuerpo;
       try {
         cuerpo = JSON.parse(crudo) as MetaCuerpo;
@@ -226,6 +264,12 @@ export function crearPuertaInstagram(op: OpcionesMeta = {}): PuertaInstagram {
         return nada(ok200());
       }
       if (cuerpo.object !== "instagram") return nada(ok200());
+      // `standby`: otra app es la receptora principal de esos hilos. Nunca se contestan (no se leen como mensajes); se cuentan.
+      const enStandby = mensajesEnStandby(cuerpo);
+      if (enStandby > 0) {
+        console.warn(`[juan] instagram: ${enStandby} mensaje(s) en «standby»: otra app es la receptora principal y Juan no los contesta`);
+        await conPlazo(anotarStandby(env, deps, enStandby), PLAZO_AJENOS_MS, undefined);
+      }
       // Lecturas, reacciones, postbacks…: lo que hoy se ignora, se ignora igual (y no hace falta saber la cuenta). Los comentarios sí
       // se miran (campo `comments`).
       if (eventosDeMeta(cuerpo, Date.now()).length === 0 && !traeComentarios(cuerpo)) return nada(json({ ok: true }));
@@ -298,6 +342,14 @@ export function crearPuertaInstagram(op: OpcionesMeta = {}): PuertaInstagram {
         local.ignorados = { cantidad: a.cantidad, ultimo: fechaPanama(a.ultimo), cuenta: a.cuenta };
         problemas.push(`desde el ${fechaPanama(a.desde)} se ignoran avisos de Instagram de otra cuenta (${a.cuenta}), no de la del negocio: si esa es la del negocio, revisa o borra INSTAGRAM_ACCOUNT_ID`);
       }
+      // Cuántos van en `standby` sale aparte (`standby.cantidad`): la frase no lleva la cifra para que el cron avise UNA vez, no cada hora.
+      const sb = await leerGuardado<Standby>(env, llavero, CLAVE_STANDBY);
+      if (sb && t - sb.ultimo < VENTANA_AJENOS_MS) {
+        local.standby = { cantidad: sb.cantidad, ultimo: fechaPanama(sb.ultimo) };
+        problemas.push(
+          `desde el ${fechaPanama(sb.desde)} otra app es la receptora principal de mensajes de Instagram (llegan en «standby»): el asistente no puede contestarlos; revisa en Meta qué app es la receptora principal de la cuenta`,
+        );
+      }
       if (problemas.length) local.problemas = problemas;
       if (avisos.length) local.avisos = avisos;
       return local;
@@ -307,11 +359,11 @@ export function crearPuertaInstagram(op: OpcionesMeta = {}): PuertaInstagram {
       if (!env.INSTAGRAM_TOKEN?.trim()) return;
       const r = await renovarLlave(env, deps);
       if (r === "renovada") recordada = null; // la de memoria ya no es la más nueva
-      // La cuenta, si todavía no se sabe (o la llave es otra); desde el cron sí se espera a Meta (con su plazo).
-      const { cuenta, fallo } = await descubrirCuenta(env, deps, PLAZO_CRON_MS);
+      // La cuenta, si todavía no se sabe (o la llave es otra, o falta su `user_id` para enviar); desde el cron sí se espera a Meta.
+      const { cuenta, fallo } = await descubrirCuenta(env, deps, PLAZO_CRON_MS, { conUserId: true });
       if (!fallo && cuenta) {
         falloDeCuenta = null;
-        cuentaRecordada = { pegada: env.INSTAGRAM_TOKEN.trim(), ids: cuenta.ids, hasta: ahora() + MEMORIA_MS };
+        cuentaRecordada = { pegada: env.INSTAGRAM_TOKEN.trim(), ids: cuenta.ids, ...(cuenta.userId ? { userId: cuenta.userId } : {}), hasta: ahora() + MEMORIA_MS };
       }
       await revisarSuscripcion(env, deps);
     },

@@ -3,12 +3,12 @@
  *   I1 el eco del ENLACE del PDF no calla al bot · I2 sin saber la cuenta: 200 y sin preguntar /me en cada aviso · I3 una
  *   INSTAGRAM_ACCOUNT_ID equivocada no tira mensajes en silencio · I4 una llave que Meta rechaza es PROBLEMA en /salud de inmediato
  *   R5 sin memoria de la pegada si el Global falla · R6 dos renovaciones a la vez no se pisan · R7 sin la clave, no se verifica la
- *   URL · R8 la segunda firma solo mientras no se haya visto la buena · cortar por 1000 bytes · la suscripción en /salud.
+ *   URL · R8 (2026-12) solo la firma de la clave de Instagram: 403 con otra · cortar por 1000 bytes · la suscripción en /salud.
  */
 import { describe, expect, it, vi } from "vitest";
 import type { Env } from "../../src/env";
 import { crearMeta } from "../../src/canales/meta";
-import { CLAVE_LLAVE, huella, renovarLlave, type EstadoLlave, type Llavero } from "../../src/canales/instagramLlave";
+import { CLAVE_CUENTA, CLAVE_LLAVE, huella, renovarLlave, type EstadoLlave, type Llavero } from "../../src/canales/instagramLlave";
 import { partirPorLargo } from "../../src/canales/tipos";
 import { hmacHex } from "../../src/seguridad";
 import { crearMundo } from "../helpers/mundo";
@@ -51,11 +51,14 @@ describe("I1 · el eco del ENLACE del PDF (cuando Meta no acepta el archivo) no 
       const m = crearMundo({ canal: "instagram", idExterno: CLIENTE, config: { canales_activos: { instagram: true } } });
       const env = { ...envBase, ...(conPuertaNueva ? { INSTAGRAM_TOKEN: TOKEN_IG, INSTAGRAM_APP_SECRET: SECRETO_IG, INSTAGRAM_ACCOUNT_ID: CUENTA } : {}) } as unknown as Env;
       const acciones: string[] = [];
+      const envios: string[] = [];
       let n = 0;
       const f: typeof fetch = async (recurso, init) => {
         const url = String(recurso);
         if (url.startsWith("https://dcasa.example/")) return new Response(new Uint8Array([37, 80, 68, 70]), { headers: { "content-type": "application/pdf" } });
-        if (url.includes("/me/messages")) {
+        if (url.includes("/me?")) return meBien(); // la puerta nueva pregunta su user_id antes de enviar
+        if (url.includes("/me/messages") || url.includes(`/${CUENTA}/messages`)) {
+          envios.push(new URL(url).pathname.replace(/^\/v[\d.]+/, ""));
           if (init?.body instanceof FormData) return Response.json({ error: { message: "(#100) Error al subir el producto", code: 100 } }, { status: 400 });
           const cuerpo = JSON.parse(String(init?.body));
           if (cuerpo.sender_action) return Response.json({ recipient_id: "x" });
@@ -75,6 +78,8 @@ describe("I1 · el eco del ENLACE del PDF (cuando Meta no acepta el archivo) no 
       await m.conversar("mándame la cotización del sofá y la cama");
       vi.restoreAllMocks();
       if (conPuertaNueva) expect(acciones).toContain("ENLACE→eco");
+      // Por la puerta nueva todo sale al user_id de la cuenta; por la página, por `me` (como siempre).
+      expect(new Set(envios)).toEqual(new Set([conPuertaNueva ? `/${CUENTA}/messages` : "/me/messages"]));
       expect(acciones.every((a) => a.endsWith("→eco"))).toBe(true);
       expect(m.motor.silencio()).toBe(false);
       expect(m.odoo.mensajes.filter((x) => x.autor === "vendedora")).toHaveLength(0);
@@ -178,7 +183,7 @@ describe("I4 · una llave que Meta rechaza (190) es PROBLEMA en /salud de inmedi
     callar();
     let rechazar = true;
     const llavero = llaveroEnMemoria();
-    const f: typeof fetch = async (r) => (String(r).includes("/me/messages") ? (rechazar ? rechazo190() : Response.json({ message_id: "m" })) : meBien());
+    const f: typeof fetch = async (r) => (String(r).includes(`/${CUENTA}/messages`) ? (rechazar ? rechazo190() : Response.json({ message_id: "m" })) : meBien());
     let t = AHORA;
     const a = crearMeta({ fetch: f, dormir: async () => {}, llavero, ahora: () => t });
     await expect(a.enviar("instagram", { para: CLIENTE, burbujas: ["hola"], medios: [] }, envIg)).rejects.toThrow(/190/);
@@ -186,20 +191,23 @@ describe("I4 · una llave que Meta rechaza (190) es PROBLEMA en /salud de inmedi
     rechazar = false;
     t += 2 * 60_000;
     await a.enviar("instagram", { para: CLIENTE, burbujas: ["hola"], medios: [] }, envIg);
-    expect((await a.saludLocal!("instagram", envIg)).problemas?.filter((p) => p.startsWith("Meta rechaza"))).toEqual([]);
+    expect(((await a.saludLocal!("instagram", envIg)).problemas ?? []).filter((p) => p.startsWith("Meta rechaza"))).toEqual([]);
     vi.restoreAllMocks();
   });
 });
 
-describe("R5 · si leer el Global falla una vez, la pegada se usa solo esa vez (no se recuerda)", () => {
+describe("R5 · si leer el Global falla, la pegada se usa solo esa vez (no se recuerda)", () => {
   it("el siguiente envío ya usa la renovada", async () => {
     callar();
     const estado: EstadoLlave = { semilla: huella(TOKEN_IG), vistaEn: AHORA - 70 * DIA, llave: "IGAArenovada-9876543210", vence: AHORA + 50 * DIA, renovadaEn: AHORA - 10 * DIA };
-    const base = llaveroEnMemoria({ [CLAVE_LLAVE]: JSON.stringify(estado) });
-    let fallar = 1;
-    const llavero: Llavero = { leer: async (e, k) => (fallar-- > 0 ? Promise.reject(new Error("DO reiniciándose")) : base.leer(e, k)), cambiarSi: base.cambiarSi };
+    const cuenta = { ids: [CUENTA, ID_APP], userId: CUENTA, usuario: "dcasapty", semilla: huella(TOKEN_IG), ts: AHORA };
+    const base = llaveroEnMemoria({ [CLAVE_LLAVE]: JSON.stringify(estado), [CLAVE_CUENTA]: JSON.stringify(cuenta) });
+    // La llave se lee dos veces por envío (para ver que está y al enviar): fallan las dos del primero.
+    let fallar = 2;
+    const llavero: Llavero = { leer: async (e, k) => (k === CLAVE_LLAVE && fallar-- > 0 ? Promise.reject(new Error("DO reiniciándose")) : base.leer(e, k)), cambiarSi: base.cambiarSi };
     const usadas: string[] = [];
-    const f: typeof fetch = async (_r, init) => {
+    const f: typeof fetch = async (r, init) => {
+      expect(String(r)).toContain(`/${CUENTA}/messages`);
       usadas.push(String((init?.headers as Record<string, string>).authorization));
       return Response.json({ message_id: "m" });
     };
@@ -209,6 +217,20 @@ describe("R5 · si leer el Global falla una vez, la pegada se usa solo esa vez (
     t += 30_000;
     await a.enviar("instagram", { para: CLIENTE, burbujas: ["dos"], medios: [] }, envIg);
     expect(usadas).toEqual([`Bearer ${TOKEN_IG}`, "Bearer IGAArenovada-9876543210"]);
+    vi.restoreAllMocks();
+  });
+});
+
+describe("si el Global no contesta al buscar la cuenta, el envío no adivina: falla con un motivo legible", () => {
+  it("no sale nada (ni por `me`) y el error lo dice", async () => {
+    callar();
+    const base = llaveroEnMemoria();
+    const llavero: Llavero = { leer: async (e, k) => (k === CLAVE_CUENTA ? Promise.reject(new Error("DO reiniciándose")) : base.leer(e, k)), cambiarSi: base.cambiarSi };
+    const pedidas: string[] = [];
+    const a = crearMeta({ fetch: async (r) => (pedidas.push(String(r)), Response.json({ message_id: "m" })), dormir: async () => {}, llavero, ahora: () => AHORA });
+    const e = await a.enviar("instagram", { para: CLIENTE, burbujas: ["hola"], medios: [] }, envIg).catch((x) => x);
+    expect(e.message).toBe("no sé el número de la cuenta de Instagram: no pude leer la cuenta guardada (DO reiniciándose)");
+    expect(pedidas).toEqual([]);
     vi.restoreAllMocks();
   });
 });
@@ -259,19 +281,19 @@ describe("R7 · la verificación GET de /webhooks/instagram exige la puerta list
   });
 });
 
-describe("R8 · la segunda firma (META_APP_SECRET) solo mientras no llegó ninguno firmado con la de Instagram", () => {
-  it("después del primer aviso bueno, una firma basura cuesta UN solo HMAC (y la de Facebook ya no se acepta)", async () => {
+describe("R8 · (2026-12, plan de Instagram A2) solo la firma con la clave de la app de Instagram, como el CRM viejo", () => {
+  it("una firma basura cuesta UN solo HMAC desde el primer aviso (ya no se prueba la de Facebook) y la de Facebook es 403 siempre", async () => {
     const a = crearMeta({ fetch: async (r) => (String(r).includes("/me?") ? meBien() : Response.json({})), llavero: llaveroEnMemoria(), ahora: () => AHORA });
-    // Un proceso nuevo: hasta saber cuál usa Meta, una firma inválida cuesta dos HMAC (documentado; ~ms por MB).
     const espia = vi.spyOn(crypto.subtle, "sign");
     const basura = () => new Request("https://juan.example/webhooks/instagram", { method: "POST", headers: { "x-hub-signature-256": `sha256=${"0".repeat(64)}` }, body: "x".repeat(10_000) });
-    expect((await a.recibir(basura(), envIg)).respuesta.status).toBe(401);
-    expect(espia).toHaveBeenCalledTimes(2);
+    expect((await a.recibir(basura(), envIg)).respuesta.status).toBe(403);
+    expect(espia).toHaveBeenCalledTimes(1);
+    expect((await a.recibir(await firmado(aviso(), SECRETO_FB), envIg)).respuesta.status).toBe(403);
     expect((await a.recibir(await firmado(aviso()), envIg)).respuesta.status).toBe(200);
     espia.mockClear();
-    expect((await a.recibir(basura(), envIg)).respuesta.status).toBe(401);
+    expect((await a.recibir(basura(), envIg)).respuesta.status).toBe(403);
     expect(espia).toHaveBeenCalledTimes(1);
-    expect((await a.recibir(await firmado(aviso(), SECRETO_FB), envIg)).respuesta.status).toBe(401);
+    expect((await a.recibir(await firmado(aviso(), SECRETO_FB), envIg)).respuesta.status).toBe(403);
     espia.mockRestore();
   });
 });

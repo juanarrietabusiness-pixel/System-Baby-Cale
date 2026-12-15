@@ -294,6 +294,8 @@ export interface SaludLocal {
   ignorados?: { cantidad: number; ultimo: string; cuenta: string };
   /** Lo que dice Meta de la suscripción de la app a los mensajes de la cuenta, si se pudo consultar. */
   suscripcion?: "ok" | "no";
+  /** Mensajes de clientes que llegaron en `standby` (otra app es la receptora principal): cuántos en 7 días y el último. Nunca se contestan. */
+  standby?: { cantidad: number; ultimo: string };
   problemas?: string[];
   avisos?: string[];
 }

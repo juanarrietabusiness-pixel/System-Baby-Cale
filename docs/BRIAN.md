@@ -684,6 +684,29 @@ envío y se cancela sola a los días de los ajustes ([JUAN.md](JUAN.md), «Cerra
   `juan_anotar_fecha_de_pago`; `juan_cotizar`, `juan_agregar_envio`, `juan_enlace_de_pago` y
   `juan_datos_de_transferencia` suman el envío que ya se eligió y no dan un total sin él.
 
+## Instagram del asistente (2026-12, `dcasa_conversaciones`)
+
+Lo que se arregló en el Worker para contestar por Instagram (enviar por el número de la cuenta, firma estricta, avisos
+en «standby») también se ve y se maneja por Brian, el panel, Telegram y el MCP. Archivo
+`models/herramientas_instagram.py` (lo de Odoo y el filtro de lo que manda el Worker, en `panel_juan.py`:
+`_estado_instagram`, privado); pruebas en `tests/test_estado_instagram.py`.
+
+| Herramienta | Nivel | Quién | Descripción |
+|---|---|---|---|
+| `estado_de_instagram` | lectura | Gerencia o administradores | «Cómo está Instagram del asistente: si está encendido, qué claves le faltan, la cuenta, cuándo vence la llave, la suscripción de Meta, los problemas (como «standby») y el último mensaje recibido, enviado y el último que no salió. Solo lectura.» |
+| `cambiar_canal_instagram` | sensible | Gerencia o administradores | «Enciende o apaga Instagram en el asistente de los clientes (el interruptor «Instagram» de Ajustes de Juan). Pide confirmación, avisa si al Worker le faltan claves y queda en el historial.» |
+
+* Lo del Worker sale de `GET /odoo/salud` (`canales.instagram`: puerta, lo que falta, la llave, la cuenta, la
+  suscripción, `standby`, problemas y avisos del canal, aunque esté apagado) y se filtra campo por campo: nunca una
+  llave (lo que parezca `IGAA…`/`EAA…` se tapa igual). Lo de Odoo: el último mensaje recibido y enviado por Instagram y
+  el último «Por qué no salió» (cuándo y el motivo; ni el texto ni de quién). Sin el Worker, lo de Odoo sale igual y lo
+  demás no se inventa. Botón a Conversaciones › Conexiones.
+* «standby»: otra app es la receptora principal de la cuenta; dice «otra app es la receptora principal de N mensajes;
+  Caleb no puede contestarlos» (el nombre es el del asistente en Ajustes de Juan).
+* La tarjeta «¿Lo hago?» dice lo de ahora y lo nuevo («Instagram: apagado → encendido»); al encender, si al Worker le
+  faltan claves, lo dice (no lo frena: las claves se pegan en Cloudflare); al apagar, que mientras esté apagado lo que
+  llega por Instagram no se guarda ni se contesta. Pedir lo que ya está no cambia nada.
+
 ## Bodega, nómina y el ZIP de comprobantes (2026-10-22)
 
 Archivo `models/herramientas_bodega_nomina.py` (usan modelos de `dcasa_existencias`, `dcasa_nomina` y

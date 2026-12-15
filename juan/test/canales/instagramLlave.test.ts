@@ -34,12 +34,13 @@ function metaFalso(respuesta?: (url: URL, n: number) => Response | undefined) {
   const f: typeof fetch = async (recurso, init) => {
     const url = new URL(String(recurso));
     pedidas.push(url);
-    if (url.pathname.endsWith("/me/messages")) conLlave.push(String((init?.headers as Record<string, string>)?.authorization ?? "").replace(/^Bearer /, ""));
+    // Por inicio de sesión de Instagram se envía al `user_id` de la cuenta (nunca a `me`).
+    if (url.pathname.endsWith("/17841400000000001/messages")) conLlave.push(String((init?.headers as Record<string, string>)?.authorization ?? "").replace(/^Bearer /, ""));
     const propia = respuesta?.(url, pedidas.length - 1);
     if (propia) return propia;
     if (url.pathname === "/refresh_access_token") return Response.json({ access_token: `IGAArenovada-${pedidas.length}-abcdefghij`, token_type: "bearer", expires_in: 5_184_000 });
     if (url.pathname.endsWith("/me")) return Response.json({ user_id: "17841400000000001", username: "dcasapty", id: "26000000000000001" });
-    if (url.pathname.endsWith("/me/messages")) return Response.json({ message_id: "m" });
+    if (url.pathname.endsWith("/17841400000000001/messages")) return Response.json({ message_id: "m" });
     return Response.json({ error: { message: "?" } }, { status: 400 });
   };
   const deps = { fetch: f, llavero, ahora: () => reloj };

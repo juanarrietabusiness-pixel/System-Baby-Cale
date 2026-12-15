@@ -9,10 +9,14 @@
 * **Conexiones** (gerencia): estado en vivo de cada canal, el QR para vincular WhatsApp (nunca se guarda ni se
   escribe en un registro), reiniciar y desvincular el puente, reintentar los mensajes de clientes que el puente apartó
   (2026-12-10) y qué NOMBRES de claves faltan (jamás valores).
+* **Instagram** (2026-12, solo para Brian: ``estado_de_instagram``): ``_estado_instagram`` junta lo que el Worker dice
+  del canal (``canales.instagram`` de ``GET /odoo/salud``, filtrado por nombre) y lo que sabe Odoo (el interruptor y
+  el último mensaje recibido, enviado y «Por qué no salió» por Instagram). Privado: no se llama por RPC.
 
 Si el Worker no está configurado, cada pantalla lo dice con claridad («Falta conectar el bot») en vez de fallar.
 """
 import logging
+import re
 
 import psycopg2.errors
 from markupsafe import escape
@@ -91,6 +95,65 @@ def _salud_del_puente(cuerpo):
     for grupo, campos in CAMPOS_DE_LA_SALUD.items():
         salida[grupo] = _grupo_de_salud(cuerpo.get(grupo), campos)
     return salida
+# Instagram (``_estado_instagram``): lo que el Worker dice del canal en ``GET /odoo/salud`` (``canales.instagram``,
+# juan/src/salud.ts), filtrado por nombre. El Worker nunca manda una llave; aquí tampoco pasaría: solo fechas, cuentas,
+# sí/no, nombres de claves y frases cortas (y lo que parezca una llave de Meta se tapa igual).
+PUERTAS_DE_INSTAGRAM = ('inicio_sesion_instagram', 'pagina_facebook')
+RENOVACIONES_DE_LA_LLAVE = ('ok', 'fallo', 'pendiente')
+MAX_FRASES_DE_INSTAGRAM = 8
+_FECHA_DEL_WORKER = re.compile(r'\d{4}-\d{2}-\d{2}')
+_CUENTA_DE_INSTAGRAM = re.compile(r'@[\w.]{1,40}')
+_LLAVE_DE_META = re.compile(r'\b(?:IGA|EAA)[A-Za-z0-9_-]{16,}')
+
+
+def _fecha_del_worker(valor):
+    """«AAAA-MM-DD» (como la manda el Worker, hora de Panamá) o ``None``."""
+    return valor if isinstance(valor, str) and _FECHA_DEL_WORKER.fullmatch(valor) else None
+
+
+def _frase_del_worker(valor, largo=300):
+    """Una frase para personas, recortada y sin nada que parezca una llave de Meta (``IGAA…``/``EAA…``)."""
+    return _LLAVE_DE_META.sub('***', ' '.join(valor.split()))[:largo]
+
+
+def _instagram_del_worker(datos):
+    """``canales.instagram`` del informe del Worker, campo por campo: lo que no esté aquí no pasa."""
+    datos = datos if isinstance(datos, dict) else {}
+    llave = datos.get('llave') if isinstance(datos.get('llave'), dict) else None
+    standby = datos.get('standby') if isinstance(datos.get('standby'), dict) else None
+    ignorados = datos.get('ignorados') if isinstance(datos.get('ignorados'), dict) else None
+    cuenta = datos.get('cuenta')
+    cuenta_ajena = str((ignorados or {}).get('cuenta') or '')
+    faltan = datos.get('faltan') if isinstance(datos.get('faltan'), list) else []
+    return {
+        'activo': bool(datos.get('activo')),
+        'configurado': bool(datos.get('configurado')),
+        'conectado': datos.get('conectado') if isinstance(datos.get('conectado'), bool) else None,
+        'detalle': _frase_del_worker(datos['detalle'], 200) if isinstance(datos.get('detalle'), str) else None,
+        'faltan': [f[:60] for f in faltan if isinstance(f, str) and re.fullmatch(r'[A-Z0-9_]+', f)],
+        'puerta': datos.get('puerta') if datos.get('puerta') in PUERTAS_DE_INSTAGRAM else None,
+        'cuenta': cuenta if isinstance(cuenta, str) and _CUENTA_DE_INSTAGRAM.fullmatch(cuenta) else None,
+        'llave': {
+            'vence': _fecha_del_worker(llave.get('vence')),
+            'vence_seguro': llave.get('vence_seguro') if isinstance(llave.get('vence_seguro'), bool) else None,
+            'dias_restantes': _numero(llave.get('dias_restantes')),
+            'renovada': _fecha_del_worker(llave.get('renovada')),
+            'renovacion': llave.get('renovacion') if llave.get('renovacion') in RENOVACIONES_DE_LA_LLAVE else None,
+        } if llave else None,
+        'suscripcion': datos.get('suscripcion') if datos.get('suscripcion') in ('ok', 'no') else None,
+        'standby': {'cantidad': _numero(standby.get('cantidad')),
+                    'ultimo': _fecha_del_worker(standby.get('ultimo'))} if standby else None,
+        'ignorados': {
+            'cantidad': _numero(ignorados.get('cantidad')), 'ultimo': _fecha_del_worker(ignorados.get('ultimo')),
+            'cuenta': cuenta_ajena if re.fullmatch(r'\d{1,30}', cuenta_ajena) else None,
+        } if ignorados else None,
+        'problemas': [_frase_del_worker(p) for p in (datos.get('problemas') or [])
+                      if isinstance(p, str)][:MAX_FRASES_DE_INSTAGRAM],
+        'avisos': [_frase_del_worker(a) for a in (datos.get('avisos') or [])
+                   if isinstance(a, str)][:MAX_FRASES_DE_INSTAGRAM],
+    }
+
+
 NOMBRES_DE_CLAVES_DEL_ENTORNO = ('JUAN_URL', 'JUAN_WORKER_TOKEN')
 
 
@@ -690,6 +753,50 @@ class DcasaJuanPanel(models.AbstractModel):
             return {'ok': False, 'estado': 'sin_respuesta',
                     'mensaje': respuesta['error'] or 'El Worker de Juan no respondió.'}
         return {'ok': True, **_salud_del_puente(respuesta['cuerpo'])}
+
+    @api.model
+    def _estado_instagram(self):
+        """Cómo está Instagram, para Brian (``estado_de_instagram``): el interruptor de Ajustes de Juan, lo que dice el
+        Worker (``_instagram_del_worker``) y lo que sabe Odoo (``_instagram_en_odoo``). Si el Worker no está o no
+        contesta, lo de Odoo sale igual y se dice por qué falta lo demás. Gerencia o administradores (antes de cualquier
+        ``sudo``). Privado: no se llama por RPC."""
+        if not self.env.su and not any(self.env.user.has_group(g) for g in GRUPOS_GERENCIA_O_ADMIN):
+            raise AccessError(self.env._('Solo Gerencia o un administrador ve el estado de Instagram.'))
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        base = {'encendido_en_odoo': bool(ajustes.canal_instagram),
+                'asistente_encendido': bool(ajustes.bot_activo_global), 'odoo': self._instagram_en_odoo()}
+        Cliente = self.env['dcasa.juan.cliente']
+        if not Cliente.configurado():
+            return {'ok': False, 'estado': 'sin_conectar', **base,
+                    'mensaje': 'Falta conectar el bot: Odoo no tiene la dirección o la clave del Worker de Juan.'}
+        salud = Cliente.informe_de_salud()
+        if not salud['conectado'] or salud['error']:
+            return {'ok': False, 'estado': 'sin_respuesta', 'mensaje': self._detalle_del_fallo(salud), **base}
+        canales = salud['cuerpo'].get('canales') if isinstance(salud['cuerpo'].get('canales'), dict) else {}
+        return {'ok': True, **base, 'worker': _instagram_del_worker(canales.get('instagram'))}
+
+    @api.model
+    def _instagram_en_odoo(self):
+        """El último mensaje de un cliente que llegó por Instagram, el último que salió y el último «Por qué no salió»:
+        solo cuándo y el motivo (ni el texto ni de quién). Con ``sudo``: aquí solo llega Gerencia o un administrador."""
+        Mensaje = self.env['dcasa.mensaje'].sudo()
+        base = [('canal', '=', 'instagram'), ('tipo', '=', 'mensaje')]
+
+        def ultimo(dominio):
+            return Mensaje.search(base + dominio, order='ts desc, id desc', limit=1)
+
+        recibido = ultimo([('direccion', '=', 'entrante')])
+        enviado = ultimo([('direccion', '=', 'saliente'), ('estado_envio', '=', 'enviado')])
+        no_salio = ultimo([('direccion', '=', 'saliente'), ('error_envio', '!=', False)])
+        return {
+            'ultimo_recibido': recibido.ts or None,
+            'ultimo_enviado': enviado.ts or None,
+            'ultimo_no_salio': {
+                'cuando': no_salio.ultimo_intento or no_salio.ts,
+                'motivo': _frase_del_worker(no_salio.error_envio, 200),
+                'estado': no_salio.estado_envio,
+            } if no_salio else None,
+        }
 
     @api.model
     def _exigir_gerencia_o_admin(self):
