@@ -2681,3 +2681,24 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   la pregunta (no son una suposición); el chat de la tienda, sin conversación, sigue igual.
 - **En las pruebas**, `envio()` de `EnviosJuanCase` ya hace las dos llamadas (la segunda con el «sí») y `envio_a(lugar)`
   llega a un lugar como Juan (buscándolo por su nombre); `una()` es una sola llamada, tal cual.
+
+## Lo que enseñó la demora de 5 minutos de la conversación 318 (2026-12-14)
+
+- **Un reintento callado se ve como un bot dormido.** Cuando la IA fallaba, `alFallarLaIA` reintentaba a 1 y 5 minutos
+  sin decir nada; el «Hola??» de la clienta no lo despertaba: solo adelantaba el de 5 minutos. Ahora hay **un solo
+  reintento a los 20 s**; si vuelve a fallar, sale `TEXTO_FALLO_TECNICO` y se pasa a una vendedora. Los reintentos de
+  «sin herramientas» y de envío (1 y 5 min) siguen como estaban: no dejan a nadie esperando una respuesta.
+- **Toda llamada a la IA lleva plazo.** Sin `AbortSignal`, una llamada colgada aguantaba el turno entero. Ahora: 45 s
+  Claude y OpenAI, 75 s Meta (piensa más) y 100 s el turno completo (`PLAZO_DEL_TURNO_MS`).
+- **Reprogramar una alarma no puede atrasarla:** `reprogramarRafaga` se queda con la salida más temprana.
+
+## Lo que enseñó juntar nueve ayudantes en una noche (2026-12-14)
+
+- **Los choques salen siempre en los mismos archivos:** `docs/BABY_CALEB.md`, `docs/CONTEXTO_AGENTICO.md`,
+  `docs/HERRAMIENTAS_BABY_CALEB.md` y los `tests/__init__.py`. En los documentos y en los `__init__` se quedan los dos
+  lados. La tabla de herramientas se junta fila por fila.
+- **Un reinicio del contenedor mata las pruebas en segundo plano:** al ayudante se le retoma con su mismo hilo
+  (SendMessage), no con uno nuevo. Las pruebas se vuelven a lanzar.
+- **Antes del despliegue largo, una tanda de Odoo con todo junto** (las clases nuevas de cada ayudante más la
+  superficie RPC, `TestHerramientas` y la Guía): cada ayudante probó lo suyo por separado, y los cruces solo se ven
+  juntos.

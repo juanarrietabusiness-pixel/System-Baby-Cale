@@ -488,6 +488,36 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   que un primer contacto tenga WhatsApp; un envío espera hasta 15 s a que el contenedor arranque; Juan devuelve los ids
   reales del QR. Se quedó lo propio: `id_envio` y «dudoso», el corte de 15 min, el «escribiendo…» ágil, los topes. No
   pide QR al desplegar. La caja sigue `lite`: pasar a `basic` lo decide el dueño.
+- **Lote del 2026-12-14 (pedido del dueño: «todo es de vital urgencia… dejar desplegando hoy mismo»).** Nueve piezas
+  hechas por ayudantes en paralelo y unidas en `claude/nifty-keller-k8rcmz`:
+  1. **Interruptores** (mapa al confirmar y comprobante automático), encendidos de fábrica.
+  2. **Instagram fases A y B** (`docs/PLAN_INSTAGRAM.md`); la fase C la hace el dueño en Meta.
+  3. **Conciliar solo** (nace apagado).
+  4. **Pagar solo al motorizado** al validar la entrega (nace apagado; si falla, vuelven las tarjetas de Telegram).
+  5. **Muse Ember** seleccionable como principal y respaldo, con `ver_ia_de_caleb` / `cambiar_ia_de_caleb`.
+  6. **Kits armables** en la venta, como el «cama + colchón» de D'CASA: sin producto nuevo ni foto; Caleb los ofrece.
+  7. **WhatsApp por QR** endurecido con lo de D'CASA.
+  8. **La demora de 5 minutos** de la conversación 318: el reintento silencioso de la IA era de 1 y 5 minutos. Ahora
+     hay un solo reintento a los 20 s; luego un mensaje de falla técnica y se pasa a una vendedora. La IA tiene plazos
+     de 45 a 75 s y el turno entero, de 100 s.
+  9. **El lugar del envío de la conversación 318:**
+     - el bot guarda las opciones que mostró y usa la que eligió la clienta, por número o por nombre;
+     - confirma el lugar antes de dar el precio;
+     - si no es ninguno, pide el pin de WhatsApp.
+
+  Lo que hizo el agente de Chrome ese día («KIT MAMÁ» $60 y «KIT PRIMERA NAVIDAD» $65 como productos nuevos) **no es
+  lo pedido**: tras el despliegue se arman los dos kits con `crear_kit` y esos dos productos se archivan, con el «sí»
+  del dueño.
+
+  Pasos del dueño tras el despliegue:
+  - poner Ember de respaldo y sus precios antes del 16-dic 08:00 (hora del Pacífico); Brian se queda en
+    `muse-spark-1.3`;
+  - decidir el texto de privacidad que nombra Muse Spark;
+  - encender «Conciliar solo» y «Pagar solo al motorizado» si los quiere;
+  - la fase C de Instagram;
+  - `lite` → `basic` del QR.
+
+  El puente del QR se despliega aparte (`desplegar-puente.yml`).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
