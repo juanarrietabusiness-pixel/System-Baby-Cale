@@ -30,6 +30,7 @@ from collections import Counter
 from odoo import api, fields, models
 from odoo.addons.dcasa_base.models.codigo_publico import normalizar_codigo_publico
 from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
+from odoo.addons.dcasa_catalogo.models.product import orden_de_variante
 from odoo.addons.dcasa_socios.models import reglas as R
 from odoo.addons.website_dcasa.models.black_weekend import leer_combo
 from odoo.fields import Domain
@@ -56,7 +57,9 @@ MAX_GALERIA = 6
 MAX_ETIQUETA = 40
 AVISO_PRECIOS = ('Precios: copia precio_texto tal cual (si trae «+ ITBMS», va con eso; si no, sin nada) y no '
                  'calcules impuestos tú. La disponibilidad es una etiqueta del sistema; el equipo la confirma antes '
-                 'de cualquier compra.')
+                 'de cualquier compra. Un producto con tallas trae en «variantes» cada talla (opcion) con SU precio, '
+                 'SU disponibilidad y SU presentacion (lo que trae la caja): de una talla dices solo lo suyo; el '
+                 'precio «desde» del producto no es el de todas las tallas.')
 PARAM_CONSULTA = {'type': 'string', 'description': 'Lo que busca el cliente, con sus palabras (el producto y, si lo '
                                                     'dijo, su tamaño o su color), o el código de la ficha, p. ej. '
                                                     '«DC-K7M4PX».'}
@@ -301,6 +304,52 @@ class BrianHerramientasJuan(models.AbstractModel):
         return normal, None, None
 
     @api.model
+    def _j_variantes(self, plantilla, mas_itbms, completa=False):
+        """Cada talla, medida o color de ``plantilla`` con LO SUYO, en el orden de la tienda (RN, S, M…) y hasta
+        ``MAX_VARIANTES``: ``opcion`` (lo que la distingue: «XL»; es lo que va en «opcion» de cotizar), el precio que
+        cobra el carrito (con la campaña si rige: cada una baja lo mismo, la regla de la tarifa; entonces también su
+        ``precio_normal``), la disponibilidad (etiqueta, nunca el número), su presentación (lo que trae la caja) y su
+        promoción por pares. Incidente del 2026-12-15: con el precio del producto y las presentaciones sueltas, Caleb
+        juntó la caja de la XL con el precio de la RN. ``completa`` (ver_producto) suma el nombre con la talla."""
+        plantilla = plantilla.sudo()
+        rebaja = self._j_rebaja_de_campana(plantilla)
+        filas = []
+        for v in plantilla.product_variant_ids.sorted(orden_de_variante)[:MAX_VARIANTES]:
+            precio = round(v.lst_price + rebaja, 2)
+            fila = {'opcion': v.product_template_attribute_value_ids._get_combination_name()
+                    or v._dcasa_nombre_cliente()}
+            if completa:
+                fila['nombre'] = v._dcasa_nombre_cliente()
+            fila.update(precio=precio, precio_texto=P.precio_texto(precio, mas_itbms),
+                        disponibilidad=self._j_existencias(plantilla, v))
+            if rebaja:
+                fila['precio_normal'] = round(v.lst_price, 2)
+            if (v.dcasa_presentacion or '').strip():
+                fila['presentacion'] = v.dcasa_presentacion.strip()
+            if promocion := self._j_promocion(v, mas_itbms):
+                # En la búsqueda, sin la nota (la misma en cada talla): la trae ver_producto. Así la respuesta no crece
+                # tanto que el asistente tenga que recortar productos.
+                fila['promocion'] = promocion if completa else {k: x for k, x in promocion.items() if k != 'nota'}
+            filas.append(fila)
+        return filas
+
+    @api.model
+    def _j_precio_de_variantes(self, variantes, mas_itbms, campana):
+        """``(precio, precio_texto, varia)`` de un producto con tallas: si todas cuestan lo mismo, ese; si no, el más
+        bajo como «desde $…» (el precio del producto NO es el de todas las tallas: cada una trae el suyo)."""
+        precios = [fila['precio'] for fila in variantes]
+        precio = min(precios)
+        varia = max(precios) - precio >= 0.005
+        texto = P.precio_texto(precio, mas_itbms)
+        if varia:
+            texto = f'desde {texto}'
+        if campana:
+            # Lo lee también la clienta en la tarjeta de la tienda: sin jerga. El normal de cada talla va en su
+            # ``precio_normal``.
+            texto += f' (precio de {campana})'
+        return precio, texto, varia
+
+    @api.model
     def _j_ficha_corta(self, plantilla, base):
         mas_itbms = self._j_mas_itbms(plantilla)
         foto = self._j_foto(plantilla, base)
@@ -308,6 +357,13 @@ class BrianHerramientasJuan(models.AbstractModel):
         precio_texto = P.precio_texto(precio, mas_itbms)
         if campana:
             precio_texto += f' (precio de {campana}; el normal es {P.precio_texto(normal, False)})'
+        # Con tallas, cada una con lo suyo (precio, disponibilidad, presentación y promoción): el precio del producto
+        # pasa a ser el de todas (si cuestan lo mismo) o «desde» el más bajo, con ``precio_varia_por_talla``.
+        variantes = self._j_variantes(plantilla, mas_itbms) if plantilla.product_variant_count > 1 else []
+        con_tallas = {}
+        if variantes:
+            precio, precio_texto, varia = self._j_precio_de_variantes(variantes, mas_itbms, campana)
+            con_tallas = {'precio_varia_por_talla': varia, 'variantes': variantes}
         return {
             'nombre': plantilla._dcasa_nombre_cliente(),   # formato título, como lo lee el cliente (F5)
             # El código público (DC-K7M4PX) es el único que ve el cliente: la referencia del proveedor no sale.
@@ -318,8 +374,8 @@ class BrianHerramientasJuan(models.AbstractModel):
             'disponibilidad': self._j_existencias(plantilla),
             # Lo que trae cada caja o paquete sale de la ficha del producto (Catálogo › Presentación), nunca del
             # conocimiento (lote del jefe, 2026-12-04): de una sola presentación, su texto; con tallas, el de cada
-            # talla.
-            **self._j_presentacion(plantilla),
+            # talla, dentro de su variante (nunca en una lista aparte sin la talla: 2026-12-15).
+            **(con_tallas or self._j_presentacion(plantilla)),
             'medidas': plantilla.dcasa_medidas or '',
             'combo': self._j_combo(plantilla),
             # La promoción «2 por…» de un producto de una sola presentación; con tallas, va en cada variante.
@@ -528,19 +584,10 @@ class BrianHerramientasJuan(models.AbstractModel):
         ficha = self._j_ficha_corta(plantilla, base)
         descripcion = plantilla.description_sale or html2plaintext(plantilla.description_ecommerce or '')
         ficha['descripcion'] = P.recortar(descripcion)
-        mas_itbms = ficha['mas_itbms']
         if plantilla.product_variant_count > 1:
             # Sin código por variante: el código público es del producto y la medida o el color se elige con «opcion».
             # Con campaña rigiendo, cada medida baja lo mismo (la regla de la tarifa): el precio que cobra el carrito.
-            rebaja = self._j_rebaja_de_campana(plantilla)
-            ficha['variantes'] = [{
-                'nombre': v._dcasa_nombre_cliente(),
-                'precio': round(v.lst_price + rebaja, 2),
-                'precio_texto': P.precio_texto(v.lst_price + rebaja, mas_itbms),
-                'disponibilidad': self._j_existencias(plantilla, v),
-                **({'presentacion': v.dcasa_presentacion.strip()} if (v.dcasa_presentacion or '').strip() else {}),
-                **({'promocion': promocion} if (promocion := self._j_promocion(v, mas_itbms)) else {}),
-            } for v in plantilla.sudo().product_variant_ids[:MAX_VARIANTES]]
+            ficha['variantes'] = self._j_variantes(plantilla, ficha['mas_itbms'], completa=True)
         ficha['galeria'] = [f'{base}/web/image/product.image/{i.id}/image_1024'
                             for i in plantilla.product_template_image_ids[:MAX_GALERIA]]
         ficha['nota'] = AVISO_PRECIOS

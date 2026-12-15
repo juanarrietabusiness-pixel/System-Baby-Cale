@@ -449,6 +449,9 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   cuenta_bancaria: "un número de cuenta (en la web se paga en el carrito; la transferencia, por WhatsApp)",
   tienda_fisica: "ofrecer un local, una visita, pasar a buscar o «cómo llegar» (se vende solo en línea, con entrega a domicilio: di la frase tal cual)",
   ofrece_vendedora: "ofrecer pasarle con una vendedora sin que lo pida",
+  precio_de_otra_talla: "un precio que no es el de esa talla (cada talla trae el suyo; el «desde» no es el de todas)",
+  cantidad_de_otra_talla: "una cantidad de unidades que no es la de la caja de esa talla (tal cual su presentación)",
+  talla_agotada: "ofrecer como disponible una talla que la herramienta marca agotada",
 };
 
 function notaDeCorreccion(graves: readonly TipoProblema[]): string {
@@ -1050,6 +1053,7 @@ export class MotorTienda {
       marca: marcaDe(cfg.nombre_publico),
       frasesDeLaTienda: registro.frases,
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
+      catalogo: registro.catalogo.vista(),
     });
 
     let respuesta = salida.respuesta ?? leerRespuestaDelModelo({ texto: salida.texto });

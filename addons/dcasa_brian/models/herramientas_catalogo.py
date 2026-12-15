@@ -1,6 +1,7 @@
 """Herramientas del catálogo: productos, precios, medidas, web y existencias."""
 from odoo import api, models
 from odoo.addons.dcasa_base import itbms_de_venta
+from odoo.addons.dcasa_catalogo.models.product import orden_de_variante
 
 from . import herramientas_comun as c
 from .registro import BrianError, herramienta
@@ -49,6 +50,15 @@ class BrianHerramientasCatalogo(models.AbstractModel):
                 'categoria': plantilla.categ_id.name or '', 'precio': c.moneda(plantilla.list_price)}
         if plantilla.is_storable:
             fila['existencias'] = c.cantidad(plantilla.qty_available)
+        variantes = plantilla.product_variant_ids
+        if len(variantes) > 1 and len(set(variantes.mapped(lambda v: round(v.lst_price, 2)))) > 1:
+            # Lo mismo que ve Caleb (2026-12-15): con tallas de distinto precio, «precio» es el de la plantilla y no el
+            # de todas; el de cada una va aquí (y su presentación y existencias, en ver_producto).
+            fila['precio_varia_por_variante'] = True
+            fila['precios_por_variante'] = [
+                {'variante': v.product_template_attribute_value_ids._get_combination_name() or v.display_name,
+                 'precio': c.moneda(v.lst_price)}
+                for v in variantes.sorted(orden_de_variante)[:c.MAX_FILAS]]
         return fila
 
     @api.model
@@ -80,6 +90,8 @@ class BrianHerramientasCatalogo(models.AbstractModel):
                 'variante': v.display_name, 'codigo': v.default_code or '',
                 'precio': c.moneda(v.lst_price),
                 'existencias': c.cantidad(v.qty_available) if plantilla.is_storable else None,
+                # Lo que trae su caja, como lo ve Caleb en la misma talla (2026-12-15).
+                **({'presentacion': v.dcasa_presentacion.strip()} if (v.dcasa_presentacion or '').strip() else {}),
                 **({'promocion': self._b_promocion(v)} if v.dcasa_precio_par > 0 else {}),
             } for v in plantilla.product_variant_ids[:c.MAX_FILAS]]
         if plantilla.is_storable:

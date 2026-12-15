@@ -63,6 +63,7 @@ from . import (
     test_origen_chatbot,
     test_brian_conversaciones,
     test_precio_campana,
+    test_precio_por_talla,
 )
 from . import test_brian_voz
 from . import test_conocimiento_inicial

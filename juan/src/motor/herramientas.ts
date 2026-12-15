@@ -31,6 +31,8 @@
 //     salida rechaza cualquier otro). Si no es https con llave de acceso, no llega al modelo.
 //   · `buscar_conocimiento` que trae el horario del mismo día (`RegistroDelTurno.mismoDia`): solo entonces la guardia deja decir «si el
 //     pago entra antes de …, sale hoy», con la condición y la hora de la herramienta.
+//   · `buscar_productos` y `ver_producto` (2026-12-15): cada talla con su precio, su caja y su disponibilidad (`RegistroDelTurno.catalogo`,
+//     motor/catalogo.ts): la guardia frena el precio, la cantidad de la caja o el «hay» de una talla que es de otra (dcasa/tallas.ts).
 
 import { jsonSchema, tool, type ToolSet } from "ai";
 import type { DefHerramienta, OdooApi, ResultadoHerramienta } from "../odoo/cliente";
@@ -38,6 +40,7 @@ import type { MedioSaliente } from "../canales/tipos";
 import { cambiaElPedido, diceQueNoEstaAhi, hablaDeUnPago, hayFrustracion, mencionaUnaPersona, pideCambiarLaEntrega, pideUnaPersona } from "../dcasa/intencion";
 import { extraerMontos, parseMonto, type LugarDeEnvio } from "../dcasa/salvaguardas";
 import { sinAcentos } from "../dcasa/texto";
+import { CatalogoVisto } from "./catalogo";
 
 /** Lo que se aprende durante UN turno del modelo. */
 export class RegistroDelTurno {
@@ -93,6 +96,11 @@ export class RegistroDelTurno {
    * parecidos (`estado: parecidos`): decir «no lo manejamos» sería falso (análisis de 1.309 conversaciones, 2026-12-02).
    */
   hayParecidos = false;
+  /**
+   * Lo que buscar_productos y ver_producto dijeron de cada talla en este turno (precio, caja, disponibilidad), los kits y los totales de
+   * Odoo: la guardia de salida no deja decir de una talla lo que es de otra (incidente del 2026-12-15, `ContextoRevision.catalogo`).
+   */
+  readonly catalogo = new CatalogoVisto();
 }
 
 /**
@@ -633,6 +641,7 @@ export function haySinPublicarEn(nombre: string, resultado: unknown): boolean {
 
 /** Procesa el resultado para el modelo y anota si la consulta sirvió o salió floja. */
 function anotarConsulta(nombre: string, resultado: unknown, reg: RegistroDelTurno, sitio: string | undefined): unknown {
+  reg.catalogo.anotar(nombre, resultado);
   if (haySinPublicarEn(nombre, resultado)) reg.haySinPublicar = true;
   if (esObjeto(resultado) && typeof resultado.frase_para_el_cliente === "string" && resultado.frase_para_el_cliente.trim()) reg.frases.push(resultado.frase_para_el_cliente);
   // Odoo dijo que se pase a una vendedora (se cotiza aparte, las cotizaciones las hace una vendedora, envíos apagados…): eso vale aunque

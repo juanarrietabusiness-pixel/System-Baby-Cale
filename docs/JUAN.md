@@ -380,6 +380,43 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
       turno, sin preguntar «¿se lo sumo?».
     - Pruebas: `juan/test/dcasa/venta-en-linea.test.ts`, `prompt.test.ts`, `envios.test.ts` y
       `dcasa_conversaciones/tests/test_venta_en_linea.py`.
+16. **Lo que se dice de una talla es de ESA talla (incidente del 2026-12-15).** Caleb dijo «Nateen de cierre talla XL,
+    caja de 112 a $50.00» (la XL cuesta $45; $50 es el precio de la plantilla, el de RN, S y M) y «talla S a $50.00 y
+    cada paquete trae 60 pañales» (la caja de la S trae 160: 8 paquetes de 20). La guardia lo dejaba pasar porque $50
+    existe en el catálogo: miraba la cifra, no de qué talla era. Las cotizaciones de Odoo siempre estuvieron bien (usan
+    la variante).
+    - **Los datos** (`buscar_productos`, `_j_ficha_corta`): un producto con tallas trae `variantes`, una por talla
+      (hasta `MAX_VARIANTES`, en el orden de la tienda: RN, P, S, M…), cada una con `opcion` («XL»: lo que va en
+      «opcion» de `cotizar`), `precio` y `precio_texto` (con la campaña si rige, y entonces su `precio_normal`),
+      `disponibilidad` (etiqueta, nunca el número), `presentacion` (lo que trae SU caja) y `promocion` (el par de esa
+      talla, sin la nota: la trae `ver_producto`). Ya no va la lista `presentaciones` sin talla. El `precio` del
+      producto es el de todas si cuestan lo mismo; si no, el más bajo con `precio_texto` «desde $…» y
+      `precio_varia_por_talla: true`. Un producto de una sola presentación queda igual. `ver_producto` trae lo mismo
+      más el `nombre` con la talla. Brian (MCP) ve lo mismo: `precios_por_variante` en la búsqueda y la `presentacion`
+      de cada variante en la ficha.
+    - **La guardia** (`revisarTallasPorOracion`, `juan/src/dcasa/tallas.ts` y `salvaguardas.ts`; lo alimenta
+      `RegistroDelTurno.catalogo`, `juan/src/motor/catalogo.ts`, con lo que devolvieron `buscar_productos`,
+      `ver_producto` y `kits_vigentes` en ese turno). Si una oración nombra UN producto y alguna de SUS tallas (o
+      nombra solo la talla: entonces es del último producto que nombró el mensaje o, si no nombró ninguno, del único con
+      tallas que trajo el turno): el precio tiene que ser de esa talla (o varias cajas de ella, su par, su
+      normal en campaña, el combo o un kit; un total de Odoo o dicho como total y el «desde» dicho como tal no cuentan)
+      → si no, `precio_de_otra_talla`; una cantidad pegada a una unidad del producto («60 pañales», «caja de 150»)
+      tiene que salir de la presentación de esa talla (sus cifras o varias cajas) → si no, `cantidad_de_otra_talla`;
+      decir que hay de una talla `agotado` (con el producto nombrado o en un renglón de su lista) → `talla_agotada`.
+      Las tres son graves: se le devuelven al modelo con la cifra correcta y, si insiste, se quita la oración.
+      Funciona también con un Odoo de antes (las tallas salen de las `variantes` de `ver_producto`, del nombre
+      «… (XL)»).
+    - **Lo que NO revisa, a propósito** (un falso positivo que frena una respuesta buena es peor): dos productos en la
+      misma oración (y lo que sigue sin nombrar producto), «otra marca» u «otro modelo», una talla de una letra en
+      minúscula sin «talla» delante, una talla de número sin «talla» delante («caja de 112», «6x100», «8–19 lbs»),
+      libras, meses y lo que pide la clienta («quiero 2 cajas»), una cifra que no es de ninguna talla de ese producto
+      (esa la sigue mirando la regla de siempre) y lo dicho en un turno anterior sin volver a consultar. Con varias
+      tallas en una oración sin «;», vale el precio de cualquiera de ellas.
+    - **Las instrucciones** (Caleb y Andrés): de una talla, solo lo suyo: su `precio_texto` (nunca el del producto ni el
+      «desde»), su caja tal cual su `presentacion` («caja» o «paquete» como diga ahí; la cantidad solo de ahí) y su
+      etiqueta; si falta, `ver_producto`; al listar tallas de varios productos, sin mezclarlas.
+    - Pruebas: `juan/test/dcasa/tallas.test.ts`, `tallas-motor.test.ts`, `prompt.test.ts` y
+      `dcasa_conversaciones/tests/test_precio_por_talla.py` (más `test_precio_campana.py`).
 
 ## Secretos (solo nombres; los valores los pega la dueña en Cloudflare, nunca en el chat)
 

@@ -412,6 +412,15 @@ describe("lo que vende la tienda: productos para bebé, no muebles", () => {
     expect(bloque("como_trabajas")).toContain("Si un producto tiene varias opciones (talla, tamaño o color), pregunta cuál quiere antes de cotizar.");
   });
 
+  it("de una talla, solo lo de esa talla: su precio, su caja («caja» o «paquete» como diga) y su etiqueta; sin mezclar productos (2026-12-15)", () => {
+    const f = bloque("fuentes_de_verdad");
+    expect(f).toContain("De una talla dices solo lo suyo: su precio_texto (nunca el del producto ni el «desde», que no es el de todas las tallas)");
+    expect(f).toContain("si dice «caja», caja; si dice «paquete», paquete; la cantidad solo de ahí, sin cuentas tuyas");
+    expect(f).toContain("una talla «agotado» no se ofrece");
+    expect(f).toContain("Si no tienes el dato de esa talla, consúltalo con ver_producto antes de decirlo.");
+    expect(f).toContain("nunca mezcles las tallas ni los precios de uno con los de otro");
+  });
+
   it("lo que trae una caja no es disponibilidad: eso sí se dice, tal cual lo trae la ficha (3.7), nunca del conocimiento ni de memoria", () => {
     const f = bloque("fuentes_de_verdad");
     expect(f).toContain(
@@ -542,7 +551,10 @@ describe("la ubicación de entrega y las indicaciones para el motorizado (el due
   it("el primer mensaje de un anuncio: corto, del producto del anuncio y UNA pregunta (el peso del bebé o cuántas cajas), sin listas", () => {
     expect(como).toMatch(/Primer mensaje de un anuncio \(casi siempre una plantilla: «Hola\. Estoy interesado en…», «Quiero más información»/);
     expect(como).toMatch(/haz UNA sola pregunta para orientarlo: si son pañales, el peso del bebé \(si te dice la edad, dile con calidez que con el peso le recomiendas la talla\); si son toallitas, cuántas cajas busca\. Nada de listas largas ni de mandarle todo el catálogo/);
-    expect(bloque("ejemplos_de_tono")).toContain("¿Cuánto pesa su bebé? Así le recomiendo la talla.");
+    // 2026-12-15: el precio va por talla (el «desde» del producto no es el de todas): se da el de la talla que se recomienda.
+    expect(bloque("ejemplos_de_tono")).toContain(
+      "[nombre] viene en tallas [las tallas que da la herramienta], cada una con su precio. ¿Cuánto pesa su bebé? Así le recomiendo la talla y le doy el precio de esa talla.",
+    );
   });
 
   it("«¿sabe cuál es mi ubicación?» lo resuelve con cotizar_envio y su zona, sin pasar la conversación (2026-12-02)", () => {

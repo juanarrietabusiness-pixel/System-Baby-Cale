@@ -66,5 +66,12 @@ class TestPrecioDeCampanaEnLaFicha(TransactionCase):
         self.cama.write({'dcasa_black_weekend': True, 'dcasa_campana_precio': 150.0})
         precios = sorted(v['precio'] for v in self.herramientas._j_ficha_completa(self.cama)['variantes'])
         self.assertEqual(precios, [150.0, 210.0], 'la King conserva sus 60 de diferencia')
+        # La búsqueda (2026-12-15): cada medida con su precio de campaña y su normal; el del producto, «desde».
+        corta = self.herramientas._j_ficha_corta(self.cama, '')
+        self.assertEqual(sorted((v['precio'], v['precio_normal']) for v in corta['variantes']),
+                         [(150.0, 200.0), (210.0, 260.0)])
+        self.assertEqual(corta['precio'], 150.0)
+        self.assertTrue(corta['precio_texto'].startswith('desde $150.00'), corta['precio_texto'])
+        self.assertTrue(corta['precio_texto'].endswith('(precio de Black Friday)'), corta['precio_texto'])
         combo = self.herramientas._j_combo(self.cama)
         self.assertEqual(combo and combo['precio'], 469.99, 'el combo es intocable: sigue con su precio de siempre')

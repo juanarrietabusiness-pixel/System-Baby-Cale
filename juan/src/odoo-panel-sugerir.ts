@@ -174,6 +174,9 @@ export const QUE_SE_QUITO: Record<TipoProblema, string> = {
   cuenta_bancaria: "un número de cuenta (los datos para transferencia están en Ajustes de Juan)",
   tienda_fisica: "una invitación a un local, a pasar a buscar o «cómo llegar» (se vende solo en línea, con entrega a domicilio)",
   ofrece_vendedora: "una oferta de pasarle con una vendedora",
+  precio_de_otra_talla: "un precio que no es el de esa talla (cada talla tiene el suyo)",
+  cantidad_de_otra_talla: "una cantidad de unidades que no es la de la caja de esa talla",
+  talla_agotada: "ofrecer como disponible una talla agotada",
 };
 
 /** Lo que dice la revisión de un borrador. */
@@ -468,6 +471,7 @@ export async function sugerir(p: PeticionSugerir, d: DepsSugerir): Promise<{ sta
     escribePersona: true, // el borrador lo revisa, lo edita y lo envía una vendedora: ahí «soy vendedora» es cierto
     marca: marcaDe(cfg.nombre_publico),
     soloEnLinea: Boolean(cfg.venta_solo_en_linea),
+    catalogo: registro.catalogo.vista(),
   });
   let revision = revisarBorrador(salida.texto, contexto());
   diagnostico.revision = revision.graves;

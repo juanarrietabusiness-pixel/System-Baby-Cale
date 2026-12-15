@@ -2702,3 +2702,18 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Antes del despliegue largo, una tanda de Odoo con todo junto** (las clases nuevas de cada ayudante más la
   superficie RPC, `TestHerramientas` y la Guía): cada ayudante probó lo suyo por separado, y los cruces solo se ven
   juntos.
+
+## Lo que enseñó el precio de la talla XL (2026-12-15)
+
+- **Una cifra «del catálogo» no es una cifra correcta.** Caleb dijo «talla XL… a $50.00» cuando la XL cuesta $45, y
+  «talla S… 60 pañales» cuando su caja trae 160. La guardia miraba si el número existía en lo que devolvió Odoo; $50
+  existía (era el de la plantilla). Lo que hay que mirar es **de quién** es el número: la guardia ahora junta en una
+  oración el producto, la talla y la cifra (`juan/src/dcasa/tallas.ts`).
+- **Si el dato llega sin su dueño, el modelo lo junta mal.** `buscar_productos` daba el precio del producto y las
+  presentaciones en una lista aparte, sin la talla: el modelo pegó la caja de una con el precio de otra. Cada talla trae
+  ahora lo suyo en el mismo objeto, y el precio del producto con tallas de distinto precio dice «desde».
+- **Las dos mitades se despliegan aparte y cada una funciona sola:** la guardia lee también las `variantes` de
+  `ver_producto` de un Odoo de antes (la talla sale del nombre «… (XL)»); un Worker de antes con el Odoo nuevo solo ve
+  datos de más y el «desde».
+- **Cuidado con el tamaño:** con 8 productos de 8 tallas la búsqueda crece; si pasa de `LIMITE_JSON` (20 000), `acotar`
+  parte la lista de productos a la mitad. Por eso la promoción de cada talla va sin su nota en la búsqueda.

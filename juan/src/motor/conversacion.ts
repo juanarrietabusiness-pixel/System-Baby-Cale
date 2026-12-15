@@ -2427,6 +2427,7 @@ export class MotorConversacion {
       mismoDia: registro.mismoDia,
       hayParecidos: registro.hayParecidos,
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
+      catalogo: registro.catalogo.vista(),
     });
     let analisis = analizar(salida.texto, contextoDeRevision());
     const reparables = analisis.graves.filter((g) => g.tipo !== "fuga");
