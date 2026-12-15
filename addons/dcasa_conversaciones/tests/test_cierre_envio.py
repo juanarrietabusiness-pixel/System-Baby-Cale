@@ -63,7 +63,7 @@ class TestEnvioSiempreEnLaCotizacion(CierreEnvioCase):
             self.assertTrue(self.ajustes._fields[campo].tracking, 'cada cambio queda en el historial')
 
     def test_cotizar_suma_el_envio_que_ya_se_dio_sin_preguntar(self):
-        self.envio(lugar_id=self.costa.id)          # primero el precio del envío, todavía sin cotización
+        self.envio_a(self.costa)          # primero el precio del envío, todavía sin cotización
         datos = self.cotizar({'codigo': 'ZZ-SOFA'})
         (orden,) = self.ordenes()
         self.assertEqual(self.envio_de(orden).dcasa_envio_lugar_id, self.costa)
@@ -97,16 +97,16 @@ class TestEnvioSiempreEnLaCotizacion(CierreEnvioCase):
     def test_lo_ultimo_que_se_decidio_es_lo_que_cuenta(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
         (orden,) = self.ordenes()
-        self.envio(lugar_id=self.costa.id)
+        self.envio_a(self.costa)
         self.envio(lugar='pruebaxx zzz')      # después preguntó por otro lugar, que no está
         self.assertEqual(self.salida('enlace_de_pago', {})['estado'], 'sin_envio')
         self.assertFalse(self.envio_de(orden))
         # Otra conversación no le presta su envío.
         otra = self.conversacion(nombre='Otra', id_externo='50769990077')
-        self.envio(conv=otra, lugar_id=self.costa.id)
+        self.envio_a(self.costa, conv=otra)
         self.assertEqual(self.salida('enlace_de_pago', {})['estado'], 'sin_envio')
         # Con los envíos apagados, ni el que ya se dio.
-        self.envio(lugar_id=self.costa.id)
+        self.envio_a(self.costa)
         self.ajustes.cotizar_envios = False
         self.assertEqual(self.salida('enlace_de_pago', {})['estado'], 'sin_envio')
         self.ajustes.cotizar_envios = True
@@ -119,7 +119,7 @@ class TestEnvioSiempreEnLaCotizacion(CierreEnvioCase):
     def test_la_fecha_de_pago_suma_el_envio_que_ya_se_dio(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
         (orden,) = self.ordenes()
-        self.envio(lugar_id=self.costa.id)
+        self.envio_a(self.costa)
         datos = self.anotar(dias=5)
         self.assertEqual(datos['estado'], 'anotada')
         self.assertTrue(self.envio_de(orden))
@@ -252,7 +252,7 @@ class TestPagarConTarjeta(CierreEnvioCase):
 
     def test_con_el_envio_recien_sumado_trae_el_resumen(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
-        self.envio(lugar_id=self.costa.id)
+        self.envio_a(self.costa)
         with patch(TARJETA, return_value=True):
             datos = self.tarjeta()
         self.assertEqual(datos['estado'], 'listo')
@@ -352,7 +352,7 @@ class TestUltimoAvisoConElEnvio(CierreEnvioCase):
     def test_el_aviso_suma_antes_el_envio_que_ya_se_dio(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
         (orden,) = self.ordenes()
-        self.envio(lugar_id=self.costa.id)          # le dio el precio, pero no se sumó todavía
+        self.envio_a(self.costa)          # le dio el precio, pero no se sumó todavía
         self.assertFalse(self.envio_de(orden))
         self.vencer(orden, dias=0)
         self.cron()

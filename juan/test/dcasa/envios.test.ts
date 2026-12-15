@@ -14,7 +14,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { analizar, asegurarItbms, detectarPromesas, quitarGraves, type ContextoRevision, type LugarDeEnvio, type RespaldoDeEnvio } from "../../src/dcasa/salvaguardas";
-import { RegistroDelTurno, tomarRespaldoDeEnvio } from "../../src/motor/herramientas";
+import { consultaPrevia, RegistroDelTurno, tomarRespaldoDeEnvio } from "../../src/motor/herramientas";
 import { promptEstable } from "../../src/dcasa/prompt";
 import { CONFIG_POR_DEFECTO } from "../../src/config";
 import { crearMundo } from "../helpers/mundo";
@@ -313,6 +313,31 @@ describe("más formas de decirlo (sondas de la revisión)", () => {
     expect(quitarGraves("El envío a Colón cuesta $90. Con la promoción te queda en $20. ¿Te lo sumo?", ctx(respaldo([COLON_APLICA])))).toBe(
       "El envío a Colón cuesta $90. ¿Te lo sumo?",
     );
+  });
+});
+
+describe("el lugar del envío se elige de la lista y se confirma antes del precio (incidente del 2026-12-14)", () => {
+  const prompt = promptEstable(CONFIG_POR_DEFECTO);
+  const como = prompt.split("<como_trabajas>")[1]!.split("</como_trabajas>")[0]!;
+
+  it("la regla: lo que eligió va con su lugar_id o tal cual, nunca otra búsqueda; confirmar_lugar antes del precio; si no es, su ubicación", () => {
+    expect(como).toMatch(/vuelve a llamarla con el lugar_id de esa opción o con lugar= lo que escribió, tal cual: nunca busques otro lugar ni pongas un lugar_id que no salió en la lista/);
+    expect(como).toMatch(/Antes del precio devuelve confirmar_lugar: hazle esa pregunta tal cual, sin cifras; si dice que sí, llámala con ese mismo lugar_id y lugar_confirmado=true/);
+    expect(como).toMatch(/si dice que no o que no es ninguno de la lista, llámala con no_es_ninguno=true y pídele lo que diga la frase \(su ubicación o un punto de referencia\), sin adivinar otro lugar/);
+    // Los ejemplos ya no dan el precio con la primera llamada.
+    expect(prompt).toContain("Tú (cotizar_envio devolvió confirmar_lugar): [su pregunta: ¿El envío es para …?]");
+    expect(prompt).not.toContain("Tú (después de cotizar_envio con lugar=[su barriada]): [frase_para_el_cliente]");
+  });
+
+  it("confirmar_lugar cuenta como una consulta útil (el lugar se encontró), sin precio que anotar", () => {
+    const reg = new RegistroDelTurno();
+    const visto = consultaPrevia("cotizar_envio", { estado: "confirmar_lugar", lugar: { lugar_id: 7, nombre: "Costa Inventada", zona: "" }, frase_para_el_cliente: "¿El envío es para Costa Inventada (Santa Prueba, Panamá)?" }, reg, undefined);
+    expect(reg.consultasUtiles).toBe(1);
+    expect(reg.envio.lugares).toHaveLength(0);
+    expect(JSON.stringify(visto)).toContain("confirmar_lugar");
+    const otro = new RegistroDelTurno();
+    consultaPrevia("cotizar_envio", { estado: "pedir_ubicacion", frase_para_el_cliente: "¿Me comparte su ubicación? Toque 📎 › Ubicación." }, otro, undefined);
+    expect(otro.consultasUtiles).toBe(0);
   });
 });
 

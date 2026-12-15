@@ -358,6 +358,16 @@ cotización?»). Lo de Juan está en [JUAN.md](JUAN.md) › Reglas (3); aquí, l
   lugar claro y **revisado**. Si el lugar es dudoso (varios con el mismo nombre y distinto precio, o más coincidencias de
   las que se muestran), pide un punto de referencia; si es «Cotizar aparte», está «Por revisar» o la tarifa no está
   aprobada, «te lo confirma una vendedora». La dirección exacta del cliente se quita antes de buscar y de la auditoría.
+* **Elegir y confirmar el lugar (incidente del 2026-12-14: la clienta copió una opción de la lista y le cotizaron otro
+  lugar).** En una conversación el servidor recuerda lo que mostró (`dcasa.conversacion.envio_eleccion`: la lista de
+  «varios», numerada, 2 horas o hasta otra búsqueda) y resuelve la elección del cliente contra eso —«1», «la 2», «el
+  segundo», el nombre o la opción copiada, sin importar mayúsculas, tildes ni espacios— sin buscar de nuevo; un
+  `lugar_id` que no se mostró se rechaza (`lugar_no_ofrecido`). Antes del precio devuelve `confirmar_lugar` («¿El envío
+  es para …?», con el lugar y su zona, sin cifras) y el precio sale solo con `lugar_confirmado=true` y ese mismo
+  lugar. Si no lo encuentra o el cliente dice que no es ninguno (`no_es_ninguno=true`): por WhatsApp (y Telegram), «¿Me
+  comparte su ubicación? Toque 📎 › Ubicación.»; en Instagram y Messenger, un punto de referencia. El punto que compartió
+  o la ubicación guardada que confirmó (`dcasa_ubicacion`) no pasan por la pregunta, y el chat de la tienda (sin
+  conversación) sigue como antes. Las frases son de usted.
 * **`agregar_envio`** pone la línea del envío (transportista «Entrega a domicilio», producto `DCASA-ENTREGA`, con los
   impuestos que diga la posición fiscal de la venta) en la cotización abierta de **esa** conversación y manda el PDF nuevo.
   Solo suma un lugar que `cotizar_envio` cotizó en esa misma conversación; con más de una cotización abierta, pregunta a

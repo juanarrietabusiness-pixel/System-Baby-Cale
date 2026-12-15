@@ -49,8 +49,25 @@ class EnviosJuanCase(CotizarCase):
         return (tuple(lugar['nombres']),) + tuple(lugar[k] for k in (
             'normal', 'final', 'ahorro', 'gratis', 'condicional', 'minimo', 'compra')), datos['respaldo_envio']['total']
 
-    def envio(self, conv=None, **argumentos):
+    def una(self, conv=None, **argumentos):
+        """Una sola llamada a cotizar_envio, tal cual."""
         return self.salida('cotizar_envio', argumentos, conv=conv)
+
+    def envio(self, conv=None, **argumentos):
+        """cotizar_envio y, si pregunta «¿El envío es para …?» (``confirmar_lugar``, 2026-12-14), el cliente dice que
+        sí: la segunda llamada con ese lugar_id y ``lugar_confirmado``."""
+        datos = self.una(conv=conv, **argumentos)
+        if datos.get('estado') == 'confirmar_lugar':
+            datos = self.una(conv=conv, lugar_id=datos['lugar']['lugar_id'], lugar_confirmado=True)
+        return datos
+
+    def envio_a(self, lugar, conv=None):
+        """Como llega Juan a ese lugar: lo busca con su nombre, lo elige de la lista si salen varios y el cliente
+        confirma que es ahí."""
+        datos = self.envio(conv=conv, lugar=lugar.name)
+        if datos.get('estado') == 'varios':
+            datos = self.envio(conv=conv, lugar_id=lugar.id)
+        return datos
 
     def agregar(self, lugar, conv=None, **argumentos):
         """agregar_envio a secas (solo suma un lugar cuyo precio ya dio cotizar_envio en esta conversación)."""
@@ -58,7 +75,7 @@ class EnviosJuanCase(CotizarCase):
 
     def sumar(self, lugar, conv=None, **argumentos):
         """Como Juan: primero le da el precio al cliente (cotizar_envio) y, si dice que sí, lo suma (agregar_envio)."""
-        self.envio(conv=conv, lugar_id=lugar.id)
+        self.envio_a(lugar, conv=conv)
         return self.agregar(lugar, conv=conv, **argumentos)
 
 
@@ -111,9 +128,11 @@ class TestCotizarEnvio(EnviosJuanCase):
         datos = self.envio(lugar='ensayo')
         self.assertEqual(datos['estado'], 'varios')
         self.assertGreater(len(datos['opciones']), 1)
-        self.assertTrue(all(set(o) == {'lugar_id', 'nombre', 'zona'} for o in datos['opciones']), 'sin precios')
+        self.assertTrue(all(set(o) == {'numero', 'lugar_id', 'nombre', 'zona'} for o in datos['opciones']),
+                        'sin precios')
         self.assertNotIn('$', json.dumps(datos))
-        self.assertIn('¿Cuál es el tuyo?', datos['frase_para_el_cliente'])
+        self.assertIn('¿Cuál es el suyo?', datos['frase_para_el_cliente'], 'de usted (2026-12-14)')
+        self.assertNotIn('tuyo', datos['frase_para_el_cliente'])
         # El lugar como en «Copiar el precio»: nombre (corregimiento, distrito).
         self.assertIn('PH Torre Ensayo (Santa Prueba, Panamá)', datos['frase_para_el_cliente'])
         self.assertNotIn('Zona:', datos['frase_para_el_cliente'])
@@ -148,10 +167,13 @@ class TestCotizarEnvio(EnviosJuanCase):
         self.assertEqual(datos['estado'], 'varios', datos)
         gemelo = [o for o in datos['opciones'] if o['nombre'] == 'El Duplicado']
         self.assertEqual(len(gemelo), 1, 'el cliente los ve iguales: una sola opción')
-        for lugar_id in (gemelo[0]['lugar_id'], (duplicados - Lugar.browse(gemelo[0]['lugar_id'])).id):
-            elegido = self.envio(lugar_id=lugar_id)
-            self.assertEqual((elegido['estado'], elegido['motivo']), ('no_encontrado', 'mismo_nombre'))
-            self.assertNotIn('$', json.dumps(elegido))
+        elegido = self.envio(lugar_id=gemelo[0]['lugar_id'])
+        self.assertEqual((elegido['estado'], elegido['motivo']), ('no_encontrado', 'mismo_nombre'))
+        self.assertNotIn('$', json.dumps(elegido))
+        # El otro gemelo no se le mostró: su lugar_id no vale (2026-12-14), y se le vuelve a preguntar con la lista.
+        otro = self.envio(lugar_id=(duplicados - Lugar.browse(gemelo[0]['lugar_id'])).id)
+        self.assertEqual((otro['estado'], otro['motivo']), ('varios', 'lugar_no_ofrecido'))
+        self.assertNotIn('$', json.dumps(otro))
         self.cotizar({'codigo': 'ZZ-SOFA'})
         self.assertEqual(self.agregar(duplicados[0])['motivo'], 'mismo_nombre')
 
@@ -184,7 +206,8 @@ class TestCotizarEnvio(EnviosJuanCase):
             with self.subTest(argumentos=argumentos):
                 datos = self.envio(**argumentos)
                 self.assertEqual((datos['estado'], datos['envio_normal']), ('precio', 45.0))
-        self.assertEqual(self.envio(lugar_id=gemelo.id)['motivo'], 'sin_revisar')
+        # El gemelo «Por revisar» ni siquiera se le muestra: su lugar_id no vale (2026-12-14).
+        self.assertEqual(self.una(lugar_id=gemelo.id)['estado'], 'lugar_no_ofrecido')
         # Revisado por Gerencia, ya son dos lugares iguales con otro precio: se pide un punto de referencia.
         gemelo.with_user(self.gerencia).action_marcar_revisado()
         self.assertEqual(self.envio(lugar='Costa Inventada')['motivo'], 'mismo_nombre')
@@ -221,7 +244,9 @@ class TestCotizarEnvio(EnviosJuanCase):
         datos = self.envio(lugar='pruebaxx zzz')
         self.assertEqual(datos['estado'], 'no_encontrado')
         self.assertIn('Villa Prueba', datos['parecidos'])
-        self.assertIn('punto de referencia', datos['frase_para_el_cliente'])
+        # Por WhatsApp, primero su ubicación (2026-12-14); si no puede, un punto de referencia.
+        self.assertIn('Toque 📎 › Ubicación', datos['frase_para_el_cliente'])
+        self.assertIn('punto de referencia', datos['instruccion'])
         self.assertIn('pasar_a_vendedora', datos['instruccion'])
         self.assertIn('pregúntale al cliente a dónde va', self.error('cotizar_envio', {'lugar': '¿cuánto cuesta?'})
                       .lower())
@@ -261,14 +286,13 @@ class TestCotizarEnvio(EnviosJuanCase):
             'name': 'Residencial Inventado H20', 'tipo': 'barrio', 'dist': 'Colón', 'corr': 'Barrio Simulado',
             'km': 1.0})
         self.assertTrue(self.env['dcasa.envio.tarifa']._estado_publico()['aprobada'], 'la tarifa sigue aprobada')
-        for argumentos in ({'lugar': 'Residencial Inventado H20'}, {'lugar_id': nuevo.id}):
-            with self.subTest(argumentos=argumentos):
-                datos = self.envio(**argumentos)
-                self.assertEqual(datos['estado'], 'aparte')
-                self.assertEqual(datos['frase_para_el_cliente'],
-                                 'El costo del envío a Residencial Inventado H20 se lo confirma una vendedora.')
-                self.assertIn('pasar_a_vendedora', datos['instruccion'])
-                self.assertNotIn('$', json.dumps(datos))
+        datos = self.envio(lugar='Residencial Inventado H20')
+        self.assertEqual(datos['estado'], 'aparte')
+        self.assertEqual(datos['frase_para_el_cliente'],
+                         'El costo del envío a Residencial Inventado H20 se lo confirma una vendedora.')
+        self.assertIn('pasar_a_vendedora', datos['instruccion'])
+        self.assertNotIn('$', json.dumps(datos))
+        self.assertEqual(self.una(lugar_id=nuevo.id)['estado'], 'lugar_no_ofrecido', 'no se le mostró: no vale')
         self.cotizar({'codigo': 'ZZ-SOFA'})
         no = self.sumar(nuevo)
         self.assertEqual((no['sumado'], no['motivo']), (False, 'sin_revisar'))
@@ -336,7 +360,7 @@ class TestAgregarEnvio(EnviosJuanCase):
         self.assertEqual(self.papeles(datos), ((COSTA, 45.0, 0.0, 45.0, True, False, 200.0, None),
                                                cotizacion['total']), 'y el total de la cotización (M1)')
         frase = datos['frase_para_el_cliente']
-        self.assertTrue(frase.startswith(f'Listo, te sumé el envío a la cotización {orden.name}. El envío a Costa '
+        self.assertTrue(frase.startswith(f'Listo, le sumé el envío a la cotización {orden.name}. El envío a Costa '
                                          'Inventada (Santa Prueba, Panamá) cuesta normalmente $45.'), frase)
         self.assertIn(f'El total de la cotización queda en {cotizacion["total_texto"]}.', frase)
         avisos = self.avisos_con_pdf()
@@ -354,7 +378,7 @@ class TestAgregarEnvio(EnviosJuanCase):
         datos = self.sumar(self.costa)
         self.assertTrue(datos['sumado'] and datos['ya_estaba'])
         self.assertTrue(datos['frase_para_el_cliente'].startswith(
-            f'Ese envío ya estaba en tu cotización {orden.name}. El envío a Costa Inventada (Santa Prueba, Panamá) '
+            f'Ese envío ya estaba en su cotización {orden.name}. El envío a Costa Inventada (Santa Prueba, Panamá) '
             "cuesta normalmente $45. Tu cotización ya tiene la promoción de noviembre, así que te regalamos el "
             'envío'), datos['frase_para_el_cliente'])
         self.assertEqual(sorted(orden.order_line.filtered('is_delivery').mapped('price_unit')), [-45.0, 45.0])
@@ -429,7 +453,7 @@ class TestAgregarEnvio(EnviosJuanCase):
         self.assertIn('cotizar_envio', no['instruccion'])
         # El precio que se dio en OTRA conversación no cuenta.
         otra = self.conversacion(nombre='Otra', id_externo='50769990003')
-        self.envio(conv=otra, lugar_id=barato.id)
+        self.envio_a(barato, conv=otra)
         self.assertEqual(self.agregar(barato)['motivo'], 'sin_cotizar_envio')
         # Uno que se cotizó pero no tuvo precio (se cotiza aparte) tampoco.
         lejano = self.env['dcasa.envio.lugar'].search([('name', '=', 'Pueblo Lejano')])
@@ -522,7 +546,9 @@ class TestEnvioPorLaApi(ApiCase):
                                               'argumentos': {'lugar': 'Costa Inventada, calle 3, casa 45'}})
         self.assertEqual(respuesta.status_code, 200)
         resultado = respuesta.json()['resultado']
-        self.assertIn(resultado['estado'], ('precio', 'varios'))
+        self.assertEqual(resultado['estado'], 'confirmar_lugar', 'con conversación, primero «¿El envío es para …?»')
+        self.assertEqual(resultado['frase_para_el_cliente'],
+                         '¿El envío es para Costa Inventada (Santa Prueba, Panamá)?')
         accion = self.env['brian.accion'].sudo().search([('herramienta', '=', 'juan_cotizar_envio')], limit=1)
         self.assertNotIn('casa 45', accion.argumentos)
         self.assertIn('Costa Inventada', json.loads(accion.argumentos)['lugar'])

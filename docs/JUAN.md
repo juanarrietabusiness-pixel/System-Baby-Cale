@@ -295,7 +295,10 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
    normal»). Un lugar «Por revisar», uno cotizado aparte o la tarifa sin aprobar → «te lo confirma una vendedora». La
    guardia del Worker solo deja pasar una cifra o un «gratis» del envío que respalde `cotizar_envio`/`agregar_envio` **en
    ese turno**, con su papel (normal, final, ahorro, mínimo, compra, total) y su lugar, cláusula por cláusula
-   ([ENVIOS.md](ENVIOS.md) › Juan cotiza el envío).
+   ([ENVIOS.md](ENVIOS.md) › Juan cotiza el envío). **Desde el 2026-12-14** el lugar sale de lo que se le mostró y el
+   precio, del «sí» del cliente: con «varios», lo que elige (número, nombre u opción copiada) va con su `lugar_id` o tal
+   cual en `lugar`; antes del precio, `confirmar_lugar` («¿El envío es para …?») y luego `lugar_confirmado=true`; si no
+   es ninguno, `no_es_ninguno=true` y se le pide su ubicación (WhatsApp) o un punto de referencia.
    **La ubicación exacta (2026-11-25, [UBICACION.md](UBICACION.md))**: `cotizar_envio` sin lugar usa el punto guardado
    (y ofrece «¿Se lo llevamos a …, como la vez pasada?»); sin punto devuelve `estado: sin_ubicacion` y Juan pide la
    ubicación según el canal (clip en WhatsApp por QR y Telegram; `enlace_de_ubicacion` en la API oficial —con el botón

@@ -141,7 +141,7 @@ class TestDatosDeTransferencia(EnviosJuanCase):
         self.assertEqual({c['numero'] for c in datos['cotizaciones']}, {primera.name, segunda.name})
         self.assertNotIn('datos', datos)
         self.assertIn('datos_de_transferencia', datos['instruccion'])
-        self.envio(lugar_id=self.costa.id)      # el envío que se le dio se suma solo a la que elige
+        self.envio_a(self.costa)      # el envío que se le dio se suma solo a la que elige
         elegida = self.transferir(cotizacion=segunda.name.lower())
         self.assertEqual((elegida['estado'], elegida['cotizacion']), ('listo', segunda.name))
         self.assertEqual(elegida['total'], round(segunda.amount_total, 2))

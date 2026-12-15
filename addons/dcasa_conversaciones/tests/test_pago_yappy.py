@@ -130,7 +130,7 @@ class TestEnlaceDePago(EnviosJuanCase):
         self.assertEqual(datos['estado'], 'cual_cotizacion')
         self.assertEqual({c['numero'] for c in datos['cotizaciones']}, {primera.name, segunda.name})
         self.assertNotIn('enlace', datos)
-        self.envio(lugar_id=self.costa.id)      # el envío que se le dio se suma solo a la que elige
+        self.envio_a(self.costa)      # el envío que se le dio se suma solo a la que elige
         elegida = self.pagar(cotizacion=primera.name.lower())
         self.assertEqual((elegida['estado'], elegida['cotizacion']), ('listo', primera.name))
         self.assertTrue(primera.order_line.filtered('dcasa_envio_lugar_id'))
