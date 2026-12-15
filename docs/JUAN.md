@@ -749,6 +749,16 @@ precios ni enlaces y la guardia los quita. Brian/MCP (solo Gerencia): `ver_enlac
 `cambiar_recordatorio_de_pago` lo enciende, lo apaga o cambia los minutos (queda en la auditoría de Brian y en el historial
 de los ajustes).
 
+**Los mensajes que el asistente manda solo y sus casillas** (el dueño, 2026-12-11: «No queremos que se mande solo»;
+2026-12-14: encendidas de fábrica; `docs/PLAN_INTERRUPTORES.md`). En *Ajustes de Juan*, junto al recordatorio de pago:
+«Mandar solo el comprobante de pago por WhatsApp» (`comprobante_automatico`, `mensajes_automaticos.py`: apagada, el
+mantenimiento de 5 min no manda el comprobante de las facturas cobradas sin «Pago correcto»; «Pago correcto» y
+`enviar_factura_al_cliente` sí; al volver a encenderla, `dcasa_conversaciones.comprobante_wa_desde` pasa a «ahora» y lo
+pagado mientras tanto no sale de golpe) y, de `dcasa_ubicacion`, «Pedir la ubicación sola al confirmar»
+(`ubicacion_automatica`: apagada, al confirmar no le escribe y queda el pendiente para la vendedora). Brian/MCP (solo
+Gerencia): `ver_mensajes_automaticos` (también el recordatorio de pago y «Volver a pedir») y
+`cambiar_mensajes_automaticos(mensaje, activo)` con `mapa`, `comprobante`, `recordatorio_pago` o `recompra`.
+
 **Cerrar la venta** (Baby Caleb: pedido del jefe del 2026-12-04, puntos 1.1, 1.7, 1.8, 3.3 a 3.6, con las decisiones del dueño
 del 2026-12-08; `cierre_cotizacion.py`, `herramientas_cierre.py` y `herramientas_cierre_envio.py`). Caleb cierra la venta él
 mismo; pasar a una persona es lo último.

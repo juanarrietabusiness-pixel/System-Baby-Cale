@@ -5,7 +5,9 @@ A. **Al comprar, pedirle su punto en el mapa.** Al confirmar una venta que va a 
    no tiene un punto confiable (escrita a mano, buscada sin mover el pin, GPS impreciso o sin punto), UNA vez por venta
    (``dcasa_ubic_pedida_el``): si el asistente puede escribirle ya, le escribe a nombre del asistente con el enlace de
    un solo uso ligado a la venta; si no, una actividad para la vendedora y el botón «📲 Pedir ubicación por WhatsApp»
-   (abre WhatsApp con el mismo texto y un enlace nuevo).
+   (abre WhatsApp con el mismo texto y un enlace nuevo). Con «Pedir la ubicación sola al confirmar» apagada en Ajustes
+   de Juan (``ubicacion_automatica``, encendida de fábrica; el dueño, 2026-12-11 y 2026-12-14), nunca se le escribe:
+   queda siempre la actividad para la vendedora.
 B. **El día de la entrega: «¿hay alguien en casa?».** En el sistema no hay un despacho fiable (la fecha programada de la
    entrega no dice que sale hoy): lo dispara una persona con «🚚 Sale hoy: avisarle» (la venta, la entrega, la acción de
    la lista para varias o Brian). Una vez por venta y por día. Sin punto confiable, el mensaje lleva el enlace del mapa.
@@ -284,6 +286,12 @@ class SaleOrderAvisos(models.Model):
                 destino = orden._dcasa_destino()
                 if not destino or destino._dcasa_ubic_confiable():
                     return
+                if not self.env['dcasa.juan.ajustes'].obtener().ubicacion_automatica:
+                    # Apagada en Ajustes de Juan (el dueño, 2026-12-11: «No queremos que se mande solo»): no se le
+                    # escribe; se la pide una persona, como cuando no hay un chat donde escribirle.
+                    orden.write({'dcasa_ubic_pedida_el': fields.Datetime.now()})
+                    orden._dcasa_actividad_pedir_ubicacion(apagado=True)
+                    return
                 conv, _motivo = orden._dcasa_conversacion_para_avisar()
                 if conv and orden._dcasa_equipo_atendiendo(conv):
                     conv._aviso(self.env._(
@@ -340,8 +348,9 @@ class SaleOrderAvisos(models.Model):
         return {'como': 'whatsapp', 'motivo': motivo,
                 'url_whatsapp': url_whatsapp(numero, orden._dcasa_texto_pedir_ubicacion(url))}
 
-    def _dcasa_actividad_pedir_ubicacion(self, motivo=''):
-        """«📍 Pedirle la ubicación de entrega» para la vendedora (una sola abierta por venta)."""
+    def _dcasa_actividad_pedir_ubicacion(self, motivo='', apagado=False):
+        """«📍 Pedirle la ubicación de entrega» para la vendedora (una sola abierta por venta). ``apagado``: no se le
+        escribió porque «Pedir la ubicación sola al confirmar» está apagada en Ajustes de Juan."""
         self.ensure_one()
         orden = self.sudo()
         tipo = self.env.ref(TIPO_PEDIR_UBICACION, raise_if_not_found=False)
@@ -354,7 +363,10 @@ class SaleOrderAvisos(models.Model):
             return
         nota = self.env._('Va a domicilio y la dirección no tiene su casa marcada en el mapa: el motorizado tendría '
                           'que llamar. Toca «📲 Pedir ubicación por WhatsApp» en la venta y mándale el mensaje.')
-        if motivo:
+        if apagado:
+            nota += ' ' + self.env._('El asistente no se lo pide solo: en Ajustes de Juan está apagado «Pedir la '
+                                     'ubicación sola al confirmar».')
+        elif motivo:
             nota += ' ' + self.env._('El asistente no se lo pudo escribir: %s.', motivo)
         orden.activity_schedule(TIPO_PEDIR_UBICACION, summary=self.env._('📍 Pedirle la ubicación de entrega'),
                                 note=Markup('<p>%s</p>') % escape(nota), user_id=responsable.id)

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Ajustes de Juan: la casilla del mensaje del mapa al confirmar, junto a las de los otros mensajes que el asistente
+         manda solo (el comprobante y el recordatorio de pago). Ver models/ajustes.py. -->
+    <record id="view_dcasa_juan_ajustes_form_ubicacion" model="ir.ui.view">
+        <field name="name">dcasa.juan.ajustes.form.ubicacion</field>
+        <field name="model">dcasa.juan.ajustes</field>
+        <field name="inherit_id" ref="dcasa_conversaciones.view_dcasa_juan_ajustes_form"/>
+        <field name="arch" type="xml">
+            <field name="comprobante_automatico" position="after">
+                <field name="ubicacion_automatica"/>
+            </field>
+        </field>
+    </record>
+</odoo>

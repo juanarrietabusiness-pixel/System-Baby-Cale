@@ -19,7 +19,8 @@ Pedido del dueño de Baby Caleb (2026-11-25), con la idea de Nébula y sus falla
   en ``/entrega/<secreto>/fachada``), «Avisar que llegué» por WhatsApp y la tarjeta «Marcar mi casa» al pagar.
 * **Avisos** (models/avisos.py): al confirmar una venta a domicilio sin la casa en el mapa, el asistente le pide el
   punto por el chat (o queda un pendiente y «📲 Pedir ubicación por WhatsApp»); el día de la entrega, «🚚 Sale hoy:
-  avisarle» (venta, entrega, lista y Brian: ``pedir_ubicacion_al_cliente`` y ``avisar_que_sale_hoy``).
+  avisarle» (venta, entrega, lista y Brian: ``pedir_ubicacion_al_cliente`` y ``avisar_que_sale_hoy``). Lo del chat al
+  confirmar se apaga en Ajustes de Juan, «Pedir la ubicación sola al confirmar» (encendida de fábrica).
 * Claves (opcionales, en Cloudflare): ``GOOGLE_MAPS_CLAVE_NAVEGADOR`` (el mapa) y ``GOOGLE_MAPS_CLAVE_SERVIDOR`` (la
   calle). Sin ellas: GPS, búsqueda en la tabla y dirección escrita siguen funcionando.
 """,
@@ -42,6 +43,7 @@ Pedido del dueño de Baby Caleb (2026-11-25), con la idea de Nébula y sus falla
         'views/casa_views.xml',
         'data/avisos_data.xml',
         'views/avisos_views.xml',
+        'views/ajustes_views.xml',
     ],
     'assets': {
         'web.assets_frontend': [

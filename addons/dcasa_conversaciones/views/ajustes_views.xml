@@ -31,6 +31,7 @@
                                    placeholder="Banco, tipo de cuenta, número y titular (vacío: la coordina una vendedora)"/>
                             <field name="recordatorio_pago_activo"/>
                             <field name="recordatorio_pago_minutos" invisible="not recordatorio_pago_activo"/>
+                            <field name="comprobante_automatico"/>
                         </group>
                         <group string="Dónde contesta">
                             <field name="canal_whatsapp_qr"/>

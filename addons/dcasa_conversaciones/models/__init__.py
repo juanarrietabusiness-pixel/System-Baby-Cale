@@ -53,6 +53,9 @@ from . import preguntas_equipo, herramientas_preguntas
 from . import horario_sitio
 # «Facturar en un toque»: validar el pago de un comprobante desde el aviso, Brian y el MCP (el jefe, 2026-12-04).
 from . import pago_validacion, herramientas_pago_validacion, comprobante_whatsapp
+# Las casillas de los mensajes que el asistente manda solo (el comprobante aquí; el mapa, en dcasa_ubicacion) y sus
+# herramientas de Brian y el MCP (el dueño, 2026-12-11 y 2026-12-14).
+from . import mensajes_automaticos
 # Telegram con botones: el menú fijo de abajo del chat (Lote B, el dueño, 2026-12-09).
 from . import telegram_menu
 # Solo para el entorno de prueba.

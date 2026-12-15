@@ -149,6 +149,9 @@ El dueño: «la gente no lee: íconos y pocas palabras»; «lo que priorizamos e
   venta. Si no puede escribirle, la vendedora (o el responsable por defecto de Ajustes de Juan) recibe el pendiente
   «📍 Pedirle la ubicación de entrega» y en la venta tiene **«📲 Pedir ubicación por WhatsApp»** (WhatsApp con el
   mismo texto). El pendiente se cierra solo cuando la clienta marca un punto confiable. Nunca hace fallar la venta ni el pago.
+  **Se apaga en *Ajustes de Juan › Pedir la ubicación sola al confirmar*** (encendida de fábrica; el dueño, 2026-12-11 y
+  2026-12-14, `docs/PLAN_INTERRUPTORES.md`): apagada, el asistente no le escribe y siempre queda el pendiente. El botón,
+  «Sale hoy» y Brian siguen igual. Por Brian/MCP: `ver_mensajes_automaticos` y `cambiar_mensajes_automaticos(mensaje="mapa")`.
 - **Con la venta ya confirmada**, el «listo» no habla de precio: «✅ ¡Listo! Ya tenemos su casa: Villa Lucre, San
   Miguelito. 🏠 Casa 24. 🛵 Su pedido S00042 irá a esa dirección.» Lo cobrado no se cambia: si la tabla da otro envío
   para esa zona, queda una nota en la venta para que el equipo decida.
