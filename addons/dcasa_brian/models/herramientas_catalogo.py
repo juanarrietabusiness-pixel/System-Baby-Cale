@@ -9,6 +9,10 @@ from .registro import BrianError, herramienta
 INTERNO = ('base.group_user',)
 GERENTE_VENTAS = ('sales_team.group_sale_manager',)
 GERENTE_INVENTARIO = ('stock.group_stock_manager',)
+GERENCIA_O_ADMIN = (('dcasa_base.group_gerencia', 'base.group_system'),)
+MAX_MOTIVO = 300
+# Productos que el sistema usa por su identificador (el flete del envío, el premio del canje de Socios): no se archivan.
+PRODUCTOS_DEL_SISTEMA = ('dcasa_invoice.product_flete', 'dcasa_socios.product_premio_canje')
 PARAM_PRODUCTO = {'type': 'string', 'description': 'Nombre o código del producto, p. ej. «NAT-M» o «pañal talla M».'}
 PARAM_CATEGORIA = {'type': 'string', 'description': 'Categoría, p. ej. «Pañales» o «Toallitas».'}
 CAMPOS_EDITABLES = {'precio': 'list_price', 'nombre': 'name', 'descripcion': 'description_sale',
@@ -420,3 +424,118 @@ class BrianHerramientasCatalogo(models.AbstractModel):
         despues = variante.with_context(location=ubicacion.id).qty_available
         return {'mensaje': f'Existencias de «{variante.display_name}» en {bodega.name}: '
                            f'{c.cantidad(antes)} → {c.cantidad(despues)}.'}
+
+    # ------------------------------------------------------------------
+    # Archivar un producto (pedido del dueño, 2026-12-15: los «KIT …» que se crearon como productos sueltos)
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _b_motivo_de_archivo(self, texto):
+        motivo = ' '.join(str(texto or '').split())
+        if not motivo:
+            raise BrianError('Dime el motivo: queda escrito en la ficha del producto.')
+        return motivo[:MAX_MOTIVO]
+
+    @api.model
+    def _b_producto_para_archivar(self, producto):
+        """La ficha que se archiva, revisada ANTES de la tarjeta y otra vez al confirmar. No se archiva lo que el
+        sistema usa (el producto del envío u otro puesto en la empresa), lo que es pieza de un kit vigente ni lo que
+        tiene existencias: archivado dejaría de verse con unidades en la bodega."""
+        plantilla = self._b_plantilla(producto)
+        variantes = plantilla.with_context(active_test=False).product_variant_ids
+        del_sistema = self.env['product.product']
+        for xmlid in PRODUCTOS_DEL_SISTEMA:
+            del_sistema |= self.env.ref(xmlid, raise_if_not_found=False) or self.env['product.product']
+        empresa = self.env.company.sudo()
+        for nombre, campo in empresa._fields.items():   # un producto puesto en la empresa (si algún módulo lo trae)
+            if campo.type == 'many2one' and campo.comodel_name == 'product.product':
+                del_sistema |= empresa[nombre]
+        anticipo = self.env['ir.config_parameter'].sudo().get_param('sale.default_deposit_product_id')
+        if anticipo and anticipo.isdigit():
+            del_sistema |= self.env['product.product'].browse(int(anticipo))
+        if del_sistema & variantes:
+            raise BrianError(f'«{plantilla.display_name}» lo usa el sistema (envío, canje o anticipo): no se archiva.')
+        if 'delivery.carrier' in self.env and self.env['delivery.carrier'].sudo().with_context(
+                active_test=False).search_count([('product_id', 'in', variantes.ids)]):
+            raise BrianError(f'«{plantilla.display_name}» es el producto de un método de envío: no se archiva.')
+        kits = self.env['dcasa.kit.pieza'].sudo().search([('product_ids', 'in', variantes.ids)]).kit_id
+        if kits:
+            raise BrianError(f'«{plantilla.display_name}» es pieza del kit {", ".join(kits.mapped("name"))}: quítalo '
+                             'del kit (cambiar_kit) o archiva el kit antes.')
+        hay = sum(variantes.mapped('qty_available'))
+        if hay > 0:
+            raise BrianError(f'«{plantilla.display_name}» tiene {c.cantidad(hay)} en existencias: archivado dejaría de '
+                             'verse con unidades en la bodega. Ajusta las existencias a 0 primero o quítalo de la web '
+                             '(publicar_producto_web).')
+        return plantilla
+
+    @api.model
+    def _b_ventas_abiertas_con(self, plantilla):
+        """Lo abierto que lo lleva (no cambia al archivar; sale en la tarjeta para verlo antes del clic)."""
+        variantes = plantilla.with_context(active_test=False).product_variant_ids
+        lineas = self.env['sale.order.line'].sudo().search([('product_id', 'in', variantes.ids),
+                                                            ('order_id.state', 'in', ('draft', 'sent', 'sale'))])
+        cotizaciones = lineas.filtered(lambda ln: ln.order_id.state in ('draft', 'sent')).order_id
+        por_entregar = lineas.filtered(
+            lambda ln: ln.order_id.state == 'sale' and ln.qty_delivered < ln.product_uom_qty).order_id
+        ligado = []
+        if cotizaciones:
+            nombres = ', '.join(cotizaciones[:5].mapped('name'))
+            ligado.append(f'{len(cotizaciones)} cotización(es) abierta(s): {nombres}')
+        if por_entregar:
+            ligado.append(f'{len(por_entregar)} venta(s) por entregar: {", ".join(por_entregar[:5].mapped("name"))}')
+        return ligado
+
+    @herramienta(
+        nombre='archivar_producto',
+        descripcion='Archiva un producto (se deshace en Inventario › Productos › Archivados): deja de salir al buscar, '
+                    'al vender y en la web. No si tiene existencias, si es pieza de un kit o si lo usa el sistema.',
+        parametros={'producto': PARAM_PRODUCTO,
+                    'motivo': {'type': 'string', 'description': 'Por qué se archiva; queda escrito en la ficha.'}},
+        requeridos=['producto', 'motivo'],
+        nivel='sensible', categoria='catalogo', grupos=GERENCIA_O_ADMIN,
+        ejemplos=['archiva el producto «KIT MAMÁ», ahora es un kit armable → motivo=«repetido: ya es un kit»',
+                  'quita del sistema el producto de prueba'],
+    )
+    def _h_archivar_producto(self, producto, motivo):
+        plantilla = self._b_producto_para_archivar(producto)
+        motivo = self._b_motivo_de_archivo(motivo)
+        ligado = self._b_ventas_abiertas_con(plantilla)
+        nombre = plantilla.display_name
+        plantilla.write({'active': False})   # con los permisos de quien confirma; Odoo archiva también sus variantes
+        cuerpo = f'Archivado desde Brian. Motivo: {motivo}'
+        if ligado:
+            cuerpo += f' Tenía abierto: {"; ".join(ligado)}.'
+        plantilla.message_post(body=cuerpo, message_type='comment', subtype_xmlid='mail.mt_note')
+        return {
+            'archivado': nombre, 'motivo': motivo, 'tenia_abierto': ligado or ['nada'],
+            'como_deshacerlo': 'Inventario › Productos › Filtros › Archivados › abrir el producto › Acción › '
+                               'Desarchivar (sus tallas o variantes se desarchivan aparte, en Variantes).',
+        }
+
+
+class BrianPoliticaCatalogo(models.AbstractModel):
+    _inherit = 'brian.politica'
+
+    @api.model
+    def _verificar_archivar_producto(self, argumentos):
+        """Lo que no se puede (existencias, kit, del sistema, sin motivo) se dice antes de la tarjeta, no después."""
+        Herramientas = self.env['brian.herramientas']
+        Herramientas._b_producto_para_archivar(argumentos.get('producto'))
+        Herramientas._b_motivo_de_archivo(argumentos.get('motivo'))
+
+    @api.model
+    def _resumir_archivar_producto(self, argumentos):
+        Herramientas = self.env['brian.herramientas']
+        try:
+            plantilla = Herramientas._b_producto_para_archivar(argumentos.get('producto'))
+        except BrianError:
+            return ''
+        web = 'publicado en la web' if plantilla.sudo().is_published else 'sin publicar en la web'
+        lineas = [f'Archivar el producto «{plantilla.display_name}» ({web}, sin existencias): deja de salir al buscar, '
+                  'al vender y en la web (se deshace en Inventario › Productos › Archivados).']
+        ligado = Herramientas._b_ventas_abiertas_con(plantilla)
+        lineas += ['Lo llevan (no cambian, siguen igual):'] + [f'• {linea}' for linea in ligado] if ligado \
+            else ['Ninguna cotización ni venta abierta lo lleva.']
+        lineas.append(f'• Motivo: {" ".join(str(argumentos.get("motivo") or "").split()) or "—"}')
+        return '\n'.join(lineas)
