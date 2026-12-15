@@ -466,6 +466,14 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   Queda del dueño: si se le manda a la clienta de S00066 su comprobante (INV/2026/00022), que no le llegó
   (`enviar_factura_al_cliente`). Instrucciones del día: [D'CASA](INSTRUCCION_DCASA_2026-12-10.md) (en pausa: la única
   prioridad es Baby Caleb) y [Cloudflare](INSTRUCCION_CLOUDFLARE_2026-12-10.md).
+- **WhatsApp por QR, endurecimiento traído de D'CASA (2026-12-14, en la rama `worktree-agent-acda202c425ef2f51`, SIN
+  subir ni desplegar).** Detalle en `docs/JUAN_PUENTE.md`, apartado I y «Si WhatsApp bloquea el número»: si WhatsApp
+  restringe o cierra la cuenta (402/403/406) el puente se queda quieto («bloqueado»), avisa al momento por Telegram y lo
+  dicen Brian (`estado_del_whatsapp`), Conexiones y `/salud`; esperas con azar que solo vuelven a cero tras 60 s
+  conectado; 440 de 1 a 15 min; plazos en los envíos (45 s texto, 120 s archivo); sin QR cuando nadie mira; comprobar
+  que un primer contacto tenga WhatsApp; un envío espera hasta 15 s a que el contenedor arranque; Juan devuelve los ids
+  reales del QR. Se quedó lo propio: `id_envio` y «dudoso», el corte de 15 min, el «escribiendo…» ágil, los topes. No
+  pide QR al desplegar. La caja sigue `lite`: pasar a `basic` lo decide el dueño.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 

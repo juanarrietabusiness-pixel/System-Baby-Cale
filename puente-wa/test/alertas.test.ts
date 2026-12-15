@@ -66,6 +66,35 @@ describe("evaluarAlerta", () => {
     expect(evaluarAlerta(nunca, "caido", T0, CFG)).toBe(null);
   });
 
+  it("un BLOQUEO se avisa enseguida (sin esperar los minutos, aunque nunca haya conectado), dice que no reintenta y da los pasos", () => {
+    const nunca = { ...diarioNuevo(), sinConexionDesde: T0 };
+    const a = evaluarAlerta(nunca, "esperando-a-una-persona", T0, CFG, { codigo: 403 });
+    expect(a?.tipo).toBe("bloqueo");
+    expect(a?.texto).toContain("código 403");
+    expect(a?.texto).toContain("NO va a reintentar solo");
+    expect(a?.texto).toContain("Si WhatsApp bloquea el número");
+    expect(a?.texto).not.toMatch(/D'CASA|Baby Caleb/);
+  });
+
+  it("el bloqueo no insiste (un aviso y a las 2 h «Sigue igual»), y un aviso de caída anterior no lo tapa", () => {
+    // Antes del bloqueo ya se había avisado una caída: el bloqueo se avisa igual, enseguida.
+    let d = caido(30);
+    const caida = evaluarAlerta(d, "caido", T0, CFG)!;
+    d = { ...d, ...despuesDeAvisar(d, caida, T0) };
+    expect(d.ultimoAvisoTipo).toBe("caida");
+    const b = evaluarAlerta(d, "esperando-a-una-persona", T0 + MIN, CFG, { codigo: 402 })!;
+    expect(b.tipo).toBe("bloqueo");
+    d = { ...d, ...despuesDeAvisar(d, b, T0 + MIN) };
+    expect(d.ultimoAvisoTipo).toBe("bloqueo");
+    expect(evaluarAlerta(d, "esperando-a-una-persona", T0 + 60 * MIN, CFG, { codigo: 402 })).toBe(null);
+    const otra = evaluarAlerta(d, "esperando-a-una-persona", T0 + 121 * MIN, CFG, { codigo: 402 });
+    expect(otra?.texto).toContain("Sigue igual");
+    // Una persona lo resolvió y volvió a conectar: se avisa la recuperación y se olvida el tipo.
+    const r = evaluarAlerta(d, "sano", T0 + 200 * MIN, CFG)!;
+    expect(r.tipo).toBe("recuperado");
+    expect(despuesDeAvisar(d, r, T0 + 200 * MIN).ultimoAvisoTipo).toBe(null);
+  });
+
   it("sin «desde cuándo» no hay nada que medir", () => {
     expect(evaluarAlerta({ ...caido(30), sinConexionDesde: null }, "caido", T0, CFG)).toBe(null);
   });

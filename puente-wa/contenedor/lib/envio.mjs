@@ -24,14 +24,45 @@ import { esperaEntreBurbujas, pausaMedio, pausaPensar, tiempoEscribiendo } from 
  *   azar: () => number,
  *   ultimoEntrante?: { key: any } | null,
  *   alEnviar?: (id: string, contenido: any) => void,
+ *   plazos?: { textoMs: number, medioMs: number, adornoMs?: number },
  *   fallosDeLlaves?: () => number,
  * }} Peticion
+ *
+ * `plazos` (traído de D'CASA, auditoría del 2026-12-03): cuánto puede tardar `sendMessage` con un texto o un archivo, y
+ * cada adorno («leído», «escribiendo…»). Baileys puede quedarse esperando sin fin con el socket enfermo (una consulta de
+ * dispositivos, la subida de un archivo); sin tope, ese envío colgaba la fila entera y a quien lo esperaba (Juan).
  *
  * `fallosDeLlaves`: cuántos lotes de llaves no se pudieron guardar hasta ahora (lib/auth-remoto.mjs). Sirve para el
  * envío DUDOSO (2026-12-10): Baileys cifra, manda el mensaje a WhatsApp y recién DESPUÉS guarda las llaves que usó
  * (todo dentro de una «transacción» de su almacén). Si lo que falla es ese guardado, `sendMessage` lanza con el mensaje
  * ya entregado. Decir «falló» ahí hace que Juan lo reintente y la clienta lo reciba dos, tres, seis veces.
  */
+
+/** Un envío que no terminó dentro de su plazo. */
+class EnvioColgado extends Error {
+  /** @param {number} ms */
+  constructor(ms) {
+    super(`el mensaje no salió en ${Math.round(ms / 1000)} s (la conexión con WhatsApp no responde)`);
+    this.name = "EnvioColgado";
+  }
+}
+
+/**
+ * Una promesa con tope: pasado `ms`, rechaza con `EnvioColgado`. Sin `ms`, la promesa tal cual.
+ * @template T
+ * @param {Promise<T>} promesa @param {number | undefined} ms
+ * @returns {Promise<T>}
+ */
+function conTope(promesa, ms) {
+  if (!ms || ms <= 0) return promesa;
+  promesa.catch(() => {}); // si gana el tope, que su fallo tardío no quede «sin capturar»
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let reloj;
+  const tope = new Promise((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(new EnvioColgado(ms)), ms);
+  });
+  return /** @type {Promise<T>} */ (Promise.race([promesa, tope]).finally(() => clearTimeout(reloj)));
+}
 
 /**
  * Manda todo, en orden. Si algo falla a mitad, devuelve lo que SÍ salió (ids)
@@ -40,7 +71,7 @@ import { esperaEntreBurbujas, pausaMedio, pausaPensar, tiempoEscribiendo } from 
  * (su id): ése NO se debe reintentar.
  *
  * @param {Peticion} p
- * @returns {Promise<{ ok: boolean, ids: string[], enviados: { chunks: number, medios: number }, error?: string, dudoso?: string }>}
+ * @returns {Promise<{ ok: boolean, ids: string[], enviados: { chunks: number, medios: number }, error?: string, colgado?: boolean, dudoso?: string }>}
  */
 export async function enviarSecuencia(p) {
   const { sock, jid, ritmo, dormir, azar } = p;
@@ -63,7 +94,7 @@ export async function enviarSecuencia(p) {
    */
   const sinFallar = async (f) => {
     try {
-      await f();
+      await conTope(Promise.resolve().then(f), p.plazos?.adornoMs);
     } catch {
       /* la presencia nunca bloquea un mensaje */
     }
@@ -105,7 +136,7 @@ export async function enviarSecuencia(p) {
       p.registro.anotar(messageId);
       enVuelo = messageId;
       fallosAntes = p.fallosDeLlaves?.() ?? 0;
-      await sock.sendMessage(jid, contenido, { messageId });
+      await conTope(sock.sendMessage(jid, contenido, { messageId }), item.clase === "texto" ? p.plazos?.textoMs : p.plazos?.medioMs);
       enVuelo = null;
       ids.push(messageId);
       if (item.clase === "texto") enviados.chunks += 1;
@@ -114,8 +145,18 @@ export async function enviarSecuencia(p) {
     }
     return { ok: true, ids, enviados };
   } catch (e) {
-    // Falló el guardado de llaves mientras salía este mensaje: WhatsApp ya lo tiene, casi seguro.
-    const dudoso = enVuelo !== null && (p.fallosDeLlaves?.() ?? 0) > fallosAntes ? enVuelo : null;
-    return { ok: false, ids, enviados, error: e instanceof Error ? e.message : String(e), ...(dudoso ? { dudoso } : {}) };
+    const colgado = e instanceof EnvioColgado;
+    // Falló el guardado de llaves mientras salía este mensaje: WhatsApp ya lo tiene, casi seguro. Y uno que se colgó a
+    // medio salir tampoco se sabe: Baileys guarda las llaves DESPUÉS de mandarlo, y es justo ese guardado lo que se puede
+    // colgar. En D'CASA un colgado se reintenta; aquí no se repite a ciegas (Juan lo trata como dudoso: nunca un duplicado).
+    const dudoso = enVuelo !== null && (colgado || (p.fallosDeLlaves?.() ?? 0) > fallosAntes) ? enVuelo : null;
+    return {
+      ok: false,
+      ids,
+      enviados,
+      error: e instanceof Error ? e.message : String(e),
+      ...(colgado ? { colgado: true } : {}),
+      ...(dudoso ? { dudoso } : {}),
+    };
   }
 }

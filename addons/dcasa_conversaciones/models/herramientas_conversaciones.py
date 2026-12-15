@@ -52,6 +52,7 @@ ESTADOS_DEL_WHATSAPP = {
     'conectado': 'conectado',
     'necesita_qr': 'esperando que alguien escanee el QR (Conversaciones › Conexiones)',
     'desconectado': 'desconectado: se está reconectando solo',
+    'bloqueado': 'bloqueado: WhatsApp restringió o cerró la cuenta; el puente no se reconecta solo',
     'iniciando': 'arrancando',
     'apagado': 'apagado (PUENTE_ACTIVO)',
     'sin_configurar': 'sin configurar: faltan claves en el Worker del puente',
@@ -71,6 +72,14 @@ COMO_LEER_EL_PUENTE = (
     'reintentar_mensajes_apartados. Varias salidas 76 seguidas, el pico de '
     'memoria cerca del tope o salidas 137 son lo que pediría pasar a «basic» (docs/JUAN_PUENTE.md, apartado H). Pasar '
     'a «basic» cuesta más y lo decide el dueño solo si estas cifras lo piden.'
+)
+# Lo que se dice primero cuando WhatsApp cerró o restringió la cuenta (cierres 402, 403 y 406 del puente). Volver a
+# vincular o reiniciar varias veces empeora las cosas: lo decide una persona (docs/JUAN_PUENTE.md, «Si WhatsApp bloquea
+# el número»).
+AVISO_BLOQUEADO = (
+    'WhatsApp restringió o cerró la cuenta del número del puente. El puente se quedó quieto a propósito y no se '
+    'reconecta solo. No lo reinicies ni vuelvas a vincular varias veces: primero abre WhatsApp en el teléfono de ese '
+    'número y mira qué aviso muestra.'
 )
 # Lo que se dice primero cuando el detector del puente pide QR (puente-wa/src/sordera.ts).
 AVISO_SORDO_PIDE_QR = (
@@ -529,6 +538,9 @@ class BrianHerramientasConversaciones(models.AbstractModel):
                 datos['apartados'] = detalle
         if (d.get('lectura') or {}).get('pide_qr') is True:
             datos = {'aviso': AVISO_SORDO_PIDE_QR, **datos}
+        if d.get('estado') == 'bloqueado':
+            # Va primero y manda sobre cualquier otro aviso: es lo único en lo que insistir empeora las cosas.
+            datos = {'aviso': AVISO_BLOQUEADO, **{k: v for k, v in datos.items() if k != 'aviso'}}
         return self._con_boton_de_conexiones(datos)
 
     def _apartados_para_brian(self):

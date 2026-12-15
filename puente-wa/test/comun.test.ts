@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   LATIDO_VENCIDO_MS,
   autorizado,
+  ESPERA_ARRANQUE_ENVIO_MAX_MS,
+  ESPERA_ARRANQUE_ENVIO_MS,
   derivarTokenContenedor,
   latidoVencido,
+  leerEsperaArranqueEnvioMs,
   reinicioPedido,
   tokenEsApto,
   tokenPresentado,
@@ -126,6 +129,22 @@ describe("salud", () => {
     // El progreso no cambia nada si está conectado o esperando a una persona.
     expect(veredictoDeSalud("conectada", { progresoReciente: true })).toBe("sano");
     expect(veredictoDeSalud("esperando-qr", { progresoReciente: true })).toBe("esperando-a-una-persona");
+  });
+
+  it("bloqueada (WhatsApp restringió o cerró la cuenta): esperando a una persona, nunca «caído» (no se reinicia ni reconecta)", () => {
+    expect(veredictoDeSalud("bloqueada")).toBe("esperando-a-una-persona");
+    expect(veredictoDeSalud("bloqueada", { progresoReciente: true })).toBe("esperando-a-una-persona");
+    expect(veredictoDeSalud("bloqueada", { vinculando: false })).toBe("esperando-a-una-persona");
+  });
+
+  it("leerEsperaArranqueEnvioMs: 15 s por defecto, «0» la apaga, con techo, y lo raro vuelve al valor por defecto", () => {
+    expect(ESPERA_ARRANQUE_ENVIO_MS).toBe(15_000);
+    expect(leerEsperaArranqueEnvioMs({})).toBe(ESPERA_ARRANQUE_ENVIO_MS);
+    expect(leerEsperaArranqueEnvioMs({ ESPERA_ARRANQUE_ENVIO_S: "0" })).toBe(0);
+    expect(leerEsperaArranqueEnvioMs({ ESPERA_ARRANQUE_ENVIO_S: "10" })).toBe(10_000);
+    // Más que el techo no: Odoo le da 25 s al Worker de Juan, y la espera tiene que caber.
+    expect(leerEsperaArranqueEnvioMs({ ESPERA_ARRANQUE_ENVIO_S: "999" })).toBe(ESPERA_ARRANQUE_ENVIO_MAX_MS);
+    for (const raro of ["", "abc", "-5", "1.5", "1e3", "1000"]) expect(leerEsperaArranqueEnvioMs({ ESPERA_ARRANQUE_ENVIO_S: raro })).toBe(ESPERA_ARRANQUE_ENVIO_MS);
   });
 
   it("vinculando (sin sesión vinculada o con un QR reciente): esperando a una persona, aunque diga «cerrada»", () => {

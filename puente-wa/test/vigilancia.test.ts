@@ -170,6 +170,14 @@ describe("resumirEstado (lo que ve Juan en /api/estado)", () => {
     });
   });
 
+  it("bloqueado: WhatsApp restringió o cerró la cuenta (no es «necesita QR»: volver a vincular no lo arregla)", () => {
+    expect(resumirEstado({ ...base, conexion: "bloqueada", sinConexionDesde: T0 - 4 * MIN })).toEqual({
+      estado: "bloqueado",
+      conectado: false,
+      desconectadoMin: 4,
+    });
+  });
+
   it("desconectado desde hace N min", () => {
     expect(resumirEstado({ ...base, conexion: "cerrada", sinConexionDesde: T0 - 12 * MIN - 5000 })).toEqual({
       estado: "desconectado",
