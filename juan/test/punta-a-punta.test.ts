@@ -249,16 +249,14 @@ describe("una conversación completa por Telegram", () => {
     expect(alModelo.filter((m) => m.includes("soy Ana")).every((m) => !m.includes("soy Beto"))).toBe(true);
   });
 
-  it("si Claude falla, reintenta con calma y, si sigue fallando, avisa con honestidad y pasa a una vendedora", async () => {
+  it("si Claude falla, reintenta una vez y, si sigue fallando, avisa con honestidad y pasa a una vendedora", async () => {
     const e = escenario();
     claude = () => ({ estado: 500 });
     await e.telegram("Hola");
     await e.vencerRafaga();
-    // Primero reintenta a los 60 s y a los 5 min sin molestar al cliente.
+    // Primero reintenta UNA vez a los 20 s sin molestar al cliente (antes, a 1 y 5 min: el incidente del 2026-12-14).
     expect(e.textosAlCliente().join(" ")).not.toContain(TEXTO_FALLO_TECNICO);
-    await e.pasar(61_000);
-    expect(e.textosAlCliente().join(" ")).not.toContain(TEXTO_FALLO_TECNICO);
-    await e.pasar(301_000);
+    await e.pasar(21_000);
     expect(e.textosAlCliente().join(" ")).toContain(TEXTO_FALLO_TECNICO);
     expect(e.odoo.peticiones.some((p) => p.ruta === "/herramienta" && p.cuerpo.nombre === "pasar_a_vendedora")).toBe(true);
   });

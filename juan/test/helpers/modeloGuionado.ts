@@ -10,7 +10,12 @@ export interface LlamadaGuionada {
 export type PasoDelGuion =
   | { texto: string; entrada?: number; salida?: number; cacheLectura?: number; alGenerar?: () => Promise<void> | void }
   | { llamadas: LlamadaGuionada[]; texto?: string; entrada?: number; salida?: number; alGenerar?: () => Promise<void> | void }
-  | { error: Error };
+  | { error: Error; alGenerar?: () => Promise<void> | void }
+  /**
+   * El proveedor se queda colgado (no contesta nunca): el paso solo termina cuando el motor corta la llamada con su plazo (la señal de
+   * aborto). `alColgar` corre ya colgado: ahí la prueba hace vencer el plazo (`Mundo.vencerPlazo`) con su reloj de mentira.
+   */
+  | { cuelga: true; alColgar?: () => void };
 
 let contador = 0;
 
@@ -29,10 +34,22 @@ export function modeloGuionado(pasos: PasoDelGuion[], id = "claude-haiku-4-5"): 
   const m = new MockLanguageModelV3({
     provider: "anthropic",
     modelId: id,
-    doGenerate: async () => {
+    doGenerate: async (opciones) => {
       const paso = pasos[Math.min(i, pasos.length - 1)];
       i++;
-      if ("error" in paso) throw paso.error;
+      if ("cuelga" in paso) {
+        const senal = opciones.abortSignal;
+        await new Promise<never>((_, rechazar) => {
+          if (senal?.aborted) return rechazar(senal.reason);
+          senal?.addEventListener("abort", () => rechazar(senal.reason ?? new Error("abortado")), { once: true });
+          paso.alColgar?.();
+        });
+      }
+      if ("error" in paso) {
+        await paso.alGenerar?.();
+        throw paso.error;
+      }
+      if (!("texto" in paso) && !("llamadas" in paso)) throw new Error("paso del guion sin contenido");
       // Para simular que algo ocurre MIENTRAS el modelo piensa (una vendedora que escribe, por ejemplo).
       await paso.alGenerar?.();
       const content: Array<{ type: "text"; text: string } | { type: "tool-call"; toolCallId: string; toolName: string; input: string }> = [];

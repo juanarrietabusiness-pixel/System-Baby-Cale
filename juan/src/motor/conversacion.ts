@@ -86,7 +86,30 @@ export function tomaLaConversacion(canal: CanalId | null, tsMensaje: number, ult
 const MENSAJES_PARA_NO_REPETIR_EL_AVISO = 12;
 /** Lo más que un punto de entrega espera en la memoria del objeto a que Odoo lo pueda guardar (Odoo caído, conversación sin registrar). */
 const ESPERA_UBICACION_MS = 10 * 60_000;
-const REINTENTOS_DE_IA = [60_000, 300_000];
+/**
+ * Si la IA falla del todo en un turno (el principal, el respaldo y el último intento), UN reintento a los 20 s y, si vuelve a fallar,
+ * la disculpa honesta y una vendedora (`alFallarLaIA`). Antes eran dos reintentos, a 1 y a 5 min: más de 6 min sin una palabra
+ * (incidente del 2026-12-14, conversación 318: la clienta mandó su dirección a las 18:32 y no hubo respuesta hasta que escribió
+ * «Hola??» a las 18:37, que adelantó el reintento de los 5 min).
+ */
+export const REINTENTOS_DE_IA = [20_000];
+/**
+ * Sin la lista de herramientas (Odoo no contestó): Odoo puede estar despertando (el contenedor tarda en arrancar), así que se le da
+ * más tiempo antes de rendirse: 1 y 5 min, como siempre (docs/JUAN.md › «Arranque cerrado»).
+ */
+const REINTENTOS_SIN_HERRAMIENTAS = [60_000, 300_000];
+/** La respuesta lista que el canal no dejó salir: se reintenta el turno a 1 y a 5 min (docs/JUAN.md › ronda 8). */
+const REINTENTOS_DE_ENVIO = [60_000, 300_000];
+/**
+ * Lo más que espera UN intento con un proveedor de IA (todo el turno con sus herramientas). Sin plazo, una llamada que se queda colgada
+ * frenaba el turno minutos antes de pasar al respaldo, y con él a todo mensaje que la clienta escribiera mientras tanto (el objeto
+ * atiende una alarma a la vez). Meta (Muse Spark) siempre razona y es más lento: más plazo.
+ */
+export const PLAZO_POR_INTENTO_MS: Record<ProveedorIa, number> = { anthropic: 45_000, openai: 45_000, meta: 75_000 };
+/** Lo más que pueden tardar, sumadas, todas las llamadas a la IA de un turno (principal, respaldo, reintento, corrección). */
+export const PLAZO_DEL_TURNO_MS = 100_000;
+/** Con menos de esto por delante no se empieza otro intento: no alcanzaría a contestar. */
+const PLAZO_MINIMO_PARA_INTENTAR_MS = 5_000;
 /** La línea con que un archivo saliente queda en el historial («[Foto enviada: …]», «[Documento enviado: …]»). */
 const etiquetaDeMedio = (m: MedioSaliente) => `[${m.tipo === "documento" ? "Documento enviado" : "Foto enviada"}${m.nombre ? `: ${m.nombre}` : ""}]`;
 
@@ -274,6 +297,21 @@ export function limpiarError(e: unknown): string {
   return t.replace(/(?:sk|LLM|xai|key)[-|_][A-Za-z0-9_\-|]{6,}/gi, "[clave]").replace(/Bearer\s+\S+/gi, "Bearer [clave]").slice(0, 300);
 }
 
+/** El plazo de producción para una llamada a la IA (`DepsMotor.plazo`): un temporizador real que aborta la señal. */
+export function plazoReal(ms: number): { senal: AbortSignal; soltar(): void } {
+  const control = new AbortController();
+  const reloj = setTimeout(() => control.abort(new PlazoDeIaVencido(ms)), ms);
+  return { senal: control.signal, soltar: () => clearTimeout(reloj) };
+}
+
+/** La IA no contestó dentro de su plazo (`PLAZO_POR_INTENTO_MS` / `PLAZO_DEL_TURNO_MS`): se pasa al siguiente proveedor. */
+export class PlazoDeIaVencido extends Error {
+  constructor(ms: number) {
+    super(`la IA no contestó en ${Math.round(ms / 1000)} s`);
+    this.name = "PlazoDeIaVencido";
+  }
+}
+
 /** El motivo de un envío fallido para /salud: sin claves, sin tokens de bots y sin direcciones (las firmadas llevan la firma en la dirección). */
 export function motivoDeEnvio(e: unknown): string {
   return limpiarError(e).replace(/https?:\/\/\S+/gi, "[enlace]").replace(/\b\d{6,}:[A-Za-z0-9_-]{20,}/g, "[clave]");
@@ -323,6 +361,11 @@ export interface DepsMotor {
   proveedoresDisponibles(): ProveedorIa[];
   global: GlobalApi;
   dormir(ms: number): Promise<void>;
+  /**
+   * Un plazo para cortar una llamada a la IA: la señal se aborta al pasar `ms`; `soltar` lo cancela. Sin esto, un temporizador real
+   * (`plazoReal`). Las pruebas lo cambian para que el plazo corra con su reloj de mentira.
+   */
+  plazo?(ms: number): { senal: AbortSignal; soltar(): void };
   uuid(): string;
   bufferMs: number;
   topeDiario?: number;
@@ -1068,6 +1111,10 @@ export class MotorConversacion {
   }
 
   async alarma(): Promise<void> {
+    // Cloudflare nunca corre dos `alarm()` a la vez en un mismo objeto, y una alarma fijada MIENTRAS corre la de ahora (un mensaje que
+    // llega mientras el bot todavía manda sus burbujas) se guarda y suena al terminar. Por si acaso, salir aquí no pierde nada: la
+    // ráfaga sigue anotada en `t_rafaga` y el `finally` de la alarma en curso la vuelve a fijar (`programar`). Lo prueba
+    // test/motor/rafaga-en-vuelo.test.ts.
     if (this.procesando) return;
     this.procesando = true;
     this.odooCaido = false;
@@ -2191,10 +2238,15 @@ export class MotorConversacion {
   /**
    * Prueba los proveedores en el orden del plan (el principal y luego el respaldo). Cada fallo se anota para /salud; si contesta
    * un proveedor que no es el primero, también. Al final, un último intento tras una pausa por si fue un tropiezo pasajero.
+   *
+   * Cada intento tiene su plazo (`PLAZO_POR_INTENTO_MS`) y todos juntos no pasan de `limite` (`PLAZO_DEL_TURNO_MS` desde que empezó el
+   * turno): una llamada colgada ya no deja a la clienta minutos sin respuesta, pasa al respaldo y, si nadie contesta a tiempo, el turno
+   * falla y lo atiende `alFallarLaIA` (un reintento y, si no, la disculpa y una vendedora).
    */
   private async correrConRespaldo(
     plan: SeleccionDeModelo[],
-    entrada: Omit<EntradaDelTurno, "modelo" | "proveedor" | "nivel">,
+    entrada: Omit<EntradaDelTurno, "modelo" | "proveedor" | "nivel" | "abortSignal">,
+    limite = this.deps.ahora() + PLAZO_DEL_TURNO_MS,
   ): Promise<{ salida: SalidaDelTurno; usado: SeleccionDeModelo }> {
     const intentos = [...plan];
     const reintento = plan.find((p) => p.nivel === "rapido");
@@ -2203,18 +2255,29 @@ export class MotorConversacion {
     for (let i = 0; i < intentos.length; i++) {
       const sel = intentos[i];
       if (i === intentos.length - 1 && i > 0 && reintento) await this.deps.dormir(2000);
+      const restante = limite - this.deps.ahora();
+      if (restante < PLAZO_MINIMO_PARA_INTENTAR_MS) {
+        this.log("error", "se acabó el plazo de la IA para este turno: no se intenta otro proveedor");
+        if (i === 0) ultimoError = new PlazoDeIaVencido(PLAZO_DEL_TURNO_MS);
+        break;
+      }
+      const ms = Math.min(PLAZO_POR_INTENTO_MS[sel.proveedor] ?? PLAZO_POR_INTENTO_MS.anthropic, restante);
+      const plazo = (this.deps.plazo ?? plazoReal)(ms);
       try {
-        const salida = await correrTurno({ ...entrada, modelo: this.deps.modelo(sel), proveedor: sel.proveedor, nivel: sel.nivel });
+        const salida = await correrTurno({ ...entrada, modelo: this.deps.modelo(sel), proveedor: sel.proveedor, nivel: sel.nivel, abortSignal: plazo.senal });
         if (sel.proveedor !== plan[0].proveedor) {
           this.log("warn", `contestó el respaldo: ${sel.proveedor}/${sel.modelo}`);
           await this.anotarEnSalud("ia_respaldo", { proveedor: sel.proveedor, modelo: sel.modelo, ts: this.deps.ahora() });
         }
         return { salida, usado: sel };
       } catch (e) {
-        ultimoError = e;
-        const motivo = limpiarError(e);
+        // Si lo cortó el plazo, se dice así (el SDK lo reporta como un «AbortError» sin más).
+        ultimoError = plazo.senal.aborted ? new PlazoDeIaVencido(ms) : e;
+        const motivo = limpiarError(ultimoError);
         this.log("error", `la IA ${sel.proveedor}/${sel.modelo} falló`, motivo);
         await this.anotarEnSalud("ia_fallo", { proveedor: sel.proveedor, modelo: sel.modelo, motivo, ts: this.deps.ahora() });
+      } finally {
+        plazo.soltar();
       }
     }
     throw ultimoError;
@@ -2233,7 +2296,7 @@ export class MotorConversacion {
    * se reescribe o se quita). NO envía nada. La usan el turno normal (`turnoDeIA`) y la respuesta privada a un comentario
    * (`respuestaPrivada`), con las MISMAS herramientas y salvaguardas. `ok: false` = la IA falló o Odoo no dio las herramientas.
    */
-  private async redactar(cfg: Config, pend: FilaMensaje[], ids: number[], op: OpcionesDeRedaccion = {}): Promise<{ ok: true; r: Redaccion } | { ok: false; error: unknown }> {
+  private async redactar(cfg: Config, pend: FilaMensaje[], ids: number[], op: OpcionesDeRedaccion = {}): Promise<{ ok: true; r: Redaccion } | { ok: false; error: unknown; sinHerramientas?: true }> {
     const ahora = this.deps.ahora();
     const textoReciente = pend.map((p) => p.texto.slice(0, MAX_LETRAS_DE_UN_MENSAJE_PARA_EL_MODELO)).join("\n");
     const nivelPedido = elegirNivel({
@@ -2246,7 +2309,7 @@ export class MotorConversacion {
     const [gasto, defs] = await Promise.all([this.gastoSeguro(mes), this.deps.herramientas()]);
     // Sin la lista de herramientas (Odoo no contestó y no hay una anterior) el modelo contestaría de memoria, sin catálogo, precios ni
     // existencias: se prefiere no contestar. Se reintenta con calma y, si Odoo no vuelve, pasa a una vendedora (igual que si fallara la IA).
-    if (defs.length === 0) return { ok: false, error: new Error("Odoo no entregó las herramientas del asistente") };
+    if (defs.length === 0) return { ok: false, error: new Error("Odoo no entregó las herramientas del asistente"), sinHerramientas: true };
     const { nivel, bajo } = aplicarTope(nivelPedido, gasto, cfg.presupuesto_ia_mensual_usd);
     if (bajo) this.log("warn", "tope mensual de IA alcanzado: se usa el modelo económico");
     const plan = planDeIntentos(cfg, nivel, this.deps.proveedoresDisponibles());
@@ -2312,10 +2375,12 @@ export class MotorConversacion {
 
     const usos = new Map<string, { sel: SeleccionDeModelo; uso: Uso }>();
     let usado: SeleccionDeModelo = plan[0];
+    // Un solo plazo para TODAS las pasadas de este turno (la primera, la de «responde ya» y la de corrección): la clienta no espera más.
+    const limite = this.deps.ahora() + PLAZO_DEL_TURNO_MS;
     // `previos`: lo que ya hizo la primera pasada de este turno (issue #24): sin eso, la segunda se queda sin los datos que consultó y
     // vuelve a llamar las herramientas de escritura.
     const correr = async (extra: string, conHerramientas: boolean, previos: ModelMessage[] = []): Promise<SalidaDelTurno> => {
-      const r = await this.correrConRespaldo(plan, { sistemaEstable: estable, sistemaDinamico: dinamicoBase(extra), mensajes: [...mensajes, ...previos], herramientas: conHerramientas ? herramientas : {} });
+      const r = await this.correrConRespaldo(plan, { sistemaEstable: estable, sistemaDinamico: dinamicoBase(extra), mensajes: [...mensajes, ...previos], herramientas: conHerramientas ? herramientas : {} }, limite);
       usado = r.usado;
       const clave = `${r.usado.proveedor}|${r.usado.modelo}`;
       usos.set(clave, { sel: r.usado, uso: sumarUso(usos.get(clave)?.uso ?? USO_VACIO, r.salida.uso) });
@@ -2406,7 +2471,7 @@ export class MotorConversacion {
   private async turnoDeIA(cfg: Config, pend: FilaMensaje[], ids: number[], epoca0: number): Promise<void> {
     const red = await this.redactar(cfg, pend, ids);
     if (!red.ok) {
-      await this.alFallarLaIA(cfg, ids, red.error);
+      await this.alFallarLaIA(cfg, ids, red.error, false, red.sinHerramientas ? REINTENTOS_SIN_HERRAMIENTAS : REINTENTOS_DE_IA);
       return;
     }
     const { registro, modelo } = red.r;
@@ -2467,13 +2532,16 @@ export class MotorConversacion {
     }
   }
 
-  /** La IA falló del todo: se reintenta con calma; si sigue fallando, no se deja al cliente sin respuesta. */
-  private async alFallarLaIA(cfg: Config, ids: number[], e: unknown, definitivo = false): Promise<void> {
+  /**
+   * La IA falló del todo (o Odoo no dio las herramientas): un reintento corto (`REINTENTOS_DE_IA`; con Odoo despertando, los de
+   * `REINTENTOS_SIN_HERRAMIENTAS`) y, si sigue fallando, la disculpa honesta y una vendedora: la clienta nunca se queda en silencio.
+   */
+  private async alFallarLaIA(cfg: Config, ids: number[], e: unknown, definitivo = false, reintentos: readonly number[] = REINTENTOS_DE_IA): Promise<void> {
     const fallos = this.kv.sumar("fallos_ia");
     this.log("error", `la IA falló (${fallos})`, limpiarError(e));
-    if (!definitivo && fallos <= REINTENTOS_DE_IA.length) {
+    if (!definitivo && fallos <= reintentos.length) {
       this.mensajes.marcarPendientes(ids, true);
-      this.kv.poner("t_rafaga", this.deps.ahora() + REINTENTOS_DE_IA[fallos - 1]);
+      this.reprogramarRafaga(this.deps.ahora() + reintentos[fallos - 1]);
       return;
     }
     this.kv.poner("fallos_ia", 0);
@@ -2481,6 +2549,15 @@ export class MotorConversacion {
     this.cola.agregar("herramienta", { nombre: "pasar_a_vendedora", argumentos: { motivo } }, this.deps.ahora());
     await this.responder(cfg, TEXTO_FALLO_TECNICO, [], undefined);
     this.kv.poner("pausa_hasta", this.deps.ahora() + cfg.pausa_por_defecto_minutos * 60_000);
+  }
+
+  /**
+   * El reintento de un turno fallido: a `ts`, salvo que ya haya una ráfaga armada ANTES. Si la clienta escribió mientras el turno
+   * fallaba, su mensaje armó la ráfaga a los 7 s: el reintento no la empuja a 20 s, 1 min o 5 min (se contestan juntos, enseguida).
+   */
+  private reprogramarRafaga(ts: number): void {
+    const armada = this.kv.numero("t_rafaga");
+    this.kv.poner("t_rafaga", armada !== null && armada < ts ? armada : ts);
   }
 
   /**
@@ -2494,9 +2571,9 @@ export class MotorConversacion {
     const dudoso = e instanceof EnvioDudosoError;
     const fallos = this.kv.sumar("fallos_envio");
     this.log("error", `la respuesta estaba lista pero no salió por el canal (${fallos})`, motivoDeEnvio(e));
-    if (!algoSalio && !dudoso && fallos <= REINTENTOS_DE_IA.length) {
+    if (!algoSalio && !dudoso && fallos <= REINTENTOS_DE_ENVIO.length) {
       this.mensajes.marcarPendientes(ids, true);
-      this.kv.poner("t_rafaga", ahora + REINTENTOS_DE_IA[fallos - 1]);
+      this.reprogramarRafaga(ahora + REINTENTOS_DE_ENVIO[fallos - 1]);
       return;
     }
     this.kv.poner("fallos_envio", 0);

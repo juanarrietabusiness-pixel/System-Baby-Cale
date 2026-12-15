@@ -238,18 +238,21 @@ describe("si el proveedor de IA falla, nunca se deja al cliente sin respuesta", 
     expect(m.canal.textos.join("\n")).toContain("Ya estoy aquí.");
   });
 
-  it("si todo falla, reintenta en un minuto y en cinco; el cliente no recibe respuestas repetidas", async () => {
+  it("si todo falla, reintenta una vez a los 20 s; el cliente no recibe respuestas repetidas", async () => {
     const m = crearMundo();
     m.guion([{ error: new Error("caído") }]);
     await m.escribir("hola");
     await m.pasar(16_000);
     expect(m.canal.salidas.length).toBe(0);
-    await m.pasar(60_000);
+    await m.pasar(18_000);
     expect(m.canal.salidas.length).toBe(0);
-    // Vuelve el servicio al tercer intento.
+    // Vuelve el servicio en el reintento (a los 20 s del fallo, no a 1 ni a 5 min).
     m.guion([{ texto: "Perdona la demora." }]);
-    await m.pasar(5 * 60_000);
+    await m.pasar(2_000);
     expect(m.canal.textos.filter((t) => t.includes("Perdona la demora."))).toHaveLength(1);
+    await m.pasar(10 * 60_000);
+    expect(m.canal.textos.filter((t) => t.includes("Perdona la demora."))).toHaveLength(1);
+    expect(m.canal.textos).not.toContain(TEXTO_FALLO_TECNICO);
   });
 
   it("si sigue caído, el cliente recibe una disculpa honesta y se avisa a una vendedora", async () => {
