@@ -2717,3 +2717,17 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   datos de más y el «desde».
 - **Cuidado con el tamaño:** con 8 productos de 8 tallas la búsqueda crece; si pasa de `LIMITE_JSON` (20 000), `acotar`
   parte la lista de productos a la mitad. Por eso la promoción de cada talla va sin su nota en la búsqueda.
+
+## Lo que enseñó la doble respuesta de la conversación 322 (2026-12-15)
+
+- **Síntoma:** la clienta escribió «S» y enseguida «7 libras»; Caleb mandó dos respuestas seguidas.
+- **Causa:** la ráfaga de 7 s ya había cerrado con «S». «7 libras» llegó mientras la IA preparaba la respuesta: quedó
+  pendiente para su propio turno (así se decidió el 2026-12-04 para que no se contestara dos veces lo mismo). Salía la
+  respuesta a «S» y, segundos después, la de «7 libras».
+- **Arreglo:** antes de enviar, si hay algo nuevo de la clienta y el turno no escribió en Odoo, se bota la respuesta y se
+  contesta todo junto, una sola vez seguida. Si el turno escribió (cotización, nota, pase a una persona), se envía:
+  rehacerlo podría repetir lo que hizo.
+- **Para la próxima:** una prueba vieja (`auditoria-ronda8`) fijaba el comportamiento de las dos respuestas; se cambió a
+  un turno que escribe en Odoo, el caso donde todavía salen dos. Antes de cambiar el motor, buscar en `test/` las
+  pruebas que fijan lo de antes (`alGenerar` con `m.escribir`).
+

@@ -925,6 +925,11 @@ Base: ajuste `dcasa_conversaciones.juan_url` o variable `JUAN_URL` (https; `http
   cliente con honestidad y pasa la conversación a una vendedora, igual que si fallara la IA. Una lista vacía nunca se recuerda.
 - **Tope de la ráfaga.** Cada mensaje nuevo reinicia la espera de 7 s (antes 15), pero pasadas 3 esperas (21 s; antes 45 s) desde el primer mensaje de la
   ráfaga se contesta con lo que haya: quien escribe una frase cada 10 s ya no se queda sin respuesta.
+- **Lo que llega mientras el bot piensa (conv. 322, 2026-12-15).** Si la clienta escribe antes de que salga la respuesta
+  y el turno solo consultó (`NO_CAMBIAN_NADA`: las de lectura y la foto), la respuesta se bota sin enviar y lo pendiente
+  se contesta junto en la ráfaga del mensaje nuevo (`debeRehacerElTurno`, bandera `turno_rehecho`: una sola vez seguida).
+  Si el turno escribió en Odoo, sale como antes y el mensaje nuevo tiene su propio turno. Antes salían dos respuestas
+  seguidas («S» y «7 libras»). Pruebas: `test/motor/rafaga-rehecha.test.ts`.
 - Las herramientas **no se reintentan solas** (podrían duplicar una nota u oportunidad). Las que **escriben** en Odoo se ejecutan de a
   una por turno del bot (las consultas siguen corriendo juntas): dos escrituras a la vez sobre la misma conversación chocan en Postgres.
 - `POST /odoo/seguimiento` y `/odoo/enviar` son síncronos: el Worker contesta cuando terminó. Odoo espera hasta 25 s.

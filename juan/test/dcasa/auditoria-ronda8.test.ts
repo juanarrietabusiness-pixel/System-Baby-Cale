@@ -10,20 +10,23 @@ import { crearMundo } from "../helpers/mundo";
 
 describe("el cliente escribe MIENTRAS el bot piensa", () => {
   it("el historial del siguiente turno termina con el cliente y la respuesta anterior queda antes de su segunda pregunta", async () => {
+    // El primer turno escribe en Odoo (una nota), así que su respuesta sale aunque el cliente escribió en medio: un turno que no
+    // cambia nada se bota y se contesta todo junto (test/motor/rafaga-rehecha.test.ts, conversación 322).
     const m = crearMundo();
     const g = m.guion([
       {
-        texto: "Hola, ¿en qué te ayudo?",
+        llamadas: [{ nombre: "anotar_conversacion", args: { nota: "Saludó" } }],
         alGenerar: async () => {
           await m.escribir("¿tienen camas queen?"); // llega mientras el modelo piensa
         },
       },
+      { texto: "Hola, ¿en qué te ayudo?" },
       { texto: "Sí, déjame revisar las camas queen." },
     ]);
     await m.conversar("hola");
     await m.pasar(16_000);
-    expect(g.doGenerateCalls.length).toBe(2);
-    const segundo = g.doGenerateCalls[1].prompt as unknown as { role: string; content: unknown }[];
+    expect(g.doGenerateCalls.length).toBe(3);
+    const segundo = g.doGenerateCalls[2].prompt as unknown as { role: string; content: unknown }[];
     const conversacion = segundo.filter((x) => x.role !== "system");
     const sinRepetir = conversacion.map((x) => x.role).filter((r, i, todos) => r !== todos[i - 1]); // la bienvenida y la respuesta son dos burbujas
     expect(sinRepetir).toEqual(["user", "assistant", "user"]);

@@ -28,7 +28,7 @@ import { Bandeja, Cola, Comentarios, crearEsquema, Fotos, Kv, Medios, Mensajes, 
 import { DESCANSO_POR_REPETIDO_MS, DESCANSO_POR_TOPE_MS, esRepetido, MIRAR_ATRAS, superaTopeDiario, TOPE_DIARIO_POR_DEFECTO } from "./antispam";
 import { partirEnBurbujas } from "./burbujas";
 import { clasePorReglas, clasificarConIa, notaDelTurnoDeComentario, pareceQueja, textoPublico, unSoloMensaje, type ClaseDeComentario } from "./comentarios";
-import { ARMAN_LA_COTIZACION, cifrasDeTexto, consultaPrevia, construirHerramientas, RegistroDelTurno, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
+import { ARMAN_LA_COTIZACION, cifrasDeTexto, consultaPrevia, construirHerramientas, HERRAMIENTAS_DE_LECTURA, RegistroDelTurno, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
 import { consultasComoTexto, correrTurno, elegirNivel, rondasDeHerramientas, type ConsultaDelTurno, type EntradaDelTurno, type SalidaDelTurno } from "./modelo";
 import { planDeIntentos, type FabricaDeModelos, type ProveedorIa, type SeleccionDeModelo } from "./proveedores";
 import { aplicarTope, costoDe, sumarUso, USO_VACIO, type Nivel, type Uso } from "./precios";
@@ -278,6 +278,12 @@ export const BUFFER_SEGUNDOS_POR_DEFECTO = 7;
  * `bufferMs`): con 7 s, 21 s (antes 45 s). Sin el tope, quien escribe una frase cada pocos segundos no recibiría respuesta.
  */
 export const TOPE_DE_RAFAGA_VECES = 3;
+
+/**
+ * Lo que un turno puede haber hecho y aun así botarse sin enviar (`debeRehacerElTurno`): solo mirar (las de lectura) y preparar la
+ * foto, que sale con la respuesta. Un turno que escribió en Odoo (cotización, envío, pasar a una vendedora…) siempre se envía.
+ */
+const NO_CAMBIAN_NADA: ReadonlySet<string> = new Set([...HERRAMIENTAS_DE_LECTURA, "enviar_foto_producto"]);
 const VENTANA_24H_MS = 23 * 3600_000;
 const MARCA_PIN = "••••";
 const CACHE_DE_HERRAMIENTAS_MS = 60_000;
@@ -2486,6 +2492,19 @@ export class MotorConversacion {
     texto = this.sinRepetirElAviso(texto);
     const ahora = this.deps.ahora();
 
+    // ── La clienta siguió escribiendo mientras el bot pensaba («S» y enseguida «7 libras», 2026-12-14): esta respuesta solo
+    // contesta lo primero y el turno siguiente contestaría lo otro: dos respuestas seguidas. Si el turno no cambió nada, se bota
+    // sin enviar y lo pendiente (lo de antes y lo nuevo) se contesta junto, en su ráfaga. Una sola vez seguida: quien no para de
+    // escribir recibe la respuesta del turno siguiente igual.
+    if (this.debeRehacerElTurno(ids, registro)) {
+      this.log("info", "la clienta escribió mientras el bot pensaba: se contesta todo junto en un solo turno");
+      this.kv.poner("turno_rehecho", true);
+      this.mensajes.marcarPendientes(ids, true);
+      if (this.kv.numero("t_rafaga") === null) this.kv.poner("t_rafaga", ahora);
+      return;
+    }
+    this.kv.poner("turno_rehecho", null);
+
     // ── Última puerta: ¿alguien tomó la conversación mientras el bot pensaba? ──
     if (!(await this.puedeEnviar(epoca0, registro.pasoAVendedora))) {
       this.log("info", "una persona tomó la conversación mientras el bot pensaba: no se envía");
@@ -2509,6 +2528,16 @@ export class MotorConversacion {
     }
     this.kv.poner("fallos_envio", 0);
     this.despuesDelTurno(cfg, registro, pend);
+  }
+
+  /**
+   * ¿Llegó algo de la clienta mientras este turno se preparaba (sigue pendiente y no es de los que contesta), el turno no cambió nada
+   * en Odoo y el anterior no se botó ya por lo mismo? Entonces esta respuesta se bota y se contesta todo junto (ver `turnoDeIA`).
+   */
+  private debeRehacerElTurno(ids: readonly number[], registro: RegistroDelTurno): boolean {
+    if (this.kv.bandera("turno_rehecho")) return false;
+    if (!registro.llamadas.every((l) => NO_CAMBIAN_NADA.has(l.nombre))) return false;
+    return this.mensajes.pendientes().some((f) => f.rol === "cliente" && !ids.includes(f.id));
   }
 
   /** Lo que queda de un turno que SÍ salió: cuántas herramientas usó, los PIN tapados y la pausa si pasó a una vendedora. */
