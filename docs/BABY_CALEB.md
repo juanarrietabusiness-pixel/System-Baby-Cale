@@ -527,7 +527,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   guardia frena el precio o la cantidad de otra talla y una talla agotada ofrecida como disponible (`docs/JUAN.md`,
   regla 16). **En producción**: la guardia con Caleb `c729ed94`; los datos por talla con Odoo `a3b5fd53` (CI/CD #114,
   sano el 2026-12-15; `ver_producto` de NAT-XL da $45 y caja de 112).
-- **Una sola respuesta si la clienta escribe mientras Caleb piensa (2026-12-15, sin desplegar).** Caleb contestó dos
+- **Una sola respuesta si la clienta escribe mientras Caleb piensa (2026-12-15, EN PRODUCCIÓN: Caleb `743d8a7d`, Desplegar Juan #11).** Caleb contestó dos
   veces a «S» y «7 libras» (conv. 322): el segundo llegó mientras preparaba la respuesta al primero. Ahora, si llega
   algo antes de enviar y el turno solo consultó (no cotizó, no anotó, no pasó a nadie), esa respuesta se bota y se
   contesta todo junto en la ráfaga del mensaje nuevo; una sola vez seguida. Si el turno ya escribió en Odoo, sale
