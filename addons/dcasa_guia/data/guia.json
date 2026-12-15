@@ -4134,6 +4134,28 @@
    ]
   },
   {
+   "id": "juan-mensajes-automaticos",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Apagar o encender los mensajes que el asistente le manda solo a la clienta",
+   "logras": "Decides en Ajustes de Juan si el asistente le escribe solo a la clienta para pedirle su ubicación al confirmar una venta a domicilio y para mandarle su comprobante de pago cuando su factura queda pagada sin «Pago correcto». Los dos vienen encendidos.",
+   "nota": "En Ajustes de Juan: «Pedir la ubicación sola al confirmar» y «Mandar solo el comprobante de pago por WhatsApp», junto a «Recordarle el pago una vez». Con la ubicación apagada, el asistente no le escribe: a la vendedora le queda el pendiente «📍 Pedirle la ubicación de entrega» y el botón «📲 Pedir ubicación por WhatsApp» en la venta. Con el comprobante apagado, «Pago correcto» y Brian lo siguen mandando; al volver a encenderlo, solo sale el de las facturas nuevas. Solo Gerencia lo cambia y cada cambio queda en el historial. También se lo puedes preguntar o pedir a Brian.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
+   },
+   "brian": "¿Qué mensajes le manda solo el asistente a las clientas?",
+   "palabras": [
+    "mensajes automaticos",
+    "mensajes solos",
+    "que no se mande solo",
+    "mensaje del mapa",
+    "pedir ubicacion sola",
+    "gracias por su compra",
+    "comprobante automatico",
+    "apagar mensajes del bot"
+   ]
+  },
+  {
    "id": "juan-abrir-chat",
    "categoria": "tienda",
    "grupo": "Conversaciones",
@@ -4404,7 +4426,7 @@
    "grupo": "Envíos",
    "titulo": "Pedirle a la clienta que marque su casa en el mapa para su pedido",
    "logras": "Cuando confirmas una venta a domicilio y la dirección no tiene su casa marcada en el mapa, el asistente se lo pide solo por el chat, con un enlace para marcarla. Si no le puede escribir (no tiene chat, o pasó más de un día desde su último mensaje en WhatsApp oficial, Instagram o Messenger), te queda el pendiente «📍 Pedirle la ubicación de entrega»: abres la venta y tocas «📲 Pedir ubicación por WhatsApp», y se abre WhatsApp con el mensaje y el enlace listos para mandar. Cuando ella marca su casa, el pendiente se cierra solo.",
-   "nota": "Si la clienta marca su casa con la venta ya cobrada, el envío no se cambia: si la tabla da otro precio para esa zona, queda una nota en la venta para que decidan.",
+   "nota": "Si la clienta marca su casa con la venta ya cobrada, el envío no se cambia: si la tabla da otro precio para esa zona, queda una nota en la venta para que decidan. Si prefieres pedírsela ustedes, Gerencia apaga «Pedir la ubicación sola al confirmar» en Ajustes de Juan: el asistente ya no se la pide solo y siempre te queda el pendiente.",
    "destino": {
     "menu": "sale.menu_sale_order"
    },

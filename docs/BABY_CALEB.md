@@ -89,6 +89,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-08 | Subir el lote sin esperar otro «sí» | «Tan pronto tengas todo esto listo, súbelo a staging. Si algo falla, corrígelo y vuelve y súbelo. La meta es llevar esto a producción. Tienes mi sí absoluto y rotundo para que, si todo está sano, lo subas a producción lo antes posible.» Vale para el lote del jefe con lo del 2026-12-08 (código). Los cambios de datos en producción que piden mostrar antes (Ajustes de Juan antes/después, borrar restos de D'CASA con ventas, lo contable) se siguen mostrando |
 | 2026-12-08 | Los tres cuidados del conocimiento, también aquí | «Sí, pásalo también a Baby Caleb y súbelo», tras subirlos en D'CASA (`31f767f7`). Vale solo para ese cambio (código): no toca datos de producción |
 | 2026-12-09 | Meta (píxel y ventas) como en D'CASA | «Empieza a trabajar para que Baby Caleb lo tenga y esté al día y que solo tenga que hacer lo mismo que en D'CASA… Llévalo a producción lo antes posible.» y «yo después en babycaleb le generaré el token, pero tiene que ya estar en producción todo listo». Vale para publicar la parte de Meta de la política de privacidad y subirla. Los interruptores los enciende el dueño; «Ventas de la tienda» se queda apagado (no hay tienda física) |
+| 2026-12-14 | Casillas de los mensajes que Caleb manda solo | El 2026-12-11, tras el enlace del mapa que le llegó a una clienta al darle «Pago correcto»: «No queremos que se mande solo». El 2026-12-14: las casillas «por defecto deben estar activadas». En *Ajustes de Juan*, junto a «Recordarle el pago una vez»: **«Pedir la ubicación sola al confirmar»** (encendida; apagada, Caleb no le escribe y a la vendedora le queda el pendiente «📍 Pedirle la ubicación de entrega») y **«Mandar solo el comprobante de pago por WhatsApp»** (encendida; apagada, el mantenimiento no lo manda y «Pago correcto» sí; al volver a encenderla solo sale el de las facturas nuevas). Solo Gerencia; quedan en el historial. Por Brian/MCP: `ver_mensajes_automaticos` y `cambiar_mensajes_automaticos`. Plan: `docs/PLAN_INTERRUPTORES.md` |
 
 ## Estado
 
@@ -480,7 +481,9 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 0. **Instagram (DMs) por inicio de sesión de Instagram: plan guardado el 2026-12-11, sin aplicar.** Todo en
    `docs/PLAN_INSTAGRAM.md` (fases A Caleb, B MCP, C pasos del dueño). Se implementa solo cuando el dueño lo diga.
    Junto con él, `docs/PLAN_INTERRUPTORES.md` (guardado el mismo día): casillas para apagar el mensaje del mapa al
-   confirmar y el comprobante automático; va en el mismo despliegue largo que la fase B de Instagram.
+   confirmar y el comprobante automático; va en el mismo despliegue largo que la fase B de Instagram. **Programado el
+   2026-12-14, sin desplegar**: las dos casillas vienen encendidas (decisión del dueño de ese día), con sus herramientas
+   de Brian/MCP, la Guía y sus pruebas.
 
 1. **Hecho:** conocimiento por MCP en producción (a988355) y cargadas el 2026-12-07 las 4 entradas aprobadas («Formas
    de pago» la reescribió el dueño ese día); los tres cuidados de D'CASA (2,000 letras, sin cifras de Socios, los agentes

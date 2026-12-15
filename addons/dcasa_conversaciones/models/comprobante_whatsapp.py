@@ -20,6 +20,9 @@ su comprobante. Ahora:
 * Un error al armarlo o dejarlo (el PDF, la base) se reintenta en las vueltas siguientes, hasta ``MAX_INTENTOS``; el
   motivo de verdad queda en la factura y, al rendirse, queda «No se pudo»: una factura rara nunca tapa a las demás.
 * El correo lo sigue mandando ``dcasa_correo`` al pagarse, como siempre.
+* Se apaga en Ajustes de Juan, «Mandar solo el comprobante de pago por WhatsApp» (``comprobante_automatico``, encendida
+  de fábrica; el dueño, 2026-12-11 y 2026-12-14; ver ``mensajes_automaticos.py``): apagada, el mantenimiento no manda
+  nada. «Pago correcto» y Brian lo siguen mandando (los dispara una persona).
 """
 import logging
 from datetime import timedelta
@@ -203,6 +206,10 @@ class AccountMoveComprobanteWa(models.Model):
         """Manda el comprobante de las facturas nuevas ya pagadas que no lo tienen. La primera vez solo anota desde
         cuándo (nunca le escribe por facturas de antes). La espera cuenta desde el último pago. Cada una en su
         savepoint: una rara no frena a las demás, y un error se reintenta hasta ``MAX_INTENTOS`` veces."""
+        if not self.env['dcasa.juan.ajustes'].obtener().comprobante_automatico:
+            # Apagado en Ajustes de Juan: no sale solo. Al volver a encenderlo, cuenta desde ese momento
+            # (``CLAVE_DESDE``, en mensajes_automaticos.py): lo pagado mientras estuvo apagado no sale de golpe.
+            return 0
         Param = self.env['ir.config_parameter'].sudo()
         ahora = fields.Datetime.now()
         desde = Param.get_param(CLAVE_DESDE)
@@ -249,6 +256,9 @@ class BrianHerramientasComprobanteWa(models.AbstractModel):
                 texto = f'no se pudo: {factura.sudo().dcasa_comprobante_wa_motivo or "sin motivo anotado"}'
             elif factura.sudo().dcasa_comprobante_wa_motivo:
                 texto = f'todavía no; se reintenta solo: {factura.sudo().dcasa_comprobante_wa_motivo}'
+            elif not self.env['dcasa.juan.ajustes'].obtener().comprobante_automatico:
+                texto = ('todavía no: «Mandar solo el comprobante de pago por WhatsApp» está apagado en Ajustes de '
+                         'Juan (se manda con enviar_factura_al_cliente)')
             else:
                 texto = 'todavía no (sale solo al estar pagada; o se manda con enviar_factura_al_cliente)'
             resumen['comprobante_por_whatsapp'] = texto

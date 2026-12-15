@@ -1089,7 +1089,9 @@ LISTA_BLANCA = {
     ('dcasa_conversaciones', 'dcasa.juan.ajustes', 'unlink'): 'Bloquea: los ajustes no se borran.',
     ('dcasa_conversaciones', 'dcasa.juan.ajustes', 'write'):
         OVERRIDE + ' Si cambia el horario, solo anota «renovar la tienda» para el borde (models/horario_sitio.py); '
-                   'sin sudo().',
+                   'sin sudo(). Si se vuelve a encender «Mandar solo el comprobante», después del write (que ya exigió '
+                   'el ACL de Gerencia) anota con sudo desde cuándo cuenta el mantenimiento '
+                   '(models/mensajes_automaticos.py).',
     ('dcasa_conversaciones', 'dcasa.juan.ajustes', 'action_abrir'):
         ACCION_VENTANA + ' Comprueba check_access("read") antes.',
     ('dcasa_conversaciones', 'dcasa.juan.ajustes', 'action_probar_conexion'):

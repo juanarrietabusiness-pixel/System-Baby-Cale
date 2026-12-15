@@ -1,7 +1,29 @@
 # Plan: interruptores de los mensajes automáticos (mapa y comprobante)
 
-> Guardado el 2026-12-11, **sin aplicar**. Se implementa solo cuando el dueño lo diga, junto con
-> `docs/PLAN_INSTAGRAM.md`. Auditoría hecha en modo lectura ese día (producción en `0c613cf`).
+> Guardado el 2026-12-11. **Programado el 2026-12-14, sin desplegar** (va en el mismo despliegue largo que la fase B
+> de `docs/PLAN_INSTAGRAM.md`). Auditoría hecha en modo lectura el 2026-12-11 (producción en `0c613cf`).
+>
+> **Cambio del dueño (2026-12-14): las dos casillas vienen ENCENDIDAS** («por defecto deben estar activadas»). Lo de
+> hoy sigue igual hasta que Gerencia apague una. Donde abajo dice que la del mapa viene apagada, manda esto.
+
+## Cómo quedó (2026-12-14)
+
+- **«Pedir la ubicación sola al confirmar»** (`ubicacion_automatica`, `dcasa_ubicacion/models/ajustes.py`, en el
+  formulario con `views/ajustes_views.xml`): encendida de fábrica. Apagada, `_dcasa_pedir_ubicacion_al_confirmar`
+  (`avisos.py`) no le escribe a la clienta: anota `dcasa_ubic_pedida_el` y deja «📍 Pedirle la ubicación de entrega»
+  con la nota «en Ajustes de Juan está apagado…». El botón, «Sale hoy» y `pedir_ubicacion_al_cliente` no cambian.
+- **«Mandar solo el comprobante de pago por WhatsApp»** (`comprobante_automatico`,
+  `dcasa_conversaciones/models/mensajes_automaticos.py`, junto a «Recordarle el pago una vez»): encendida de fábrica.
+  Apagada, `_dcasa_cron_comprobantes_por_whatsapp` devuelve 0 sin mandar nada (y `ver_factura` dice por qué). Al
+  volver a encenderla, `write` mueve `dcasa_conversaciones.comprobante_wa_desde` a «ahora».
+- **Bases que ya existían:** Odoo crea las dos columnas al actualizar y las llena con el valor de fábrica (`True`,
+  `_init_column`); no hace falta subir la versión ni una migración. Lo prueban
+  `test_encendida_de_fabrica_tambien_en_una_base_que_ya_existia` en los dos módulos.
+- **MCP:** `ver_mensajes_automaticos` (lectura) y `cambiar_mensajes_automaticos(mensaje, activo)` (construcción),
+  solo Gerencia como `cambiar_recordatorio_de_pago`. Cubren `mapa`, `comprobante`, `recordatorio_pago` y `recompra`
+  («Volver a pedir», que también sale solo). Anotadas en `docs/BRIAN.md`.
+- **Guía:** `juan-mensajes-automaticos` y una línea más en `envio-pedir-ubicacion-venta`.
+- **Después del despliegue:** revisar en Ajustes de Juan que las dos casillas quedaron encendidas.
 
 ## Por qué
 
@@ -50,8 +72,8 @@ Va en el **mismo** despliegue largo que la Fase B de `docs/PLAN_INSTAGRAM.md` (l
 1. Instagram Fase A (solo Caleb, despliegue corto).
 2. Un solo despliegue largo con Instagram Fase B + estos interruptores: CI completo con staging, `main` por avance rápido,
    Desplegar (Odoo) con `respaldo_previo`, Desplegar Juan si cambió el Worker, revisar `/dcasa/salud`.
-3. Después: revisar en Ajustes de Juan que «Pedir la ubicación sola al confirmar» quedó apagada y el comprobante
-   encendido.
+3. Después: revisar en Ajustes de Juan que «Pedir la ubicación sola al confirmar» y el comprobante quedaron
+   encendidos (cambio del dueño del 2026-12-14).
 
 ## Mientras tanto (sin código)
 
