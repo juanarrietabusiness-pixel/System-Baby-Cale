@@ -488,8 +488,9 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   que un primer contacto tenga WhatsApp; un envío espera hasta 15 s a que el contenedor arranque; Juan devuelve los ids
   reales del QR. Se quedó lo propio: `id_envio` y «dudoso», el corte de 15 min, el «escribiendo…» ágil, los topes. No
   pide QR al desplegar. La caja sigue `lite`: pasar a `basic` lo decide el dueño.
-- **Lote del 2026-12-14 (pedido del dueño: «todo es de vital urgencia… dejar desplegando hoy mismo»).** Nueve piezas
-  hechas por ayudantes en paralelo y unidas en `claude/nifty-keller-k8rcmz`:
+- **Lote del 2026-12-14 (pedido del dueño: «todo es de vital urgencia… dejar desplegando hoy mismo»). EN PRODUCCIÓN el
+  2026-12-15:** Odoo `af016210` (CI/CD #112, sano a las 02:38 UTC), Caleb `c729ed94` (Desplegar Juan #10, ya con la
+  guardia de tallas) y el puente del QR (#6, reconectó solo, sin QR). Nueve piezas hechas por ayudantes en paralelo:
   1. **Interruptores** (mapa al confirmar y comprobante automático), encendidos de fábrica.
   2. **Instagram fases A y B** (`docs/PLAN_INSTAGRAM.md`); la fase C la hace el dueño en Meta.
   3. **Conciliar solo** (nace apagado).
