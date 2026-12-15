@@ -507,8 +507,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      - si no es ninguno, pide el pin de WhatsApp.
 
   Lo que hizo el agente de Chrome ese día («KIT MAMÁ» $60 y «KIT PRIMERA NAVIDAD» $65 como productos nuevos) **no es
-  lo pedido**: tras el despliegue se arman los dos kits con `crear_kit` y esos dos productos se archivan, con el «sí»
-  del dueño.
+  lo pedido**. **Hecho el 2026-12-15, con el «sí» del dueño:** `crear_kit` armó «Kit Primera Navidad» ($65, NAT-RN / NAT-S
+  / NAT-M + DANY-AW600x100, hasta el 24/12) y «Kit Mamá» ($60, MOON-FUL + DANY-AW600x100, sin fecha de fin). Los dos
+  productos de Chrome (sin publicar, sin foto) se archivan a mano en el panel: no hay herramienta de MCP para archivar un
+  producto (falta, por la regla «todo lleva MCP»).
 
   Pasos del dueño tras el despliegue:
   - poner Ember de respaldo y sus precios antes del 16-dic 08:00 (hora del Pacífico); Brian se queda en
