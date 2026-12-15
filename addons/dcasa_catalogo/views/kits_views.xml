@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Kits armables (models/kit.py): Gerencia los crea en Ventas › Productos › Kits. Pensado para el celular: pocas
+         columnas, las piezas como etiquetas y el precio grande. -->
+    <record id="vista_kit_lista" model="ir.ui.view">
+        <field name="name">dcasa.kit.lista</field>
+        <field name="model">dcasa.kit</field>
+        <field name="arch" type="xml">
+            <list string="Kits" decoration-muted="estado != 'vigente'">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="precio_kit" string="Precio"/>
+                <field name="precio_normal" optional="show"/>
+                <field name="ahorro" optional="hide"/>
+                <field name="vigente_hasta" optional="show"/>
+                <field name="estado" widget="badge" decoration-success="estado == 'vigente'"
+                       decoration-warning="estado == 'por_empezar'" decoration-danger="estado == 'vencido'"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="vista_kit_form" model="ir.ui.view">
+        <field name="name">dcasa.kit.form</field>
+        <field name="model">dcasa.kit</field>
+        <field name="arch" type="xml">
+            <form string="Kit">
+                <sheet>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="p. ej. Kit Primera Navidad"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="precio_kit"/>
+                            <field name="precio_normal"/>
+                            <field name="ahorro"/>
+                            <field name="estado" widget="badge"/>
+                        </group>
+                        <group>
+                            <field name="vigente_desde"/>
+                            <field name="vigente_hasta"/>
+                            <field name="active"/>
+                            <field name="nota"/>
+                        </group>
+                    </group>
+                    <separator string="Piezas"/>
+                    <field name="pieza_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="product_ids" widget="many2many_tags"
+                                   options="{'no_create': True}"/>
+                            <field name="cantidad"/>
+                        </list>
+                    </field>
+                    <p class="text-muted">
+                        Cada pieza puede tener varias opciones (por ejemplo las tallas RN, S y M del mismo pañal). El
+                        precio va sin ITBMS y tiene que ser menor que las piezas a precio normal. En la cotización el
+                        kit se arma solo cuando van todas sus piezas: cada pieza sale a su precio normal y debajo
+                        «Descuento Kit …».
+                    </p>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="vista_kit_buscar" model="ir.ui.view">
+        <field name="name">dcasa.kit.buscar</field>
+        <field name="model">dcasa.kit</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="pieza_ids" string="Producto" filter_domain="[('pieza_ids.product_ids', 'ilike', self)]"/>
+                <filter name="archivados" string="Archivados" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="accion_kits" model="ir.actions.act_window">
+        <field name="name">Kits</field>
+        <field name="res_model">dcasa.kit</field>
+        <field name="path">kits</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Crea tu primer kit</p>
+            <p>Junta productos que ya tienes a un precio especial (por ejemplo, pañal + toallitas). No hace falta
+                crear un producto nuevo: la cotización arma el kit sola.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_kits" name="Kits" parent="sale.product_menu_catalog"
+              action="accion_kits" sequence="16" groups="sales_team.group_sale_manager"/>
+</odoo>

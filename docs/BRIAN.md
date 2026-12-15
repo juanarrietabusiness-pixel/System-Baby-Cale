@@ -434,6 +434,10 @@ precio normal. Brian corre como quien le habla (tope de descuento y «solo lo su
 | `cambiar_combo(venta, cama_nueva? / colchon_nuevo?, cama_actual?)` | Cambia la cama o el colchón del combo (con varios combos, `cama_actual` dice cuál); el precio se vuelve a calcular | construcción | Ventas |
 | `poner_precio_en_combo(colchon, precio)` | El precio en combo de un colchón en una medida (sin ITBMS, menor que el normal; 0 lo quita) | construcción | Gerencia |
 | `poner_precio_por_par(producto, precio)` | La promoción «2 por…» de un producto: lo que cuestan 2 juntas, sin ITBMS (menor que 2 sueltas y partible en dos al centavo; 0 la quita). Cada par va a ese precio y una suelta a su precio normal (`docs/CATALOGO.md` › «La promoción por pares») | construcción | Gerencia |
+| `ver_kits(todos?)` | Los kits armables (productos juntos a un precio especial): piezas y opciones, precio del kit, precio normal, ahorro, hasta cuándo y si hay de todo (`docs/CATALOGO.md` › Kits) | lectura | Ventas |
+| `crear_kit(nombre, precio, piezas, hasta?, desde?)` | Crea un kit; `piezas` en una línea: «NAT-RN / NAT-S / NAT-M + DANY-AW600» («/» opciones de una pieza, «+» entre piezas, «2 x COD» = 2 por kit). Precio sin ITBMS, menor que las piezas sueltas | construcción | Gerencia |
+| `cambiar_kit(kit, precio?, hasta?, activo?, piezas?)` | Cambia precio, fecha de fin («sin fin» la quita), piezas, o lo apaga/enciende | construcción | Gerencia |
+| `armar_kit(kit, venta? / cliente?, opciones?, cantidad?)` | Pone las piezas de un kit en una cotización (la talla en `opciones`); el precio del kit sale solo | construcción | Ventas |
 
 `crear_cotizacion` con una cama y un colchón de la misma medida ya da el precio en combo, y el resumen de cualquier
 cotización (`ver_venta`, `crear_cotizacion`…) marca las líneas que van en combo (`combo`: «Combo · ahorras $40.00»).

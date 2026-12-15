@@ -42,3 +42,4 @@ from . import test_agentes_nunca
 from . import test_yappy_y_sin_dcasa
 from . import test_envio_aparte_brian
 from . import test_conciliacion_automatica
+from . import test_kits

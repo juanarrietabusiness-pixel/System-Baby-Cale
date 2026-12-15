@@ -107,6 +107,28 @@ va al precio del par y una caja suelta, a su precio normal. Con la caja a $20.00
   `precio_par_texto` y la nota de la caja suelta) y en la cotización cada línea con su rótulo: no calculan nada.
   **Brian** la dice en `ver_producto` y Gerencia la pone o la quita con `poner_precio_por_par` (también por MCP).
 
+### Kits armables (2026-12-14)
+
+Pedido del dueño: «Kit Primera Navidad» (pañal Nateen de cierre RN, S o M + toallitas Dany Baby) y «Kit Mamá» (fular
+Moon + las mismas toallitas), cada uno a un precio de kit. **Un kit no es un producto** (no tiene foto ni existencias):
+Gerencia lo crea en **Ventas › Productos › Kits** (o Brian: `crear_kit`), con su precio sin ITBMS, sus piezas (cada una
+con las tallas que sirven) y, si quiere, «Desde» y «Hasta» (día de Panamá, inclusive). Reglas en
+`addons/dcasa_catalogo/models/kit.py`:
+
+- **Se arma solo** en la cotización (panel, Brian y Juan) cuando van todas las piezas: cada unidad del kit va en su
+  línea, marcada con el kit, a su parte del precio del kit (el ahorro repartido según los precios normales; los
+  centavos, en la última pieza). **Sin líneas negativas** (la factura electrónica de la DGI no las acepta).
+- Si dos kits comparten una pieza (las toallitas), va el reparto que más le ahorra a la clienta. Las unidades de un kit
+  no van por pares; las que sobran, sí.
+- **En el papel** cada pieza sale a su precio normal y debajo «Descuento Kit …: −$X» (cotización, página del cliente,
+  comprobante y el resumen de Juan).
+- **Tope de la vendedora**: el precio del kit lo autorizó Gerencia; lo que ella rebaje encima sí cuenta.
+- No se toca lo confirmado, bloqueado, facturado ni lo puesto a mano. Un kit vencido o apagado deja de aplicar la
+  próxima vez que cambian las líneas de la cotización (no hay tarea que recorra las cotizaciones viejas).
+- **Juan**: `kits_vigentes` y `kits` en la ficha de `ver_producto`; cotiza con `cotizar` poniendo todas las piezas.
+  `cotizar` ahora entiende las opciones de una letra («S», «M», «talla S»): antes la búsqueda las ignoraba y pedía
+  escoger la talla otra vez (solo se usa cuando la búsqueda de siempre no decide).
+
 ### Qué muestra la web
 
 Desde el 2026-11-24 la web es la de Baby Caleb (`docs/MARCA_BABY_CALEB.md` › «La web pública»): sin las tarjetas de

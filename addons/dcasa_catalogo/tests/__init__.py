@@ -19,3 +19,4 @@ from . import test_ficha_presentacion
 from . import test_promo_par
 from . import test_promo_par_carrito
 from . import test_existencias_variantes
+from . import test_kits

@@ -312,6 +312,20 @@ LISTA_BLANCA = {
         ASISTENTE + ' (product.group_product_manager). Exige Gerencia o administrador y que no haya nada a medias '
                     'ANTES de mover existencias (ajustes de inventario de Gerencia) y archivar; el sudo solo busca '
                     'lo que hay que pasar (precios de proveedor, combos, reglas de tarifa, premios).',
+    # Kits armables (dcasa_catalogo/models/kit.py, 2026-12-14).
+    ('dcasa_catalogo', 'dcasa.kit', 'create'):
+        OVERRIDE + ' Exige _puede_cambiar_precios (Gerencia o administrador) además del ACL; sin sudo().',
+    ('dcasa_catalogo', 'dcasa.kit', 'write'):
+        OVERRIDE + ' Exige _puede_cambiar_precios (Gerencia o administrador) además del ACL; sin sudo().',
+    ('dcasa_catalogo', 'dcasa.kit', 'unlink'):
+        OVERRIDE + ' Exige _puede_cambiar_precios y que el kit no se haya usado en ninguna venta (se archiva); '
+                   'el sudo() solo cuenta esas líneas, no escribe.',
+    ('dcasa_catalogo', 'dcasa.kit.pieza', 'create'):
+        OVERRIDE + ' Exige _puede_cambiar_precios (Gerencia o administrador) además del ACL; sin sudo().',
+    ('dcasa_catalogo', 'dcasa.kit.pieza', 'write'):
+        OVERRIDE + ' Exige _puede_cambiar_precios (Gerencia o administrador) además del ACL; sin sudo().',
+    ('dcasa_catalogo', 'dcasa.kit.pieza', 'unlink'):
+        OVERRIDE + ' Exige _puede_cambiar_precios (Gerencia o administrador) además del ACL; sin sudo().',
     # --- dcasa_contabilidad --------------------------------------------------------------
     ('dcasa_contabilidad', 'dcasa.importar.extracto', 'action_importar'): ASISTENTE + ' (account.group_account_user)',
     ('dcasa_abonos', 'account.move', 'action_dcasa_abono_whatsapp'):
