@@ -15,6 +15,14 @@
   en cero) y su pago con el diario de los ajustes, como esa persona y sin ``sudo`` en la contabilidad.
 * **Una sola vez por venta:** un envío por pagar por venta (índice único; una entrega en dos partes no paga dos
   veces) y la fila se bloquea antes de pagar: dos toques a la vez no duplican nada.
+* **«Pagar solo al motorizado»** (el dueño, 2026-12-14: «que se haga solo cuando se valide, que se pueda apagar»):
+  un interruptor de la empresa, apagado de fábrica. Lo enciende alguien que puede pagar (Gerencia o contabilidad) y
+  queda a su nombre (``dcasa_motorizado_auto_por``, desde ``dcasa_motorizado_auto_desde``). Encendido, al validar la
+  entrega se corre la misma acción sensible ya confirmada, como esa persona y por el canal «sistema» (queda en la
+  bitácora de Brian como hecha), sin tarjetas de Telegram. Si algo falla (esa persona ya no puede pagar, falta el
+  diario, el periodo está cerrado…), llegan las tarjetas de siempre y queda la nota del porqué; la entrega nunca falla.
+  Si la entrega salió antes de «Pago correcto» (la factura aún no existía), lo paga «Pago correcto» al terminar
+  (``_pagar_solo_tras_el_cobro``, lo llama ``dcasa_conversaciones``): se paga con lo que pase de segundo.
 """
 import logging
 
@@ -39,6 +47,12 @@ AYUDA_CUENTA = ('Cuenta de pasivo donde va el envío de cada factura: lo que la 
                 'contadora.')
 AYUDA_MOTORIZADO = 'A nombre de quién sale la factura del proveedor cuando se le paga un envío.'
 AYUDA_DIARIO = 'Banco o efectivo con que se le paga el envío al motorizado.'
+AYUDA_AUTO = ('Encendido, cuando Bodega valida la entrega se le paga solo al motorizado (la factura del proveedor y su '
+              'pago), sin pedir permiso por Telegram, a nombre de quien lo encendió. Si algo falla, llega el aviso de '
+              'siempre por Telegram. Apagado de fábrica.')
+ETIQUETA_AUTO = 'Pagar solo al motorizado al validar la entrega (sin pedir permiso por Telegram)'
+# En el contexto de la acción que corre «Pagar solo» (solo la pone ``_pagar_solo``; el botón la quita).
+CLAVE_AUTO = 'dcasa_motorizado_pago_auto'
 
 
 def puede_pagar(usuario):
@@ -56,6 +70,12 @@ class ResCompanyMotorizado(models.Model):
     dcasa_motorizado_diario_id = fields.Many2one(
         'account.journal', 'Diario con que se le paga', domain=[('type', 'in', TIPOS_DIARIO)], ondelete='restrict',
         help=AYUDA_DIARIO)
+    # «Pagar solo al motorizado» (el dueño, 2026-12-14): apagado de fábrica; lo enciende Gerencia o contabilidad.
+    dcasa_motorizado_auto = fields.Boolean(ETIQUETA_AUTO, default=False, help=AYUDA_AUTO)
+    dcasa_motorizado_auto_por = fields.Many2one(
+        'res.users', 'Pagar solo: lo autorizó', readonly=True, ondelete='set null',
+        help='Quien encendió «Pagar solo al motorizado»: el pago automático se hace a su nombre.')
+    dcasa_motorizado_auto_desde = fields.Datetime('Pagar solo: encendido desde', readonly=True)
 
     @api.constrains('dcasa_envio_cuenta_pasivo_id', 'dcasa_motorizado_diario_id')
     def _dcasa_motorizado_revisar(self):
@@ -102,6 +122,64 @@ class ResCompanyMotorizado(models.Model):
             self.env._('cuenta: %s', empresa.dcasa_envio_cuenta_pasivo_id.display_name or self.env._('vacía')),
             self.env._('motorizado: %s', empresa.dcasa_motorizado_id.display_name or self.env._('vacío')),
             self.env._('diario: %s', empresa.dcasa_motorizado_diario_id.display_name or self.env._('vacío'))))
+
+    # -- «Pagar solo al motorizado» --------------------------------------------------------------------------
+
+    def _dcasa_motorizado_por_que_no_paga_solo(self, usuario):
+        """Por qué ``usuario`` no puede autorizar el pago automático de esta empresa (vacío: sí puede). Es la misma
+        regla que pagar a mano (``puede_pagar``), y además: una persona activa (no un agente de IA) de la empresa."""
+        self.ensure_one()
+        if not usuario:
+            return self.env._('nadie lo autorizó')
+        usuario = usuario.sudo()
+        if not usuario.active:
+            return self.env._('%s ya no está activo', usuario.name)
+        if usuario._brian_es_agente():
+            return self.env._('%s es un agente de IA: lo enciende una persona', usuario.name)
+        if not puede_pagar(usuario):
+            return self.env._('%s ya no es de Gerencia ni de contabilidad', usuario.name)
+        if self not in usuario.company_ids:
+            return self.env._('%(quien)s no es de %(empresa)s', quien=usuario.name, empresa=self.name)
+        return ''
+
+    def _dcasa_motorizado_auto_texto(self):
+        self.ensure_one()
+        empresa = self.sudo()
+        if not empresa.dcasa_motorizado_auto:
+            return self.env._('apagado (al validar la entrega se pide permiso por Telegram)')
+        desde = empresa.dcasa_motorizado_auto_desde
+        desde = fields.Datetime.context_timestamp(self, desde).strftime('%d/%m/%Y %H:%M') if desde else '—'
+        return self.env._('encendido desde %(desde)s, autorizado por %(quien)s', desde=desde,
+                          quien=empresa.dcasa_motorizado_auto_por.name or '—')
+
+    def _dcasa_motorizado_poner_auto(self, encendido):
+        """Enciende o apaga «Pagar solo al motorizado» y deja la nota (antes y ahora) en la ficha de la empresa. Lo
+        hace Gerencia o contabilidad (se comprueba aquí, antes del ``sudo``: escribir en la empresa es de
+        administradores). Al encender queda a nombre de quien lo enciende, que tiene que poder pagar; si ya estaba
+        encendido, no cambia de nombre (para eso: apagar y volver a encender)."""
+        self.ensure_one()
+        usuario = self.env.user
+        if not puede_pagar(usuario):
+            raise AccessError(self.env._('«Pagar solo al motorizado» lo encienden o apagan Gerencia o contabilidad.'))
+        encendido = bool(encendido)
+        empresa = self.sudo()
+        if encendido == empresa.dcasa_motorizado_auto:
+            return self._dcasa_motorizado_auto_texto()
+        if encendido:
+            por_que = self._dcasa_motorizado_por_que_no_paga_solo(usuario)
+            if por_que:
+                raise AccessError(self.env._('No se pudo encender «Pagar solo al motorizado»: %s.', por_que))
+        antes = self._dcasa_motorizado_auto_texto()
+        empresa.write({'dcasa_motorizado_auto': encendido,
+                       'dcasa_motorizado_auto_por': usuario.id if encendido else False,
+                       'dcasa_motorizado_auto_desde': fields.Datetime.now() if encendido else False})
+        despues = self._dcasa_motorizado_auto_texto()
+        self.partner_id.sudo().message_post(
+            body=self.env._('«Pagar solo al motorizado» %(que)s por %(quien)s. Antes: %(antes)s. Ahora: %(ahora)s.',
+                            que=self.env._('encendido') if encendido else self.env._('apagado'), quien=usuario.name,
+                            antes=antes, ahora=despues),
+            subtype_xmlid='mail.mt_note')
+        return despues
 
 
 class SaleOrderLineMotorizado(models.Model):
@@ -163,6 +241,8 @@ class DcasaEnvioMotorizado(models.Model):
     pago_id = fields.Many2one('account.payment', 'Pago', readonly=True, ondelete='restrict')
     pagado_por = fields.Many2one('res.users', 'Lo pagó', readonly=True)
     pagado_el = fields.Datetime('Pagado el', readonly=True)
+    automatico = fields.Boolean('Pagado solo', readonly=True,
+                                help='Se pagó solo al validar la entrega, con «Pagar solo al motorizado» encendido.')
     # Las acciones de Brian que se mandaron por Telegram con «Permitir» (para cerrarlas cuando alguien paga).
     avisos = fields.Json(readonly=True, groups='base.group_system')
 
@@ -205,8 +285,98 @@ class DcasaEnvioMotorizado(models.Model):
             'name': self.env._('Envío de %(venta)s (%(entrega)s)', venta=orden.name, entrega=entrega.name),
             'orden_id': orden.id, 'entrega_id': entrega.id, 'company_id': empresa.id, 'monto': monto})
         if avisar:
-            registro._avisar()
+            registro._pagar_solo_o_avisar()
         return registro
+
+    # ------------------------------------------------------------------
+    # «Pagar solo al motorizado»
+    # ------------------------------------------------------------------
+
+    def _pagar_solo_o_avisar(self):
+        """Encendido «Pagar solo», se paga ya; si no se puede, las tarjetas de siempre y la nota del porqué. Apagado,
+        las tarjetas de siempre. Devuelve si quedó pagado."""
+        self.ensure_one()
+        if self.company_id.sudo().dcasa_motorizado_auto:
+            pagado, por_que = self._pagar_solo()
+            if pagado:
+                return True
+            self._anotar_que_no_se_pago_solo(por_que)
+        self._avisar()
+        return False
+
+    def _pagar_solo(self):
+        """La misma acción sensible que el botón y «Permitir» (``pagar_envio_al_motorizado``), ya confirmada, como
+        quien encendió «Pagar solo» y por el canal «sistema»: queda en la bitácora de Brian y la contabilidad la hace
+        esa persona, sin ``sudo``. En su propio savepoint. Devuelve ``(pagado, por qué no)``; nunca lanza."""
+        self.ensure_one()
+        registro = self.sudo()
+        empresa = registro.company_id
+        usuario = empresa.dcasa_motorizado_auto_por
+        por_que = empresa._dcasa_motorizado_por_que_no_paga_solo(usuario)
+        if por_que:
+            return False, por_que
+        try:
+            with self.env.cr.savepoint():
+                respuesta = self.env['brian.herramientas'].with_user(usuario).with_context(
+                    allowed_company_ids=[empresa.id], **{CLAVE_AUTO: True}).ejecutar(
+                        HERRAMIENTA, {'entrega': registro.entrega_id.name or registro.orden_id.name},
+                        canal='sistema', confirmado=True)
+        except Exception as error:  # noqa: BLE001 — «Pagar solo» nunca tumba la entrega ni «Pago correcto»
+            _logger.warning('Envíos: no se pudo pagar solo el envío de %s.', registro.orden_id.name, exc_info=True)
+            return False, self.env._('error inesperado (%s)', type(error).__name__)
+        if not respuesta.get('ok'):
+            return False, (respuesta.get('error') or self.env._('no se pudo pagar')).rstrip('.')
+        registro.invalidate_recordset()
+        return registro.estado == 'pagado', ''
+
+    def _anotar_que_no_se_pago_solo(self, por_que):
+        """La nota en la venta y en la entrega: por qué no se pagó solo y que queda por pagar. Nunca lanza."""
+        self.ensure_one()
+        registro = self.sudo()
+        nota = self.env._(
+            '🛵 No se le pudo pagar solo el envío al motorizado: %(por_que)s. Queda por pagar: lo confirma una persona '
+            '(«Pagar al motorizado» en Envíos › Pagos al motorizado o «Permitir» en Telegram).', por_que=por_que)
+        try:
+            with self.env.cr.savepoint():
+                registro.orden_id.message_post(body=nota, subtype_xmlid='mail.mt_note')
+                if registro.entrega_id:
+                    registro.entrega_id.message_post(body=nota, subtype_xmlid='mail.mt_note')
+        except Exception:  # noqa: BLE001
+            _logger.warning('Envíos: no se pudo anotar el porqué en %s.', registro.orden_id.name, exc_info=True)
+        return nota
+
+    @api.model
+    def _pagar_solo_tras_el_cobro(self, orden):
+        """Lo llama «Pago correcto» (``dcasa_conversaciones``) al terminar de facturar y cobrar. Si la entrega ya había
+        salido (Bodega despachó antes de validar el pago: al despachar aún no había factura con envío), con «Pagar
+        solo» encendido se prepara el envío por pagar, si falta, y se paga ya: se paga con lo que pase de segundo.
+        Apagado no hace nada, como siempre. Devuelve la línea para el resumen de «Pago correcto» (vacía si nada)."""
+        orden = orden.sudo().exists() if orden else self.env['sale.order']
+        if not orden:
+            return ''
+        empresa = orden.company_id
+        if not empresa.sudo().dcasa_motorizado_auto or empresa._dcasa_motorizado_faltan():
+            return ''
+        registro = self.sudo().search([('orden_id', '=', orden.id)], limit=1)
+        nuevo = False
+        if not registro:
+            salidas = orden.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing' and p.state == 'done')
+            if not salidas:
+                return ''   # lo paga la entrega cuando Bodega la valide
+            registro = self._preparar_de_la_entrega(salidas.sorted('date_done')[-1:], avisar=False)
+            if not registro:
+                return ''
+            nuevo = True
+        if registro.estado == 'pagado':
+            return ''
+        pagado, por_que = registro._pagar_solo()
+        if pagado:
+            return self.env._('• La entrega ya había salido: el envío (%s) se le pagó solo al motorizado.',
+                              moneda(registro.monto))
+        registro._anotar_que_no_se_pago_solo(por_que)
+        if nuevo:
+            registro._avisar()
+        return self.env._('• No se le pudo pagar solo el envío al motorizado (%s): queda por pagar.', por_que)
 
     def _quien_paga_por_telegram(self):
         """Quienes pueden pagar y tienen Telegram vinculado (personas, no agentes de IA)."""
@@ -285,24 +455,27 @@ class DcasaEnvioMotorizado(models.Model):
         pagos = self.env['account.payment.register'].with_company(empresa).with_context(
             active_model='account.move', active_ids=factura.ids).create({
                 'journal_id': diario.id, 'payment_date': hoy, 'amount': factura.amount_residual})._create_payments()
+        automatico = bool(self.env.context.get(CLAVE_AUTO))
         registro.write({'estado': 'pagado', 'factura_id': factura.id, 'pago_id': pagos[:1].id,
-                        'pagado_por': self.env.uid, 'pagado_el': fields.Datetime.now()})
-        self._cerrar_avisos()
+                        'pagado_por': self.env.uid, 'pagado_el': fields.Datetime.now(), 'automatico': automatico})
+        self._cerrar_avisos(todos=automatico)
+        quien = (self.env._('el sistema (automático, autorizado por %s)', self.env.user.name) if automatico
+                 else self.env.user.name)
         nota = self.env._('🛵 Envío pagado al motorizado (%(motorizado)s): %(monto)s por %(diario)s, factura '
                           '%(factura)s. Lo pagó %(quien)s.', motorizado=motorizado.display_name,
-                          monto=moneda(registro.monto), diario=diario.name, factura=factura.name,
-                          quien=self.env.user.name)
+                          monto=moneda(registro.monto), diario=diario.name, factura=factura.name, quien=quien)
         orden.message_post(body=nota, subtype_xmlid='mail.mt_note')
         if registro.entrega_id:
             registro.entrega_id.message_post(body=nota, subtype_xmlid='mail.mt_note')
         return {'repetido': False, 'mensaje': nota, 'factura': factura.name, 'pago': pagos[:1].name,
                 'monto': moneda(registro.monto)}
 
-    def _cerrar_avisos(self):
-        """Las tarjetas «Permitir» que les llegaron a los demás quedan cerradas: ya se pagó."""
+    def _cerrar_avisos(self, todos=False):
+        """Las tarjetas «Permitir» que les llegaron a los demás quedan cerradas: ya se pagó. ``todos`` (lo pagó «Pagar
+        solo»): también la de quien lo autorizó, que nadie tocó."""
         ids = [i for i in (self.sudo().avisos or []) if isinstance(i, int)]
         pendientes = self.env['brian.accion'].sudo().browse(ids).exists().filtered(
-            lambda a: a.estado == 'por_confirmar' and a.create_uid != self.env.user)
+            lambda a: a.estado == 'por_confirmar' and (todos or a.create_uid != self.env.user))
         if pendientes:
             pendientes.marcar('rechazada', error=self.env._('Ya lo pagó %s.', self.env.user.name))
 
@@ -317,7 +490,8 @@ class DcasaEnvioMotorizado(models.Model):
         if not puede_pagar(self.env.user):
             raise AccessError(self.env._('Pagarle al motorizado es contabilidad: lo hacen Gerencia o contabilidad.'))
         self.check_access('read')
-        respuesta = self.env['brian.herramientas'].ejecutar(
+        # A mano: nunca se anota como «automático» (aunque alguien mande la clave en el contexto).
+        respuesta = self.env['brian.herramientas'].with_context(**{CLAVE_AUTO: False}).ejecutar(
             HERRAMIENTA, {'entrega': self.entrega_id.name or self.orden_id.name}, canal='chat', confirmado=True)
         if not respuesta.get('ok'):
             raise UserError(respuesta.get('error') or self.env._('No se pudo pagar.'))
@@ -362,10 +536,19 @@ class DcasaEnvioMotorizadoAjustes(models.TransientModel):
         'account.journal', 'Diario con que se le paga', domain=[('type', 'in', TIPOS_DIARIO)],
         default=lambda self: self.env.company.sudo().dcasa_motorizado_diario_id,
         help=AYUDA_DIARIO)
+    pagar_solo = fields.Boolean(ETIQUETA_AUTO, default=lambda self: self.env.company.sudo().dcasa_motorizado_auto,
+                                help=AYUDA_AUTO)
+    pagar_solo_estado = fields.Char('Ahora', compute='_compute_pagar_solo_estado')
+
+    @api.depends('company_id')
+    def _compute_pagar_solo_estado(self):
+        for asistente in self:
+            asistente.pagar_solo_estado = (asistente.company_id._dcasa_motorizado_auto_texto()
+                                           if asistente.company_id else '')
 
     def action_guardar(self):
-        """Guarda los tres ajustes en la empresa. Exige contabilidad o Gerencia ANTES del ``sudo`` (escribir en la
-        empresa es de administradores) y deja la nota de quién lo cambió en la ficha de la empresa."""
+        """Guarda los tres ajustes y «Pagar solo» en la empresa. Exige contabilidad o Gerencia ANTES del ``sudo``
+        (escribir en la empresa es de administradores) y deja la nota de quién lo cambió en la ficha de la empresa."""
         self.ensure_one()
         if not puede_pagar(self.env.user):
             raise AccessError(self.env._('Los ajustes del motorizado los cambian Gerencia o contabilidad.'))
@@ -373,6 +556,7 @@ class DcasaEnvioMotorizadoAjustes(models.TransientModel):
         if self.company_id != empresa:
             raise AccessError(self.env._('Solo se cambian los ajustes de la empresa en que estás.'))
         empresa._dcasa_motorizado_poner(self.cuenta_id, self.motorizado_id, self.diario_id)
+        empresa._dcasa_motorizado_poner_auto(self.pagar_solo)
         return {'type': 'ir.actions.client', 'tag': 'display_notification', 'params': {
             'type': 'success', 'message': self.env._('Ajustes del motorizado guardados.'), 'sticky': False,
             'next': {'type': 'ir.actions.act_window_close'}}}

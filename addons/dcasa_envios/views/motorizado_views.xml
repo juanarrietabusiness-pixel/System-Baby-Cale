@@ -15,6 +15,7 @@
                        decoration-success="estado == 'pagado'"/>
                 <field name="pagado_por" optional="show"/>
                 <field name="pagado_el" optional="show"/>
+                <field name="automatico" optional="hide"/>
                 <button name="action_pagar" type="object" string="Pagar al motorizado" class="btn-primary"
                         invisible="estado != 'por_pagar'"
                         confirm="Se hace la factura del proveedor al motorizado y su pago con el diario de los ajustes. ¿Lo pago?"/>
@@ -51,6 +52,7 @@
                             <field name="pago_id"/>
                             <field name="pagado_por"/>
                             <field name="pagado_el"/>
+                            <field name="automatico"/>
                         </group>
                     </group>
                     <p class="text-muted">
@@ -105,6 +107,16 @@
                     <field name="motorizado_id" context="{'res_partner_search_mode': 'supplier'}"/>
                     <field name="diario_id" options="{'no_create': True}"/>
                 </group>
+                <separator string="Pagar solo al motorizado"/>
+                <group>
+                    <field name="pagar_solo"/>
+                    <field name="pagar_solo_estado" readonly="1"/>
+                </group>
+                <p class="text-muted">
+                    Encendido, cuando Bodega valida la entrega se hacen solas la factura del proveedor y su pago, sin
+                    pedir permiso por Telegram, a nombre de quien lo encendió. Si algo falla, llega el aviso de siempre
+                    y queda anotado por qué. Si la entrega sale antes de «Pago correcto», se paga al validar el pago.
+                </p>
                 <footer>
                     <button name="action_guardar" type="object" string="Guardar" class="btn-primary"/>
                     <button string="Cancelar" special="cancel" class="btn-secondary"/>
