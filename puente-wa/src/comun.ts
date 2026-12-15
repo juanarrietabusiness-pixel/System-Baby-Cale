@@ -75,6 +75,32 @@ export const VIGILANCIA_S = 30;
  */
 export const LATIDO_VENCIDO_MS = LATIDO_MS * 3;
 
+/**
+ * Cuánto se le espera, como máximo, al contenedor antes de contestarle un 5xx a quien envía (traído de D'CASA, #160): que
+ * Cloudflare le dé una instancia, que abra el puerto y que termine de conectar con WhatsApp. El contenedor se reinicia con
+ * cada despliegue y con cada salida propia (75/76), y mientras tanto Cloudflare puede tardar en darle instancia («There is
+ * no container instance that can be provided to this Durable Object»). Un solo reloj para todo el arranque: o el contenedor
+ * está listo dentro de este margen, o se contesta ya con un 503 claro («seguro no salió»: se puede reintentar). Quince
+ * segundos dejan lo que queda de los 25 que Odoo le da al Worker de Juan (`cliente_worker.py`, TIMEOUT) para mandar el
+ * mensaje (la comprobación de un primer contacto puede tomar hasta 10 s). Se cambia con `ESPERA_ARRANQUE_ENVIO_S`.
+ */
+export const ESPERA_ARRANQUE_ENVIO_MS = 15_000;
+/** Lo máximo que se acepta de `ESPERA_ARRANQUE_ENVIO_S`: por debajo de los 25 s que Odoo le da al Worker de Juan. */
+export const ESPERA_ARRANQUE_ENVIO_MAX_MS = 20_000;
+/** Pausa entre un intento y otro dentro de ese margen (sin instancia, o WhatsApp todavía conectando). */
+export const PAUSA_ARRANQUE_ENVIO_MS = 3_000;
+
+/**
+ * `ESPERA_ARRANQUE_ENVIO_S` (segundos, entero): el margen de arriba. Vacía o rara (texto, decimal, negativa) = el de
+ * fábrica, nunca «sin espera» por accidente; `0` = APAGADA, a propósito: el envío vuelve a como era antes (arrancar, y si
+ * falla, 503 al momento, sin reintentos ni esperar a que WhatsApp termine de conectar). Más de 20 se recorta a 20.
+ */
+export function leerEsperaArranqueEnvioMs(env: { ESPERA_ARRANQUE_ENVIO_S?: unknown }): number {
+  const crudo = typeof env.ESPERA_ARRANQUE_ENVIO_S === "string" ? env.ESPERA_ARRANQUE_ENVIO_S.trim() : "";
+  if (!/^\d{1,3}$/.test(crudo)) return ESPERA_ARRANQUE_ENVIO_MS;
+  return Math.min(Number(crudo) * 1000, ESPERA_ARRANQUE_ENVIO_MAX_MS);
+}
+
 // ── Tokens ─────────────────────────────────────────────────────────────────
 
 /**
@@ -186,7 +212,9 @@ export type Veredicto = "sano" | "esperando-a-una-persona" | "ocupado" | "caido"
  *
  * `esperando-a-una-persona` no es un estado sano, pero TAMPOCO es un fallo que se
  * arregle reiniciando: si nadie ha escaneado el QR, reiniciar solo genera un código
- * nuevo y le tumba al dueño el que está mirando.
+ * nuevo y le tumba al dueño el que está mirando. Entra aquí también `bloqueada` (traído de D'CASA, 2026-12-03):
+ * WhatsApp restringió o cerró la cuenta, y reconectar o reiniciar es insistir contra un bloqueo, lo peor que se puede
+ * hacer; espera a que una persona decida.
  *
  * `ocupado` (caída del 24-nov): no está conectado —o no contestó a tiempo— PERO hay progreso
  * reciente (la sesión escribe llaves de tráfico o se le entregan mensajes a Juan). Está
@@ -197,7 +225,7 @@ export function veredictoDeSalud(
   { progresoReciente = false, vinculando = false }: { progresoReciente?: boolean; vinculando?: boolean } = {},
 ): Veredicto {
   if (conexion === "conectada") return "sano";
-  if (conexion === "esperando-qr" || conexion === "desvinculada") return "esperando-a-una-persona";
+  if (conexion === "esperando-qr" || conexion === "desvinculada" || conexion === "bloqueada") return "esperando-a-una-persona";
   // Vinculando (2026-12-02): sin sesión vinculada, o con un QR mostrado hace menos de 5 min. Entre una tanda de
   // códigos y la siguiente, o mientras se instala lo recién escaneado, el contenedor está «cerrada» o «arrancando»:
   // antes eso era «caido» y, pasados los 10 min de gracia, la vigilancia pedía reconectar o lo destruía… con el QR que

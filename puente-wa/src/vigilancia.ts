@@ -68,6 +68,8 @@ export interface Diario {
   /** Aviso por Telegram: hay uno enviado y todavía no se avisó la recuperación. */
   avisoActivo: boolean;
   ultimoAvisoEn: number | null;
+  /** De qué fue el último aviso («caida», «necesita_qr», «bloqueo»): un bloqueo se avisa aunque ya se hubiera avisado una caída. */
+  ultimoAvisoTipo: string | null;
   /** Las alarmas nuevas (solo pre-keys, sin mensajes, bucle): ver src/alarmas.ts. */
   alarmas: EstadoAlarmas;
   /** La reconexión cuyos mensajes atrasados ya se avisaron (id que da el contenedor). */
@@ -110,6 +112,7 @@ export function diarioNuevo(ahora = new Date()): Diario {
     ultimasMetricas: null,
     avisoActivo: false,
     ultimoAvisoEn: null,
+    ultimoAvisoTipo: null,
     alarmas: alarmasNuevas(),
     atrasadosAvisadosDe: null,
     ultimaPodaAutomaticaEn: null,
@@ -221,7 +224,7 @@ export function aplicarVigilancia(
   return { diario: d, accion: ctx.conectando ? "esperar" : "pedir_reconexion" };
 }
 
-export type EstadoCanal = "apagado" | "iniciando" | "necesita_qr" | "conectado" | "desconectado";
+export type EstadoCanal = "apagado" | "iniciando" | "necesita_qr" | "conectado" | "desconectado" | "bloqueado";
 
 /**
  * El estado que se le muestra al mundo en `/api/estado`:
@@ -231,6 +234,8 @@ export type EstadoCanal = "apagado" | "iniciando" | "necesita_qr" | "conectado" 
  *   necesita_qr   hay que escanear un código (nunca vinculado, o desvinculado desde el teléfono).
  *   desconectado  estuvo vinculado y ahora no hay conexión (se está reintentando).
  *   iniciando     recién encendido, todavía sin respuesta del contenedor.
+ *   bloqueado     WhatsApp restringió o cerró la cuenta (cierres 402, 403, 406): el puente NO reintenta; lo decide una
+ *                 persona («Reiniciar» o «Desvincular»). Traído de D'CASA (auditoría del 2026-12-03).
  */
 export function resumirEstado(i: {
   activo: boolean;
@@ -242,6 +247,7 @@ export function resumirEstado(i: {
   if (!i.activo) return { estado: "apagado", conectado: false, desconectadoMin: null };
   const min = i.sinConexionDesde === null ? null : Math.max(0, Math.floor((i.ahora - i.sinConexionDesde) / 60_000));
   if (i.conexion === "conectada") return { estado: "conectado", conectado: true, desconectadoMin: null };
+  if (i.conexion === "bloqueada") return { estado: "bloqueado", conectado: false, desconectadoMin: min };
   if (i.conexion === "esperando-qr" || i.conexion === "desvinculada") {
     return { estado: "necesita_qr", conectado: false, desconectadoMin: min };
   }

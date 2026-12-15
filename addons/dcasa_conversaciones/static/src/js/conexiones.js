@@ -26,6 +26,8 @@ const NOMBRES_DE_ESTADO_DEL_QR = {
     apagado: "El puente está apagado",
     desvinculada: "El número está desvinculado: preparando un código nuevo…",
     desconectado: "Reconectando…",
+    bloqueado: "WhatsApp restringió o cerró la cuenta: el puente no se reconecta solo. Antes de reiniciar o vincular, mira el aviso en el teléfono",
+    bloqueada: "WhatsApp restringió o cerró la cuenta: el puente no se reconecta solo. Antes de reiniciar o vincular, mira el aviso en el teléfono",
     cerrada: "Reconectando…",
     iniciando: "El puente está arrancando…",
     generando: "Preparando un código nuevo…",

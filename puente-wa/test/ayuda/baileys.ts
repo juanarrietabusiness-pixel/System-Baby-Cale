@@ -54,8 +54,11 @@ export const msgTemporal = (texto: string, b: Base = {}) => envolver(b, { epheme
 
 // ── El socket falso ──────────────────────────────────────────────────────────
 
+/** Unas credenciales de un dispositivo YA vinculado (Baileys pone `me` al emparejar). Sin `me` = sin vincular. */
+export const CREDS_VINCULADAS = JSON.stringify({ registrationId: 777, me: { id: NEGOCIO }, nextPreKeyId: 5, firstUnuploadedPreKeyId: 5 });
+
 export interface Llamada {
-  tipo: "sendMessage" | "sendPresenceUpdate" | "presenceSubscribe" | "readMessages";
+  tipo: "sendMessage" | "sendPresenceUpdate" | "presenceSubscribe" | "readMessages" | "onWhatsApp";
   args: any[];
   /** Instante virtual en ms (acumulado por `dormir`). */
   t: number;
@@ -70,6 +73,12 @@ export class SockFalso {
   loggedOut = false;
   /** Falla el envío número N (1 = el primero). */
   fallarEnElEnvio: number | null = null;
+  /** El envío número N no termina nunca (un socket enfermo). */
+  colgarEnElEnvio: number | null = null;
+  /** Números (E.164) que NO tienen WhatsApp. */
+  sinWhatsApp = new Set<string>();
+  /** Cómo responde `onWhatsApp`: normal, sin lista (`undefined`), lanzando o sin contestar. */
+  modoOnWhatsApp: "normal" | "indefinido" | "falla" | "cuelga" = "normal";
   enviosHechos = 0;
   lids: Record<string, string> = {};
   /** Reloj virtual: lo mueve quien inyecta `dormir`. */
@@ -90,6 +99,7 @@ export class SockFalso {
   async sendMessage(jid: string, contenido: any, opciones: any) {
     this.enviosHechos += 1;
     if (this.fallarEnElEnvio === this.enviosHechos) throw new Error("socket cerrado a medias");
+    if (this.colgarEnElEnvio === this.enviosHechos) return new Promise<never>(() => {});
     this.anotar("sendMessage", [jid, contenido, opciones]);
     // Baileys emite el eco de lo enviado EN EL MISMO TICK en que termina sendMessage.
     queueMicrotask(() =>
@@ -105,6 +115,16 @@ export class SockFalso {
   }
   async presenceSubscribe(...args: any[]) {
     this.anotar("presenceSubscribe", args);
+  }
+  /** Como Baileys: devuelve SOLO los que existen (`[]` si el número no tiene WhatsApp). */
+  async onWhatsApp(...numeros: string[]) {
+    this.anotar("onWhatsApp", numeros);
+    if (this.modoOnWhatsApp === "falla") throw new Error("timed out");
+    if (this.modoOnWhatsApp === "cuelga") return new Promise<never>(() => {});
+    if (this.modoOnWhatsApp === "indefinido") return undefined;
+    return numeros
+      .filter((n) => !this.sinWhatsApp.has(n.replace(/\D/g, "")))
+      .map((n) => ({ jid: `${n.replace(/\D/g, "")}@s.whatsapp.net`, exists: true }));
   }
   async readMessages(...args: any[]) {
     this.anotar("readMessages", args);

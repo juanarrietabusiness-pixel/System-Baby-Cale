@@ -56,6 +56,14 @@ export class ContenedorBase {
   /** Si es true, el siguiente `startAndWaitForPorts` falla (la librería lanza si el puerto no llega a abrir). */
   fallarArranque = false;
   /**
+   * Mensajes de error con los que fallan, uno por uno y en orden, los siguientes `startAndWaitForPorts` (después arranca bien).
+   * Imita las fallas de la librería real, p. ej. «there is no container instance that can be provided to this durable object»
+   * (Cloudflare todavía no le da instancia al Durable Object).
+   */
+  fallosDeArranque: string[] = [];
+  /** Si se pone, el siguiente arranque no termina hasta que esta promesa se cumpla (un arranque lento, en frío). */
+  demoraDeArranque: Promise<void> | null = null;
+  /**
    * Imitar más de cerca a la librería real (2026-12-10, la carrera de la época). Apagado por defecto: las pruebas de
    * siempre no lo necesitan. Encendido:
    *   · `containerFetch` con el contenedor apagado lo ARRANCA (la real llama a `this.startAndWaitForPorts(port, …)`, que
@@ -73,6 +81,13 @@ export class ContenedorBase {
 
   async startAndWaitForPorts(..._args: unknown[]): Promise<void> {
     if (this.fallarArranque) throw new Error("el puerto 8080 no abrió");
+    const falla = this.fallosDeArranque.shift();
+    if (falla !== undefined) throw new Error(falla);
+    if (this.demoraDeArranque && !this.ctx.container.running) {
+      const demora = this.demoraDeArranque;
+      this.demoraDeArranque = null;
+      await demora;
+    }
     if (this.imitarLibreria) {
       if (!this.ctx.container.running) {
         this.#arranqueEnVuelo ??= (async () => {

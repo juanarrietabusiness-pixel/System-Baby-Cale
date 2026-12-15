@@ -143,7 +143,8 @@ const servidor = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://contenedor");
     const cuerpo = req.method === "POST" || req.method === "PUT" ? await leer(req) : "";
-    const r = await nucleo.manejar({ metodo: req.method, ruta: url.pathname, cuerpo });
+    // `x-wa-frio`: lo pone el Durable Object cuando ese envío es un primer contacto (ver nucleo.mjs › enviar).
+    const r = await nucleo.manejar({ metodo: req.method, ruta: url.pathname, cuerpo, frio: req.headers["x-wa-frio"] === "1" });
     responder(r.status, r.cuerpo);
   } catch (e) {
     nucleo.anotarError("http", e);

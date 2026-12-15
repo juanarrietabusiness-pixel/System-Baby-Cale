@@ -479,6 +479,13 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   permisos de quien lo encendió (contabilidad o Gerencia). Por MCP: `ver_conciliacion_automatica` y
   `cambiar_conciliacion_automatica` (sensible). Detalle en `docs/CONTABILIDAD.md`. El cruce inmediato al tocar
   «Pago correcto» no se hizo: lo cubre la vuelta de cada hora (a lo sumo una hora de espera).
+- **WhatsApp por QR, endurecimiento traído de D'CASA (2026-12-14, sin desplegar todavía).** Detalle en `docs/JUAN_PUENTE.md`, apartado I y «Si WhatsApp bloquea el número»: si WhatsApp
+  restringe o cierra la cuenta (402/403/406) el puente se queda quieto («bloqueado»), avisa al momento por Telegram y lo
+  dicen Brian (`estado_del_whatsapp`), Conexiones y `/salud`; esperas con azar que solo vuelven a cero tras 60 s
+  conectado; 440 de 1 a 15 min; plazos en los envíos (45 s texto, 120 s archivo); sin QR cuando nadie mira; comprobar
+  que un primer contacto tenga WhatsApp; un envío espera hasta 15 s a que el contenedor arranque; Juan devuelve los ids
+  reales del QR. Se quedó lo propio: `id_envio` y «dudoso», el corte de 15 min, el «escribiendo…» ágil, los topes. No
+  pide QR al desplegar. La caja sigue `lite`: pasar a `basic` lo decide el dueño.
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 

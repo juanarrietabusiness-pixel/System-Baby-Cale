@@ -948,6 +948,20 @@ class TestEstadoDelWhatsapp(JuanCase):
         self.assertIn('vincular con QR de nuevo', datos['aviso'])
         self.assertTrue(datos['lectura_de_mensajes']['pide_qr'])
 
+    def test_brian_dice_en_palabras_claras_que_whatsapp_bloqueo_la_cuenta(self):
+        bloqueado = dict(SALUD_DEL_PUENTE, estado='bloqueado', conectado=False, desconectado_min=3,
+                         conexion='bloqueada', ultimo_error='cierre 403 (WhatsApp restringió la cuenta)')
+        self.worker.rutas[('GET', '/odoo/whatsapp-estado')] = bloqueado
+        r = self.env['dcasa.juan.panel'].with_user(self.gerente).estado_whatsapp()
+        self.assertEqual((r['estado'], r['conexion'], r['conectado']), ('bloqueado', 'bloqueada', False))
+        datos = self.brian(self.gerente)['datos']
+        self.assertEqual(next(iter(datos)), 'aviso')
+        self.assertIn('no se reconecta solo', datos['aviso'])
+        self.assertIn('No lo reinicies', datos['aviso'])
+        self.assertIn('restringió o cerró la cuenta', datos['whatsapp'])
+        self.assertEqual(datos['minutos_sin_conexion'], 3)
+        self.assertIn('403', datos['ultimo_error'])
+
     def test_brian_dice_como_reintentar_los_apartados_solo_si_hay(self):
         self.worker.rutas[('GET', '/odoo/whatsapp-apartados')] = {'ok': True, 'total': 1, 'apartados': [
             {'id': 7, 'llego_hace_min': 40, 'apartado_hace_min': 20, 'intentos': 5, 'vencido': False,

@@ -149,8 +149,90 @@ const ILEGIBLES_RECORDADOS = 500;
 /** Cómo aparece el puente en «Dispositivos vinculados» del teléfono del negocio (Baby Caleb, 2026-11-24). */
 export const NAVEGADOR_POR_DEFECTO = ["Baby Caleb Panama", "Chrome", "1.0.0"];
 
-/** Códigos de cierre de WhatsApp que importan (DisconnectReason de Baileys). */
-const CIERRE = { loggedOut: 401, timedOut: 408, connectionReplaced: 440, restartRequired: 515 };
+// ── Reconectar sin que WhatsApp lo tome por un robot (traído de D'CASA, auditoría del 2026-12-03) ──────────────────
+//
+// Antes la cuenta de fallas volvía a 0 al ABRIR la conexión, y cada 515 también: una conexión que abre y se cae a los
+// segundos, en ciclo, reintentaba cada 3 s para siempre. Ese patrón (y reintentar contra una cuenta restringida) es
+// justo por lo que WhatsApp bloquea un número. Ahora la cuenta solo vuelve a 0 cuando la conexión DURÓ, cada espera
+// lleva azar, y los cierres que dicen «cuenta restringida» dejan el puente quieto hasta que una persona decida.
+
+/** Una conexión que duró abierta al menos esto fue buena: la próxima caída vuelve a esperar poco. */
+export const ESTABLE_MS = 60_000;
+/** Para olvidar los «otra sesión tomó el número» (440) hace falta bastante más. */
+export const MUY_ESTABLE_MS = 30 * 60_000;
+/** La reconexión que no es una falla (el primer 515 tras vincular, otra tanda de QR pedida). */
+export const RECONEXION_RAPIDA_MS = 1000;
+/** Variación al azar de cada espera (±): un puente que cae en ciclo no late con una firma exacta de máquina. */
+export const AZAR_DE_ESPERA = 0.2;
+/** Cuánto puede tardar en salir UN mensaje (texto / archivo) antes de dar la conexión por enferma. */
+export const PLAZOS_DE_ENVIO = Object.freeze({ textoMs: 45_000, medioMs: 120_000, adornoMs: 10_000 });
+/** Tope para cerrar la sesión en WhatsApp al desvincular: si no contesta, la sesión se borra igual. */
+export const LOGOUT_PLAZO_MS = 5000;
+/** Tope para pedir la foto de perfil (un adorno: pasado esto, «sin foto»). */
+export const FOTO_PLAZO_MS = 8000;
+/** Tope para preguntarle a WhatsApp si un número existe, y cuánto se recuerda la respuesta. */
+export const VERIFICAR_PLAZO_MS = 10_000;
+export const VERIFICADO_VALE_MS = 24 * 60 * 60_000;
+
+/** Códigos de cierre de WhatsApp que importan (DisconnectReason de Baileys y los de «Connection Failure»). */
+const CIERRE = {
+  loggedOut: 401,
+  temporalmenteBloqueado: 402,
+  prohibido: 403,
+  clienteViejo: 405,
+  cuentaCerrada: 406,
+  timedOut: 408,
+  connectionReplaced: 440,
+  restartRequired: 515,
+};
+
+/**
+ * Cierres que NO se arreglan reconectando y que insistir empeora: WhatsApp restringió o cerró la cuenta (402 temporal,
+ * 403 y 406). El puente se queda quieto en «bloqueada» hasta que una persona decida («Reiniciar» o «Desvincular»).
+ */
+const CIERRES_DE_BLOQUEO = new Set([CIERRE.temporalmenteBloqueado, CIERRE.prohibido, CIERRE.cuentaCerrada]);
+
+/** Qué quiere decir cada cierre, en palabras (sale en `ultimoError`, que se ve en /api/estado, el panel y Brian). */
+const EXPLICACION_DEL_CIERRE = /** @type {Record<number, string>} */ ({
+  401: "el teléfono desvinculó este dispositivo",
+  402: "WhatsApp restringió la cuenta por un tiempo",
+  403: "WhatsApp no deja entrar a esta cuenta",
+  405: "WhatsApp pide una versión más nueva del cliente",
+  406: "WhatsApp cerró la cuenta",
+  408: "se perdió la conexión o se acabó el tiempo",
+  428: "la conexión se cerró",
+  440: "otra sesión tomó el número",
+  500: "error de la sesión o del servidor",
+  503: "WhatsApp no está disponible",
+  515: "WhatsApp pidió reiniciar la conexión",
+});
+
+/**
+ * Una promesa con tope de tiempo: si no termina, rechaza. Lo que se colgaba sin tope (cerrar sesión, la foto de perfil,
+ * preguntar si un número existe) colgaba todo lo que venía detrás.
+ * @template T
+ * @param {Promise<T> | T} promesa @param {number} ms @param {string} que
+ * @returns {Promise<T>}
+ */
+export function conPlazo(promesa, ms, que) {
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let reloj;
+  const p = Promise.resolve(promesa);
+  p.catch(() => {}); // si gana el tope, que su fallo tardío no quede «sin capturar»
+  const tope = new Promise((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(new Error(`${que}: no contestó en ${Math.round(ms / 1000)} s`)), ms);
+  });
+  return /** @type {Promise<T>} */ (Promise.race([p, tope]).finally(() => clearTimeout(reloj)));
+}
+
+/**
+ * Cuánto esperar con `n` fallas seguidas: 3 s, 6 s, 12 s… hasta 60 s; si pasan de diez, hasta 5 min.
+ * @param {number} n
+ */
+export function esperaCreciente(n) {
+  const tope = n > 10 ? 5 * 60_000 : 60_000;
+  return Math.min(3000 * 2 ** (n - 1), tope);
+}
 
 /** Cuántos ids de mensajes entrantes se recuerdan para no entregar dos veces el mismo. */
 const VISTOS_MAX = 1000;
@@ -168,6 +250,7 @@ const VISTOS_MAX = 1000;
  *     navegador?: [string, string, string],
  *     vigilanteMs?: number,
  *     graciaIntentoMs?: number,
+ *     verificarFrios?: boolean,
  *   },
  *   dormir?: (ms: number) => Promise<void>,
  *   ceder?: () => Promise<void>,
@@ -189,6 +272,8 @@ export function crearNucleo(deps) {
   const navegador = deps.config?.navegador ?? NAVEGADOR_POR_DEFECTO;
   const vigilanteMs = deps.config?.vigilanteMs ?? VIGILANTE_MS;
   const graciaIntentoMs = deps.config?.graciaIntentoMs ?? GRACIA_INTENTO_MS;
+  /** Antes de escribirle PRIMERO a alguien, comprobar que su número tenga WhatsApp (el Worker lo apaga con VERIFICAR_NUMERO_FRIO=off). */
+  const verificarFrios = deps.config?.verificarFrios !== false;
   const dormir = deps.dormir ?? ((/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)));
   /** Ceder el turno al bucle de eventos entre tandas (deja contestar /estado en medio de una avalancha). */
   const ceder = deps.ceder ?? (() => new Promise((r) => setImmediate(r)));
@@ -246,7 +331,7 @@ export function crearNucleo(deps) {
   // ── Estado observable ────────────────────────────────────────────────────
 
   const estado = {
-    /** arrancando | esperando-qr | conectada | cerrada | desvinculada */
+    /** arrancando | esperando-qr | conectada | cerrada | desvinculada | bloqueada */
     conexion: "arrancando",
     // Desde cuándo lleva en ese estado. El vigilante lo necesita para no pisarle el
     // trabajo a una reconexión que ya está en marcha.
@@ -270,6 +355,15 @@ export function crearNucleo(deps) {
     /** Qué se ignoró y por qué (estados, grupos, historial, ecos…). */
     ignorados: /** @type {Record<string, number>} */ ({}),
     ultimoError: /** @type {string | null} */ (null),
+    /** El código del último cierre de WhatsApp (401, 408, 515…), o null. */
+    ultimoCierre: /** @type {number | null} */ (null),
+    /**
+     * WhatsApp restringió o cerró la cuenta (cierres 402, 403, 406): el puente NO reintenta hasta que una persona decida
+     * («Reiniciar» o «Desvincular»). null = no.
+     */
+    bloqueo: /** @type {null | { codigo: number, desde: string, explicacion: string }} */ (null),
+    /** Primeros contactos que no se enviaron porque el número no tiene WhatsApp. */
+    sinWhatsApp: 0,
     credencialesVenianDeAlmacen: false,
     qrGenerados: 0,
     avisoVersion: /** @type {string | null} */ (null),
@@ -511,7 +605,14 @@ export function crearNucleo(deps) {
   let reconexionProgramada = false;
   /** @type {ReturnType<typeof setTimeout> | null} */
   let temporizadorReconexion = null;
+  /** Fallas seguidas: de aquí sale cuánto espera la siguiente. Solo vuelve a 0 con una conexión que DURÓ (`ESTABLE_MS`). */
   let intentosReconexion = 0;
+  /** «Otra sesión tomó el número» seguidos: cada uno duplica la espera (1, 2, 4, 8 min; tope 15). */
+  let seguidos440 = 0;
+  /** Pedidos de reinicio (515) seguidos sin que la conexión llegue a durar: el primero es rápido, los demás son fallas. */
+  let seguidos515 = 0;
+  /** Desde cuándo está abierta la conexión actual (0 = no lo está). */
+  let abiertaDesde = 0;
   /** Verdadero mientras el arranque inicial siga reintentando por su cuenta. */
   let arrancando = true;
   /** Cuándo se abrió el último socket: cada intento nuevo tiene su margen para conectar antes de que el vigilante lo recicle. */
@@ -542,6 +643,7 @@ export function crearNucleo(deps) {
    * un socket muerto sigue emitiendo eventos que pisan el estado compartido.
    */
   function cerrarAnterior() {
+    abiertaDesde = 0;
     if (!socket) return;
     try {
       socket.ev.removeAllListeners();
@@ -711,9 +813,13 @@ export function crearNucleo(deps) {
 
       if (connection === "open") {
         ponerConexion("conectada");
+        abiertaDesde = Date.now();
         estado.vinculadoComo = enmascarar(s.user?.id ?? "") || null;
         estado.ultimoError = null;
-        intentosReconexion = 0;
+        estado.bloqueo = null;
+        // OJO: `intentosReconexion` NO vuelve a 0 aquí. Una conexión que abre y se cae a los segundos, en ciclo,
+        // reconectaría cada 3 s para siempre: justo el patrón por el que WhatsApp bloquea un número. Vuelve a 0 al
+        // cerrarse, y solo si duró abierta (`ESTABLE_MS`).
         qrActual = null; // ya no sirve, y servirlo sería un riesgo
         // Desde aquí y hasta que WhatsApp diga «eso es todo», entra lo que se acumuló.
         estado.sincronizando = !pendientesEntregados;
@@ -725,28 +831,66 @@ export function crearNucleo(deps) {
         // Sin `instanceof Boom`: Baileys y esta app pueden traer versiones distintas
         // de la librería y el instanceof fallaría en silencio. Se lee el código a pelo.
         const causa = Number(lastDisconnect?.error?.output?.statusCode ?? 0);
+        const llegoAAbrir = abiertaDesde > 0;
+        const duroAbierta = llegoAAbrir ? Date.now() - abiertaDesde : 0;
+        const duroElIntento = Date.now() - intentoDesde;
+        abiertaDesde = 0;
         intentoCerrado = true;
         estado.sincronizando = false;
         // Un QR de un socket cerrado ya no sirve: el teléfono diría «revisa tu conexión».
         qrActual = null;
         const eraTandaDeQr = qrDelSocket > 0 && !registrado();
+        // Solo una conexión que DURÓ borra la cuenta de fallas (ver el comentario en «open»).
+        if (duroAbierta >= ESTABLE_MS) {
+          intentosReconexion = 0;
+          seguidos515 = 0;
+        }
+        if (duroAbierta >= MUY_ESTABLE_MS) seguidos440 = 0;
         ponerConexion("cerrada");
-        estado.ultimoError = `cierre ${causa}`;
+        estado.ultimoCierre = causa;
+        estado.ultimoError = `cierre ${causa}${EXPLICACION_DEL_CIERRE[causa] ? ` (${EXPLICACION_DEL_CIERRE[causa]})` : ""}`;
 
         if (causa === CIERRE.loggedOut) {
           // El teléfono desvinculó el dispositivo. Las credenciales ya no valen, y NO
           // se reconecta: sin sesión, insistir solo genera un QR tras otro.
           log.log("Sesión cerrada desde el teléfono. Se borra la sesión guardada (queda una copia).");
+          // Un intento de emparejar que WhatsApp rechazó enseguida cuenta como falla: el próximo código espera más
+          // (si no, la pantalla que pide el QR cada 2 s armaría un bucle de intentos rechazados).
+          if (!llegoAAbrir && duroElIntento < TANDA_QR_MINIMA_MS) intentosReconexion += 1;
           estadoAuth = null; // lo de memoria es justo lo que hay que olvidar
           await borrarSesionGuardada();
           estado.vinculadoComo = null;
           ponerConexion("desvinculada");
           return;
         }
+        if (CIERRES_DE_BLOQUEO.has(causa)) {
+          // WhatsApp restringió o cerró la cuenta. Insistir es lo peor que se puede hacer: ni un intento más hasta que
+          // una persona lo decida («Reiniciar» o «Desvincular»). La sesión NO se borra.
+          log.error(`WhatsApp no deja entrar (cierre ${causa}). El puente se queda quieto hasta que una persona lo decida.`);
+          cancelarReconexion();
+          cerrarAnterior();
+          estado.bloqueo = { codigo: causa, desde: new Date().toISOString(), explicacion: EXPLICACION_DEL_CIERRE[causa] ?? "" };
+          ponerConexion("bloqueada");
+          return;
+        }
+        if (causa === CIERRE.clienteViejo) versionCacheada = null; // que la próxima conexión la consulte otra vez
         if (eraTandaDeQr && causa !== CIERRE.restartRequired) {
+          // Una tanda normal (los ~160 s de códigos) no es una falla; una que muere enseguida, sí.
+          if (duroElIntento >= TANDA_QR_MINIMA_MS) intentosReconexion = 0;
           finDeTandaDeQr(causa);
           return;
         }
+        if (causa === CIERRE.restartRequired) {
+          // El reinicio que WhatsApp pide tras vincular: es esperado y se atiende enseguida… la primera vez. Si se
+          // repite sin que la conexión llegue a durar, es una falla como cualquier otra (antes: un 515 en bucle cada 1 s).
+          seguidos515 += 1;
+          if (seguidos515 === 1) {
+            intentosReconexion = 0;
+            programarReconexion(causa, { rapida: true });
+            return;
+          }
+        }
+        if (causa === CIERRE.connectionReplaced) seguidos440 += 1;
         programarReconexion(causa);
       }
     });
@@ -767,40 +911,46 @@ export function crearNucleo(deps) {
    * por HTTPS— el error se anotaba y nadie volvía a intentarlo. El `catch` que
    * vuelve a llamar a `programarReconexion` es lo que cierra ese agujero.
    *
-   * `otraTanda`: se acabaron los códigos de una tanda de QR y alguien los está mirando. Se abre otra en 1 s, sin
-   * sumar al retroceso ni contarla como reconexión (no es una caída: la alarma «bucle» no debe sonar mientras alguien
-   * vincula).
+   * `otraTanda`: se acabaron los códigos de una tanda de QR y alguien los está mirando. Se abre otra sin sumar al
+   * retroceso ni contarla como reconexión (no es una caída: la alarma «bucle» no debe sonar mientras alguien vincula).
+   * `rapida`: no es una falla (el primer 515 tras vincular, un código pedido tras desvincular): no suma a la cuenta.
+   * En los dos casos, si la cuenta está en cero espera solo un segundo; si no, lo que diga la cuenta.
    *
    * @param {number} causa
-   * @param {{ otraTanda?: boolean }} [opciones]
+   * @param {{ otraTanda?: boolean, rapida?: boolean }} [opciones]
    */
-  function programarReconexion(causa, { otraTanda = false } = {}) {
+  function programarReconexion(causa, { otraTanda = false, rapida = false } = {}) {
     if (reconexionProgramada) return;
-    if (estado.conexion === "desvinculada") return; // esto necesita una persona
+    // Estos dos estados necesitan a una persona: ningún reintento automático los toca.
+    if (estado.conexion === "desvinculada" || estado.conexion === "bloqueada") return;
     reconexionProgramada = true;
-    let espera;
-    if (otraTanda) {
-      espera = 1000;
-    } else {
+    if (!otraTanda) {
       estado.reconexiones += 1;
       const ahora = Date.now();
       reconexionesRecientes.push(ahora);
       while (reconexionesRecientes.length && ahora - reconexionesRecientes[0] > HORA_MS) reconexionesRecientes.shift();
-
-      // 515 (restartRequired) es el reinicio que WhatsApp pide tras vincular: es
-      // esperado y se atiende de inmediato. Lo demás espera cada vez más.
-      intentosReconexion = causa === CIERRE.restartRequired ? 0 : intentosReconexion + 1;
-      espera = intentosReconexion === 0 ? 1000 : Math.min(3000 * 2 ** (intentosReconexion - 1), 60_000);
+      if (!rapida) intentosReconexion += 1;
     }
-    // 440: OTRA sesión tomó el número (otro contenedor, o la dueña vinculó de nuevo).
-    // Reconectar enseguida arma el pleito de «dos escritores»; se espera y se avisa.
-    if (causa === CIERRE.connectionReplaced) espera = Math.max(espera, 60_000);
+    let espera = RECONEXION_RAPIDA_MS;
+    if (intentosReconexion > 0) {
+      espera = esperaCreciente(intentosReconexion);
+      // 440: OTRA sesión tomó el número (otro contenedor, o la dueña vinculó en otro sitio). Reconectar enseguida arma
+      // el pleito de «dos escritores»; cada vez que se repite se espera el doble (1, 2, 4, 8 min; tope 15): dos puentes
+      // peleando no pueden turnarse el número cada minuto para siempre.
+      if (causa === CIERRE.connectionReplaced) {
+        espera = Math.max(espera, Math.min(60_000 * 2 ** Math.max(0, seguidos440 - 1), 15 * 60_000));
+      }
+      if (causa === CIERRE.clienteViejo) espera = Math.max(espera, 60_000);
+      // Con azar: una espera exacta y repetida es una firma de máquina.
+      espera = Math.round(espera * (1 + (azar() * 2 - 1) * AZAR_DE_ESPERA));
+    }
     estado.proximoIntentoEn = new Date(Date.now() + espera).toISOString();
     log.log(`Reconectando en ${espera} ms (cierre ${causa}).`);
 
     temporizadorReconexion = setTimeout(() => {
       temporizadorReconexion = null;
       reconexionProgramada = false;
+      if (estado.conexion === "desvinculada" || estado.conexion === "bloqueada") return;
       // Si mientras esperaba el socket ya se conectó (un intento lento que por fin abrió),
       // reconectar ahora tumbaría una conexión sana.
       if (estado.conexion === "conectada" && socketAbierto()) return;
@@ -869,13 +1019,19 @@ export function crearNucleo(deps) {
   function despertarQr() {
     const desvinculada = estado.conexion === "desvinculada";
     qrEnPausa = false;
-    intentosReconexion = 0;
     ponerConexion("arrancando");
     conectando = true; // nadie abre otro mientras tanto (el próximo /qr llega en 2 s)
     (async () => {
       if (desvinculada && !(await borrarSesionGuardada())) {
         conectando = false;
         ponerConexion("desvinculada");
+        return;
+      }
+      if (intentosReconexion > 0) {
+        // Los últimos intentos murieron enseguida (WhatsApp rechazó el emparejamiento, o la tanda no dio códigos): el
+        // siguiente espera lo que diga la cuenta. Sin esto, la pantalla que pide el QR cada 2 s armaba un bucle.
+        conectando = false;
+        programarReconexion(0, { rapida: true });
         return;
       }
       await conectar();
@@ -942,7 +1098,7 @@ export function crearNucleo(deps) {
    * que el camino normal (`connection.update`) no llega a ejecutarse: una promesa
    * que rechazó, un socket que murió sin emitir `close`, un `setTimeout` perdido.
    *
-   * `esperando-qr` y `desvinculada` se dejan en paz a propósito: no son fallos, son
+   * `esperando-qr`, `desvinculada` y `bloqueada` se dejan en paz a propósito: no son fallos, son
    * estados que esperan a una persona. Reconectar ahí solo genera un código nuevo y
    * le tumba al dueño el que está mirando en la pantalla.
    *
@@ -959,7 +1115,7 @@ export function crearNucleo(deps) {
       log.log("Lleva demasiado «sincronizando»: se deja de informar así (no se toca la conexión).");
     }
 
-    if (estado.conexion === "desvinculada" || estado.conexion === "esperando-qr") return;
+    if (estado.conexion === "desvinculada" || estado.conexion === "esperando-qr" || estado.conexion === "bloqueada") return;
 
     if (estado.conexion === "conectada") {
       if (socketAbierto()) return;
@@ -967,6 +1123,7 @@ export function crearNucleo(deps) {
       log.error("El socket dice conectada pero no está abierto. Rescatando.");
       estado.ultimoError = "socket zombi: conectada sin socket abierto";
       estado.rescatesDelVigilante += 1;
+      abiertaDesde = 0;
       ponerConexion("cerrada");
       programarReconexion(0);
       return;
@@ -980,6 +1137,16 @@ export function crearNucleo(deps) {
     const margen = intentoVivo() ? graciaIntentoMs : vigilanteMs;
     if (Date.now() - Math.max(estado.conexionDesde, intentoDesde) < margen) return;
 
+    // Sin sesión vinculada y sin nadie pidiendo el código no hay nada que rescatar: queda quieto (QR a pedido).
+    // Reciclar aquí sería abrir conexiones contra WhatsApp para generar códigos que nadie va a escanear.
+    if (estadoAuth !== null && !registrado() && !alguienMiraElQr()) {
+      cerrarAnterior();
+      qrEnPausa = true;
+      estado.proximoIntentoEn = null;
+      ponerConexion("esperando-qr");
+      log.log("Sin vincular y nadie pide el código: el puente queda quieto hasta que el panel lo pida.");
+      return;
+    }
     log.error(`Nadie está reconectando y lleva caída. Rescatando (${estado.conexion}).`);
     estado.rescatesDelVigilante += 1;
     programarReconexion(0);
@@ -1147,12 +1314,61 @@ export function crearNucleo(deps) {
 
   const colaEnvios = crearCola({ maxPendientes: ritmo.colaMax, esperaMaxMs: ritmo.colaEsperaMaxMs });
 
+  /** Lo que WhatsApp contestó sobre cada número (¿existe?), para no preguntarlo dos veces. @type {Map<string, { existe: boolean, hasta: number }>} */
+  const verificados = new Map();
+
+  /**
+   * ¿Ese número tiene WhatsApp? `null` = no se pudo saber. Solo se pregunta antes de escribirle PRIMERO a alguien:
+   * mandar mensajes a números que no existen es de lo que más delata a un número que escribe en frío, y además el
+   * mensaje quedaba como «enviado» sin que nadie lo recibiera (traído de D'CASA, auditoría del 2026-12-03).
+   * @param {string} e164
+   * @returns {Promise<boolean | null>}
+   */
+  async function tieneWhatsApp(e164) {
+    const ahora = Date.now();
+    const visto = verificados.get(e164);
+    if (visto && visto.hasta > ahora) return visto.existe;
+    /** @type {unknown} */
+    let lista;
+    try {
+      lista = await conPlazo(socket.onWhatsApp(e164), VERIFICAR_PLAZO_MS, "comprobar el número");
+    } catch (e) {
+      anotarError("comprobar el número", e);
+      return null;
+    }
+    if (!Array.isArray(lista)) return null;
+    const existe = lista.some((x) => x && x.exists === true);
+    verificados.delete(e164);
+    verificados.set(e164, { existe, hasta: ahora + VERIFICADO_VALE_MS });
+    if (verificados.size > 500) verificados.delete(/** @type {string} */ (verificados.keys().next().value));
+    return existe;
+  }
+
+  /**
+   * Un envío que no termina es un socket enfermo: se suelta YA (lo que quedó a medias muere con él, no sale después
+   * por sorpresa) y se reconecta por el camino de siempre.
+   * @param {string} motivo
+   */
+  function reciclarSocket(motivo) {
+    if (estado.conexion !== "conectada") return;
+    log.error(`${motivo}. Se recicla la conexión.`);
+    estado.rescatesDelVigilante += 1;
+    detenerTodasLasPresencias();
+    cerrarAnterior();
+    ponerConexion("cerrada");
+    estado.ultimoError = motivo;
+    programarReconexion(0);
+  }
+
   /**
    * `POST /enviar`: { para, chunks, medios? } → texto, imágenes con pie y documentos.
+   * `frio`: lo dice el Worker (cabecera `x-wa-frio`) cuando esa persona no nos ha escrito: antes de mandar se comprueba
+   * que el número tenga WhatsApp.
    * @param {string} cuerpoTexto
+   * @param {{ frio?: boolean }} [opciones]
    * @returns {Promise<{ status: number, cuerpo: any }>}
    */
-  async function enviar(cuerpoTexto) {
+  async function enviar(cuerpoTexto, { frio = false } = {}) {
     /** @type {unknown} */
     let crudo;
     try {
@@ -1176,6 +1392,23 @@ export function crearNucleo(deps) {
       const res = await colaEnvios.ejecutar(async () => {
         if (estado.conexion !== "conectada" || !socket) {
           return { fallo: { status: 409, cuerpo: { error: "No hay conexión con WhatsApp.", estado: estado.conexion } } };
+        }
+        if (frio && verificarFrios && plan.para.e164 && typeof socket.onWhatsApp === "function") {
+          const existe = await tieneWhatsApp(plan.para.e164);
+          if (existe === false) {
+            estado.sinWhatsApp += 1;
+            // 422 y con estas palabras: quien llama no debe reintentarlo (el número no va a aparecer).
+            return { fallo: { status: 422, cuerpo: { ok: false, error: "Ese número no tiene WhatsApp: no se le escribió.", motivo: "sin_whatsapp" } } };
+          }
+          if (existe === null) {
+            // No se pudo saber: mejor no escribirle a ciegas a alguien que nunca nos escribió. Seguro no salió: se reintenta.
+            return {
+              fallo: {
+                status: 503,
+                cuerpo: { ok: false, error: "No se pudo comprobar si ese número tiene WhatsApp; se reintenta en un momento.", motivo: "sin_comprobar", reintentar_en_s: 60 },
+              },
+            };
+          }
         }
         // Los archivos se bajan DENTRO del turno (uno a la vez, la memoria es poca) y
         // ANTES del primer mensaje: si uno no sirve, no sale una respuesta a medias.
@@ -1215,6 +1448,7 @@ export function crearNucleo(deps) {
           dormir,
           azar,
           ultimoEntrante: ultimosEntrantes.get(plan.para.jid) ?? null,
+          plazos: PLAZOS_DE_ENVIO,
           fallosDeLlaves: () => kv.fallosDeLlaves,
           alEnviar: (id, contenido) => {
             if (contenido?.text) {
@@ -1243,9 +1477,10 @@ export function crearNucleo(deps) {
         };
       }
       anotarError("enviar", envio.error);
+      if (envio.colgado) reciclarSocket("un envío no terminó a tiempo");
       if (envio.dudoso) {
-        // El mensaje salió y lo que falló fue guardar sus llaves (lib/envio.mjs): reintentarlo lo duplicaría en el
-        // teléfono de la clienta. `dudoso` le dice a Juan que NO repita (EnvioDudosoError).
+        // El mensaje salió y lo que falló fue guardar sus llaves (lib/envio.mjs), o se colgó a medio salir: reintentarlo
+        // podría duplicarlo en el teléfono de la clienta. `dudoso` le dice a Juan que NO repita (EnvioDudosoError).
         estado.enviosDudosos += 1;
         return {
           status: 502,
@@ -1391,7 +1626,7 @@ export function crearNucleo(deps) {
     /** @type {unknown} */
     let url;
     try {
-      url = await socket.profilePictureUrl(destino.jid, "preview");
+      url = await conPlazo(socket.profilePictureUrl(destino.jid, "preview"), FOTO_PLAZO_MS, "la foto de perfil");
     } catch {
       return { status: 404, cuerpo: { ok: false, error: "sin foto de perfil" } };
     }
@@ -1447,10 +1682,10 @@ export function crearNucleo(deps) {
   // ── HTTP interno: lo que el Worker consulta ──────────────────────────────
 
   /**
-   * @param {{ metodo: string, ruta: string, cuerpo?: string }} peticion
+   * @param {{ metodo: string, ruta: string, cuerpo?: string, frio?: boolean }} peticion
    * @returns {Promise<{ status: number, cuerpo: any }>}
    */
-  async function manejar({ metodo, ruta, cuerpo = "" }) {
+  async function manejar({ metodo, ruta, cuerpo = "", frio = false }) {
     if (ruta === "/estado") {
       const vigente = qrVigente();
       return {
@@ -1498,7 +1733,7 @@ export function crearNucleo(deps) {
       };
     }
 
-    if (ruta === "/enviar" && metodo === "POST") return enviar(cuerpo);
+    if (ruta === "/enviar" && metodo === "POST") return enviar(cuerpo, { frio });
     if (ruta === "/presencia" && metodo === "POST") return presencia(cuerpo);
     if (ruta === "/foto-perfil" && metodo === "POST") return fotoDePerfil(cuerpo);
 
@@ -1512,6 +1747,12 @@ export function crearNucleo(deps) {
         return {
           status: 409,
           cuerpo: { error: "El número está desvinculado. Hay que escanear un código nuevo.", estado: estado.conexion },
+        };
+      }
+      if (estado.conexion === "bloqueada") {
+        return {
+          status: 409,
+          cuerpo: { error: "WhatsApp restringió o cerró la cuenta. No se reconecta solo: lo decide una persona.", estado: estado.conexion },
         };
       }
       if (estado.conexion === "conectada" && socketAbierto()) {
@@ -1555,9 +1796,9 @@ export function crearNucleo(deps) {
     let borrada = false;
     try {
       try {
-        await viejo?.logout();
+        if (viejo) await conPlazo(viejo.logout(), LOGOUT_PLAZO_MS, "cerrar la sesión en WhatsApp");
       } catch {
-        /* ya estaba cerrado */
+        /* ya estaba cerrado, o WhatsApp no contestó: la sesión se borra igual */
       }
       try {
         viejo?.ev.removeAllListeners();
@@ -1574,6 +1815,7 @@ export function crearNucleo(deps) {
     }
     qrActual = null;
     estado.vinculadoComo = null;
+    estado.bloqueo = null; // lo decidió una persona: se empieza de cero
     if (!borrada) {
       ponerConexion("desvinculada");
       return { status: 502, cuerpo: { ok: false, error: "No se pudo borrar la sesión guardada; se reintenta al pedir el QR.", estado: estado.conexion } };

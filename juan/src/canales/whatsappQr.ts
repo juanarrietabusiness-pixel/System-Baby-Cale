@@ -106,6 +106,34 @@ function enviadoSegunElPuente(cuerpo: string, salida: Saliente): { burbujas: num
   return { burbujas, medios, ids: Array.isArray(j?.ids) ? j.ids.filter((x): x is string => typeof x === "string") : [] };
 }
 
+/**
+ * Los ids de una respuesta buena de `/api/enviar`: solo textos no vacíos; cualquier otra cosa se ignora (traído de D'CASA b71b483b).
+ */
+export function idsDelPuente(cuerpo: string): string[] {
+  let j: { ids?: unknown } | null;
+  try {
+    j = JSON.parse(cuerpo) as typeof j;
+  } catch {
+    return [];
+  }
+  const ids = j && typeof j === "object" ? j.ids : undefined;
+  return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [];
+}
+
+/**
+ * Lo que se muestra en /salud y en «Conexiones» junto al estado del puente. Dos casos merecen más que la palabra suelta: cuánto
+ * lleva caído, y que WhatsApp lo bloqueó (ahí el puente NO reintenta solo y reiniciarlo varias veces empeora las cosas). Traído de
+ * D'CASA (auditoría del 2026-12-03).
+ */
+function detalleDelEstado(estado: string, j: Record<string, unknown>): string {
+  if (estado === "bloqueado" || estado === "bloqueada") {
+    return "bloqueado: WhatsApp restringió o cerró la sesión; el puente no reintenta solo (ver docs/JUAN_PUENTE.md)";
+  }
+  const min = typeof j.desconectado_min === "number" && Number.isFinite(j.desconectado_min) ? Math.floor(j.desconectado_min) : null;
+  if (estado === "desconectado" && min !== null) return `desconectado hace ${min} min (se reintenta solo)`;
+  return estado;
+}
+
 /** Estados, grupos, canales y bots de Meta no son un cliente escribiéndole al negocio. */
 export function esChatDeUnaPersona(jid: string | null | undefined): boolean {
   const j = (jid ?? "").trim();
@@ -294,7 +322,9 @@ export function crearWhatsappQr(op: OpcionesWhatsappQr = {}): AdaptadorCanal {
         if (r.status === 502 && /contenedor no contest/i.test(texto)) throw new EnvioDudosoError(mensaje);
         throw new Error(mensaje);
       }
-      return { ids: [] };
+      // Los ids que WhatsApp dio a cada burbuja y archivo (`{ok, id_mensaje, ids, enviados}`): con ellos Odoo cruza el mensaje con
+      // sus palomitas y citas (antes se tiraban). Un cuerpo raro o sin `ids` → `[]`, como siempre. Traído de D'CASA b71b483b.
+      return { ids: idsDelPuente(await r.text().catch(() => "")) };
     },
 
     escribiendo(_canal: CanalId, para: string, env: Env): Promise<void> {
@@ -332,7 +362,7 @@ export function crearWhatsappQr(op: OpcionesWhatsappQr = {}): AdaptadorCanal {
         const j = (await r.json().catch(() => ({}))) as Record<string, unknown>;
         const texto = String(j.conexion ?? j.estado ?? "");
         const conectado = typeof j.conectado === "boolean" ? j.conectado : /^(conectad[ao]|open|connected)$/i.test(texto);
-        return { configurado: true, faltan: [], conectado, detalle: texto || undefined };
+        return { configurado: true, faltan: [], conectado, detalle: detalleDelEstado(texto, j) || undefined };
       } catch (e) {
         return { configurado: true, faltan: [], conectado: false, detalle: String(e instanceof Error ? e.message : e).slice(0, 120) };
       }

@@ -487,6 +487,29 @@ describe("aviso a la dueña por Telegram", () => {
     expect(JSON.parse(String((telegram.mock.calls[0] as any)[1].body)).text).toContain("QR");
   });
 
+  it("WhatsApp bloqueó la cuenta: avisa ENSEGUIDA, no reinicia ni reconecta, y /api/estado y /salud lo dicen", async () => {
+    const m = await montar(conAvisos);
+    contenedor(m.d, "conectada");
+    await m.d.vigilar();
+    const arranques = m.d.arranques.length;
+    contenedor(m.d, "bloqueada", { ultimoCierre: 403, bloqueo: { codigo: 403, desde: new Date(T0).toISOString(), explicacion: "WhatsApp restringió la cuenta" } });
+    avanzar(30_000);
+    await m.d.vigilar();
+    const avisos = telegram.mock.calls.filter((c: any[]) => String(c[0]).startsWith("https://api.telegram.org/"));
+    expect(avisos).toHaveLength(1); // sin esperar los 10 min
+    expect(JSON.parse(String((avisos[0] as any)[1].body)).text).toContain("código 403");
+    // Pasa una hora: ni reinicio, ni reconexión, ni otro aviso (el «Sigue igual» es a las 2 h).
+    for (let i = 0; i < 6; i++) {
+      avanzar(10 * MIN);
+      await m.d.vigilar();
+    }
+    expect(m.d.paradas).toHaveLength(0);
+    expect(m.d.arranques).toHaveLength(arranques);
+    expect(m.d.llamadas.filter((l: any) => l.url.endsWith("/reconectar"))).toHaveLength(0);
+    expect(telegram.mock.calls.filter((c: any[]) => String(c[0]).startsWith("https://api.telegram.org/"))).toHaveLength(1);
+    expect(await m.d.estadoPublico()).toMatchObject({ estado: "bloqueado", conectado: false, bloqueo: { codigo: 403 } });
+  });
+
   it("instalación nueva (nunca conectó): jamás avisa", async () => {
     const m = await montar(conAvisos);
     contenedor(m.d, "esperando-qr");

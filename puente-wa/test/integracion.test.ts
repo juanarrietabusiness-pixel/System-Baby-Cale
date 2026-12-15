@@ -303,11 +303,28 @@ describe("saliente: Juan → /api/enviar → topes → contenedor → WhatsApp",
   it("sin conexión con WhatsApp: 409 (y la cuota no se gasta)", async () => {
     const m = await listo(); // el socket existe pero nunca abrió
     m.env.LIMITE_POR_DIA = "2";
+    // Un núcleo que nunca abrió dice «arrancando», y el Durable Object le espera a que conecte (15 s por envío; ver la prueba de abajo y
+    // «enviar: el contenedor está arrancando» en envio-arranque.test.ts). Esta prueba es de la cuota, no de la espera: se apaga.
+    m.env.ESPERA_ARRANQUE_ENVIO_S = "0";
     for (let i = 0; i < 5; i++) {
       const r = await m.juanLlama("/api/enviar", { method: "POST", body: JSON.stringify({ para: "60261919", chunks: ["a", "b"] }) });
       expect(r.status).toBe(409);
     }
     m.baileys.ultimo.conexion({ connection: "open" });
     expect((await m.juanLlama("/api/enviar", { method: "POST", body: JSON.stringify({ para: "60261919", chunks: ["a", "b"] }) })).status).toBe(200);
+  });
+
+  it("el 409 de un núcleo recién arrancado trae estado «arrancando» (por esa palabra el Durable Object espera a que conecte); uno cerrado, no", async () => {
+    const m = await listo(); // el socket existe pero nunca abrió
+    const pedido = { metodo: "POST", ruta: "/enviar", cuerpo: JSON.stringify({ para: "60261919", chunks: ["a"] }) };
+    const abriendo = await m.nucleo.manejar(pedido);
+    expect(abriendo.status).toBe(409);
+    expect((abriendo.cuerpo as any).estado).toBe("arrancando");
+    m.baileys.ultimo.conexion({ connection: "open" });
+    m.baileys.ultimo.conexion({ connection: "close", lastDisconnect: { error: { output: { statusCode: 428 } } } });
+    await asentar();
+    const cerrada = await m.nucleo.manejar(pedido);
+    expect(cerrada.status).toBe(409);
+    expect((cerrada.cuerpo as any).estado).not.toBe("arrancando");
   });
 });

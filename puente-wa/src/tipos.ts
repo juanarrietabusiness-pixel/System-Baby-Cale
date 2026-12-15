@@ -51,6 +51,13 @@ export interface Env {
   HORARIO_ZONA?: string;
   /** «on» sube además la copia diaria a R2 (necesita el bucket COPIAS). */
   COPIA_R2?: string;
+  /**
+   * Segundos que un envío espera a un contenedor que todavía arranca (o que todavía conecta con WhatsApp) antes de
+   * contestar un 503. Vacía o rara = 15; «0» = apagada (como antes); máximo 20. Ver `leerEsperaArranqueEnvioMs`.
+   */
+  ESPERA_ARRANQUE_ENVIO_S?: string;
+  /** «off» = no comprobar que el número tenga WhatsApp antes de escribirle primero (salida de emergencia). */
+  VERIFICAR_NUMERO_FRIO?: string;
 }
 
 export type Fallo = { ok: false; status: number; error: string };
