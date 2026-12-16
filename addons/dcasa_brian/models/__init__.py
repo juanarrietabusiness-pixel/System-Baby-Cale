@@ -23,3 +23,5 @@ from . import apikeys
 from . import herramientas_yappy
 # «Conciliar solo»: la conciliación automática con interruptor (pedido del dueño, 2026-12-14).
 from . import herramientas_conciliacion_auto
+# La IA de Brian por el MCP: verla y cambiarla (Meta retiró los «contributor», 2026-12-16).
+from . import herramientas_ia

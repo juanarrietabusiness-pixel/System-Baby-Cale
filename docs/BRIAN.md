@@ -354,6 +354,14 @@ comprobar permisos. Cada vendedora ve las suyas; Gerencia, todas. No agregan mé
 * `consumo_de_brian(periodo)` (administradores): llamadas y tokens por modelo y persona, % leído
   de caché y costo estimado con la tarifa pública (`models/uso.py`, `PRECIOS`); un modelo sin
   tarifa se reporta «sin tarifa registrada».
+* `ver_ia_de_brian()` (Gerencia y administradores, lectura) y `cambiar_ia_de_brian(modelo, proveedor?,
+  direccion_del_api?)` (solo administradores, sensible), `herramientas_ia.py`, 2026-12-16: el día que Meta retiró los
+  «contributor» Brian se quedó en `muse-spark-1.3-contributor` y no había cómo verlo ni cambiarlo por el MCP. Ver dice
+  el proveedor y el modelo que usa de verdad, de dónde sale cada uno (Ajustes › Brian, el servidor o de fábrica), si la
+  clave está cargada y dónde (nunca la clave ni sus últimas letras), si está lista y los avisos. Cambiar escribe
+  `dcasa_brian.modelo` (y `proveedor` / `base_url` si se piden; al cambiar de proveedor se borra la dirección del
+  anterior) y, al confirmar, corre la prueba del botón «Probar conexión» y dice si contestó. Nunca un «contributor»
+  ni el proveedor `prueba`; la clave nunca pasa por aquí.
 * Un turno no pasa de 150 s (`MAX_SEGUNDOS_TURNO`): Brian se detiene y lo dice. Si el proveedor
   corta la respuesta por largo, Brian lo avisa.
 

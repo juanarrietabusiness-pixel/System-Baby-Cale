@@ -539,7 +539,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   usan la IA de Brian y siguieron saliendo (15 facturas por correo del 13 al 16-dic). Arreglo, sin código ni Cloudflare:
   Ajustes › Brian › Modelo = `muse-spark-1.3` (Ajustes manda sobre `BRIAN_MODELO`; la clave `BRIAN_API_KEY` sigue
   igual). El modo estándar se cobra: si Meta contesta por el pago, se pone una forma de pago en la cuenta de Meta.
-  **Falta por la regla «todo lleva MCP»:** no hay herramienta para ver o cambiar la IA de Brian (sí la de Caleb). Los
+  **Por MCP (pedido del dueño ese día):** `ver_ia_de_brian` y `cambiar_ia_de_brian` (sensible, solo administradores;
+  al confirmar prueba la conexión), en `dcasa_brian/models/herramientas_ia.py` (`docs/BRIAN.md`). Los
   dos productos de Chrome ya estaban archivados ese día (`buscar_productos` «KIT» da 0).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
