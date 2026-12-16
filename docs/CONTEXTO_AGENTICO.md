@@ -2731,3 +2731,11 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   un turno que escribe en Odoo, el caso donde todavía salen dos. Antes de cambiar el motor, buscar en `test/` las
   pruebas que fijan lo de antes (`alGenerar` con `m.escribir`).
 
+## Lo que enseñó Brian sin IA el 2026-12-16
+
+- **Síntoma:** el dueño dijo «Brian no manda facturas, Caleb sí contesta», el día en que Meta retiró los «contributor».
+- **Causa:** Brian seguía en `muse-spark-1.3-contributor`. El 12-15 se dio por hecho que estaba en `muse-spark-1.3` sin
+  mirarlo. Las herramientas por MCP siguen andando (no usan la IA); el chat de Brian (panel y Telegram) no.
+- **Para la próxima:** el modelo que de verdad usa Brian lo dice `consumo_de_brian` (por modelo); el de Caleb,
+  `ver_ia_de_caleb`. Mirarlo antes de afirmar nada. Y Brian necesita su par `ver_ia_de_brian` / `cambiar_ia_de_brian`.
+

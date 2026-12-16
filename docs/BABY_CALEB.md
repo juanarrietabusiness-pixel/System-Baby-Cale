@@ -533,6 +533,15 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   contesta todo junto en la ráfaga del mensaje nuevo; una sola vez seguida. Si el turno ya escribió en Odoo, sale
   como antes. Cuesta una llamada de IA más en esos casos. Pruebas: `juan/test/motor/rafaga-rehecha.test.ts`.
 
+- **Brian se quedó sin IA el 2026-12-16 (Meta retiró los «contributor» a las 8 a. m. del Pacífico).** `consumo_de_brian`
+  mostró que Brian usaba `muse-spark-1.3-contributor` (no `muse-spark-1.3`, como se creía el 12-15). Caleb no se
+  afecta (Claude de principal, `muse-ember-1.1` de respaldo). Los correos de factura y el comprobante por WhatsApp no
+  usan la IA de Brian y siguieron saliendo (15 facturas por correo del 13 al 16-dic). Arreglo, sin código ni Cloudflare:
+  Ajustes › Brian › Modelo = `muse-spark-1.3` (Ajustes manda sobre `BRIAN_MODELO`; la clave `BRIAN_API_KEY` sigue
+  igual). El modo estándar se cobra: si Meta contesta por el pago, se pone una forma de pago en la cuenta de Meta.
+  **Falta por la regla «todo lleva MCP»:** no hay herramienta para ver o cambiar la IA de Brian (sí la de Caleb). Los
+  dos productos de Chrome ya estaban archivados ese día (`buscar_productos` «KIT» da 0).
+
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
 ### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-09; mandan sobre lo de abajo)
