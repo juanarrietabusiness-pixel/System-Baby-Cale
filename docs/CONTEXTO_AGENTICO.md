@@ -2739,3 +2739,9 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Para la próxima:** el modelo que de verdad usa Brian lo dice `consumo_de_brian` (por modelo); el de Caleb,
   `ver_ia_de_caleb`. Mirarlo antes de afirmar nada. Y Brian necesita su par `ver_ia_de_brian` / `cambiar_ia_de_brian`.
 
+- **La subida de 7091442b cayó dos veces (CI #117 y #119) en «Construir imagen»:** `apt-get install` daba 404 en
+  `security.ubuntu.com` para python3.12 `3.12.3-1ubuntu0.19`, una actualización de seguridad recién publicada. No era
+  nuestro código: los servidores de Ubuntu todavía se estaban copiando entre sí (desde aquí, un servidor ya la tenía y
+  otro no). Se comprueba con `curl -sI http://security.ubuntu.com/ubuntu/pool/main/p/python3.12/<paquete>.deb` y
+  `http://archive.ubuntu.com/...`: cuando los dos dan 200, se relanza. Así pasó en #120, una hora después. Producción
+  siguió sana en la versión anterior todo el rato. No cambiar el Dockerfile por un caso así.
