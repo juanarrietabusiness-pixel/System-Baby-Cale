@@ -540,8 +540,11 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   Ajustes › Brian › Modelo = `muse-spark-1.3` (Ajustes manda sobre `BRIAN_MODELO`; la clave `BRIAN_API_KEY` sigue
   igual). El modo estándar se cobra: si Meta contesta por el pago, se pone una forma de pago en la cuenta de Meta.
   **Por MCP (pedido del dueño ese día):** `ver_ia_de_brian` y `cambiar_ia_de_brian` (sensible, solo administradores;
-  al confirmar prueba la conexión), en `dcasa_brian/models/herramientas_ia.py` (`docs/BRIAN.md`). Los
-  dos productos de Chrome ya estaban archivados ese día (`buscar_productos` «KIT» da 0).
+  al confirmar prueba la conexión), en `dcasa_brian/models/herramientas_ia.py` (`docs/BRIAN.md`). **EN PRODUCCIÓN:
+  Odoo `7091442b` (CI #120; #117 y #119 cayeron por los servidores de Ubuntu a medio copiar, ver CONTEXTO_AGENTICO).**
+  Ese mismo día el dueño puso a Brian en `muse-ember-1.1` (40 llamadas en `consumo_de_brian`, «sin tarifa
+  registrada»: falta su tarifa para que el costo salga). Los dos productos de Chrome ya estaban archivados ese día
+  (`buscar_productos` «KIT» da 0).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
