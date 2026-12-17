@@ -577,9 +577,10 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   combo = la peor de sus partes; una parte vale lo mejor que tenga, o la talla escogida) en `dcasa_catalogo`.
   - La página guardada en el borde se renueva cuando cambia el combo, sus grupos, sus opciones o las existencias de
     una de sus partes.
-  - Pendientes chicos: el PDF del combo armable todavía dice «cama + colchón» (lo de D'CASA); la tarea vieja de la
-    Guía «combo fijo de cama y colchón» sigue (preguntar antes de quitarla); `crear_combo`/`editar_combo` publican sin
-    tarjeta de confirmación; un carrito que arma Andrés o Brian se convierte en combo solo al abrir `/shop/cart`;
+  - Punto 5 (lo de D'CASA «cama + colchón»): el botón «Armar combo cama + colchón» de la cotización solo sale si hay
+    camas y colchones a la venta (en BC, nunca), y la Guía ya no trae sus tres tareas de muebles (`11ef3415`).
+  - Pendientes chicos: el menú «Precios en combo» (colchones de D'CASA) sigue en Catálogo, vacío; `crear_combo` y
+    `editar_combo` publican sin tarjeta de confirmación; un carrito que arma Andrés o Brian se convierte en combo solo al abrir `/shop/cart`;
     `/combos` y `/promociones` no se guardan en el borde (siempre frescas).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
