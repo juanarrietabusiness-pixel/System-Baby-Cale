@@ -140,14 +140,18 @@ describe("el precio de una talla es el de ESA talla", () => {
     expect(tipos("Los Pañales Zeta de Prueba en talla M están agotados. Le puedo ofrecer opciones que sí tenemos en talla M.")).toEqual([]);
   });
 
-  it("sin producto en todo el mensaje: si el turno trajo UN solo producto con tallas, es de ese; con varios, nada", () => {
+  it("sin producto en todo el mensaje: si el turno trajo UN solo producto con tallas, es de ese; con varios, vale la de cualquiera que tenga esa talla", () => {
     const c = new CatalogoVisto();
     c.anotar("buscar_productos", { productos: [ZETA, TOALLITAS] });
     expect(tipos("La talla XL está a $12.30 👼🏻", ctx(c.vista()))).toEqual(["precio_de_otra_talla"]);
     expect(tipos("La talla S trae 60 pañales.", ctx(c.vista()))).toEqual(["cantidad_de_otra_talla"]);
     expect(tipos("La talla XL está a $10.70 👼🏻", ctx(c.vista()))).toEqual([]);
-    // catalogoNuevo() trae tres productos con tallas: no se sabe de cuál habla.
-    expect(tipos("La talla XL está a $12.30.")).toEqual([]);
+    // catalogoNuevo() trae tres productos con tallas, pero solo Zeta tiene XL: $12.30 no es el de ninguna XL (2026-12-17, la talla
+    // dicha sin el producto se mira con los productos que tienen esa talla).
+    expect(tipos("La talla XL está a $12.30.")).toEqual(["precio_de_otra_talla"]);
+    // La S está en Zeta ($12.30) y en Kappa ($10.70): no se sabe de cuál habla, así que cualquiera de las dos vale.
+    expect(tipos("La talla S está a $10.70.")).toEqual([]);
+    expect(tipos("La talla S está a $12.30.")).toEqual([]);
   });
 
   it("dos productos en la misma oración no se revisan (no se sabe de cuál es cada talla)", () => {

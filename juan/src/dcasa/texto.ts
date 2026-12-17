@@ -21,11 +21,12 @@ export function normalizar(t: string): string {
 
 /**
  * Parte en oraciones conservando cada una tal cual (incluida su puntuación). La hora «1:00 p. m.» o «8 a. m.» no corta la oración (así
- * «si el pago entra antes de la 1:00 p. m., sale hoy» se revisa entera: la condición va con lo que promete).
+ * «si el pago entra antes de la 1:00 p. m., sale hoy» se revisa entera: la condición va con lo que promete). Tampoco el balboa «B/. 7.95»
+ * (conversación 396, 2026-12-17): partido ahí, la cifra quedaba en una oración sin su moneda y la guardia ya no la veía como dinero.
  */
 export function oraciones(t: string): string[] {
   return t
-    .split(/(?<=[.!?…])(?<![ap]\. ?m\.)\s+(?!m\.)|\n+/i)
+    .split(/(?<=[.!?…])(?<![ap]\. ?m\.)(?<!\bB\/\.)\s+(?!m\.)|\n+/i)
     .map((s) => s.trim())
     .filter(Boolean);
 }
@@ -33,4 +34,9 @@ export function oraciones(t: string): string[] {
 /** Escapa un texto para usarlo dentro de una expresión regular. */
 export function escaparRegex(t: string): string {
   return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Los números seguidos de «%» de un texto («5% de descuento», «10 %»). */
+export function porcentajesDeTexto(texto: string): number[] {
+  return [...texto.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map((m) => Number(m[1].replace(",", "."))).filter((n) => Number.isFinite(n));
 }

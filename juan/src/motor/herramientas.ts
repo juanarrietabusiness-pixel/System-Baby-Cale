@@ -39,7 +39,7 @@ import type { DefHerramienta, OdooApi, ResultadoHerramienta } from "../odoo/clie
 import type { MedioSaliente } from "../canales/tipos";
 import { cambiaElPedido, diceQueNoEstaAhi, hablaDeUnPago, hayFrustracion, mencionaUnaPersona, pideCambiarLaEntrega, pideUnaPersona } from "../dcasa/intencion";
 import { extraerMontos, parseMonto, type LugarDeEnvio } from "../dcasa/salvaguardas";
-import { sinAcentos } from "../dcasa/texto";
+import { porcentajesDeTexto, sinAcentos } from "../dcasa/texto";
 import { CatalogoVisto } from "./catalogo";
 
 /** Lo que se aprende durante UN turno del modelo. */
@@ -50,11 +50,18 @@ export class RegistroDelTurno {
   readonly cifras = new Set<number>();
   /** Números que aparecen escritos dentro del texto de un resultado («cambios dentro de 8 días»): respaldan plazos y porcentajes. */
   readonly numerosEnTexto = new Set<number>();
+  /** Los porcentajes escritos en el texto de un resultado («5% de descuento por 3 cajas»): respaldan ese porcentaje dicho tal cual. */
+  readonly porcentajes = new Set<number>();
   readonly fotos = new Map<string, { url: string; nombre?: string }>();
   /** Las otras fotos (la galería) de cada producto que devolvió `ver_producto` en este turno: de ahí salen las «más fotos». */
   readonly galerias = new Map<string, { url: string; nombre?: string }[]>();
   readonly medios: MedioSaliente[] = [];
   readonly llamadas: { nombre: string; ok: boolean }[] = [];
+  /**
+   * Las escrituras repetibles (`SE_PUEDEN_REPETIR`) que Odoo hizo bien en este turno, por su clave (nombre + argumentos), con lo que
+   * contestó: si el turno se bota para contestar todo junto, el que lo rehace reusa esa respuesta en vez de escribir otra vez.
+   */
+  readonly escrituras = new Map<string, unknown>();
   pasoAVendedora = false;
   textoDeVendedora: string | null = null;
   readonly pines: string[] = [];
@@ -427,7 +434,10 @@ export function procesarResultado(
       if (enPrecio) reg.preciosProducto.add(m.valor);
     }
     // Direcciones de fotos y rutas llevan números que no son datos (ids): no cuentan.
-    if (!CLAVES_DE_URL.test(clave) && !/^(?:https?:)?\/|^data:/i.test(valor.trim())) for (const n of cifrasDeTexto(valor)) reg.numerosEnTexto.add(n);
+    if (!CLAVES_DE_URL.test(clave) && !/^(?:https?:)?\/|^data:/i.test(valor.trim())) {
+      for (const n of cifrasDeTexto(valor)) reg.numerosEnTexto.add(n);
+      for (const n of porcentajesDeTexto(valor)) reg.porcentajes.add(n);
+    }
     return valor;
   }
 
@@ -552,7 +562,19 @@ export interface OpcionesHerramientas {
    * herramientas que mandan una foto o un PDF (`enviar_foto_producto`, `cotizar`, `agregar_envio`).
    */
   sinArchivos?: boolean;
+  /**
+   * Las escrituras repetibles que ya hizo el turno que se botó (`RegistroDelTurno.escrituras`), si este lo rehace: la misma llamada (mismo
+   * nombre y argumentos) no vuelve a Odoo, se contesta con lo que Odoo dijo la primera vez. Así una nota o una oportunidad no se duplica.
+   */
+  escriturasPrevias?: ReadonlyMap<string, unknown>;
 }
+
+/**
+ * Las escrituras que se pueden rehacer sin daño cuando la clienta escribe mientras el bot pensaba (2026-12-17): solo anotan en la
+ * conversación (`anotar_conversacion`) o abren el interés en el CRM (`crear_oportunidad`, que en Odoo reusa la oportunidad abierta y no
+ * repite una nota igual). Con el turno rehecho, la llamada idéntica se contesta con la respuesta guardada (`escriturasPrevias`).
+ */
+export const SE_PUEDEN_REPETIR: ReadonlySet<string> = new Set(["anotar_conversacion", "crear_oportunidad"]);
 
 /** Las herramientas cuya respuesta sale con un archivo (foto o PDF): no se ofrecen cuando la respuesta solo puede ser texto. */
 export const HERRAMIENTAS_CON_ARCHIVO: ReadonlySet<string> = new Set(["enviar_foto_producto", "cotizar", "agregar_envio"]);
@@ -743,6 +765,15 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
       return anterior.then((v) => (esObjeto(v) && v.ok === true ? v : otraVez()), otraVez);
     }
     if (anterior) return anterior;
+    // Ya la hizo el turno que se botó (con los mismos argumentos): no se escribe otra vez, vale lo que contestó Odoo entonces.
+    const previa = SE_PUEDEN_REPETIR.has(nombre) ? op.escriturasPrevias?.get(clave) : undefined;
+    if (previa !== undefined) {
+      registro.llamadas.push({ nombre, ok: true });
+      registro.escrituras.set(clave, previa);
+      const yaHecha = Promise.resolve(previa);
+      escrituras.set(clave, yaHecha);
+      return yaHecha;
+    }
     if (escrituras.size >= MAX_ESCRITURAS_POR_TURNO) {
       return Promise.resolve({ ok: false, error: "Ya hiciste suficientes cambios en esta respuesta.", instruccion: "No llames más herramientas que escriban: responde al cliente con lo que tienes." });
     }
@@ -757,6 +788,7 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         const salioBien = esObjeto(v) && v.ok === true;
         const noLoHizo = esObjeto(v) && (!salioBien || (esObjeto(v.resultado) && (v.resultado.sumado === false || v.resultado.ok === false)));
         if ((v && typeof v === "object" && FALLOS_PASAJEROS.has(v)) || (nombre === "pasar_a_vendedora" && !salioBien) || noLoHizo) escrituras.delete(clave);
+        else if (salioBien && SE_PUEDEN_REPETIR.has(nombre)) registro.escrituras.set(clave, v);
       },
       () => escrituras.delete(clave),
     );

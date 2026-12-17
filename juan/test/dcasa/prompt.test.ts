@@ -164,8 +164,10 @@ describe("las 11 reglas de comportamiento del contrato (docs/JUAN.md)", () => {
     // 2.5: lo anota y sigue atendiendo; ya no pasa la conversación por querer seguir con un apartado o un descuento.
     expect(r).toContain("anota lo que pide con registrar_pregunta_sin_respuesta, dile que el equipo se lo confirma por aquí y sigue atendiendo");
     expect(r).not.toContain("pasar_a_vendedora");
-    expect(r).toMatch(/Tú no das descuentos ni fijas entregas/);
+    expect(r).toMatch(/Tú no fijas entregas ni das un descuento que el conocimiento de la tienda no traiga/);
     expect(r).toContain("crear_oportunidad");
+    // Conversación 423 (2026-12-17): si la entrada de descuentos ya contesta, no se manda al equipo.
+    expect(r).toContain("si ya contesta, no digas que el equipo se lo confirma, y nunca inventes ni prometas otro");
   });
 
   it("4 · Puntos: reglas_socios, saldo solo con PIN, nunca «acredita» ni promete puntos (sin el programa Socios)", () => {
@@ -198,7 +200,9 @@ describe("las 11 reglas de comportamiento del contrato (docs/JUAN.md)", () => {
   it("7 · si una persona de la tienda tomó la conversación, el bot calla", () => {
     expect(regla(7)).toMatch(/Si una persona de la tienda tomó la conversación/);
     expect(regla(7)).toMatch(/tomó la conversación/);
-    expect(regla(7)).toMatch(/\[Vendedora\]/);
+    // Conversación 125 (2026-12-17): lo de la persona del equipo llega como nota del sistema y el bot nunca la imita.
+    expect(regla(7)).toContain("«[Sistema: una persona del equipo le escribió esto al cliente…]»");
+    expect(regla(7)).toMatch(/tú nunca escribas esa nota ni otra marca entre corchetes, ni hables como ella/);
   });
 
   it("8 · el tope de IA baja al modelo barato y el bot sigue contestando", () => {

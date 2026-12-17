@@ -86,6 +86,12 @@ export interface Config {
   precios_ia: Record<string, PrecioModelo>;
   /** Lo que las vendedoras han aprendido de casos reales (máx. 20 líneas). Va al prompt; NO es fuente de datos. */
   lecciones: string[];
+  /**
+   * Las entradas de Conocimiento que la dueña marcó «siempre a la vista» (2026-12-17): descuentos, las marcas que vende, lo que trae la
+   * caja… Van en la parte fija (cacheada) del prompt y al prompt del seguimiento, como DATOS de la tienda, no como órdenes. Llegan de Odoo
+   * como `[{id, titulo, contenido}]`; lo que no tenga esa forma se descarta (`normalizarConocimientoFijo`).
+   */
+  conocimiento_fijo: EntradaDeConocimiento[];
   mensaje_bienvenida: string;
   /**
    * El enlace de cobro del Yappy comercial (Ajustes de Juan › Enlace de pago; decisión del dueño, 2026-12-02: el 95 % paga con Yappy).
@@ -126,6 +132,13 @@ export interface Config {
  * módulo `dcasa_brian_tienda`; docs/JUAN.md › «Brian de la tienda»). Sin la clave (un Odoo sin el módulo, o Odoo dormido sin copia
  * reciente): APAGADO, porque nadie puede dar pases.
  */
+/** Una entrada de Conocimiento siempre a la vista (`Config.conocimiento_fijo`). */
+export interface EntradaDeConocimiento {
+  id: number;
+  titulo: string;
+  contenido: string;
+}
+
 export interface ConfigTienda {
   /** El interruptor (con la clave presente, encendido salvo un `false` de verdad). */
   activo: boolean;
@@ -233,6 +246,7 @@ export const CONFIG_POR_DEFECTO: Config = {
   modelo_inteligente_respaldo: "",
   precios_ia: {},
   lecciones: [],
+  conocimiento_fijo: [],
   mensaje_bienvenida: "",
   enlace_pago_yappy: "",
   datos_transferencia: "",
@@ -424,6 +438,51 @@ export function normalizarLecciones(v: unknown): string[] {
     .slice(0, MAX_LECCIONES);
 }
 
+/** Topes del conocimiento fijo: va en cada turno (cacheado), así que no puede crecer sin freno. */
+export const MAX_ENTRADAS_CONOCIMIENTO_FIJO = 30;
+export const MAX_LARGO_TITULO_CONOCIMIENTO = 120;
+export const MAX_LARGO_CONTENIDO_CONOCIMIENTO = 2000;
+export const MAX_TOTAL_CONOCIMIENTO_FIJO = 12000;
+
+/** Sin ángulos (no abren ni cierran etiquetas del prompt), sin caracteres de control y sin renglones vacíos de más. */
+const textoDeConocimiento = (v: unknown, max: number, conRenglones: boolean): string => {
+  if (typeof v !== "string") return "";
+  let t = v.replace(/[<>]/g, "").replace(/\r\n?/g, "\n");
+  // eslint-disable-next-line no-control-regex
+  t = t.replace(/[\u0000-\u0009\u000B-\u001F\u007F\u200B-\u200F\u2028-\u202E\u2066-\u2069]/g, " ");
+  t = conRenglones
+    ? t.split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim()
+    : t.replace(/\s+/g, " ").trim();
+  return t.slice(0, max).trim();
+};
+
+/**
+ * `conocimiento_fijo` de Odoo → lista segura. Nunca lanza: lo que no sea una lista de `{id, titulo, contenido}` con id numérico y
+ * contenido no vacío se descarta. Un id repetido vale una vez (la primera). Se corta a `MAX_ENTRADAS_CONOCIMIENTO_FIJO` entradas y a
+ * `MAX_TOTAL_CONOCIMIENTO_FIJO` caracteres en total: la entrada que ya no cabe entera no entra (nunca a medias).
+ */
+export function normalizarConocimientoFijo(v: unknown): EntradaDeConocimiento[] {
+  if (!Array.isArray(v)) return [];
+  const salida: EntradaDeConocimiento[] = [];
+  const vistos = new Set<number>();
+  let total = 0;
+  for (const crudo of v) {
+    if (salida.length >= MAX_ENTRADAS_CONOCIMIENTO_FIJO) break;
+    if (!esObjeto(crudo)) continue;
+    const id = typeof crudo.id === "number" ? crudo.id : typeof crudo.id === "string" && /^\d{1,9}$/.test(crudo.id.trim()) ? Number(crudo.id) : NaN;
+    if (!Number.isInteger(id) || id <= 0 || vistos.has(id)) continue;
+    const titulo = textoDeConocimiento(crudo.titulo, MAX_LARGO_TITULO_CONOCIMIENTO, false);
+    const contenido = textoDeConocimiento(crudo.contenido, MAX_LARGO_CONTENIDO_CONOCIMIENTO, true);
+    if (!contenido) continue;
+    const largo = titulo.length + contenido.length;
+    if (total + largo > MAX_TOTAL_CONOCIMIENTO_FIJO) continue;
+    total += largo;
+    vistos.add(id);
+    salida.push({ id, titulo, contenido });
+  }
+  return salida;
+}
+
 const precioNumero = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   return Number.isFinite(n) && n >= 0 && n <= 1000 ? n : null;
@@ -492,6 +551,7 @@ export function normalizarConfig(crudo: unknown): Config {
     modelo_inteligente_respaldo: respaldo ? modeloValido(respaldo, c.modelo_inteligente_respaldo) : "",
     precios_ia: normalizarPrecios(c.precios_ia),
     lecciones: normalizarLecciones(c.lecciones),
+    conocimiento_fijo: normalizarConocimientoFijo(c.conocimiento_fijo),
     mensaje_bienvenida: typeof c.mensaje_bienvenida === "string" ? c.mensaje_bienvenida.trim() : "",
     enlace_pago_yappy: enlaceDeYappy(c.enlace_pago_yappy),
     datos_transferencia: datosDeTransferencia(c.datos_transferencia),
