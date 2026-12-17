@@ -78,6 +78,7 @@ from . import test_conocimiento_brian
 from . import test_pago_transferencia
 from . import test_historial_previo
 from . import test_agentes_ia
+from . import test_conocimiento_a_la_vista
 from . import test_agentes_conversaciones_mcp
 from . import test_pago_validacion
 from . import test_comprobante_whatsapp
@@ -85,6 +86,7 @@ from . import test_pago_motorizado
 from . import test_revision_factura_al_cliente
 from . import test_preguntas_equipo
 from . import test_cierre_envio
+from . import test_envio_regiones
 from . import test_envio_elegir_lugar
 from . import test_venta_en_linea
 from . import test_telegram_menu

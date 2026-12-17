@@ -48,6 +48,18 @@ estaba en la lista): con conversación, el servidor ya no se fía de lo que mand
 * El punto que compartió el cliente o la ubicación guardada que confirmó (``dcasa_ubicacion``) no son una suposición:
   dan el precio sin preguntar. El chat de la tienda (sin conversación) sigue como antes.
 
+Por región (decisión del dueño, 2026-12-17: «las provincias van por Ferguson»; ``envio_regiones.py``), con las tres
+listas de Ajustes de Juan y solo si la agencia está encendida (si no, como antes):
+
+* Al interior (lista «Solo por la agencia»): estado ``agencia``, con el monto de Ajustes (lo que cobra el motorizado
+  por llevarlo al Ferguson), sin pedir la barriada ni pasar a una persona. Lo pone en la cotización
+  ``envio_por_agencia`` (o ``cotizar``, que lo suma solo).
+* Panamá Oeste (lista «Motorizado o agencia»): estado ``elegir_via``, con las dos opciones (``opciones_envio``: el
+  motorizado de la calculadora y el Ferguson). Lo que escoja la clienta se pide con ``lugar="motorizado"`` o
+  ``lugar="Ferguson"`` y vuelve como ``precio`` o como ``agencia``.
+* A donde no se envía (lista «A donde no enviamos», Darién): estado ``no_enviamos``, sin cifras ni pasar a una persona.
+* La ciudad de Panamá no está en ninguna: solo el motorizado.
+
 Los nombres de las cifras no dicen «precio» a propósito: el Worker le pone «+ ITBMS» a todo número que venga en un
 campo «precio» (los de los productos). El del envío lleva ITBMS solo si el producto del transportista lo tiene (con la
 posición fiscal de la venta), y la frase ya lo dice. ``respaldo_envio`` (que el modelo no ve) le dice a la guardia del
@@ -67,6 +79,7 @@ from odoo.addons.dcasa_envios.motor.texto import dinero
 from odoo.addons.dcasa_invoice.models import lineas as lineas_factura
 
 from . import crm_reglas as R
+from . import envio_regiones as ER
 from .herramientas_juan import GRUPOS, PREFIJO
 
 MAX_LUGAR = 120
@@ -104,6 +117,11 @@ RELLENO_DE_ELEGIR = frozenset((
     'por favor porfa si ok dale bueno pues creo yo y a en option').split(' '))
 RE_NO_ALFANUMERICO = re.compile(r'[^a-z0-9ñ]+')
 SIN_CAMBIO = object()       # ``_j_envio_recordar``: lo que no se pasa se queda como estaba
+# Con la clienta que ya escogió el motorizado en Panamá Oeste: el precio, sin volver a preguntarle (``elegir_via``).
+SOLO_MOTORIZADO = 'juan_envio_solo_motorizado'
+# Lo que dice la clienta para escoger en ``elegir_via`` (sin tildes ni mayúsculas); el nombre de la agencia también.
+DICE_MOTORIZADO = frozenset(('motorizado', 'motorizada', 'moto', 'delivery', 'domicilio'))
+DICE_AGENCIA = frozenset(('agencia', 'encomienda', 'encomiendas'))
 
 
 def _no_sumado(motivo, mensaje, **extra):
@@ -173,6 +191,18 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
                     and (datos.get('lugar') or {}).get('lugar_id') == lugar_id:
                 return datos
         return None
+
+    @api.model
+    def _j_envio_ultima_cotizacion(self, conv):
+        """Lo que devolvió el último ``cotizar_envio`` de ESTA conversación (``{}`` si no hubo o no se puede leer)."""
+        accion = self.env['brian.accion'].sudo().search([
+            ('herramienta', '=', PREFIJO + 'cotizar_envio'), ('dcasa_conversacion_id', '=', conv.id),
+            ('estado', '=', 'hecha')], order='id desc', limit=1)
+        try:
+            datos = json.loads(accion.resultado or '{}') if accion else {}
+        except ValueError:
+            return {}
+        return datos if isinstance(datos, dict) else {}
 
     @api.model
     def _j_envio_cotizado_en_la_conversacion(self, conv, lugar_id):
@@ -392,14 +422,15 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
 
     @herramienta(
         nombre=PREFIJO + 'cotizar_envio',
-        descripcion='Cuánto cuesta el envío a donde dice el cliente (barrio, PH o punto de referencia; nunca la '
-                    'dirección exacta), con la promoción vigente. Confirma el lugar antes del precio. Devuelve el '
-                    'estado, la frase y qué hacer. Esas cifras solo salen de aquí.',
+        descripcion='Cuánto cuesta el envío a donde dice el cliente (barrio, PH, punto de referencia o ciudad del '
+                    'interior; nunca la dirección exacta), con la promoción vigente. Devuelve el estado, la frase y '
+                    'qué hacer. Esas cifras solo salen de aquí.',
         parametros={
             'lugar': {'type': 'string', 'description': 'A dónde va, como lo escribe el cliente: «Villa Lucre», «PH '
                                                        'Ocean Park», «cerca del hospital». Si elige de la lista («la '
-                                                       '2», el nombre que copió), tal cual. Sin número de casa, '
-                                                       'apartamento ni piso.'},
+                                                       '2», el nombre que copió), tal cual. Si escogió en '
+                                                       '«elegir_via»: «motorizado» o el nombre de la agencia. Sin '
+                                                       'número de casa, apartamento ni piso.'},
             'lugar_id': {'type': 'integer', 'description': 'Solo el lugar_id de una opción que devolvió esta '
                                                            'herramienta (estado «varios» o «confirmar_lugar»).'},
             'lugar_confirmado': {'type': 'boolean', 'description': 'true solo con el lugar_id de «confirmar_lugar», '
@@ -416,6 +447,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
                   'eligió «la 2» de la lista → cotizar_envio(lugar=la 2) o cotizar_envio(lugar_id=…)',
                   '«sí, ahí es» (confirmar_lugar) → cotizar_envio(lugar_id=…, lugar_confirmado=true)',
                   '«no es ninguno» → cotizar_envio(no_es_ninguno=true)',
+                  '«mejor por Ferguson» (elegir_via) → cotizar_envio(lugar=Ferguson)',
                   '«sí, a la misma de la vez pasada» → cotizar_envio(confirmada=true)'],
     )
     def _juan_cotizar_envio(self, lugar=None, lugar_id=None, confirmada=False, lugar_confirmado=False,
@@ -460,20 +492,30 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         if lugar_id is not None:
             tarjeta = self._j_envio_tarjeta(self._j_envio_lugar(lugar_id))
         else:
+            por_region = self._j_envio_por_region_del_texto(conv, lugar)
+            if por_region:                       # el interior (por la agencia) o a donde no se envía
+                return por_region
             tarjeta = self._j_envio_buscar(lugar)
             if 'estado' in tarjeta:              # no encontrado, varios o dos iguales con otro precio
                 tarjeta.pop('_candidatos', None)
                 return tarjeta
         datos = self._j_envio_precio(conv, tarjeta, destino)
-        if conv and datos.get('estado') == 'precio':
-            # Su punto manda sobre la lista o la pregunta de antes, que ya no valen.
-            self._j_envio_recordar(conv, opciones=None, pendiente=None, confirmado=self._j_envio_candidato(tarjeta))
+        if conv and datos.get('estado') in ('precio', 'elegir_via'):
+            # Su punto manda sobre la lista o la pregunta de antes, que ya no valen. Con su zona (``destino``), para
+            # nombrarla igual si después escoge el motorizado o la agencia.
+            confirmado = self._j_envio_candidato(tarjeta)
+            if destino:
+                confirmado['destino'] = destino
+            self._j_envio_recordar(conv, opciones=None, pendiente=None, confirmado=confirmado)
         return datos
 
     @api.model
     def _j_envio_precio(self, conv, tarjeta, destino=None):
         """El precio de un lugar ya decidido (o la respuesta sin precio: aparte, sin revisar, dos iguales)."""
         destino = ' '.join(str(destino or '').split())[:MAX_LUGAR] or None
+        por_region = self._j_envio_por_region_del_lugar(conv, tarjeta, destino)
+        if por_region:                            # el interior, sin motorizado en Panamá Oeste o a donde no se envía
+            return por_region
         sin_precio = self._j_envio_sin_precio_para_el_cliente(tarjeta, destino=destino)
         if sin_precio:
             return sin_precio
@@ -492,6 +534,207 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             datos['zona_de_entrega'] = destino
         if resultado['condicional'] or resultado['aplica']:
             datos['instruccion'] += ' No calcules nada: las cifras de la promoción son las de la frase.'
+        if not self.env.context.get(SOLO_MOTORIZADO):
+            agencia = self._j_envio_agencia_si(tarjeta, ER.AMBAS)
+            if agencia:                           # Panamá Oeste: el motorizado o la agencia, lo que prefiera
+                return self._j_envio_elegir_via(conv, tarjeta, datos, agencia)
+        return datos
+
+    # ------------------------------------------------------------------
+    # Por región (2026-12-17): el interior por la agencia, Panamá Oeste a escoger y a Darién no se envía
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _j_envio_region(self, texto):
+        """``(region, lugar, agencia)``: la región del texto según las listas de Ajustes de Juan (``envio_regiones``),
+        el lugar de la lista que la nombró y ``(nombre, monto)`` de la agencia. Con la agencia apagada, el interior y
+        Panamá Oeste se cotizan como antes (``(None, None, None)``); a donde no se envía, igual no se envía."""
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        region, lugar = ER.region(texto, ajustes._envio_regiones())
+        agencia = ajustes._envio_agencia()
+        if region in (ER.AGENCIA, ER.AMBAS) and not agencia:
+            return None, None, None
+        return region, lugar, agencia
+
+    @staticmethod
+    def _j_envio_donde_queda(tarjeta):
+        """El distrito y la provincia de un lugar de la tabla: con eso se sabe su región, no con su nombre (un barrio
+        puede llamarse «Colón» y estar en La Chorrera)."""
+        return ', '.join(p for p in (tarjeta.get('dist'), tarjeta.get('prov')) if p)
+
+    @api.model
+    def _j_envio_agencia_si(self, tarjeta, region):
+        """``(nombre, monto)`` de la agencia si el lugar de la tabla es de ``region`` (y la agencia está encendida)."""
+        cual, _lugar, agencia = self._j_envio_region(self._j_envio_donde_queda(tarjeta))
+        return agencia if cual == region else None
+
+    @api.model
+    def _j_envio_por_region_del_texto(self, conv, texto):
+        """Lo que escribió nombra el interior (``agencia``: directo, sin buscar la barriada) o un lugar a donde no se
+        envía (``no_enviamos``); si no, ``None`` (Panamá Oeste necesita el lugar de la tabla para el motorizado)."""
+        cual, lugar, agencia = self._j_envio_region(texto)
+        if cual == ER.SIN_ENVIO:
+            return self._j_envio_no_enviamos(lugar)
+        if cual == ER.AGENCIA:
+            return self._j_envio_por_la_agencia(conv, lugar, 'interior', agencia)
+        return None
+
+    @api.model
+    def _j_envio_por_region_del_lugar(self, conv, tarjeta, destino=None):
+        """Por la región del lugar de la tabla: el interior va por la agencia, Panamá Oeste sin precio del motorizado
+        (se cotiza aparte) también, y a donde no se envía no se envía. ``None``: sigue con el precio de la tabla."""
+        cual, lugar, agencia = self._j_envio_region(self._j_envio_donde_queda(tarjeta))
+        if cual == ER.SIN_ENVIO:
+            return self._j_envio_no_enviamos(lugar)
+        nombre = destino or tarjeta['nombre']
+        if cual == ER.AGENCIA:
+            return self._j_envio_por_la_agencia(conv, nombre, 'interior', agencia)
+        if cual == ER.AMBAS:
+            sin_precio = self._j_envio_sin_precio_para_el_cliente(tarjeta, destino=destino)
+            if sin_precio and sin_precio.get('motivo') == 'aparte':
+                return self._j_envio_por_la_agencia(conv, nombre, 'sin_motorizado', agencia)
+        return None
+
+    @staticmethod
+    def _j_envio_no_enviamos(lugar):
+        """A ese lugar por el momento no se envía (Darién): sin cifras y sin pasar a una persona."""
+        return {
+            'estado': 'no_enviamos', 'lugar': {'nombre': lugar},
+            'frase_para_el_cliente': f'Por el momento no enviamos a {lugar}.',
+            'instruccion': 'Dile la frase tal cual: no des ningún monto de envío, no lo cotices de otra forma y no '
+                           'pases la conversación a una persona por eso. Si quiere que se lo enviemos a otro lugar, '
+                           'vuelve a llamar a cotizar_envio con ese lugar.',
+        }
+
+    @api.model
+    def _j_envio_por_la_agencia(self, conv, destino, motivo, agencia):
+        """Estado ``agencia``: el envío va por la agencia de Ajustes de Juan (el Ferguson) con su monto (lo que cobra el
+        motorizado por llevarlo a la agencia). ``motivo``: ``interior``, ``sin_motorizado`` (Panamá Oeste, sin precio
+        del motorizado) o ``eligio`` (lo escogió en ``elegir_via``). No escribe nada (``cotizar_envio`` es de
+        lectura): lo pone ``envio_por_agencia`` o, sin cotización todavía, ``cotizar`` lo suma solo."""
+        nombre, monto = agencia
+        destino = ' '.join(str(destino or '').split())[:MAX_LUGAR]
+        abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1) if conv \
+            else self.env['sale.order']
+        orden = abiertas if len(abiertas) == 1 else abiertas.browse()
+        lleva_itbms = (orden or self.env['sale.order'])._dcasa_envio_lleva_itbms()
+        datos = {
+            'estado': 'agencia', 'motivo': motivo,
+            'agencia': {'nombre': nombre, 'destino': destino, 'monto': monto, 'monto_texto': dinero(monto)},
+            'lugar': {'nombre': destino},
+            'envio_lleva_itbms': lleva_itbms,
+            'frase_para_el_cliente': self._j_agencia_frase(nombre, monto, destino, lleva_itbms),
+            'respaldo_envio': self._j_agencia_respaldo(nombre, destino, monto, lleva_itbms),
+        }
+        if not conv:
+            datos.update(cotizacion=None, instruccion='Dile al cliente la frase tal cual (puedes acortarla, sin '
+                                                      'cambiar ninguna cifra).')
+            return datos
+        dilo = ('Dile al cliente la frase tal cual (puedes acortarla, sin cambiar ninguna cifra); no le pidas la '
+                'barriada ni pases la conversación a una persona por el envío. ')
+        if len(abiertas) > 1:
+            datos.update(
+                cotizacion=None, cotizaciones=self._j_cotizaciones_para_preguntar(abiertas[:MAX_COTIZACIONES]),
+                instruccion=dilo + 'Tiene más de una cotización abierta: pregúntale para cuál es (con su número y su '
+                            f'total, de «cotizaciones») y llama a envio_por_agencia con destino="{destino}" y '
+                            'cotizacion=<el número que elija>.')
+        elif orden:
+            ya = orden.order_line.filtered(lambda linea: linea.dcasa_envio_agencia == nombre and linea.is_delivery
+                                           and f'(para {destino})' in (linea.name or ''))
+            datos.update(
+                cotizacion={'numero': orden.name, 'envio_ya_sumado': bool(ya)},
+                instruccion=dilo + ('Ese envío ya está en su cotización.' if ya else
+                                    'La cotización lleva siempre el envío: en este mismo turno llama a '
+                                    f'envio_por_agencia con destino="{destino}", sin preguntarle si lo sumas, y '
+                                    'mándale el resumen que devuelva.'))
+        else:
+            datos.update(cotizacion=None, instruccion=dilo + 'Todavía no hay una cotización en esta conversación: '
+                                                             'cuando la armes con cotizar, este envío se suma solo.')
+        return datos
+
+    @api.model
+    def _j_envio_elegir_via(self, conv, tarjeta, datos, agencia):
+        """Estado ``elegir_via`` (Panamá Oeste): las dos opciones, el motorizado (``datos``, el precio de la tabla con
+        su promoción) y la agencia, para que la clienta escoja. No se suma nada hasta que escoja."""
+        nombre, monto = agencia
+        destino = datos['lugar']['nombre']
+        promocion = datos.get('promocion') or {}
+        con_promocion = bool(promocion.get('aplica'))
+        motorizado = promocion['envio_con_promocion'] if con_promocion else datos['envio_normal']
+        # Con la promoción que ya le toca, lo que paga (la frase de esa opción dice el precio normal y el ahorro).
+        motorizado_texto = ('gratis' if not motorizado else dinero(motorizado)) + (' con la promoción'
+                                                                                 if con_promocion else '')
+        lleva_itbms = datos['envio_lleva_itbms']
+        agencia_frase = self._j_agencia_frase(nombre, monto, destino, lleva_itbms)
+        frase = (f'¿Prefiere que se lo lleve el motorizado ({motorizado_texto}) o enviarlo por {nombre} '
+                 f'({dinero(monto)})? Por {nombre}, el motorizado lo lleva al {nombre} y la tarifa de {nombre} la '
+                 'paga usted al retirarlo allá.' + (' A los dos se les suma el ITBMS.' if lleva_itbms else ''))
+        respaldo = self._j_agencia_respaldo(nombre, destino, monto, lleva_itbms)
+        respuesta = {
+            'estado': 'elegir_via',
+            'lugar': datos['lugar'],
+            'opciones_envio': [
+                {'via': 'motorizado', 'monto': motorizado, 'monto_texto': dinero(motorizado),
+                 'con_promocion': con_promocion, 'lugar_id': tarjeta['id'],
+                 'envio_normal': datos['envio_normal'], 'envio_normal_texto': datos['envio_normal_texto'],
+                 'promocion': datos['promocion'], 'frase': datos['frase_para_el_cliente']},
+                {'via': 'agencia', 'agencia': nombre, 'destino': destino, 'monto': monto, 'monto_texto': dinero(monto),
+                 'frase': agencia_frase},
+            ],
+            'envio_lleva_itbms': lleva_itbms,
+            'frase_para_el_cliente': frase,
+            'respaldo_envio': {'lugares': datos['respaldo_envio']['lugares'] + respaldo['lugares'], 'total': None},
+        }
+        if datos.get('zona_de_entrega'):
+            respuesta['zona_de_entrega'] = datos['zona_de_entrega']
+        if not conv:
+            respuesta.update(cotizacion=None, instruccion='Dile al cliente las dos opciones con la frase tal cual '
+                                                          '(puedes acortarla, sin cambiar ninguna cifra). La '
+                                                          'promoción del motorizado solo se confirma con la compra.')
+            return respuesta
+        respuesta.update(
+            cotizacion=datos.get('cotizacion'),
+            instruccion='Hazle al cliente esa pregunta tal cual (puedes acortarla, sin cambiar ninguna cifra) y no '
+                        'sumes ningún envío todavía. Cuando escoja, vuelve a llamar a cotizar_envio con '
+                        f'lugar="motorizado" o lugar="{nombre}": esa respuesta dice cómo ponerlo en su cotización. Si '
+                        'pregunta por la promoción del motorizado, usa la frase de esa opción («opciones_envio»).')
+        return respuesta
+
+    @classmethod
+    def _j_envio_via_que_dice(cls, texto, agencia):
+        """``'motorizado'``, ``'agencia'`` o ``None``: lo que escogió en ``elegir_via``, por sus palabras («el
+        motorizado», «mejor por Ferguson», «por la agencia»). Las dos a la vez, o ninguna, no es escoger."""
+        dichas = set(ER.palabras(texto))
+        de_la_agencia = DICE_AGENCIA | set(ER.palabras(agencia[0]))
+        motorizado, por_agencia = bool(dichas & DICE_MOTORIZADO), bool(dichas & de_la_agencia)
+        if motorizado == por_agencia:
+            return None
+        return 'motorizado' if motorizado else 'agencia'
+
+    @api.model
+    def _j_envio_con_lo_que_escogio(self, conv, memoria, texto):
+        """Después de ``elegir_via``: el motorizado (estado ``precio`` del lugar que confirmó) o la agencia (estado
+        ``agencia``). ``None`` si no hay a qué escoger (el lugar confirmado no es de Panamá Oeste) o el texto no escoge
+        ni nombra otro lugar de las listas."""
+        confirmado = memoria.get('confirmado') or {}
+        if not confirmado:
+            return None
+        lugar = self.env['dcasa.envio.lugar'].sudo().browse(confirmado['lugar_id']).exists()
+        if not lugar or not lugar.active:
+            return None
+        tarjeta = self._j_envio_tarjeta(lugar)
+        agencia = self._j_envio_agencia_si(tarjeta, ER.AMBAS)
+        if not agencia or self._j_envio_region(texto)[0]:
+            return None                           # no hay a qué escoger, o nombra otro lugar de las listas
+        via = self._j_envio_via_que_dice(texto, agencia)
+        if not via:
+            return None
+        destino = confirmado.get('destino') if isinstance(confirmado.get('destino'), str) else None
+        if via == 'agencia':
+            return self._j_envio_por_la_agencia(conv, destino or tarjeta['nombre'], 'eligio', agencia)
+        datos = self.with_context(**{SOLO_MOTORIZADO: True})._j_envio_precio(conv, tarjeta, destino)
+        if destino and datos.get('estado') == 'precio':
+            datos['por_ubicacion'] = True         # para que agregar_envio vuelva a nombrar su zona
         return datos
 
     # ------------------------------------------------------------------
@@ -506,18 +749,31 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             self._j_envio_recordar(conv, opciones=None, pendiente=None)
             return self._j_envio_pedir_ubicacion(conv)
         texto = R.quitar_direccion_exacta(' '.join(str(lugar or '').split()))[:MAX_LUGAR]
+        if texto and lugar_id is None:
+            escogido = self._j_envio_con_lo_que_escogio(conv, memoria, texto)
+            if escogido:                          # «motorizado» o «Ferguson», después de «elegir_via»
+                return escogido
         candidato, respuesta = self._j_envio_resolver(memoria, texto, lugar_id)
         if respuesta:
             return respuesta
         if candidato:
             tarjeta = self._j_envio_tarjeta(self._j_envio_lugar(candidato['lugar_id']))
         else:
+            por_region = self._j_envio_por_region_del_texto(conv, texto)
+            if por_region:                        # el interior (por la agencia) o a donde no se envía
+                self._j_envio_recordar(conv, opciones=None, pendiente=None)
+                return por_region
             # Lo que escribió no es de lo mostrado: una búsqueda nueva, que reemplaza la lista.
             tarjeta = self._j_envio_buscar(texto)
             if 'estado' in tarjeta:
                 return self._j_envio_recordar_busqueda(conv, tarjeta)
             self._j_envio_recordar(conv, opciones=None, pendiente=None)
             memoria = self._j_envio_memoria(conv)
+        # Por la región del lugar (el interior, Panamá Oeste sin motorizado o a donde no se envía): sin «¿El envío es
+        # para …?», porque el monto de la agencia no depende del lugar exacto.
+        por_region = self._j_envio_por_region_del_lugar(conv, tarjeta)
+        if por_region:
+            return por_region
         sin_precio = self._j_envio_sin_precio_para_el_cliente(tarjeta)
         if sin_precio:                            # aparte, sin revisar o dos iguales: no hay precio que confirmar
             return sin_precio
@@ -529,7 +785,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             self._j_envio_recordar(conv, pendiente=elegido)
             return self._j_envio_confirmar_lugar(tarjeta, elegido)
         datos = self._j_envio_precio(conv, tarjeta)
-        if datos.get('estado') == 'precio':
+        if datos.get('estado') in ('precio', 'elegir_via'):
             self._j_envio_recordar(conv, opciones=None, pendiente=None, confirmado=elegido)
         return datos
 
@@ -937,6 +1193,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             return dict(apagado, sumado=False, motivo=apagado['estado'])
         lugar = self._j_envio_lugar(lugar_id)
         orden, no = self._j_envio_cotizacion_elegida(conv, cotizacion)
+        no = no or self._j_envio_no_va_en_motorizado(conv)    # por región: falta escoger o va por la agencia
         if no:
             return no
         tarjeta = self._j_envio_tarjeta(lugar)
@@ -1013,6 +1270,21 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
                                     + (' Al final del mismo mensaje, la frase de «pago» (el enlace de Yappy y el '
                                        'total exacto).' if pago else ''))
         return respuesta
+
+    @api.model
+    def _j_envio_no_va_en_motorizado(self, conv):
+        """Por región (2026-12-17): si el último ``cotizar_envio`` fue «escoge el motorizado o la agencia» o «va por
+        la agencia», ``agregar_envio`` no suma el envío del motorizado (la respuesta que lo dice); si no, ``None``."""
+        ultima = self._j_envio_ultima_cotizacion(conv)
+        if ultima.get('estado') == 'elegir_via':
+            return _no_sumado('elegir_via', 'Todavía no escogió cómo se lo llevamos: no sumé nada. Hazle la pregunta '
+                                            'de cotizar_envio (el motorizado o la agencia) y, cuando escoja, llama a '
+                                            'cotizar_envio con lugar="motorizado" o con el nombre de la agencia.')
+        if ultima.get('estado') == 'agencia':
+            destino = (ultima.get('agencia') or {}).get('destino') or ''
+            return _no_sumado('por_agencia', 'Ese envío va por la agencia: no sumé el del motorizado. Llama a '
+                                             f'envio_por_agencia con destino="{destino}".')
+        return None
 
     @api.model
     def _j_envio_cotizacion_elegida(self, conv, cotizacion):

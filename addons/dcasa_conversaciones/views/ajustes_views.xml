@@ -26,6 +26,11 @@
                             <field name="cotizacion_dias_tras_fecha_pago" invisible="not cotizacion_dias_abierta"/>
                             <field name="envio_agencia_nombre" placeholder="Vacío: no se ofrece el envío por agencia"/>
                             <field name="envio_agencia_monto" invisible="not envio_agencia_nombre"/>
+                            <field name="envio_agencia_lugares" invisible="not envio_agencia_nombre"
+                                   placeholder="Un lugar por coma: Chiriquí, David, Chitré…"/>
+                            <field name="envio_ambas_lugares" invisible="not envio_agencia_nombre"
+                                   placeholder="Un lugar por coma: La Chorrera, Arraiján…"/>
+                            <field name="envio_sin_envio_lugares" placeholder="Un lugar por coma: Darién…"/>
                             <field name="enlace_pago_yappy" widget="url" placeholder="https://link.yappy.com.pa/…"/>
                             <field name="datos_transferencia"
                                    placeholder="Banco, tipo de cuenta, número y titular (vacío: la coordina una vendedora)"/>

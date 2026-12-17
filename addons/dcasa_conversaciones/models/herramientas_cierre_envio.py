@@ -12,12 +12,16 @@ puede ofrecer pagar con tarjeta en la tienda en línea? → Sí, ya»).
 * ``envio_por_agencia`` (Juan, 3.5): al interior el pedido va por la agencia de Ajustes de Juan (Ferguson). Lo que el
   motorizado cobra por llevarlo a la agencia (de Ajustes de Juan, $2.50 de fábrica, lo que dice el conocimiento) va en
   la cotización como el envío; la tarifa de la agencia la paga la clienta al retirar. No pasa a una persona por eso.
+  Desde el 2026-12-17 ``cotizar_envio`` ya dice cuándo va por la agencia (estado ``agencia``: el interior, o Panamá
+  Oeste si la clienta lo escoge) y a dónde no se envía (``no_enviamos``, Darién): ``envio_por_agencia`` no pone nada
+  para esos lugares. La frase dice «al Ferguson», nunca «la agencia» (decisión del dueño).
 * ``pagar_con_tarjeta`` (Juan): Yappy va primero; si la clienta quiere tarjeta, el enlace del portal de SU cotización
   (con su llave de acceso, que ya trae el envío) para pagarla ahí, solo si la empresa tiene una pasarela de tarjeta
   activa y publicada (Tilopay). Si no, la invita a la tienda en línea. El enlace lo arma Odoo: el asistente nunca lo
   escribe a mano y la guardia del Worker no deja salir otro.
 * ``ver_envio_por_agencia`` (Brian, Ventas) y ``cambiar_envio_por_agencia`` (Brian, Gerencia; sensible: cambia lo que
-  pagan las clientas, pide confirmación y queda en el historial de Ajustes de Juan).
+  pagan las clientas, pide confirmación y queda en el historial de Ajustes de Juan): la agencia, su monto y las tres
+  listas de lugares (solo por la agencia, motorizado o agencia, a donde no enviamos).
 * ``poner_envio_en_cotizacion`` (Brian, Ventas; sensible: cambia lo que paga la clienta): el envío a un lugar que no
   está en la calculadora, con el monto que acordó el equipo. Queda como envío de la persona: el sistema no lo reemplaza
   solo.
@@ -34,7 +38,8 @@ from odoo.addons.dcasa_envios.motor import buscador
 from odoo.addons.dcasa_envios.motor.texto import dinero
 
 from . import crm_reglas as R
-from .ajustes import MAX_ENVIO_AGENCIA_NOMBRE
+from . import envio_regiones as ER
+from .ajustes import CAMPOS_REGIONES, MAX_ENVIO_AGENCIA_NOMBRE
 from .herramientas_juan import GRUPOS, PREFIJO
 from .herramientas_juan_envios import A_VENDEDORA, MAX_COTIZACIONES, MAX_LUGAR
 
@@ -46,6 +51,10 @@ HERRAMIENTAS_DEL_LUGAR = (PREFIJO + 'cotizar_envio', PREFIJO + 'envio_por_agenci
 NO_SON_DE_TARJETA = ('none', 'custom', 'demo')
 RE_PARA = re.compile(r'\(para (.+)\)\s*$')
 MAX_MONTO_TEXTO = 20
+# Las tres listas de lugares (2026-12-17) como las dicen ``ver_envio_por_agencia`` y ``cambiar_envio_por_agencia``.
+PARAMETROS_REGIONES = {'lugares_agencia': ER.AGENCIA, 'lugares_ambas': ER.AMBAS, 'lugares_sin_envio': ER.SIN_ENVIO}
+NOMBRES_REGIONES = {ER.AGENCIA: 'Solo por la agencia (el interior)', ER.AMBAS: 'Motorizado o agencia, lo que prefiera',
+                    ER.SIN_ENVIO: 'A donde no enviamos'}
 NUNCA_CONFIRMES = (' El pago lo valida siempre una persona: nunca le digas que está pagado ni que ya quedó; cuando '
                    'mande la captura, sigue lo de los comprobantes.')
 
@@ -69,8 +78,9 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
     def _j_envio_elegido(self, conv):
         """Lo último que se decidió en ESTA conversación sobre a dónde va el envío, según la auditoría de herramientas
         (``brian.accion``): ``('lugar', lugar)`` (el último ``cotizar_envio`` dio un precio), ``('agencia', destino)``
-        (el último ``envio_por_agencia`` lo anotó o lo sumó) o ``(None, None)``: no hubo ninguno o lo último no fue un
-        precio (otro lugar que no se encontró, se cotiza aparte, falta confirmar la ubicación…)."""
+        (el último ``envio_por_agencia`` lo anotó o lo sumó, o el último ``cotizar_envio`` dijo que va por la agencia)
+        o ``(None, None)``: no hubo ninguno o lo último no fue un precio (otro lugar que no se encontró, se cotiza
+        aparte, falta confirmar la ubicación, falta que escoja entre el motorizado y la agencia, no se envía ahí…)."""
         if not conv:
             return None, None
         accion = self.env['brian.accion'].sudo().search([
@@ -87,7 +97,10 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
             lugar = self.env['dcasa.envio.lugar'].sudo().browse(lugar_id).exists() \
                 if isinstance(lugar_id, int) and not isinstance(lugar_id, bool) else None
             return ('lugar', lugar) if lugar and lugar.active else (None, None)
-        if accion.herramienta == PREFIJO + 'envio_por_agencia' and datos.get('estado') in ('anotado', 'sumado'):
+        por_agencia = (accion.herramienta == PREFIJO + 'envio_por_agencia' and datos.get('estado') in ('anotado',
+                                                                                                    'sumado')) \
+            or (accion.herramienta == PREFIJO + 'cotizar_envio' and datos.get('estado') == 'agencia')
+        if por_agencia:
             destino = (datos.get('agencia') or {}).get('destino')
             return ('agencia', destino) if isinstance(destino, str) and destino.strip() else (None, None)
         return None, None
@@ -130,9 +143,10 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
             'estado': 'sin_envio',
             'instruccion': 'Su cotización todavía no lleva el envío y el total es siempre productos más envío: no '
                            f'des ningún {que} ni total todavía. Pregúntale en qué barriada o sector se lo entregamos '
-                           '(si es al interior, a qué ciudad) y cotízalo con cotizar_envio (al interior, con '
-                           'envio_por_agencia, si buscar_conocimiento dice que va por agencia): el envío se suma solo '
-                           f'a su cotización. Después vuelve a llamar a {herramienta}.',
+                           '(si es al interior, a qué ciudad) y cotízalo con cotizar_envio (si dice que va por la '
+                           'agencia, con envio_por_agencia; si le da a escoger entre el motorizado y la agencia, '
+                           f'pregúntale cuál prefiere): el envío se suma solo a su cotización. Después vuelve a llamar '
+                           f'a {herramienta}.',
         }
 
     @api.model
@@ -173,15 +187,28 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
     # ------------------------------------------------------------------
 
     @api.model
-    def _j_agencia_frase(self, agencia, monto):
-        return (f'Al interior se lo enviamos por {agencia}: el motorizado lo lleva a la agencia por {dinero(monto)}, '
-                f'que va en su cotización como el envío, y la tarifa de {agencia} la paga usted al retirarlo allá.')
+    def _j_agencia_frase(self, agencia, monto, destino=None, lleva_itbms=False):
+        """«A Chitré se lo enviamos por Ferguson: el motorizado lo lleva al Ferguson por $2.50…». Dice «al Ferguson»,
+        nunca «la agencia» (decisión del dueño, 2026-12-17)."""
+        a_donde = f'A {destino}' if destino else 'Al interior'
+        return (f'{a_donde} se lo enviamos por {agencia}: el motorizado lo lleva al {agencia} por {dinero(monto)}, '
+                f'que va en su cotización como el envío, y la tarifa de {agencia} la paga usted al retirarlo allá.'
+                + (' Al envío se le suma el ITBMS.' if lleva_itbms else ''))
+
+    @staticmethod
+    def _j_agencia_respaldo(agencia, destino, monto, lleva_itbms):
+        """Lo que la guardia del Worker deja decir del envío por la agencia (el modelo no lo ve): su monto y sus
+        nombres (la agencia y el destino)."""
+        return {'lugares': [{
+            'nombres': [agencia, destino, f'agencia {agencia}', f'al {agencia}'], 'normal': monto, 'final': None,
+            'ahorro': None, 'gratis': False, 'condicional': False, 'minimo': None, 'compra': None, 'cargos': [],
+            'lleva_itbms': lleva_itbms}], 'total': None}
 
     @herramienta(
         nombre=PREFIJO + 'envio_por_agencia',
-        descripcion='Envío al interior por agencia (si buscar_conocimiento dice que ese destino va por agencia): pone '
-                    'en su cotización lo que cobra el motorizado por llevarlo a la agencia; la tarifa de la agencia la '
-                    'paga el cliente al retirar. No pasa a persona.',
+        descripcion='Pone en su cotización el envío por la agencia (Ferguson) cuando cotizar_envio lo indica o el '
+                    'cliente lo escoge: lo que cobra el motorizado por llevarlo a la agencia; la tarifa de la agencia '
+                    'la paga el cliente al retirar. No pasa a persona.',
         parametros={
             'destino': {'type': 'string', 'description': 'La ciudad o el pueblo a donde va, como lo dice el cliente '
                                                          '(p. ej. «Chitré»). Nunca la dirección exacta.'},
@@ -189,7 +216,7 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
                                                             'la que eligió el cliente (p. ej. S00042).'},
         },
         requeridos=['destino'], nivel='construccion', categoria='ventas', grupos=GRUPOS,
-        ejemplos=['«es para Chitré» (al interior, va por agencia) → envio_por_agencia(destino="Chitré")'],
+        ejemplos=['cotizar_envio dijo «agencia» para Chitré y hay cotización → envio_por_agencia(destino="Chitré")'],
     )
     def _juan_envio_por_agencia(self, destino, cotizacion=None):
         conv = self._j_conversacion()
@@ -202,15 +229,15 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         destino = R.quitar_direccion_exacta(' '.join(str(destino or '').split()))[:MAX_LUGAR]
         if not buscador.tokens(destino):
             raise BrianError('Pregúntale a qué ciudad o pueblo va (nunca la dirección exacta) y vuelve a llamar.')
+        region, lugar, _agencia = self._j_envio_region(destino)
+        if region == ER.SIN_ENVIO:               # Darién (2026-12-17): ni por la agencia
+            return dict(self._j_envio_no_enviamos(lugar), sumado=False)
         nombre, monto = agencia
         orden, no = self._j_envio_cotizacion_elegida(conv, cotizacion)
         lleva_itbms = (orden or self.env['sale.order'])._dcasa_envio_lleva_itbms()
-        respaldo = {'lugares': [{
-            'nombres': [nombre, destino, f'agencia {nombre}'], 'normal': monto, 'final': None, 'ahorro': None,
-            'gratis': False, 'condicional': False, 'minimo': None, 'compra': None, 'cargos': [],
-            'lleva_itbms': lleva_itbms}], 'total': None}
+        respaldo = self._j_agencia_respaldo(nombre, destino, monto, lleva_itbms)
         base = {'agencia': {'nombre': nombre, 'destino': destino, 'monto': monto, 'monto_texto': dinero(monto)},
-                'frase_para_el_cliente': self._j_agencia_frase(nombre, monto)}
+                'frase_para_el_cliente': self._j_agencia_frase(nombre, monto, destino, lleva_itbms)}
         if no and no.get('motivo') == 'sin_cotizacion':
             return {**base, 'estado': 'anotado', 'sumado': False, 'respaldo_envio': respaldo,
                     'instruccion': 'Dile la frase (puedes acortarla, sin cambiar ninguna cifra). Todavía no hay '
@@ -240,7 +267,7 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         if pago:
             respuesta['pago'] = pago
         respuesta['instruccion'] = (
-            'Dile la frase del envío por agencia (puedes acortarla, sin cambiar ninguna cifra) y después el resumen '
+            'Dile la frase del envío (puedes acortarla, sin cambiar ninguna cifra) y después el resumen '
             '(«resumen_para_el_cliente») tal cual'
             + (', y al final del mismo mensaje la frase de «pago» (el enlace de Yappy y el total exacto).' if pago
                else '.')
@@ -349,10 +376,20 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
     def _agencia_estado(self):
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         agencia = ajustes._envio_agencia()
+        listas = ajustes._envio_regiones()
         return {
             'activo': bool(agencia),
             'agencia': (ajustes.sudo().envio_agencia_nombre or '').strip() or None,
             'monto_del_motorizado': round(ajustes.sudo().envio_agencia_monto or 0.0, 2),
+            # 2026-12-17: por dónde va el envío según el lugar (``envio_regiones.py``).
+            'lugares_agencia': listas[ER.AGENCIA],
+            'lugares_ambas': listas[ER.AMBAS],
+            'lugares_sin_envio': listas[ER.SIN_ENVIO],
+            'como_van_los_lugares': ('lugares_agencia: solo por la agencia, sin pedir la barriada (el interior). '
+                                     'lugares_ambas: el motorizado o la agencia, lo que prefiera la clienta (Panamá '
+                                     'Oeste). lugares_sin_envio: «por el momento no enviamos», sin montos. Lo que no '
+                                     'está en ninguna (la ciudad), solo el motorizado. Con la agencia apagada, solo '
+                                     'cuenta la de no enviamos.'),
             'como_funciona': ('Al interior, el asistente ofrece el envío por esta agencia: lo que cobra el motorizado '
                               'por llevar el pedido a la agencia va en la cotización como el envío, y la tarifa de la '
                               'agencia la paga la clienta al retirar. Si cambia, cámbialo también en el conocimiento '
@@ -363,18 +400,23 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
 
     @herramienta(
         nombre='ver_envio_por_agencia',
-        descripcion='El envío al interior por agencia (Ajustes de Juan): qué agencia ofrece el asistente y cuánto va '
-                    'en la cotización por llevar el pedido a la agencia (lo cobra el motorizado).',
+        descripcion='El envío por agencia (Ajustes de Juan): qué agencia ofrece el asistente, cuánto va en la '
+                    'cotización por llevar el pedido a la agencia y qué lugares van solo por la agencia, a escoger o '
+                    'a donde no enviamos.',
         nivel='lectura', categoria='ventas', grupos=VENTAS,
-        ejemplos=['¿por qué agencia manda el bot al interior?', '¿cuánto cobra el bot por llevarlo a Ferguson?'],
+        ejemplos=['¿por qué agencia manda el bot al interior?', '¿cuánto cobra el bot por llevarlo a Ferguson?',
+                  '¿a qué lugares no enviamos?'],
     )
     def _h_ver_envio_por_agencia(self):
         return self._agencia_estado()
 
-    @staticmethod
-    def _agencia_argumentos(agencia=None, monto=None):
-        """Los cambios pedidos, revisados: ``{campo: valor}``. Lo usan la herramienta y su tarjeta de confirmación."""
-        cambios = {}
+    @api.model
+    def _agencia_argumentos(self, agencia=None, monto=None, lugares_agencia=None, lugares_ambas=None,
+                            lugares_sin_envio=None):
+        """Los cambios pedidos, revisados: ``{campo: valor}``. Lo usan la herramienta y su tarjeta de confirmación.
+        Una lista de lugares reemplaza a la de ahora (vacía la deja sin lugares)."""
+        cambios = self._agencia_listas_pedidas({'lugares_agencia': lugares_agencia, 'lugares_ambas': lugares_ambas,
+                                                'lugares_sin_envio': lugares_sin_envio})
         if agencia is not None:
             nombre = ' '.join(str(agencia).split())
             if len(nombre) > MAX_ENVIO_AGENCIA_NOMBRE:
@@ -391,25 +433,64 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
                 raise BrianError('El monto no puede ser negativo (0 apaga el envío por agencia).')
             cambios['envio_agencia_monto'] = valor
         if not cambios:
-            raise BrianError('Dime qué cambiar: «agencia» (el nombre; vacío la apaga) o «monto» (lo que cobra el '
-                             'motorizado por llevarlo a la agencia; 0 la apaga).')
+            raise BrianError('Dime qué cambiar: «agencia» (el nombre; vacío la apaga), «monto» (lo que cobra el '
+                             'motorizado por llevarlo a la agencia; 0 la apaga) o una lista de lugares '
+                             '(lugares_agencia, lugares_ambas, lugares_sin_envio).')
+        return cambios
+
+    @api.model
+    def _agencia_listas_pedidas(self, pedidas):
+        """Las listas de lugares pedidas (``{parametro: texto o None}``), revisadas como las revisa Ajustes de Juan:
+        ``{campo: texto}``. Un lugar va en una sola lista, también contra las que no se cambian."""
+        listas = self.env['dcasa.juan.ajustes'].obtener()._envio_regiones()
+        cambios = {}
+        for parametro, texto in pedidas.items():
+            if texto is None:
+                continue
+            if not isinstance(texto, str):
+                raise BrianError(f'«{parametro}» es un texto con los lugares separados por comas (vacío: ninguno).')
+            if len(texto) > ER.MAX_LISTA:
+                raise BrianError(f'«{parametro}» es de {ER.MAX_LISTA} letras como mucho.')
+            region = PARAMETROS_REGIONES[parametro]
+            lugares = ER.leer_lista(texto)
+            largo = next((lugar for lugar in lugares if len(lugar) > ER.MAX_ENTRADA), None)
+            if largo:
+                raise BrianError(f'«{largo[:80]}» es muy largo para un lugar (hasta {ER.MAX_ENTRADA} letras): '
+                                 'sepáralos con comas.')
+            listas[region] = lugares
+            cambios[CAMPOS_REGIONES[region]] = ER.escribir_lista(lugares)
+        repetidos = ER.repetidos(listas) if cambios else []
+        if repetidos:
+            raise BrianError('Un lugar va en una sola lista: ' + ', '.join(f'«{lugar}»' for lugar in repetidos[:5])
+                             + ' quedaría en dos. Quítalo de una (las listas que no mandas se quedan como están).')
         return cambios
 
     @herramienta(
         nombre='cambiar_envio_por_agencia',
-        descripcion='Cambia la agencia del envío al interior o lo que va en la cotización por llevar el pedido a la '
-                    'agencia (vacío o 0 lo apaga). Pide confirmación y queda en el historial de Ajustes de Juan.',
+        descripcion='Cambia la agencia del envío, lo que va en la cotización por llevar el pedido a la agencia '
+                    '(vacío o 0 lo apaga) o las listas de lugares. Pide confirmación y queda en el historial de '
+                    'Ajustes de Juan.',
         parametros={
             'agencia': {'type': 'string', 'description': 'El nombre de la agencia (p. ej. «Ferguson»). Vacío: no se '
                                                          'ofrece el envío por agencia.'},
             'monto': {'type': 'number', 'description': 'Lo que cobra el motorizado por llevarlo a la agencia, en '
                                                        'dólares (p. ej. 2.50). 0: no se ofrece.'},
+            'lugares_agencia': {'type': 'string', 'description': 'Lugares que van solo por la agencia (el interior), '
+                                                                 'separados por comas. Reemplaza la lista.'},
+            'lugares_ambas': {'type': 'string', 'description': 'Lugares donde la clienta escoge motorizado o agencia '
+                                                               '(Panamá Oeste), separados por comas. Reemplaza la '
+                                                               'lista.'},
+            'lugares_sin_envio': {'type': 'string', 'description': 'Lugares a donde por el momento no enviamos, '
+                                                                   'separados por comas. Reemplaza la lista.'},
         },
         nivel='sensible', categoria='ventas', grupos=GERENCIA,
-        ejemplos=['el motorizado ahora cobra 3 por llevarlo a Ferguson → cambiar_envio_por_agencia(monto=3)'],
+        ejemplos=['el motorizado ahora cobra 3 por llevarlo a Ferguson → cambiar_envio_por_agencia(monto=3)',
+                  'ya no enviamos a Yaviza ni a Darién → cambiar_envio_por_agencia(lugares_sin_envio="Darién, '
+                  'Yaviza") (con la lista completa)'],
     )
-    def _h_cambiar_envio_por_agencia(self, agencia=None, monto=None):
-        cambios = self._agencia_argumentos(agencia, monto)
+    def _h_cambiar_envio_por_agencia(self, agencia=None, monto=None, lugares_agencia=None, lugares_ambas=None,
+                                     lugares_sin_envio=None):
+        cambios = self._agencia_argumentos(agencia, monto, lugares_agencia, lugares_ambas, lugares_sin_envio)
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         # Como quien pide (sin sudo): solo quien puede editar Ajustes de Juan.
         ajustes.with_env(self.env).check_access('write')
@@ -418,7 +499,8 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         nota = self.env._('🚚 %(quien)s cambió el envío por agencia del asistente (por Brian).',
                           quien=self.env.user.name)
         ajustes.message_post(body=Markup('<p>%s</p>') % escape(nota), subtype_xmlid='mail.mt_note')
-        return {'cambiado': True, 'antes': {k: antes[k] for k in ('agencia', 'monto_del_motorizado', 'activo')},
+        return {'cambiado': True,
+                'antes': {k: antes[k] for k in ('agencia', 'monto_del_motorizado', 'activo', *PARAMETROS_REGIONES)},
                 **self._agencia_estado(),
                 'nota': 'Vale para lo que el asistente cotice desde ahora; las cotizaciones que ya lo llevan lo '
                         'conservan. Si cambió el monto, cámbialo también en el conocimiento («Envíos y delivery»).'}
@@ -488,23 +570,37 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
 class BrianPoliticaCierreEnvio(models.AbstractModel):
     _inherit = 'brian.politica'
 
+    @staticmethod
+    def _agencia_argumentos_de(argumentos):
+        return {clave: argumentos.get(clave) for clave in ('agencia', 'monto', *PARAMETROS_REGIONES)}
+
     def _verificar_cambiar_envio_por_agencia(self, argumentos):
-        """Un nombre o un monto que no sirven no llegan ni a la tarjeta «¿Lo hago?»."""
-        self.env['brian.herramientas']._agencia_argumentos(argumentos.get('agencia'), argumentos.get('monto'))
+        """Un nombre, un monto o una lista que no sirven no llegan ni a la tarjeta «¿Lo hago?»."""
+        self.env['brian.herramientas']._agencia_argumentos(**self._agencia_argumentos_de(argumentos))
 
     def _resumir_cambiar_envio_por_agencia(self, argumentos):
-        """La tarjeta «¿Lo hago?»: la agencia y el monto de ahora y los nuevos."""
+        """La tarjeta «¿Lo hago?»: la agencia y el monto de ahora y los nuevos, y cada lista que cambia."""
         herramientas = self.env['brian.herramientas']
         antes = herramientas._agencia_estado()
-        cambios = herramientas._agencia_argumentos(argumentos.get('agencia'), argumentos.get('monto'))
-        agencia = cambios.get('envio_agencia_nombre', antes['agencia'] or '')
-        monto = cambios.get('envio_agencia_monto', antes['monto_del_motorizado'])
-        nuevo = f'{agencia}, {dinero(monto)}' if agencia and monto > 0 else 'apagado (pasa a una persona)'
-        ahora = (f'{antes["agencia"]}, {dinero(antes["monto_del_motorizado"])}' if antes['activo']
-                 else 'apagado')
-        return ('Cambiar el envío al interior por agencia: lo que va en la cotización por llevar el pedido a la '
-                f'agencia.\n• Ahora: {ahora}\n• Nuevo: {nuevo}\n'
-                'Las clientas pagan ese monto como el envío; cámbialo también en el conocimiento.')
+        cambios = herramientas._agencia_argumentos(**self._agencia_argumentos_de(argumentos))
+        partes = []
+        if {'envio_agencia_nombre', 'envio_agencia_monto'} & set(cambios):
+            agencia = cambios.get('envio_agencia_nombre', antes['agencia'] or '')
+            monto = cambios.get('envio_agencia_monto', antes['monto_del_motorizado'])
+            nuevo = f'{agencia}, {dinero(monto)}' if agencia and monto > 0 else 'apagado (pasa a una persona)'
+            ahora = (f'{antes["agencia"]}, {dinero(antes["monto_del_motorizado"])}' if antes['activo']
+                     else 'apagado')
+            partes.append('Cambiar el envío por agencia: lo que va en la cotización por llevar el pedido a la '
+                          f'agencia.\n• Ahora: {ahora}\n• Nuevo: {nuevo}\n'
+                          'Las clientas pagan ese monto como el envío; cámbialo también en el conocimiento.')
+        for parametro, region in PARAMETROS_REGIONES.items():
+            campo = CAMPOS_REGIONES[region]
+            if campo in cambios:
+                nueva = ER.leer_lista(cambios[campo])
+                partes.append(f'Cambiar la lista «{NOMBRES_REGIONES[region]}».\n'
+                              f'• Ahora: {", ".join(antes[parametro]) or "ninguno"}\n'
+                              f'• Nueva: {", ".join(nueva) or "ninguno"}')
+        return '\n'.join(partes)
 
     def _verificar_poner_envio_en_cotizacion(self, argumentos):
         """Una cotización cerrada, un monto o un lugar que no sirven no llegan ni a la tarjeta «¿Lo hago?»."""

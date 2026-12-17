@@ -56,7 +56,14 @@ class TestHerramientas(TransactionCase):
         for nombre, spec in self.env['brian.herramientas']._todas().items():
             if nombre.startswith(('prueba_', 'eliminar_prueba')):
                 continue
-            self.assertLessEqual(len(spec['parametros']), 5, nombre)
+            # «Siempre a la vista» (2026-12-17): ``ensenar_a_caleb`` y ``cambiar_conocimiento`` llevan un sexto
+            # parámetro, un true/false opcional, porque Gerencia marca la entrada en el mismo paso en que la escribe o
+            # la corrige. Solo esas dos y solo seis; las demás siguen en cinco.
+            maximo = 6 if nombre in ('ensenar_a_caleb', 'cambiar_conocimiento') else 5
+            self.assertLessEqual(len(spec['parametros']), maximo, nombre)
+            if maximo == 6:
+                self.assertEqual(spec['parametros']['siempre_a_la_vista']['type'], 'boolean', nombre)
+                self.assertNotIn('siempre_a_la_vista', spec.get('requeridos') or [], nombre)
             self.assertEqual(nombre, nombre.lower(), nombre)
             # Las herramientas de Juan (``juan_*``, solo para su usuario técnico) comparten el registro. Una cotización
             # lleva varios productos: su única lista de líneas (``juan_cotizar.lineas``) es la excepción; el Worker de

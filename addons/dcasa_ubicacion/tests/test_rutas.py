@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from odoo import fields
 from odoo.addons.dcasa_conversaciones.controllers.juan import RAIZ
-from odoo.addons.dcasa_conversaciones.tests.common import TOKEN_ODOO
+from odoo.addons.dcasa_conversaciones.tests.common import TOKEN_ODOO, sin_regiones_de_envio
 from odoo.addons.dcasa_envios.controllers.choferes import reiniciar_limite
 from odoo.addons.dcasa_envios.tests.common import importar
 from odoo.tests import HttpCase, new_test_user, tagged
@@ -23,6 +23,7 @@ class TestRutas(HttpCase):
         gerencia = new_test_user(cls.env, login='ger_ubic_http', name='Gerencia Ubicación',
                                  groups='base.group_user,dcasa_base.group_gerencia')
         importar(cls.env, gerencia)
+        sin_regiones_de_envio(cls.env)      # el envío de la tabla de prueba, sin el interior ni Panamá Oeste
         cls.env['dcasa.envio.tarifa'].search([], limit=1).with_user(gerencia).action_aprobar()
         cls.clienta = cls.env['res.partner'].create({'name': 'Bea Prueba', 'phone': '+507 6555-0000'})
 

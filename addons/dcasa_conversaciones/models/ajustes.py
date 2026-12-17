@@ -19,6 +19,7 @@ from odoo import api, fields, models
 from odoo.addons.dcasa_base import sin_itbms
 from odoo.exceptions import AccessError, UserError, ValidationError
 
+from . import envio_regiones as ER
 from . import horario as H
 from .tienda import frase_solo_en_linea
 
@@ -40,6 +41,9 @@ MAX_DIAS_TRAS_FECHA_PAGO = 15
 # en la entrada «Envíos y delivery» del conocimiento: «al interior y Chepo, por Ferguson; el motorizado cobra $2.50 por
 # llevarlo a la agencia, que van como el delivery, y la clienta paga a Ferguson al retirar»). Se cambian en Ajustes de
 # Juan o por Brian (``cambiar_envio_por_agencia``, pide confirmación); con el monto en 0, no se ofrece.
+# Las listas de lugares del envío por región (2026-12-17), por región de ``envio_regiones.py``.
+CAMPOS_REGIONES = {ER.AGENCIA: 'envio_agencia_lugares', ER.AMBAS: 'envio_ambas_lugares',
+                   ER.SIN_ENVIO: 'envio_sin_envio_lugares'}
 ENVIO_AGENCIA_NOMBRE = 'Ferguson'
 ENVIO_AGENCIA_MONTO = 2.5
 MAX_ENVIO_AGENCIA_NOMBRE = 60
@@ -522,6 +526,24 @@ class JuanAjustes(models.Model):
         help='Va en la cotización como el envío cuando el pedido sale por la agencia (de fábrica $2.50, lo que dice '
              'el conocimiento, 2026-12-08). La tarifa de la agencia no va en la cotización: la paga la clienta al '
              'retirar. Si cambia, cámbialo aquí y en el conocimiento. 0: el asistente no ofrece el envío por agencia.')
+    # Por dónde va el envío según la región (decisión del dueño, 2026-12-17; ``envio_regiones.py``). Un lugar por
+    # coma o por renglón, sin importar mayúsculas ni tildes.
+    envio_agencia_lugares = fields.Text(
+        'Solo por la agencia (el interior)', default=ER.escribir_lista(ER.LUGARES_DE_FABRICA[ER.AGENCIA]),
+        tracking=True,
+        help='Provincias y ciudades a donde el pedido va solo por la agencia de arriba: el asistente da de una vez lo '
+             'que cobra el motorizado por llevarlo a la agencia, sin pedir la barriada ni pasar a una persona. Un '
+             'lugar por coma. Con la agencia apagada, estos lugares se cotizan como antes.')
+    envio_ambas_lugares = fields.Text(
+        'Motorizado o agencia, lo que prefiera', default=ER.escribir_lista(ER.LUGARES_DE_FABRICA[ER.AMBAS]),
+        tracking=True,
+        help='Lugares donde la clienta escoge (Panamá Oeste): el asistente le da los dos montos, el del motorizado '
+             '(la calculadora) y el de la agencia, y pone en la cotización el que ella prefiera. Un lugar por coma. '
+             'La ciudad de Panamá no va en ninguna lista: solo motorizado.')
+    envio_sin_envio_lugares = fields.Text(
+        'A donde no enviamos', default=ER.escribir_lista(ER.LUGARES_DE_FABRICA[ER.SIN_ENVIO]), tracking=True,
+        help='Lugares a donde por el momento no se envía: el asistente lo dice así («por el momento no enviamos a '
+             '…»), sin dar montos ni pasar a una persona. Un lugar por coma.')
     crm_automatico = fields.Boolean(
         'El CRM se ajusta solo', default=True, tracking=True,
         help='Las oportunidades que nacen de una conversación se mueven solas con hechos que Odoo ya sabe: pasan a '
@@ -840,6 +862,33 @@ class JuanAjustes(models.Model):
         agencia = ' '.join((registro.envio_agencia_nombre or '').split())
         monto = round(registro.envio_agencia_monto or 0.0, 2)
         return (agencia, monto) if agencia and monto > 0 else None
+
+    def _envio_regiones(self):
+        """Las tres listas de lugares (``{region: [lugares]}``, ver ``envio_regiones.py``), como se escribieron."""
+        self.ensure_one()
+        registro = self.sudo()
+        return {region: ER.leer_lista(registro[campo]) for region, campo in CAMPOS_REGIONES.items()}
+
+    @api.constrains(*CAMPOS_REGIONES.values())
+    def _check_envio_regiones(self):
+        for registro in self:
+            listas = {}
+            for region, campo in CAMPOS_REGIONES.items():
+                texto = registro[campo] or ''
+                if len(texto) > ER.MAX_LISTA:
+                    raise ValidationError(self.env._('Cada lista de lugares del envío es de %s letras como mucho.',
+                                                     ER.MAX_LISTA))
+                listas[region] = ER.leer_lista(texto)
+                largo = next((lugar for lugar in listas[region] if len(lugar) > ER.MAX_ENTRADA), None)
+                if largo:
+                    raise ValidationError(self.env._(
+                        '«%(lugar)s» es muy largo para un lugar (hasta %(max)s letras): sepáralos con comas.',
+                        lugar=largo[:80], max=ER.MAX_ENTRADA))
+            repetidos = ER.repetidos(listas)
+            if repetidos:
+                raise ValidationError(self.env._(
+                    'Un lugar va en una sola lista del envío: %s está en dos. Quítalo de una.',
+                    ', '.join(f'«{lugar}»' for lugar in repetidos[:5])))
 
     @api.constrains('crm_dias_para_perdida')
     def _check_crm_dias_para_perdida(self):
@@ -1163,6 +1212,10 @@ class JuanAjustes(models.Model):
                                     for proveedor, (rapido, inteligente) in MODELOS_POR_PROVEEDOR.items()},
             'precios': self.precios_ia(),
             'precios_ia': self.precios_por_modelo(),
+            # «Siempre a la vista» (2026-12-17): las reglas de venta que el asistente tiene delante en cada turno, sin
+            # buscarlas: [{'id', 'titulo', 'contenido'}] de las entradas activas marcadas, por id y con un tope de
+            # letras (``dcasa.conocimiento._conocimiento_fijo``). Vacía si no hay ninguna.
+            'conocimiento_fijo': self.env['dcasa.conocimiento']._conocimiento_fijo()[0],
             'lecciones': self.lista_lecciones(),
             'mensaje_bienvenida': self.mensaje_bienvenida or '',
             # El cobro por el chat (2026-12-02): solo un enlace de link.yappy.com.pa; si no, vacío (cobra una persona).

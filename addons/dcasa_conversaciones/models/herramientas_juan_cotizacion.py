@@ -430,8 +430,9 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         elif not datos['envio']:
             respuesta['instruccion'] += (' Ese total todavía no lleva el envío: no se lo des como el total a pagar. '
                                          'Pregúntale en qué barriada o sector se lo entregamos (si es al interior, a '
-                                         'qué ciudad) y cotízalo con cotizar_envio (al interior, envio_por_agencia): '
-                                         'el envío se suma solo a esta cotización y con él va el enlace de pago.')
+                                         'qué ciudad) y cotízalo con cotizar_envio (si dice que va por la agencia, '
+                                         'con envio_por_agencia; si da a escoger, pregúntale cuál prefiere): el envío '
+                                         'se suma solo a esta cotización y con él va el enlace de pago.')
         if envio['estado'] == 'sumado':
             respuesta['instruccion'] += (' El envío que ya le habías dado se sumó solo: va en el resumen; no le '
                                          'preguntes si lo sumas.')
