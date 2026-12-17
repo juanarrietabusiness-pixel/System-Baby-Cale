@@ -509,7 +509,7 @@ descripción de menos de 260 letras; la prueba ahora revisa **todas** las catego
 | `resolver_pregunta(pregunta_id?, conversacion?, como?)` | Saca de la lista una pregunta o todas las de una conversación, como `resuelta` (por defecto) o `descartada`; `pendiente` la devuelve. Deja la nota «… (por Brian)». No le enseña nada al asistente (para eso, `ensenar_a_caleb`) | construcción | Gerencia de ventas | `dcasa_conversaciones` (2026-12-04) |
 | `cambiar_avisos_de_preguntas(aviso_al_momento?, resumen_diario?, hora_del_resumen?)` | Los avisos de «Preguntas sin respuesta» a Gerencia por Telegram (solo a quien tiene Telegram vinculado con Brian), siempre en horario laboral: el aviso al momento cuando el asistente no sabe algo (de noche espera al resumen) y el resumen del día, solo si hay algo nuevo. `hora_del_resumen` es «HH:MM» de Panamá («16:30», «4:30 pm») o «al abrir»: de fábrica 0:00, que quiere decir la hora «Desde» del horario laboral; si cae fuera del horario de ese día, sale al abrir (la respuesta lo avisa). El cron pasa cada 30 minutos. Los dos interruptores vienen encendidos de fábrica. Queda en el historial de Ajustes de Juan | construcción | Gerencia y administradores | `dcasa_conversaciones` (2026-12-04) |
 | `archivar_cliente(cliente, motivo)` | Archiva la ficha (se deshace en Contactos › Archivados). La tarjeta de confirmación dice lo que tiene abierto (cotizaciones, ventas sin facturar, facturas sin pagar, conversaciones, puntos de socio). Se niega con la ficha de un usuario del sistema (activo o no), de un empleado o de la empresa; deja el motivo en el historial | sensible | Gerencia y administradores | `dcasa_brian` (`herramientas_fichas.py`, 2026-12-02) |
-| `archivar_producto(producto, motivo)` | Archiva un producto (se deshace en Inventario › Productos › Archivados; sus variantes, aparte): deja de salir al buscar, al vender y en la web. La tarjeta dice qué cotizaciones abiertas y ventas por entregar lo llevan (siguen igual). Se niega si tiene existencias, si es pieza de un kit o si lo usa el sistema (el flete, el premio del canje, el anticipo); deja el motivo en el historial | sensible | Gerencia y administradores | `dcasa_brian` (`herramientas_catalogo.py`, 2026-12-15) |
+| `archivar_producto(producto, motivo)` | Archiva un producto (se deshace en Inventario › Productos › Archivados; sus variantes, aparte): deja de salir al buscar, al vender y en la web. La tarjeta dice qué cotizaciones abiertas y ventas por entregar lo llevan (siguen igual). Se niega si tiene existencias, si es pieza de un kit, si es opción de un combo a la venta (2026-12-17) o si lo usa el sistema (el flete, el premio del canje, el anticipo); deja el motivo en el historial | sensible | Gerencia y administradores | `dcasa_brian` (`herramientas_catalogo.py`, 2026-12-15) |
 | `unir_clientes(queda, archiva)` | La fusión de Odoo de «Posibles duplicados» (`base.partner.merge.automatic.wizard` con las reglas de `dcasa_contactos`): todo pasa a la que queda (los asientos de puntos se mueven, no se editan) y la ficha que se une **se borra**, como hace Odoo. Se niega con usuarios, empleados o la empresa, con fichas de empresas distintas, con dos códigos de socio o de vendedor y, si no es administrador, con correos distintos (regla de Odoo). La tarjeta dice lo que pasa a la que queda | sensible | Gerencia y administradores | `dcasa_brian` (`herramientas_fichas.py`, 2026-12-02) |
 | `estado_del_correo(dias?)` | Si sale correo a los clientes o por qué no, qué se manda (al pagar, bienvenida, recordatorio de abono) y la cola de los últimos días por tipo y estado, con los que no salieron y su motivo. La clave de Resend nunca se lee (ni sus últimas letras). Fechas en hora de Panamá | lectura (texto de clientes) | Gerencia y administradores | `dcasa_correo` |
 | `estado_de_meta()` | El catálogo para anuncios (encendido, cuántos productos entran y cuántos quedan fuera) y el píxel y las ventas a Meta (interruptores, si la clave está cargada —nunca su valor—, eventos de 30 días, el último error, las 10 últimas ventas con su estado —«Enviado» con el rastreo de Meta; «No se envía» con su motivo— y los motivos agrupados, y las facturas de la web publicadas sin pagar, que aún no entran porque a Meta se le avisa al quedar pagadas). No enciende ni apaga nada | lectura | Gerencia de ventas y administradores | `dcasa_brian` (`herramientas_meta.py`; los módulos de Meta no son dependencia) |
@@ -828,6 +828,42 @@ Son cuatro herramientas y no una porque el contrato del catálogo pide como much
 herramienta (`dcasa_brian/tests/test_herramientas.py`, para los modelos pequeños). Cambiar el interruptor o un reel deja
 la marca «regenerar todo» de la tienda del borde (`dcasa_tienda_borde/models/marcas.py`), así la portada guardada en
 Cloudflare también se renueva.
+
+## Los combos de Odoo y la campaña del sitio (2026-12-17, `dcasa_brian_tienda`)
+
+Plan del dueño del 2026-12-17. Un **combo de Odoo** es un producto de tipo «Combo» con su propio precio; sus **partes**
+son grupos (`product.combo`, p. ej. «Pañal» y «Wipes») y cada parte trae sus **opciones** (`product.combo.item`: las
+tallas, cada una una variante real). Ejemplo del dueño: «Combo Cierre» = un pañal RN, S o M + una caja de wipes. Al
+venderlo, Odoo reparte el precio del combo entre las partes y la bodega descuenta las partes. Pantalla: *Ventas ›
+Productos* (abre el combo; las partes están en «Opciones de los combos»). Guía: «Crear un combo de temporada».
+
+| Herramienta | Qué hace | Nivel y quién |
+|---|---|---|
+| `ver_combos(combo?, todos?)` | Cada combo con código, precio, si está publicado y activo, si tiene foto y sus partes con cada talla y su etiqueta (Disponible, Quedan pocas, Agotado: **nunca el número**, la misma de Caleb y la ficha); lo que costarían las partes sueltas más baratas | lectura; quien cambia precios (Gerencia, quien administra el catálogo, administradores) |
+| `crear_combo(nombre, precio, partes, publicar?, url_foto?)` | Crea el combo: `partes` en una línea, «Pañal: NAT-RN, NAT-S, NAT-M; Wipes: WW-80» («;» entre partes, «:» y las opciones separadas por comas: código o nombre exacto). Una opción que coincide con varias no se adivina: el error dice cuáles, con su código. Nace sin ITBMS si el negocio no lo cobra (como `crear_producto`) y sin publicar salvo `publicar=true` | **construcción**; quien cambia precios |
+| `editar_combo(combo, precio?, partes?, publicar?, url_foto?)` | Le cambia el precio, las partes (todas de nuevo, como en `crear_combo`), si sale en la web o la foto | **construcción**; quien cambia precios |
+| `ver_campana()` | La campaña del sitio: nombre, fechas, frase, estado, si sale ahora en el sitio y sus productos con su precio normal y el de campaña; el interruptor «La campaña también rebaja los combos» solo se lee | lectura; Gerencia o administradores |
+| `cambiar_campana(nombre?, desde?, hasta?, frase?)` | Nombre, fechas (días de Panamá, inclusivos; «hasta» no antes de «desde»; «sin fecha» la quita) o frase («sin frase» la quita) | **construcción**; Gerencia o administradores |
+| `poner_en_campana(producto, en_campana, precio_campana?)` | Mete o saca un producto; el precio de campaña va sin ITBMS y menor que el normal (0 lo quita); un combo va sin precio de campaña (para rebajarlo, `editar_combo`); sacarlo le quita el precio de campaña | **construcción**; Gerencia o administradores |
+
+* **`editar_combo` y no `cambiar_combo`**: ese nombre ya es de los combos cama + colchón de la plantilla de D'CASA
+  (`dcasa_brian/models/herramientas_combos.py`) y el registro de Brian no admite dos herramientas con el mismo nombre.
+* **Las partes no se cambian si el combo está en un pedido abierto** (una cotización, un carrito de la web tocado en
+  los últimos 30 días o una venta con alguna parte sin facturar): Odoo reparte el precio del combo por sus grupos y una
+  línea de un grupo que ya no es del combo revienta al recalcular su precio. Brian lo dice, nombra los pedidos y
+  propone hacer un combo nuevo y archivar este. Las partes nuevas son grupos nuevos; los viejos se borran solo si nada
+  los nombra (una venta vieja, otro combo), si no se quedan sueltos sin salir en la tienda.
+* **Archivar un combo** es `archivar_producto` de siempre (sensible, con la tarjeta que dice qué pedidos lo llevan): sus
+  grupos se quedan, así que las cotizaciones y ventas que ya lo llevan siguen calculando igual. Y `archivar_producto`
+  ya no archiva un producto que es **opción de un combo a la venta** (como con los kits): primero se quita del combo.
+* La foto viaja como enlace https y se baja con el descargador seguro de los adjuntos (como `poner_foto_producto`).
+* Las mismas reglas que las pantallas: el modelo de la campaña (`website_dcasa/models/campana.py`) revisa permisos y
+  precios igual que en *Campaña del sitio*, porque todo corre con los permisos de quien pregunta.
+* **La tienda del borde se entera sola** (`dcasa_tienda_borde/models/marcas.py`): crear, publicar o cambiar un combo
+  marca su página y las de sus opciones (que sugieren el combo); cambiar un grupo o una opción desde el panel marca el
+  combo que los usa; la campaña y sus productos ya marcaban.
+* Publicar con `crear_combo`/`editar_combo` no pide tarjeta (construcción, como pidió el plan), a diferencia de
+  `publicar_producto_web`, que es sensible.
 
 ## «Conciliar solo»: la conciliación automática (2026-12-14, `dcasa_brian/models/herramientas_conciliacion_auto.py`)
 

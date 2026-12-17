@@ -80,3 +80,21 @@ class TestArchivarProducto(TransactionCase):
         self.assertFalse(respuesta['ok'])
         self.assertIn('lo usa el sistema', respuesta['error'])
         self.assertTrue(premio.active)
+
+    def test_opcion_de_un_combo_no_y_el_combo_si(self):
+        """Combos de Odoo (2026-12-17): una opción de un combo a la venta no se archiva; el combo sí."""
+        grupo = self.env['product.combo'].create({'name': 'Toallitas', 'combo_item_ids': [
+            Command.create({'product_id': self.pieza.product_variant_id.id})]})
+        combo = self.env['product.template'].create({'name': 'ARCHZETA COMBO', 'type': 'combo', 'list_price': 18.0,
+                                                     'sale_ok': True, 'combo_ids': [Command.set(grupo.ids)]})
+        respuesta = self.ejecutar(self.gerencia, {'producto': 'ARZ-TOA', 'motivo': 'x'})
+        self.assertFalse(respuesta['ok'])
+        self.assertIn('es opción del combo ARCHZETA COMBO', respuesta['error'])
+        self.assertTrue(self.pieza.active)
+        resultado = self.confirmar(self.gerencia, self.ejecutar(self.gerencia, {'producto': 'ARCHZETA COMBO',
+                                                                               'motivo': 'fin de temporada'}))
+        self.assertTrue(resultado.get('ok', True), resultado)
+        self.assertFalse(combo.active)
+        self.assertEqual(combo.combo_ids, grupo, 'sus opciones se quedan como estaban')
+        respuesta = self.ejecutar(self.gerencia, {'producto': 'ARZ-TOA', 'motivo': 'x'})
+        self.assertTrue(respuesta.get('requiere_confirmacion'), respuesta)   # con el combo archivado, ya se puede

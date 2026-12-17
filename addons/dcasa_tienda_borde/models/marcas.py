@@ -49,20 +49,29 @@ def _marcar(env, plantilla_ids, motivo):
 class ProductTemplate(models.Model):
     _inherit = 'product.template'
 
+    def _dcasa_borde_partes_de_combo(self):
+        """Las fichas de las opciones de estos combos de Odoo (``type = 'combo'``): su página sugiere el combo que las
+        lleva, así que crear, publicar, renombrar o cambiarle las partes o el precio a un combo las ensucia también."""
+        combos = self.filtered(lambda producto: producto.type == 'combo')
+        return combos.sudo().combo_ids.combo_item_ids.product_id.product_tmpl_id
+
     @api.model_create_multi
     def create(self, vals_list):
         productos = super().create(vals_list)
-        _marcar(self.env, productos.ids, 'producto nuevo')
+        _marcar(self.env, productos.ids + productos._dcasa_borde_partes_de_combo().ids, 'producto nuevo')
         return productos
 
     def write(self, vals):
+        toca = CAMPOS_PLANTILLA.intersection(vals)
+        partes_antes = self._dcasa_borde_partes_de_combo() if toca else self.browse()
         resultado = super().write(vals)
-        if CAMPOS_PLANTILLA.intersection(vals):
-            _marcar(self.env, self.ids, 'producto')
+        if toca:   # las de antes y las de ahora: si cambian las partes, la que sale del combo deja de sugerirlo
+            partes = partes_antes | self._dcasa_borde_partes_de_combo()
+            _marcar(self.env, self.ids + partes.ids, 'producto')
         return resultado
 
     def unlink(self):
-        ids = self.ids
+        ids = self.ids + self._dcasa_borde_partes_de_combo().ids
         resultado = super().unlink()
         _marcar(self.env, ids, 'producto borrado')
         return resultado
@@ -85,6 +94,67 @@ class ProductTemplateAttributeValue(models.Model):
         resultado = super().write(vals)
         if {'price_extra', 'ptav_active'}.intersection(vals):
             _marcar(self.env, self.product_tmpl_id.ids, 'precio de variante')
+        return resultado
+
+
+def _paginas_de_grupos(env, grupos):
+    """Los combos de Odoo activos que usan estos grupos de opciones y las fichas de sus opciones (vacío si ningún combo
+    los usa: un grupo recién creado o que ya no sale en ningún combo no ensucia nada)."""
+    grupos = grupos.sudo().exists()
+    if not grupos:
+        return []
+    combos = env['product.template'].sudo().search([('type', '=', 'combo'), ('combo_ids', 'in', grupos.ids)])
+    if not combos:
+        return []
+    return (combos | grupos.combo_item_ids.product_id.product_tmpl_id).ids
+
+
+class ProductCombo(models.Model):
+    """Los grupos de opciones de los combos de Odoo (Ventas › Productos › «Opciones de los combos»): su nombre, sus
+    opciones y el precio extra de cada una salen en la página del combo, y las fichas de las opciones sugieren el
+    combo. Los cambia el panel o Brian (``crear_combo`` y ``editar_combo``, dcasa_brian_tienda)."""
+    _inherit = 'product.combo'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        grupos = super().create(vals_list)
+        _marcar(self.env, _paginas_de_grupos(self.env, grupos), 'opciones del combo')
+        return grupos
+
+    def write(self, vals):
+        antes = _paginas_de_grupos(self.env, self)
+        resultado = super().write(vals)
+        _marcar(self.env, sorted(set(antes) | set(_paginas_de_grupos(self.env, self))), 'opciones del combo')
+        return resultado
+
+    def unlink(self):
+        ids = _paginas_de_grupos(self.env, self)   # antes: sus opciones se borran en cascada, sin pasar por unlink
+        resultado = super().unlink()
+        _marcar(self.env, ids, 'opciones del combo')
+        return resultado
+
+
+class ProductComboItem(models.Model):
+    """Cada opción de un grupo (la talla y su precio extra): agregarla, cambiarla o quitarla cambia la página del combo
+    y la de la opción."""
+    _inherit = 'product.combo.item'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        opciones = super().create(vals_list)
+        _marcar(self.env, _paginas_de_grupos(self.env, opciones.combo_id), 'opciones del combo')
+        return opciones
+
+    def write(self, vals):
+        antes = _paginas_de_grupos(self.env, self.combo_id)
+        resultado = super().write(vals)
+        _marcar(self.env, sorted(set(antes) | set(_paginas_de_grupos(self.env, self.combo_id))), 'opciones del combo')
+        return resultado
+
+    def unlink(self):
+        ids = _paginas_de_grupos(self.env, self.combo_id)
+        resultado = super().unlink()
+        _marcar(self.env, ids, 'opciones del combo')
         return resultado
 
 

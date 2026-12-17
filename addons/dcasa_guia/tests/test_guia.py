@@ -364,6 +364,24 @@ class TestServidor(TransactionCase):
                 self.assertTrue(tareas[clave]['brian'].endswith('?'))
         self.assertIn('producto-nuevo', self.buscar('crear un producto')[:3], 'La búsqueda de siempre sigue igual')
 
+    def test_combo_de_temporada_y_campana_con_brian(self):
+        """Combos de Odoo y la campaña por Brian (2026-12-17): la tarea nueva se encuentra con sus palabras y lleva a
+        Productos; la de la campaña ya habla de Caleb y de Brian, y ya no de «Juan y Andrés»."""
+        for consulta in ('crear un combo', 'combo de temporada', 'combo cierre', 'pañal y toallitas'):
+            with self.subTest(consulta):
+                self.assertIn('combo-de-temporada', self.buscar(consulta)[:3], self.buscar(consulta))
+        tareas = {t['id']: t for t in G.cargar_catalogo()['tareas']}
+        combo = tareas['combo-de-temporada']
+        self.assertEqual(combo['destino'], {'menu': 'sale.menu_product_template_action'})
+        self.assertIn('Opciones de los combos', ' '.join(p['texto'] for p in combo['pasos']))
+        self.assertIn('Brian', combo['nota'])
+        self.assertTrue(combo['brian'].endswith('?'))
+        campana = tareas['campana-del-sitio']
+        self.assertIn('Brian', campana['nota'])
+        self.assertIn('Caleb', campana['logras'])
+        self.assertNotIn('Andrés', campana['logras'])
+        self.assertIn('campana-del-sitio', self.buscar('fechas de la campaña')[:3])
+
     def test_las_palabras_de_la_gente_pesan_mas_que_una_coincidencia_suelta(self):
         """«ISR» es lo que se dice por «impuesto sobre la renta»: la declaración de renta va primero que la nómina."""
         ranking = self.buscar('isr')

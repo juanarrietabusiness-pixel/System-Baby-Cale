@@ -14,3 +14,5 @@ from . import test_origen_venta_online
 from . import test_vitrina_segunda_vuelta
 from . import test_promo_par
 from . import test_reels_brian
+from . import test_combos_brian
+from . import test_campana_brian
