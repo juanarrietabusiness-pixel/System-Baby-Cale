@@ -50,7 +50,9 @@ class TestAjustesPorDefecto(JuanCase):
             'enlace_pago_yappy',   # Baby Caleb (2026-12-02): el enlace de cobro de Yappy (vacío: cobra una vendedora)
             'datos_transferencia',   # Baby Caleb (2026-12-04): los datos para transferencia (vacío: una vendedora)
             'venta_solo_en_linea',   # Lote del jefe (3.1, 2026-12-04): la frase sin tienda física (vacía si la hay)
-            'modelo_rapido_respaldo', 'modelo_inteligente_respaldo'})   # 2026-12-14: los modelos del respaldo
+            'modelo_rapido_respaldo', 'modelo_inteligente_respaldo',   # 2026-12-14: los modelos del respaldo
+            'conocimiento_fijo'})   # 2026-12-17: las entradas «Siempre a la vista» (vacía si no hay ninguna)
+        self.assertEqual(datos['conocimiento_fijo'], [], 'en cero: ninguna entrada marcada')
         # El horario de Baby Caleb (2026-11-18): lunes a sábado de 9:00 a 18:00.
         self.assertEqual(datos['horario'], {'inicio': '09:00', 'fin': '18:00', 'dias': [1, 2, 3, 4, 5, 6],
                                             'zona': 'America/Panama'})

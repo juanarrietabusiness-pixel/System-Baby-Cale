@@ -44,6 +44,7 @@ interior el pedido va por una agencia (Ferguson). El motorizado lo lleva a la ag
 Ajustes de Juan): ese monto va en la cotización como el envío (``_dcasa_envio_agencia_poner``, la misma línea de envío
 de «Agregar envío») y la tarifa de la agencia la paga la clienta al retirar. La línea queda marcada con la agencia
 (``dcasa_envio_agencia``), una marca más del servidor: es del sistema (se puede reemplazar) mientras nadie la cambie.
+La línea se llama «Envío al Ferguson (para Chitré)» (2026-12-17: «al Ferguson», nunca «la agencia»).
 """
 from markupsafe import Markup, escape
 
@@ -606,7 +607,9 @@ class SaleOrder(models.Model):
         if not transportista:
             return {'puesto': False, 'motivo': 'sin_transportista'}
         orden = self.sudo()
-        nombre = self.env._('Envío a la agencia %(agencia)s (para %(destino)s)', agencia=agencia, destino=destino)
+        # «Envío al Ferguson (para Chitré)»: la clienta lo lee en su cotización y se dice «al Ferguson», nunca «la
+        # agencia» (decisión del dueño, 2026-12-17).
+        nombre = self.env._('Envío al %(agencia)s (para %(destino)s)', agencia=agencia, destino=destino)
         moneda = orden.currency_id or orden.company_id.currency_id
         actual = orden.order_line.filtered(lambda linea: linea.is_delivery and not linea.display_type)
         if len(actual) == 1 and actual.dcasa_envio_agencia == agencia and actual.name == nombre \

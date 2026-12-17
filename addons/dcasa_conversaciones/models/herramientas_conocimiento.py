@@ -10,6 +10,9 @@ cargaba desde la pantalla (``docs/BABY_CALEB.md``, «Conocimiento por MCP», 202
   actualiza y la enciende; si no, crea una ``manual`` activa. Las automáticas no se pisan.
 * ``cambiar_conocimiento`` (construcción): título, contenido, etiquetas o encenderla/apagarla. Las automáticas
   (``socios`` y ``tienda``) se arman solas con datos vivos: su contenido no se escribe, pero se apagan y se encienden.
+* «Siempre a la vista» (``siempre_a_la_vista``, 2026-12-17): ``ver_conocimiento`` lo muestra y ``ensenar_a_caleb`` y
+  ``cambiar_conocimiento`` lo ponen o lo quitan. Lo marcado el asistente lo tiene delante sin buscarlo
+  (``conocimiento_fijo`` de ``/config``), con un tope de letras: si una entrada no cabe, la respuesta lo avisa.
 * ``borrar_conocimiento`` (construcción): quita una entrada APAGÁNDOLA (``activo=False``): reversible con
   ``cambiar_conocimiento``; nunca se borra un registro de la base.
 
@@ -37,7 +40,7 @@ from odoo import api, fields, models
 from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
 
 from . import conocimiento_texto as C
-from .conocimiento import MAX_CONTENIDO, exigir_gerencia
+from .conocimiento import MAX_CONOCIMIENTO_FIJO, MAX_CONTENIDO, exigir_gerencia
 from .herramientas_juan import MAX_CONOCIMIENTO
 from .publico import normalizar
 
@@ -145,6 +148,7 @@ class BrianHerramientasConocimiento(models.AbstractModel):
             'id': entrada.id,
             'titulo': entrada.titulo,
             'activo': entrada.activo,
+            'siempre_a_la_vista': entrada.siempre_a_la_vista,
             'fuente': entrada.fuente,
             'etiquetas': entrada.etiquetas or '',
             'ultima_revision': fields.Date.to_string(entrada.ultima_revision) if entrada.ultima_revision else None,
@@ -171,7 +175,22 @@ class BrianHerramientasConocimiento(models.AbstractModel):
             datos['aviso'] = ('Ojo: la nota interna de esta entrada dice que está pendiente («'
                               f'{(entrada.nota or "").strip()[:120]}»). Confirma con el dueño que el texto está '
                               'aprobado antes de dejarla encendida.')
+        fuera = self._conocimiento_fuera_de_la_vista()
+        if entrada in fuera:
+            datos['aviso_a_la_vista'] = self._conocimiento_aviso_fuera(fuera)
         return datos
+
+    @api.model
+    def _conocimiento_fuera_de_la_vista(self):
+        """Las entradas marcadas «Siempre a la vista» que no caben en el tope (el asistente no las tiene delante)."""
+        return self.env['dcasa.conocimiento']._conocimiento_fijo()[1]
+
+    @staticmethod
+    def _conocimiento_aviso_fuera(fuera):
+        cuales = ', '.join(f'«{e.titulo}» (id {e.id})' for e in fuera[:10])
+        return (f'No caben todas las entradas «Siempre a la vista» (hasta {MAX_CONOCIMIENTO_FIJO} letras entre todas): '
+                f'el asistente no tiene delante {cuales}; las sigue encontrando si las busca. Quítale la marca a '
+                'alguna (cambiar_conocimiento(entrada=…, siempre_a_la_vista=false)) o acórtalas.')
 
     @api.model
     def _conocimiento_abrir(self, entrada=None):
@@ -223,7 +242,7 @@ class BrianHerramientasConocimiento(models.AbstractModel):
             lambda e: e != sin and clave_titulo(e.titulo) == clave)[:1]
 
     @api.model
-    def _conocimiento_cambios(self, registro, titulo, contenido, etiquetas, activo):
+    def _conocimiento_cambios(self, registro, titulo, contenido, etiquetas, activo, siempre_a_la_vista=None):
         """``(valores, cambios)``: solo lo que de verdad cambia (validado) y cómo se dice en el historial."""
         valores, cambios = {}, []
         if titulo is not None:
@@ -244,6 +263,10 @@ class BrianHerramientasConocimiento(models.AbstractModel):
         if activo is not None and activo != registro.activo:
             valores['activo'] = activo
             cambios.append(self.env._('la encendió') if activo else self.env._('la apagó'))
+        if siempre_a_la_vista is not None and siempre_a_la_vista != registro.siempre_a_la_vista:
+            valores['siempre_a_la_vista'] = siempre_a_la_vista
+            cambios.append(self.env._('la puso siempre a la vista') if siempre_a_la_vista
+                           else self.env._('le quitó «siempre a la vista»'))
         return valores, cambios
 
     @api.model
@@ -258,7 +281,8 @@ class BrianHerramientasConocimiento(models.AbstractModel):
     @herramienta(
         nombre='ver_conocimiento',
         descripcion='Lo que sabe el asistente de clientes (Conocimiento del bot): lista o busca entradas por título, '
-                    'etiquetas o contenido, con el texto que usa. Con un id o un título exacto, la entrada entera.',
+                    'etiquetas o contenido, con el texto que usa y si está siempre a la vista. Con un id o un título '
+                    'exacto, la entrada entera.',
         parametros={
             'buscar': {'type': 'string', 'description': 'Palabras a buscar, o el id o el título exacto de una '
                                                         'entrada. Vacío: todas.'},
@@ -287,6 +311,7 @@ class BrianHerramientasConocimiento(models.AbstractModel):
             return datos
         todas = Conocimiento.search([])
         activas = len(todas.filtered('activo'))
+        a_la_vista = todas.filtered(lambda e: e.activo and e.siempre_a_la_vista)
         candidatas = todas if incluir_apagadas else todas.filtered('activo')
         if texto:
             candidatas = self._conocimiento_buscar_en(candidatas, texto)
@@ -296,8 +321,23 @@ class BrianHerramientasConocimiento(models.AbstractModel):
             'mostradas': len(filas),
             'activas_en_total': activas,
             'apagadas_en_total': len(todas) - activas,
+            'siempre_a_la_vista_en_total': len(a_la_vista),
             'entradas': filas,
         }
+        fuera = self._conocimiento_fuera_de_la_vista() if a_la_vista else Conocimiento
+        if fuera:
+            datos['aviso_a_la_vista'] = self._conocimiento_aviso_fuera(fuera)
+        notas = self._conocimiento_notas_de_la_lista(todas, activas, candidatas, filas, incluir_apagadas)
+        if notas:
+            datos['nota'] = ' '.join(notas)
+        abrir = self._conocimiento_abrir()
+        if abrir:
+            datos['abrir'] = abrir
+        return datos
+
+    @staticmethod
+    def _conocimiento_notas_de_la_lista(todas, activas, candidatas, filas, incluir_apagadas):
+        """Lo que ``ver_conocimiento`` explica de la lista: vacía, sin coincidencias, recortada o con apagadas."""
         notas = []
         if not todas:
             notas.append('El asistente todavía no tiene conocimiento: enséñale el primer tema con ensenar_a_caleb.')
@@ -310,12 +350,7 @@ class BrianHerramientasConocimiento(models.AbstractModel):
                          'id para verla entera.')
         if not incluir_apagadas and len(todas) > activas:
             notas.append(f'Hay {len(todas) - activas} apagadas que no muestro (incluir_apagadas=true).')
-        if notas:
-            datos['nota'] = ' '.join(notas)
-        abrir = self._conocimiento_abrir()
-        if abrir:
-            datos['abrir'] = abrir
-        return datos
+        return notas
 
     @api.model
     def _conocimiento_buscar_en(self, entradas, texto):
@@ -355,6 +390,10 @@ class BrianHerramientasConocimiento(models.AbstractModel):
                                                               'contesta (el id de preguntas_sin_respuesta).'},
             'conversacion': {'type': 'integer', 'description': 'Opcional: la conversación donde lo preguntaron; lo '
                                                                'pendiente de esa conversación sale de la lista.'},
+            # 2026-12-17: las reglas de venta más importantes, delante del asistente sin buscarlas.
+            'siempre_a_la_vista': {'type': 'boolean', 'description': 'Opcional: true si es una regla de venta clave '
+                                                                     'que Caleb debe tener siempre delante, sin '
+                                                                     'buscarla; false la quita. Sin él, no cambia.'},
         },
         requeridos=['tema', 'respuesta'],
         nivel='construccion', categoria='ventas', grupos=GERENCIA,
@@ -364,7 +403,10 @@ class BrianHerramientasConocimiento(models.AbstractModel):
                   'texto=…, que_siga_el_asistente=true) y ensenar_a_caleb(tema="Tienda 100 % en línea", respuesta=…, '
                   'conversacion=21)'],
     )
-    def _h_ensenar_a_caleb(self, tema, respuesta, como_preguntan=None, pregunta_id=None, conversacion=None):
+    def _h_ensenar_a_caleb(self, tema, respuesta, como_preguntan=None, pregunta_id=None, conversacion=None,
+                           siempre_a_la_vista=None):
+        if siempre_a_la_vista is not None and not isinstance(siempre_a_la_vista, bool):
+            raise BrianError('«siempre_a_la_vista» es true (tenerla siempre delante) o false (quitárselo).')
         Conocimiento = self._conocimiento_modelo('write')
         Conocimiento.check_access('create')
         tema = leer_titulo(tema)
@@ -376,16 +418,17 @@ class BrianHerramientasConocimiento(models.AbstractModel):
         if not entrada:
             entrada = Conocimiento.create({
                 'titulo': tema, 'contenido': respuesta, 'etiquetas': nuevas or False,
-                'fuente': 'manual', 'activo': True,
+                'fuente': 'manual', 'activo': True, 'siempre_a_la_vista': siempre_a_la_vista is True,
                 # «Nació de la pregunta» (la deja atendida y enlazada) cuando es una sola.
                 'pregunta_id': preguntas.id if len(preguntas) == 1 else False,
             })
             self._conocimiento_nota(entrada, self.env._(
                 '📚 %(quien)s le enseñó este tema al asistente (por Brian).', quien=self.env.user.name))
-            return self._preguntas_al_ensenar(entrada, preguntas, {
+            return self._preguntas_al_ensenar(entrada, preguntas, self._conocimiento_avisos(entrada, {
                 'accion': 'creada', 'entrada': self._conocimiento_fila(entrada, completo=True),
-                'mensaje': f'Listo: creé el tema «{entrada.titulo}» y {asistente} lo usa desde ya.',
-                'abrir': self._conocimiento_abrir(entrada)})
+                'mensaje': f'Listo: creé el tema «{entrada.titulo}» y {asistente} lo usa desde ya'
+                           + (', siempre a la vista.' if entrada.siempre_a_la_vista else '.'),
+                'abrir': self._conocimiento_abrir(entrada)}))
         entrada.check_access('write')
         anterior = entrada.contenido or ''
         # Las formas de preguntar se SUMAN a las que ya tenía (sin repetir); quitar alguna es cambiar_conocimiento.
@@ -393,7 +436,7 @@ class BrianHerramientasConocimiento(models.AbstractModel):
         tenia = {clave_titulo(e) for e in (entrada.etiquetas or '').split(',') if e.strip()}
         if any(clave_titulo(n) not in tenia for n in nuevas.split(',') if n.strip()):
             etiquetas = leer_etiquetas(', '.join(p for p in (entrada.etiquetas or '', nuevas) if p))
-        valores, cambios = self._conocimiento_cambios(entrada, None, respuesta, etiquetas, True)
+        valores, cambios = self._conocimiento_cambios(entrada, None, respuesta, etiquetas, True, siempre_a_la_vista)
         if not valores:
             return self._preguntas_al_ensenar(entrada, preguntas, {
                 'accion': 'sin_cambios', 'entrada': self._conocimiento_fila(entrada),
@@ -473,9 +516,9 @@ class BrianHerramientasConocimiento(models.AbstractModel):
 
     @herramienta(
         nombre='cambiar_conocimiento',
-        descripcion='Cambia una entrada de Conocimiento del bot (por id o título exacto): título, contenido, etiquetas '
-                    'o apagarla/encenderla. Las automáticas (socios, tienda) se arman solas: no se les cambia el '
-                    'contenido.',
+        descripcion='Cambia una entrada de Conocimiento del bot (por id o título exacto): título, contenido, '
+                    'etiquetas, apagarla/encenderla o tenerla siempre a la vista. Las automáticas (socios, tienda) se '
+                    'arman solas: no se les cambia el contenido.',
         parametros={
             'entrada': {'type': 'string', 'description': 'El id de la entrada (p. ej. 12) o su título exacto.'},
             'titulo': {'type': 'string', 'description': 'El título nuevo.'},
@@ -486,18 +529,26 @@ class BrianHerramientasConocimiento(models.AbstractModel):
                                                            'las de ahora; vacío las quita).'},
             'activo': {'type': 'boolean', 'description': 'false la apaga (el asistente deja de usarla); true la '
                                                          'enciende.'},
+            'siempre_a_la_vista': {'type': 'boolean', 'description': 'true: el asistente la tiene siempre delante, '
+                                                                     'sin buscarla (solo reglas de venta clave); '
+                                                                     'false se lo quita.'},
         },
         requeridos=['entrada'],
         nivel='construccion', categoria='ventas', grupos=GERENCIA,
         ejemplos=['apaga la entrada de garantía → cambiar_conocimiento(entrada="Garantía", activo=false)',
-                  'corrige el contenido de la entrada 12 → cambiar_conocimiento(entrada=12, contenido=…)'],
+                  'corrige el contenido de la entrada 12 → cambiar_conocimiento(entrada=12, contenido=…)',
+                  'que Caleb tenga siempre presente la 13 → cambiar_conocimiento(entrada=13, siempre_a_la_vista=true)'],
     )
-    def _h_cambiar_conocimiento(self, entrada, titulo=None, contenido=None, etiquetas=None, activo=None):
-        if titulo is None and contenido is None and etiquetas is None and activo is None:
-            raise BrianError('Dime qué cambiar: titulo, contenido, etiquetas o activo (true la enciende, false la '
-                             'apaga).')
+    def _h_cambiar_conocimiento(self, entrada, titulo=None, contenido=None, etiquetas=None, activo=None,
+                                siempre_a_la_vista=None):
+        if titulo is None and contenido is None and etiquetas is None and activo is None \
+                and siempre_a_la_vista is None:
+            raise BrianError('Dime qué cambiar: titulo, contenido, etiquetas, activo (true la enciende, false la '
+                             'apaga) o siempre_a_la_vista.')
         if activo is not None and not isinstance(activo, bool):
             raise BrianError('«activo» es true (encenderla) o false (apagarla).')
+        if siempre_a_la_vista is not None and not isinstance(siempre_a_la_vista, bool):
+            raise BrianError('«siempre_a_la_vista» es true (tenerla siempre delante) o false (quitárselo).')
         Conocimiento = self._conocimiento_modelo('write')
         registro = self._conocimiento_entrada(Conocimiento, entrada)
         registro.check_access('write')
@@ -506,7 +557,8 @@ class BrianHerramientasConocimiento(models.AbstractModel):
             raise BrianError(f'«{registro.titulo}» se arma sola con {AUTOMATICAS[registro.fuente]}: su contenido no '
                              'se cambia a mano (cambia esos datos). Sí puedes apagarla o encenderla (activo) o '
                              'cambiarle el título o las etiquetas.')
-        valores, cambios = self._conocimiento_cambios(registro, titulo, contenido, etiquetas, activo)
+        valores, cambios = self._conocimiento_cambios(registro, titulo, contenido, etiquetas, activo,
+                                                      siempre_a_la_vista)
         if not valores:
             return {'cambiado': False, 'entrada': self._conocimiento_fila(registro),
                     'mensaje': 'Ya estaba así: no cambié nada.'}
@@ -523,6 +575,12 @@ class BrianHerramientasConocimiento(models.AbstractModel):
         if 'activo' in valores:
             mensaje = ('Listo: el asistente vuelve a usarla.' if valores['activo']
                        else 'Listo: el asistente ya no la usa (sigue guardada; se enciende con activo=true).')
+        elif 'siempre_a_la_vista' in valores and set(valores) == {'siempre_a_la_vista'}:
+            mensaje = ('Listo: el asistente la tiene siempre delante, sin buscarla.' if registro.siempre_a_la_vista
+                       and registro.activo else
+                       'Listo. Ojo: está apagada; el asistente no la usa hasta encenderla (activo=true).'
+                       if registro.siempre_a_la_vista else
+                       'Listo: ya no la tiene siempre delante; la sigue encontrando cuando la busca.')
         else:
             mensaje = 'Listo: el asistente ya contesta con lo nuevo.' if registro.activo \
                 else 'Listo. Ojo: está apagada; el asistente no la usa hasta encenderla (activo=true).'

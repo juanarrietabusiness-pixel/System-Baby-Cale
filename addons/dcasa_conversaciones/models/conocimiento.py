@@ -40,6 +40,9 @@ FUENTES = [
     ('socios', 'Reglas de Socios (automático, de puntos.json)'),
 ]
 MAX_CONTENIDO = 5000
+# «Siempre a la vista» (2026-12-17): lo que el Worker pone delante del asistente en cada turno, sin buscar. Título y
+# contenido de todas las marcadas suman a lo más esto (unas 3.000 palabras); lo que no cabe se queda fuera y se avisa.
+MAX_CONOCIMIENTO_FIJO = 12000
 MAX_PREGUNTA = 500
 REPETICION_MISMA_CONVERSACION = timedelta(hours=1)
 # Qué es cada cosa de la lista (pedido del jefe, 2026-12-04, 2.4): lo que el asistente no supo, un pase a una persona
@@ -78,6 +81,11 @@ class DcasaConocimiento(models.Model):
                                               'horario, dirección, ubicación…')
     activo = fields.Boolean('Activo', default=True, tracking=True, index=True,
                             help='Solo las entradas activas las consulta el asistente.')
+    siempre_a_la_vista = fields.Boolean(
+        'Siempre a la vista', default=False, tracking=True, index=True,
+        help='El asistente tiene esta entrada siempre delante, sin tener que buscarla. Úsalo solo para las reglas de '
+             'venta más importantes (cómo se cobra, qué nunca se promete…): el espacio es poco y lo que no cabe se '
+             'queda fuera. Las demás entradas las busca cuando hacen falta.')
     ultima_revision = fields.Date('Última revisión', default=fields.Date.context_today)
     autor_id = fields.Many2one('res.users', 'Autor', default=lambda self: self.env.user, ondelete='set null')
     nota = fields.Text('Nota interna', help='Para el equipo; el asistente no la ve.')
@@ -122,9 +130,40 @@ class DcasaConocimiento(models.Model):
         return entradas
 
     def write(self, vals):
-        if {'titulo', 'contenido', 'etiquetas', 'activo', 'fuente'} & set(vals) and 'ultima_revision' not in vals:
+        if {'titulo', 'contenido', 'etiquetas', 'activo', 'fuente', 'siempre_a_la_vista'} & set(vals) \
+                and 'ultima_revision' not in vals:
             vals = {**vals, 'ultima_revision': fields.Date.context_today(self)}
         return super().write(vals)
+
+    # ------------------------------------------------------------------
+    # Siempre a la vista (2026-12-17): lo que el asistente tiene delante sin buscar
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _conocimiento_fijo(self):
+        """Las entradas ACTIVAS marcadas «Siempre a la vista», como las lee el Worker (``conocimiento_fijo`` de
+        ``/config``): ``(fijas, fuera)``.
+
+        * ``fijas``: ``[{'id', 'titulo', 'contenido'}]`` por id, con el contenido que usa el asistente
+          (``contenido_vigente``, recortado como en ``buscar_conocimiento``).
+        * ``fuera``: las entradas marcadas que no cupieron en ``MAX_CONOCIMIENTO_FIJO`` letras (título + contenido de
+          todas): no se mandan y quedan en el registro, para que Gerencia desmarque o acorte alguna.
+        """
+        from .herramientas_juan import MAX_CONOCIMIENTO
+        fijas, fuera, usadas = [], self.browse(), 0
+        for entrada in self.sudo().search([('activo', '=', True), ('siempre_a_la_vista', '=', True)], order='id'):
+            titulo = ' '.join((entrada.titulo or '').split())
+            contenido = (entrada.contenido_vigente or '').strip()[:MAX_CONOCIMIENTO]
+            largo = len(titulo) + len(contenido)
+            if not contenido or usadas + largo > MAX_CONOCIMIENTO_FIJO:
+                fuera |= entrada
+                continue
+            usadas += largo
+            fijas.append({'id': entrada.id, 'titulo': titulo, 'contenido': contenido})
+        if fuera:
+            _logger.warning('Juan: %s entrada(s) «Siempre a la vista» no caben en %s letras y no se mandan: %s.',
+                            len(fuera), MAX_CONOCIMIENTO_FIJO, ', '.join(f'id {e.id}' for e in fuera))
+        return fijas, fuera
 
     def action_activar(self):
         exigir_gerencia(self.env)

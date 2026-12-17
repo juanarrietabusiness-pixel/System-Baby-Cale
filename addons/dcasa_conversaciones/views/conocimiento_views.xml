@@ -10,6 +10,7 @@
                 <field name="etiquetas"/>
                 <field name="fuente"/>
                 <field name="activo" widget="boolean_toggle"/>
+                <field name="siempre_a_la_vista" widget="boolean_toggle" optional="show"/>
                 <field name="ultima_revision"/>
                 <field name="autor_id" widget="many2one_avatar_user" optional="show"/>
                 <field name="nota" optional="show"/>
@@ -33,6 +34,11 @@
                         Esta entrada está <strong>inactiva</strong>: el asistente no la usa todavía. Revísala y pulsa
                         «Activar» cuando esté lista.
                     </div>
+                    <div class="alert alert-info" role="status" invisible="not activo or not siempre_a_la_vista">
+                        <strong>Siempre a la vista</strong>: el asistente tiene esta entrada delante en cada
+                        conversación, sin buscarla. Déjalo solo en las reglas de venta más importantes: si las marcadas
+                        no caben, las últimas se quedan fuera.
+                    </div>
                     <div class="oe_title">
                         <label for="titulo"/>
                         <h1><field name="titulo" placeholder="p. ej. Dónde estamos y cómo llegar"/></h1>
@@ -44,6 +50,7 @@
                         </group>
                         <group>
                             <field name="activo"/>
+                            <field name="siempre_a_la_vista"/>
                             <field name="ultima_revision"/>
                             <field name="autor_id" options="{'no_create': True}"/>
                             <field name="pregunta_id" invisible="not pregunta_id"/>
@@ -75,6 +82,7 @@
                 <field name="contenido"/>
                 <filter name="activas" string="Activas" domain="[('activo', '=', True)]"/>
                 <filter name="pendientes" string="Pendientes de aprobar" domain="[('activo', '=', False)]"/>
+                <filter name="a_la_vista" string="Siempre a la vista" domain="[('siempre_a_la_vista', '=', True)]"/>
                 <group>
                     <filter name="g_fuente" string="Origen" context="{'group_by': 'fuente'}"/>
                 </group>

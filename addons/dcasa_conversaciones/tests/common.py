@@ -37,6 +37,15 @@ COSTOS = {'ok': True, 'mes': '2026-10', 'gasto_usd': 12.34, 'turnos': 321, 'tope
     {'modelo': 'claude-sonnet-5-5', 'usd': 9.9944, 'turnos': 21, 'estimado': False}]}
 
 
+def sin_regiones_de_envio(env):
+    """Las listas de lugares por región del envío (2026-12-17: el interior por el Ferguson, Panamá Oeste a escoger,
+    Darién sin envío) vacías. La tabla de envíos de prueba es casi toda de Panamá Oeste (La Chorrera, Arraiján) y tiene
+    lugares en Colón: sin las listas, el envío es el de la calculadora, como antes. Las pruebas de esa regla las llenan
+    (``test_envio_regiones.py``)."""
+    env['dcasa.juan.ajustes'].sudo().obtener().write(
+        {'envio_agencia_lugares': False, 'envio_ambas_lugares': False, 'envio_sin_envio_lugares': False})
+
+
 def respuesta_http(cuerpo=None, estado=200):
     """Lo que devolvería ``requests`` desde el Worker."""
     respuesta = MagicMock()
@@ -61,6 +70,7 @@ class JuanCase(TransactionCase):
         # Las pruebas corren a cualquier hora: «De noche nadie recibe clientes» (encendido de fábrica) dependería del
         # reloj. Las de esa regla lo encienden con el reloj quieto (``test_avisos_noche.py``).
         cls.ajustes.reparto_nadie_de_noche = False
+        sin_regiones_de_envio(cls.env)
         cls.juan = cls.env.ref('dcasa_conversaciones.user_juan')
         cls.vendedora = new_test_user(
             cls.env, login='juan_vendedora', name='Vendedora Prueba',

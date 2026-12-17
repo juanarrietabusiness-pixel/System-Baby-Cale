@@ -227,8 +227,8 @@ class BrianHerramientasJuanPago(models.AbstractModel):
                 'instruccion': 'Dale los datos tal cual, sin cambiar ni un dígito, pero ningún total: su cotización '
                                'todavía no lleva el envío y el total es siempre productos más envío. Pregúntale en '
                                'qué barriada o sector se lo entregamos (si es al interior, a qué ciudad) y cotízalo '
-                               'con cotizar_envio (al interior, con envio_por_agencia, si buscar_conocimiento dice que '
-                               'va por agencia): el envío se suma solo. Después vuelve a llamar a '
+                               'con cotizar_envio (si dice que va por la agencia, con envio_por_agencia; si da a '
+                               'escoger, pregúntale cuál prefiere): el envío se suma solo. Después vuelve a llamar a '
                                'datos_de_transferencia para darle el total.' + NUNCA_CONFIRMES,
             }
         con_envio = True

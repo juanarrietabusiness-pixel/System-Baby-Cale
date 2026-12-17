@@ -96,8 +96,9 @@ class TestConocimientoPorBrian(JuanCase):
         self.assertLessEqual(len(fila['contenido']), MAX_LETRAS_LISTA + 1)
         self.assertIn('recortado', datos['nota'])
         self.assertEqual(set(fila), {'id', 'titulo', 'activo', 'fuente', 'etiquetas', 'ultima_revision', 'contenido',
-                                     'contenido_recortado'})
-        self.assertEqual((fila['fuente'], fila['activo'], fila['etiquetas']), ('manual', True, 'talla, tamaño'))
+                                     'contenido_recortado', 'siempre_a_la_vista'})   # 2026-12-17
+        self.assertEqual((fila['fuente'], fila['activo'], fila['etiquetas'], fila['siempre_a_la_vista']),
+                         ('manual', True, 'talla, tamaño', False))
         self.assertTrue(datos['abrir']['accion'], 'botón a la pantalla Conocimiento del bot')
 
         con_apagadas = self.ok(self.brian('ver_conocimiento', {'incluir_apagadas': 'sí'}))

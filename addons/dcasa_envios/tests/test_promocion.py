@@ -244,6 +244,8 @@ class TestEnvioEnLaCotizacion(PromocionComun):
         self.assertEqual((envio.price_unit, envio.dcasa_envio_agencia), (2.5, 'Agencia Inventada'))
         self.assertIn('Agencia Inventada', envio.name)
         self.assertIn('Pueblo Simulado', envio.name)
+        # «al Ferguson», nunca «la agencia» (decisión del dueño, 2026-12-17): la clienta lo lee en su cotización.
+        self.assertEqual(envio.name, 'Envío al Agencia Inventada (para Pueblo Simulado)')
         self.assertEqual(orden.carrier_id, self.transportista)
         self.assertTrue(envio._dcasa_es_envio() and envio._dcasa_envio_del_sistema())
         self.assertFalse(envio._dcasa_envio_ajeno())

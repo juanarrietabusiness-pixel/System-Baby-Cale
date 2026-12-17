@@ -3032,12 +3032,12 @@
    "id": "juan-envio-agencia",
    "categoria": "tienda",
    "grupo": "Conversaciones",
-   "titulo": "Elegir la agencia y el cobro del envío al interior que da el asistente",
-   "logras": "Pones en Ajustes de Juan la agencia por la que van los pedidos al interior y lo que cobra el motorizado por llevarlos a la agencia. Cuando una clienta del interior quiere comprar, el asistente pone ese monto en su cotización como el envío y le explica que la tarifa de la agencia la paga ella al retirar.",
+   "titulo": "Elegir la agencia del envío, su cobro y qué lugares van por ella",
+   "logras": "Pones en Ajustes de Juan la agencia por la que van los pedidos al interior, lo que cobra el motorizado por llevarlos a la agencia y tres listas de lugares: los que van solo por la agencia (el interior), los que pueden escoger entre el motorizado y la agencia (Panamá Oeste) y a donde por el momento no enviamos (Darién). Al interior, el asistente da ese monto de una vez, sin pedir la barriada, y lo pone en la cotización como el envío; en Panamá Oeste le pregunta a la clienta cuál prefiere; a donde no enviamos, se lo dice así. La tarifa de la agencia la paga la clienta al retirar.",
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
    },
-   "nota": "Viene con la agencia y el monto que dice el conocimiento («Envíos y delivery»). Solo Gerencia lo cambia y cada cambio queda en el historial; también con Brian o por MCP (pide confirmación). Si cambias el monto, cámbialo también en el conocimiento. Con el nombre vacío o el monto en 0, el asistente no ofrece la agencia y pasa la conversación a una persona.",
+   "nota": "Viene con la agencia y el monto que dice el conocimiento («Envíos y delivery»). En las listas, un lugar por coma; un lugar va en una sola lista. La ciudad de Panamá no va en ninguna: solo motorizado. Solo Gerencia lo cambia y cada cambio queda en el historial; también con Brian o por MCP (pide confirmación). Si cambias el monto, cámbialo también en el conocimiento. Con el nombre vacío o el monto en 0, el asistente no ofrece la agencia y pasa la conversación a una persona.",
    "brian": "¿Por qué agencia manda el bot al interior y cuánto cobra por llevarlo?",
    "palabras": [
     "agencia",
@@ -3046,7 +3046,12 @@
     "envio al interior",
     "encomienda",
     "retirar en la agencia",
-    "motorizado"
+    "motorizado",
+    "provincias",
+    "panama oeste",
+    "darien",
+    "no enviamos",
+    "lugares del envio"
    ]
   },
   {
@@ -3082,13 +3087,15 @@
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_conocimiento"
    },
-   "nota": "También se puede con Brian o por MCP (solo Gerencia): ver lo que sabe, enseñarle un tema (si ya existe, se actualiza), corregir una entrada o quitarla (queda apagada y se puede volver a encender). Cada cambio queda en el historial de la entrada.",
+   "nota": "También se puede con Brian o por MCP (solo Gerencia): ver lo que sabe, enseñarle un tema (si ya existe, se actualiza), corregir una entrada o quitarla (queda apagada y se puede volver a encender). Cada cambio queda en el historial de la entrada. Marca «Siempre a la vista» solo en las reglas de venta más importantes: Juan las tiene siempre delante, sin buscarlas. El espacio es poco; si no caben todas, Brian te avisa cuáles se quedaron fuera.",
    "brian": "¿Qué sabe el bot de los envíos?",
    "palabras": [
     "conocimiento",
     "respuestas",
     "entrenar",
-    "preguntas frecuentes"
+    "preguntas frecuentes",
+    "siempre a la vista",
+    "reglas de venta"
    ]
   },
   {

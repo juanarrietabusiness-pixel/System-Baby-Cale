@@ -5,6 +5,7 @@ import re
 from unittest.mock import patch
 
 from odoo import Command
+from odoo.addons.dcasa_conversaciones.tests.common import sin_regiones_de_envio
 from odoo.tests import HttpCase
 
 from ..controllers.main import limpiar_cache_vitrina
@@ -21,6 +22,7 @@ class TiendaCase(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        sin_regiones_de_envio(cls.env)      # el envío de la tabla de prueba, sin el interior ni Panamá Oeste
         cls.website = cls.env.ref('website.default_website')
         cls.website.show_line_subtotals_tax_selection = 'tax_excluded'
         Template = cls.env['product.template']

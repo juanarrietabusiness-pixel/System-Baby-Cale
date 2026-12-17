@@ -15,7 +15,7 @@ from odoo.addons.dcasa_conversaciones.models.mensaje import adjunto_como_dict
 from odoo.tests import HttpCase, tagged
 from odoo.tools import mute_logger
 
-from .common import TOKEN_ODOO
+from .common import TOKEN_ODOO, sin_regiones_de_envio
 
 RAIZ = '/dcasa/juan/v1'
 PUBLICAS = {'buscar_productos', 'ver_producto', 'listar_categorias', 'reglas_socios', 'horario_y_tienda',
@@ -44,6 +44,7 @@ class ApiCase(HttpCase):
         self.addCleanup(controlador._fallos.clear)
         # Ver ``JuanCase``: las pruebas corren a cualquier hora (la regla de la noche tiene las suyas, reloj quieto).
         self.env['dcasa.juan.ajustes'].obtener().reparto_nadie_de_noche = False
+        sin_regiones_de_envio(self.env)     # ver ``JuanCase``
         self._n = 0
         # El reloj del servidor manda: una fecha del futuro se recorta, así que los tests usan horas ya pasadas.
         self.hace_una_hora = fields.Datetime.now() - timedelta(hours=1)
@@ -415,7 +416,9 @@ class TestEstadoYConfig(ApiCase):
             'enlace_pago_yappy',   # Baby Caleb (2026-12-02): el enlace de cobro de Yappy (vacío: cobra una vendedora)
             'datos_transferencia',   # Baby Caleb (2026-12-04): los datos para transferencia (vacío: una vendedora)
             'venta_solo_en_linea',   # Baby Caleb (2026-12-04): la frase oficial sin tienda física (vacía: hay tienda)
-            'modelo_rapido_respaldo', 'modelo_inteligente_respaldo'})   # 2026-12-14: los modelos del respaldo
+            'modelo_rapido_respaldo', 'modelo_inteligente_respaldo',   # 2026-12-14: los modelos del respaldo
+            'conocimiento_fijo'})   # 2026-12-17: las entradas «Siempre a la vista» ([{id, titulo, contenido}])
+        self.assertEqual(cuerpo['conocimiento_fijo'], [], 'de fábrica, ninguna marcada')
         # Lo que dice la base (que puede tenerlo encendido); que venga apagado de fábrica lo prueba test_comentarios.
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         self.assertEqual(cuerpo['comentarios']['activo'], bool(ajustes.comentarios_activo))
