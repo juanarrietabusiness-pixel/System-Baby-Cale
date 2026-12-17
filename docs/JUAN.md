@@ -256,7 +256,10 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
   La ubicación que comparte la clienta (2026-11-25, `docs/UBICACION.md`) llega con `tipo:"texto"`, un texto **sin coordenadas**
   y el punto aparte en `ubicacion?:{lat,lon,nombre?,direccion?}`; la cola de pendientes del puente la cambia por
   `ubicacion_omitida:true` (ahí nunca se guarda un punto). La que comparte la tienda desde el teléfono no viaja.
-- Worker → Puente: `POST /api/enviar` con `{para, chunks:[texto...], medios?:[{tipo:"imagen|documento",url,nombre?,mime?,pie?}], id_envio?}`;
+- Worker → Puente: `POST /api/enviar` con `{para, chunks:[texto...], medios?:[{tipo:"imagen|documento|video",url,nombre?,mime?,pie?}], id_envio?}`;
+  `video` (2026-12-17): solo MP4 (`video/mp4`, comprobado por su caja «ftyp») de hasta 16 MB, bajado en hasta 45 s y mandado
+  como video de WhatsApp (`{video, mimetype, caption}`). Un puente de antes lo rechaza con 400 sin mandar nada: el Worker
+  repite el pedido con el video como su enlace en una burbuja más (no importa cuál se despliega primero).
   1 s entre burbujas; imágenes con `sendMessage(jid,{image:{url},caption})`. `id_envio` (2026-12-10, hasta 160 de
   `[A-Za-z0-9._:-]`): el mismo pedido otra vez devuelve el primer resultado sin reenviar (15 min). Un 502 con
   `dudoso:true` es que pudo haber salido: Juan no lo reintenta (`EnvioDudosoError`; docs/JUAN_PUENTE.md, apartado H).
@@ -339,7 +342,9 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
     una vendedora igual que «persona». El saludo y los textos fijos de Odoo siguen en español.
 12. **Fotos solo si las piden.** No ofrece ni pregunta «¿te mando la foto?». Si el cliente pide ver el
     producto, manda la principal; si pide **más fotos**, manda hasta 3 más de la galería por pedido,
-    sin repetir ninguna que ya recibió (`enviar_foto_producto` con `adicionales=true`).
+    sin repetir ninguna que ya recibió (`enviar_foto_producto` con `adicionales=true`). **Video (2026-12-17):** si el
+    producto tiene video (`tiene_video` en `ver_producto`/`buscar_productos`) y lo pide en video, lo manda con
+    `enviar_video_producto` (uno por respuesta); sin `tiene_video` no lo promete.
 13. **Cotizaciones automáticas (decisión de la dueña, 2026-10-10).** Si el cliente pide una cotización o
     el total de varios productos, Juan la arma con `cotizar` y se la manda en PDF **sin esperar a una
     vendedora**. Encendido de fábrica; el administrador lo apaga en *Ajustes de Juan › Juan envía las
@@ -1278,8 +1283,19 @@ del contrato más la base de conocimiento, las etiquetas y las cotizaciones: `bu
 `reglas_socios`, `horario_y_tienda`, `saldo_puntos`, `crear_oportunidad`, `anotar_conversacion`, `pasar_a_vendedora`,
 `buscar_conocimiento`, `registrar_pregunta_sin_respuesta`, `etiquetar_conversacion`, `cotizar`, `cotizar_envio`,
 `agregar_envio`, `enlace_de_pago` y `datos_de_transferencia` (el total a pagar y el enlace de Yappy o los datos de la cuenta salen
-solo de ahí: ver «Contrato verificado»); más una local, `enviar_foto_producto`
-(`adicionales=true` = más fotos de la galería, sin repetir).
+solo de ahí: ver «Contrato verificado»); más dos locales, `enviar_foto_producto`
+(`adicionales=true` = más fotos de la galería, sin repetir) y `enviar_video_producto(codigo)` (2026-12-17).
+
+**El video de un producto (contrato Odoo → Worker, 2026-12-17).** El video vive en `product.template.dcasa_video` (adjunto en R2,
+dcasa_catalogo); se pone, se cambia y se quita con la herramienta de Brian `poner_video_producto` (MP4 de hasta 16 MB desde un enlace
+https). La tarjeta del producto (`_j_ficha_corta`: `buscar_productos` y `ver_producto`) trae `video` **solo si tiene uno**: la dirección
+absoluta `{sitio}/web/content/product.template/{id}/dcasa_video/video.mp4?unique={versión}`, que Odoo sirve sin sesión solo si el
+producto está publicado (si no, no la da). La `versión` cambia con el video: un enlace viejo no se reusa. El Worker saca `video` del
+resultado (el modelo **nunca ve el enlace**: recibe `tiene_video: true`) y lo guarda por código; `enviar_video_producto` solo manda
+ese video (si el producto se vio en un turno anterior, le pregunta a Odoo otra vez con `ver_producto`), uno por respuesta, como
+`MedioSaliente {tipo:"video", mime:"video/mp4", sinCopia:true}`: en Odoo queda solo «[Video enviado: …]». Sale como video por el canal
+con `Capacidades.videos` (WhatsApp por QR y Cloud, Telegram `sendVideo`, Messenger subido o por enlace, Instagram por enlace); si el
+canal no lo tiene o lo rechaza, va su enlace en el texto. La tienda web y los borradores de Odoo no la tienen.
 
 `cotizar` es la única herramienta cuyo resultado trae un archivo: el PDF llega como `documento` (URL firmada de Odoo, de vida corta).
 El Worker lo saca del resultado —el modelo **nunca ve el enlace**—, lo manda por el canal junto con la respuesta (un PDF por respuesta,
