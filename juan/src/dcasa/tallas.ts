@@ -28,6 +28,8 @@ export interface TallaDelCatalogo {
   disponibilidad: Etiqueta | null;
   /** Lo que trae su caja, tal cual la ficha («Pañal … — caja de 160 pañales (8 paquetes de 20)»). */
   presentacion: string | null;
+  /** Su `precio_texto` tal cual la herramienta («$45.00», «$45.00 + ITBMS»): con eso se arma el dato correcto (`hechoDeLaTalla`). */
+  precioTexto?: string | null;
 }
 
 export interface ProductoDelCatalogo {
@@ -39,6 +41,8 @@ export interface ProductoDelCatalogo {
   combo: number[];
   /** Sus tallas; vacío si tiene una sola presentación o si la herramienta no las trajo (un Odoo de antes en buscar_productos). */
   tallas: TallaDelCatalogo[];
+  /** Lo que trae la caja de un producto de UNA sola presentación (las toallitas: «caja de 600 toallitas (6 paquetes de 100)»). */
+  presentacion?: string | null;
 }
 
 export interface CatalogoDelTurno {
@@ -118,6 +122,60 @@ export function productoNombrado(texto: string, catalogo: CatalogoDelTurno, marc
 // ── La talla ─────────────────────────────────────────────────────────────────
 
 /**
+ * Los nombres de una misma talla (2026-12-17, conversaciones 396, 420 y 423): la gente y el modelo dicen «recién nacido», «la grande» o
+ * «XG» de la que el catálogo llama RN, G o XL, y cada marca la nombra a su modo (Velvee: P, M y G; Nateen: RN, S, M, L, XL y XXL). Cada
+ * grupo junta los nombres de una talla; la clave es solo para compararlas.
+ *   · abreviaturas: de una letra, solo en MAYÚSCULA y sola (o con «talla» delante), como siempre; de dos o más, como palabra suelta.
+ *   · palabras: «recién nacido» y «newborn» donde sea; las demás («grande», «mediana») solo con «talla» delante, porque «una caja
+ *     grande» no es una talla.
+ */
+const GRUPOS_DE_TALLA: readonly { clave: string; abreviaturas: readonly string[]; palabras: readonly string[]; sueltas: readonly string[] }[] = [
+  { clave: "RN", abreviaturas: ["rn"], palabras: [], sueltas: ["recien nacido", "recien nacida", "newborn"] },
+  { clave: "S", abreviaturas: ["s", "p"], palabras: ["pequeña", "pequeño", "small", "chica"], sueltas: [] },
+  { clave: "M", abreviaturas: ["m"], palabras: ["mediana", "mediano", "medium"], sueltas: [] },
+  { clave: "L", abreviaturas: ["l", "g"], palabras: ["grande", "large"], sueltas: [] },
+  { clave: "XL", abreviaturas: ["xl", "xg"], palabras: ["extra grande", "extragrande", "extra large"], sueltas: [] },
+  { clave: "XXL", abreviaturas: ["xxl", "xxg", "2xl"], palabras: ["extra extra grande"], sueltas: [] },
+];
+
+/** Las claves de talla de una opción del catálogo: «XL» → XL, «G» → L, «P (S)» → S, «Talla XL» → XL; un color o un número, ninguna. */
+export function clavesDeLaOpcion(opcion: string): string[] {
+  const v = normalizar(opcion).replace(/^tallas?\s+/, "");
+  if (!v) return [];
+  const claves = new Set<string>();
+  for (const g of GRUPOS_DE_TALLA) {
+    if ([...g.palabras, ...g.sueltas].some((p) => v === p)) claves.add(g.clave);
+    // «P (S)», «G (L)»: cada pedazo por su lado, pero solo si TODOS son nombres de talla (así «Gris» o «Rosado, M» no cuentan).
+    const pedazos = v.split(" ").filter(Boolean);
+    if (pedazos.every((x) => GRUPOS_DE_TALLA.some((o) => o.abreviaturas.includes(x))) && pedazos.some((x) => g.abreviaturas.includes(x))) claves.add(g.clave);
+  }
+  return [...claves];
+}
+
+const LETRA_SOLA = (letra: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escaparRegex(letra)}(?![\\p{L}\\p{N}]|\\.\\s?\\p{Lu}\\.)`, "u");
+
+/** ¿El texto nombra la talla de esa clave por alguno de sus nombres? Con las mismas cautelas que `nombraTalla`. */
+function nombraClave(texto: string, bajo: string, clave: string): boolean {
+  const g = GRUPOS_DE_TALLA.find((x) => x.clave === clave);
+  if (!g) return false;
+  for (const a of g.abreviaturas) {
+    if (new RegExp(`\\stallas?\\s+${escaparRegex(a)}\\s`).test(bajo)) return true;
+    if (a.length === 1 ? LETRA_SOLA(a.toUpperCase()).test(texto.normalize("NFC")) : bajo.includes(` ${a} `)) return true;
+  }
+  for (const p of g.palabras) if (new RegExp(`\\stallas?\\s+${escaparRegex(p)}\\s`).test(bajo)) return true;
+  return g.sueltas.some((p) => bajo.includes(` ${p} `));
+}
+
+/**
+ * Las claves de talla que nombra un texto (de la clienta o del asistente), por cualquiera de sus nombres: «la XG», «talla grande»,
+ * «recién nacido», «S». Lo que no se reconoce sin dudas («la m», «una caja grande») no cuenta.
+ */
+export function clavesNombradas(texto: string): string[] {
+  const bajo = ` ${normalizar(texto)} `;
+  return GRUPOS_DE_TALLA.filter((g) => nombraClave(texto, bajo, g.clave)).map((g) => g.clave);
+}
+
+/**
  * ¿El texto nombra esa talla? «talla XL», «la XL», «XL»; de una letra (S, M, L, P, G) solo en MAYÚSCULA y sola (o con «talla» delante:
  * «talla m»), nunca dentro de una palabra, de «XL» ni de «P.M.»; de número (1, 2, 3) solo con «talla» delante, para no confundirla con
  * «caja de 112», «6x100» o «8–19 lbs».
@@ -128,9 +186,11 @@ export function nombraTalla(texto: string, opcion: string): boolean {
   const bajo = ` ${normalizar(texto)} `;
   if (new RegExp(`\\stallas?\\s+${escaparRegex(v)}\\s`).test(bajo)) return true;
   if (/^\d/.test(v)) return false;
+  // Por otro de sus nombres: «la G» de Velvee es la «L» de Nateen; «recién nacido» es la RN; la «XG», la XL (2026-12-17).
+  if (clavesDeLaOpcion(opcion).some((c) => nombraClave(texto, bajo, c))) return true;
   if (v.length === 1) {
     const letra = opcion.trim().replace(/^tallas?\s+/i, "").toUpperCase();
-    return new RegExp(`(?<![\\p{L}\\p{N}])${escaparRegex(letra)}(?![\\p{L}\\p{N}]|\\.\\s?\\p{Lu}\\.)`, "u").test(texto.normalize("NFC"));
+    return LETRA_SOLA(letra).test(texto.normalize("NFC"));
   }
   return bajo.includes(` ${v} `);
 }
@@ -155,6 +215,9 @@ function deLista(oracion: string, producto: ProductoDelCatalogo): boolean {
 
 /** «otra marca», «otro modelo», «otra opción»: la oración ya no habla del producto de antes. */
 const OTRO_PRODUCTO = /(?<![\p{L}])otr[oa]s?\s+(?:marcas?|modelos?|productos?|opcion(?:es)?|referencias?|tipos?|pañal(?:es)?|panal(?:es)?|toallitas?)(?![\p{L}])/u;
+
+/** «otra marca», «otro modelo»…: la oración ya no habla de un producto del catálogo de la conversación. */
+export const hablaDeOtroProducto = (oracion: string): boolean => OTRO_PRODUCTO.test(sinAcentos(oracion));
 
 /**
  * Por cada oración de `oraciones(texto)` (en el mismo orden: la guardia quita las que fallan), los tramos que nombran un producto con
@@ -216,8 +279,10 @@ const NUM = String.raw`\d{1,3}(?:[.,]\d{3})+|\d+`;
 // talla de número ni lo que pide la clienta («quiero 2 cajas»: «cajas» no es una unidad de lo que trae la caja).
 const CANTIDAD = new RegExp(
   [
-    String.raw`(?<![\d$.,/])(${NUM})\s*(pañal(?:it)?(?:es|os)?|panal(?:es)?|diapers?|toallitas?|wipes|unidades|unidad|units?|piezas?|pieces?)(?![\p{L}])`,
+    String.raw`(?<![\d$.,/])(${NUM})\s*(pañal(?:it)?(?:es|os)?|panal(?:es)?|diapers?|toallitas?|wipes|unidades|unidad|uds?\.?|units?|piezas?|pieces?)(?![\p{L}])`,
     String.raw`(?<![\p{L}])(?:caja|paquete|bolsa|empaque|pack|box)s?\s+(?:de|con|of)\s+(${NUM})(?!\d|[.,]\d|\s*(?:[x×*%]|lbs?|libras?|kg|kilos?|mes|meses|años?|dias?|semanas?)(?![\p{L}]))`,
+    // «trae 20 por paquete», «20 en cada bolsa» (conversación 420, 2026-12-17): lo que trae un paquete, dicho al revés.
+    String.raw`(?<![\d$.,/])(${NUM})\s+(?:por|en\s+cada|x|per)\s+(?:caja|paquete|bolsa|empaque|pack|box)(?![\p{L}])`,
   ].join("|"),
   "gu",
 );
@@ -230,10 +295,10 @@ export function cantidadesDeUnidades(texto: string): Cantidad[] {
   const t = sinAcentos(texto);
   const salida: Cantidad[] = [];
   for (const m of t.matchAll(CANTIDAD)) {
-    const valor = numeroDe(m[1] ?? m[3]);
+    const valor = numeroDe(m[1] ?? m[3] ?? m[4]);
     if (!Number.isFinite(valor)) continue;
     const unidad = (m[2] ?? "").toLowerCase();
-    const de = !m[1] ? "caja" : /^(?:pañ|pan|diaper)/.test(unidad) ? "pañal" : /^(?:toall|wipe)/.test(unidad) ? "toallita" : "unidad";
+    const de = m[3] ? "caja" : m[4] ? "unidad" : /^(?:pañ|pan|diaper)/.test(unidad) ? "pañal" : /^(?:toall|wipe)/.test(unidad) ? "toallita" : "unidad";
     salida.push({ valor, texto: m[0].trim(), de });
   }
   return salida;
@@ -245,10 +310,29 @@ export function cantidadesDeUnidades(texto: string): Cantidad[] {
  * paquete: 60 = 3 × 20 no es lo que trae la caja.
  */
 export function cifrasDeLaPresentacion(presentacion: string): number[] {
-  const todas = [...sinAcentos(presentacion).matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => numeroDe(m[0].replace(",", ".")));
+  // Las libras y los kilos del rango de peso («26–55 lbs / 12–25 kg») no son lo que trae la caja: «25 pañales» no vale por ese 25.
+  const sinPesos = sinAcentos(presentacion).replace(PESO_EN_LA_FICHA, " ");
+  const todas = [...sinPesos.matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => numeroDe(m[0].replace(",", ".")));
   const porCaja = Math.max(0, ...cantidadesDeUnidades(presentacion).map((c) => c.valor));
   const multiplos = porCaja > 0 ? Array.from({ length: 9 }, (_, i) => porCaja * (i + 2)) : [];
   return [...new Set([...todas, ...multiplos])];
+}
+
+/** Un peso o un rango de peso de la ficha: «4–11 lbs», «(7.5 - 13 lb)», «+55 lbs», «+ de 15 kg», «hasta ~25 lbs», «12 kg - 17kg». */
+const PESO_EN_LA_FICHA =
+  /(?:\+\s*(?:de\s+)?|mas\s+de\s+|hasta\s+~?\s*|~\s*)?\d+(?:[.,]\d+)?\s*(?:(?:lbs?|libras?|kg|kilos?)\.?\s*)?(?:(?:–|—|-|a|al)\s*~?\s*\d+(?:[.,]\d+)?\s*)?(?:lbs?|libras?|kg|kilos?)(?![\p{L}])/gu;
+
+/**
+ * Lo que trae la caja dicho corto, de la ficha: «Pañal Nateen Talla XL de cierre — caja de 112 (26–55 lbs / 12–25 kg)» → «caja de 112»;
+ * «Pañal Velvee Talla P (S): (7.5 - 13 lb) (3.5 - 6 kg) 150 pañales» → «150 pañales». Sin una cantidad reconocible, null.
+ */
+export function cajaDeLaPresentacion(presentacion: string | null | undefined): string | null {
+  if (!presentacion) return null;
+  const c = cantidadesDeUnidades(presentacion)[0];
+  if (!c) return null;
+  // El texto tal cual la ficha (con sus tildes), en la misma posición.
+  const i = sinAcentos(presentacion).indexOf(c.texto);
+  return i >= 0 ? presentacion.slice(i, i + c.texto.length) : c.texto;
 }
 
 /** ¿La cantidad es de este producto? «600 toallitas» no es de un pañal (aunque la oración lo nombre); «unidades» y «caja de N», de cualquiera. */

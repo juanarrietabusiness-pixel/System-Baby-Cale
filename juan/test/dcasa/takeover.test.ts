@@ -223,14 +223,21 @@ describe("la vendedora escribe desde Odoo (POST /odoo/enviar)", () => {
     expect(m.canal.textos).toEqual(["Hola, soy Marisol."]);
   });
 
-  it("queda en el historial del bot como «[Vendedora]», para que no la contradiga cuando vuelva", async () => {
+  it("queda en el historial del bot como nota del sistema (no como suya), para que no la contradiga cuando vuelva", async () => {
     const m = crearMundo();
-    const g = m.guion([{ texto: "Perfecto." }]);
+    const g = m.guion([{ texto: "Perfecto." }, { texto: "Con gusto." }]);
     await m.conversar("hola");
     await m.motor.enviarVendedora({ texto: "La cama queen la tenemos en el showroom." });
     await m.motor.fijarEstado({ estado: "bot" });
     await m.conversar("gracias");
-    expect(g.prompts().at(-1)).toContain("[Vendedora] La cama queen la tenemos en el showroom.");
+    // Conversación 125 (2026-12-17): con «[Vendedora] …» entre sus propios mensajes, el modelo empezó uno así y habló como ella.
+    const ultimo = g.doGenerateCalls.at(-1)!.prompt as unknown as { role: string; content: unknown }[];
+    const nota = ultimo.find((x) => JSON.stringify(x.content).includes("La cama queen"))!;
+    expect(nota.role).toBe("user");
+    expect(JSON.stringify(nota.content)).toContain(
+      "[Sistema: una persona del equipo le escribió esto al cliente (no lo escribiste tú ni el cliente; no lo copies ni hables como ella): «La cama queen la tenemos en el showroom.»]",
+    );
+    expect(g.prompts().at(-1)).not.toContain("[Vendedora]");
   });
 
   it("no manda un texto largo cortado a medias: respeta el máximo del canal", async () => {

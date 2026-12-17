@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { crearMundo } from "../helpers/mundo";
 
 const SOLO_S = "La talla S es para bebés de 3 a 6 kg. ¿Cuánto pesa su bebé?";
-const JUNTAS = "Con 7 libras le queda la talla S: caja de 160 pañales.";
+// Sin datos del catálogo (no hace falta para la ráfaga): lo que trae una caja solo sale del catálogo (2026-12-17).
+const JUNTAS = "Con 7 libras, ya le busco la talla que le queda.";
 const OTRA = "Con gusto le ayudo.";
 
 /** Lo que mandó el bot después de la presentación (la primera burbuja de la conversación). */
@@ -73,7 +74,7 @@ describe("conversación 322: la clienta escribe mientras el bot piensa y recibe 
     const antes = m.canal.textos.length;
     m.guion([
       {
-        llamadas: [{ nombre: "anotar_conversacion", args: { nota: "Pregunta por la talla S" } }],
+        llamadas: [{ nombre: "registrar_pregunta_sin_respuesta", args: { pregunta: "¿Tienen talla S en otra marca?" } }],
         alGenerar: async () => {
           await m.escribir("7 libras");
         },
@@ -102,6 +103,68 @@ describe("conversación 322: la clienta escribe mientras el bot piensa y recibe 
     expect(respuestasDelBot(m, antes)).toEqual([JUNTAS]);
     await m.pasar(16_000); // «y de cierre» tiene su respuesta
     expect(respuestasDelBot(m, antes)).toEqual([JUNTAS, OTRA]);
+  });
+
+  // 2026-12-17: un turno que solo dejó una nota o abrió la oportunidad también se rehace; la misma escritura no vuelve a Odoo.
+  it("si el turno solo anotó la conversación, también se bota; la misma nota no se escribe dos veces", async () => {
+    const m = await conversacionEmpezada();
+    const antes = m.canal.textos.length;
+    const nota = { nota: "Pregunta por la talla S" };
+    m.guion([
+      { llamadas: [{ nombre: "anotar_conversacion", args: nota }], alGenerar: async () => void (await m.escribir("7 libras")) },
+      { texto: SOLO_S },
+      { llamadas: [{ nombre: "anotar_conversacion", args: nota }] },
+      { texto: JUNTAS },
+    ]);
+    await m.escribir("S");
+    await m.pasar(16_000);
+    expect(respuestasDelBot(m, antes)).toEqual([]);
+    await m.pasar(16_000);
+    expect(respuestasDelBot(m, antes)).toEqual([JUNTAS]);
+    expect(m.odoo.de("anotar_conversacion")).toHaveLength(1);
+  });
+
+  it("con la oportunidad abierta en el turno botado, el rehecho no la vuelve a crear (y una nota distinta sí llega)", async () => {
+    const m = await conversacionEmpezada();
+    const antes = m.canal.textos.length;
+    const oportunidad = { resumen: "Pañales talla S", interes: "pañales" };
+    m.guion([
+      { llamadas: [{ nombre: "crear_oportunidad", args: oportunidad }], alGenerar: async () => void (await m.escribir("7 libras")) },
+      { texto: SOLO_S },
+      {
+        llamadas: [
+          { nombre: "crear_oportunidad", args: oportunidad },
+          { nombre: "anotar_conversacion", args: { nota: "El bebé pesa 7 libras" } },
+        ],
+      },
+      { texto: JUNTAS },
+    ]);
+    await m.escribir("S");
+    await m.pasar(16_000);
+    await m.pasar(16_000);
+    expect(respuestasDelBot(m, antes)).toEqual([JUNTAS]);
+    expect(m.odoo.de("crear_oportunidad")).toHaveLength(1);
+    expect(m.odoo.de("anotar_conversacion")).toHaveLength(1);
+  });
+
+  it("la respuesta guardada solo vale para el turno que rehace: después, la misma nota vuelve a llegar a Odoo", async () => {
+    const m = await conversacionEmpezada();
+    const antes = m.canal.textos.length;
+    const nota = { nota: "Pregunta por la talla S" };
+    m.guion([
+      { llamadas: [{ nombre: "anotar_conversacion", args: nota }], alGenerar: async () => void (await m.escribir("7 libras")) },
+      { texto: SOLO_S },
+      { texto: JUNTAS },
+      { llamadas: [{ nombre: "anotar_conversacion", args: nota }] },
+      { texto: OTRA },
+    ]);
+    await m.escribir("S");
+    await m.pasar(16_000);
+    await m.pasar(16_000);
+    expect(respuestasDelBot(m, antes)).toEqual([JUNTAS]);
+    await m.conversar("otra cosa");
+    expect(respuestasDelBot(m, antes)).toEqual([JUNTAS, OTRA]);
+    expect(m.odoo.de("anotar_conversacion")).toHaveLength(2);
   });
 
   it("sin mensajes nuevos, nada cambia: la respuesta sale en su turno", async () => {

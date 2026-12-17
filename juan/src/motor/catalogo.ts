@@ -7,6 +7,10 @@
 //     solo en ver_producto (sin `opcion`: se toma del nombre, «Pañales Nateen De Cierre (XL)» → «XL»): funciona igual con eso.
 //   · los kits (kits_vigentes, o «kits» en ver_producto): su precio vale con cualquier talla.
 //   · cotizar, agregar_envio, enlace_de_pago… : sus totales (no las líneas) no son «el precio de otra talla».
+//
+// La memoria del catálogo (2026-12-17, conversaciones 420, 423 y 424): lo visto en un turno se guarda en la conversación (acotado y con
+// vencimiento) para que la guardia lo use aunque el modelo no vuelva a consultar: «Velvee P a $33» salió porque ese turno no consultó
+// nada y $33 estaba en un mensaje viejo del asistente (era el de la G). Lo que se vuelve a consultar reemplaza lo guardado.
 
 import { extraerMontos } from "../dcasa/salvaguardas";
 import type { CatalogoDelTurno, Etiqueta, ProductoDelCatalogo, TallaDelCatalogo } from "../dcasa/tallas";
@@ -50,6 +54,7 @@ function tallaDe(v: unknown): TallaDelCatalogo | null {
     par,
     disponibilidad: ETIQUETAS.includes(v.disponibilidad as Etiqueta) ? (v.disponibilidad as Etiqueta) : null,
     presentacion: texto(v.presentacion, 300) || null,
+    precioTexto: texto(v.precio_texto, 60) || null,
   };
 }
 
@@ -84,7 +89,7 @@ export class CatalogoVisto {
     const precios = [...(precio !== null ? [precio] : []), ...montos(f.precio_texto)];
     for (const t of tallas) precios.push(...(t.precio !== null ? [t.precio] : []), ...t.otros);
     const combo = esObjeto(f.combo) ? [...(numero(f.combo.precio) !== null ? [f.combo.precio as number] : []), ...montos(f.combo.precio_texto), ...montos(f.combo.texto)] : [];
-    const clave = (codigo || nombre).toUpperCase();
+    const clave = claveDelProducto({ nombre, codigo });
     const antes = this.productos.get(clave);
     this.productos.set(clave, {
       nombre,
@@ -93,6 +98,8 @@ export class CatalogoVisto {
       combo: sinRepetir([...(antes?.combo ?? []), ...combo]),
       // ver_producto (con tallas) y después buscar_productos de un Odoo de antes (sin ellas): se quedan las tallas.
       tallas: tallas.length > 0 ? tallas : (antes?.tallas ?? []),
+      // Lo que trae la caja de un producto de una sola presentación (las toallitas).
+      presentacion: texto(f.presentacion, 300) || antes?.presentacion || null,
     });
   }
 
@@ -122,4 +129,136 @@ export class CatalogoVisto {
   vista(): CatalogoDelTurno {
     return { productos: [...this.productos.values()], kits: [...this.kits], cuentas: [...this.cuentas] };
   }
+}
+
+// ── La memoria del catálogo en la conversación ──────────────────────────────
+
+/** El mismo producto en dos turnos: por su código (o su nombre, si no trae código). */
+export const claveDelProducto = (p: Pick<ProductoDelCatalogo, "nombre" | "codigo">): string => (p.codigo || p.nombre).toUpperCase();
+
+/** Lo más que se guarda: los productos más recientes, los kits y los totales de Odoo. */
+export const MAX_PRODUCTOS_EN_MEMORIA = 12;
+const MAX_KITS_EN_MEMORIA = 20;
+const MAX_CUENTAS_EN_MEMORIA = 30;
+/** Lo visto hace más de esto ya no respalda nada: un precio pudo cambiar (una campaña empieza o termina). */
+export const MEMORIA_DEL_CATALOGO_MS = 72 * 3600_000;
+
+export interface MemoriaDelCatalogo {
+  productos: { p: ProductoDelCatalogo; t: number }[];
+  kits: { v: number; t: number }[];
+  cuentas: { v: number; t: number }[];
+}
+
+const MEMORIA_VACIA = (): MemoriaDelCatalogo => ({ productos: [], kits: [], cuentas: [] });
+const numeros = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0) : []);
+const instante = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+
+function tallaGuardada(v: unknown): TallaDelCatalogo | null {
+  if (!esObjeto(v) || typeof v.opcion !== "string" || !v.opcion.trim()) return null;
+  return {
+    opcion: texto(v.opcion, 60),
+    precio: numero(v.precio),
+    otros: numeros(v.otros),
+    par: numero(v.par),
+    disponibilidad: ETIQUETAS.includes(v.disponibilidad as Etiqueta) ? (v.disponibilidad as Etiqueta) : null,
+    presentacion: texto(v.presentacion, 300) || null,
+    precioTexto: texto(v.precioTexto, 60) || null,
+  };
+}
+
+function productoGuardado(v: unknown): ProductoDelCatalogo | null {
+  if (!esObjeto(v) || typeof v.nombre !== "string" || !v.nombre.trim()) return null;
+  return {
+    nombre: texto(v.nombre, 160),
+    codigo: texto(v.codigo, 40),
+    precios: numeros(v.precios),
+    combo: numeros(v.combo),
+    tallas: (Array.isArray(v.tallas) ? v.tallas : []).map(tallaGuardada).filter((t): t is TallaDelCatalogo => t !== null),
+    presentacion: texto(v.presentacion, 300) || null,
+  };
+}
+
+/** La memoria guardada (JSON en el kv de la conversación) → lo vigente. Nunca lanza: algo roto o viejo, se descarta. */
+export function leerMemoriaDelCatalogo(json: string | null, ahora: number): MemoriaDelCatalogo {
+  if (!json) return MEMORIA_VACIA();
+  let crudo: unknown;
+  try {
+    crudo = JSON.parse(json);
+  } catch {
+    return MEMORIA_VACIA();
+  }
+  if (!esObjeto(crudo)) return MEMORIA_VACIA();
+  const vigente = (t: number | null): t is number => t !== null && ahora - t <= MEMORIA_DEL_CATALOGO_MS && t <= ahora + 60_000;
+  const productos: MemoriaDelCatalogo["productos"] = [];
+  for (const x of Array.isArray(crudo.productos) ? crudo.productos : []) {
+    if (!esObjeto(x)) continue;
+    const t = instante(x.t);
+    const p = productoGuardado(x.p);
+    if (p && vigente(t)) productos.push({ p, t });
+  }
+  const valores = (lista: unknown) =>
+    (Array.isArray(lista) ? lista : []).flatMap((x) => {
+      if (!esObjeto(x)) return [];
+      const t = instante(x.t);
+      const v = numero(x.v);
+      return v !== null && vigente(t) ? [{ v, t }] : [];
+    });
+  return { productos: productos.slice(-MAX_PRODUCTOS_EN_MEMORIA), kits: valores(crudo.kits).slice(-MAX_KITS_EN_MEMORIA), cuentas: valores(crudo.cuentas).slice(-MAX_CUENTAS_EN_MEMORIA) };
+}
+
+/** Suma lo de este turno a la memoria: lo que se volvió a consultar reemplaza lo guardado y queda como lo más reciente. */
+export function guardarEnLaMemoria(memoria: MemoriaDelCatalogo, turno: CatalogoDelTurno, ahora: number): MemoriaDelCatalogo {
+  const nuevas = new Set(turno.productos.map(claveDelProducto));
+  const productos = [...memoria.productos.filter((x) => !nuevas.has(claveDelProducto(x.p))), ...turno.productos.map((p) => ({ p, t: ahora }))];
+  const juntar = (antes: { v: number; t: number }[], ahoraVistos: readonly number[], max: number) => {
+    const vistos = new Set(ahoraVistos);
+    return [...antes.filter((x) => !vistos.has(x.v)), ...[...vistos].map((v) => ({ v, t: ahora }))].slice(-max);
+  };
+  return {
+    productos: productos.slice(-MAX_PRODUCTOS_EN_MEMORIA),
+    kits: juntar(memoria.kits, turno.kits, MAX_KITS_EN_MEMORIA),
+    cuentas: juntar(memoria.cuentas, turno.cuentas, MAX_CUENTAS_EN_MEMORIA),
+  };
+}
+
+export const memoriaComoTexto = (m: MemoriaDelCatalogo): string => JSON.stringify(m);
+
+/**
+ * Lo que vale para la guardia en este turno: lo de este turno manda (un producto que se volvió a consultar no se mira con lo guardado) y
+ * lo de la memoria completa lo demás.
+ */
+export function catalogoConMemoria(memoria: MemoriaDelCatalogo, turno: CatalogoDelTurno): CatalogoDelTurno {
+  const nuevas = new Set(turno.productos.map(claveDelProducto));
+  return {
+    productos: [...memoria.productos.map((x) => x.p).filter((p) => !nuevas.has(claveDelProducto(p))), ...turno.productos],
+    kits: sinRepetir([...memoria.kits.map((x) => x.v), ...turno.kits]),
+    cuentas: sinRepetir([...memoria.cuentas.map((x) => x.v), ...turno.cuentas]),
+  };
+}
+
+/** Todos los precios del catálogo (de cada talla, el general, el del par, el combo y los kits): respaldan una cifra como cualquier herramienta. */
+export function preciosDelCatalogo(c: CatalogoDelTurno): number[] {
+  const salida: number[] = [...c.kits];
+  for (const p of c.productos) {
+    salida.push(...p.precios, ...p.combo);
+    for (const t of p.tallas) salida.push(...(t.precio !== null ? [t.precio] : []), ...(t.par !== null ? [t.par] : []), ...t.otros);
+  }
+  return sinRepetir(salida);
+}
+
+const MAX_PRODUCTOS_EN_TEXTO = 8;
+
+/**
+ * El catálogo de la conversación en pocas líneas, para el prompt del seguimiento (que no tiene herramientas): cada producto con sus tallas
+ * y lo que trae cada caja, tal cual la ficha. SIN precios: el seguimiento no los menciona. Vacío si no hay nada.
+ */
+export function catalogoEnTexto(c: CatalogoDelTurno): string {
+  return c.productos
+    .slice(-MAX_PRODUCTOS_EN_TEXTO)
+    .map((p) => {
+      const tallas = p.tallas.map((t) => `talla ${t.opcion}${t.presentacion ? `: ${t.presentacion}` : ""}${t.disponibilidad === "agotado" ? " (agotada)" : ""}`);
+      const detalle = tallas.length ? tallas.join("; ") : (p.presentacion ?? "");
+      return `- ${p.nombre}${detalle ? `: ${detalle}` : ""}`;
+    })
+    .join("\n");
 }

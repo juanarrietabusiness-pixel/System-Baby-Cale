@@ -19,16 +19,20 @@ import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sin
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { noQuiereSeguimiento, pideUnaPersona } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
-import { analizar, detectarSerHumano, notaDeCorreccion, quitarGraves, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
+import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
+import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
+import { edadDelTexto, notaDeLaEdad, notaDelPeso, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
+import { clavesNombradas, type CatalogoDelTurno } from "../dcasa/tallas";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
 import { sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
 import { aMilisegundosOdoo, OdooError, type AdjuntoOdoo, type CuerpoComentario, type CuerpoMensaje, type DefHerramienta, type EstadoOdoo, type MotivoSinLeer, type OdooApi, type ParteOdoo, type RespuestaMensaje, type ResultadoUbicacion } from "../odoo/cliente";
 import type { Env } from "../env";
-import { Bandeja, Cola, Comentarios, crearEsquema, Fotos, Kv, Medios, Mensajes, Recibidos, type CitaLocal, type ContextoLocal, type FilaBandeja, type FilaComentario, type FilaMensaje, type UbicacionLocal } from "./almacen";
+import { Bandeja, Cola, Comentarios, crearEsquema, Fotos, Kv, Medios, Mensajes, Recibidos, type CitaLocal, type ContextoLocal, type FilaBandeja, type FilaComentario, type FilaMensaje, type Rol, type UbicacionLocal } from "./almacen";
 import { DESCANSO_POR_REPETIDO_MS, DESCANSO_POR_TOPE_MS, esRepetido, MIRAR_ATRAS, superaTopeDiario, TOPE_DIARIO_POR_DEFECTO } from "./antispam";
 import { partirEnBurbujas } from "./burbujas";
 import { clasePorReglas, clasificarConIa, notaDelTurnoDeComentario, pareceQueja, textoPublico, unSoloMensaje, type ClaseDeComentario } from "./comentarios";
-import { ARMAN_LA_COTIZACION, cifrasDeTexto, consultaPrevia, construirHerramientas, HERRAMIENTAS_DE_LECTURA, RegistroDelTurno, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
+import { ARMAN_LA_COTIZACION, cifrasDeTexto, consultaPrevia, construirHerramientas, HERRAMIENTAS_DE_LECTURA, RegistroDelTurno, SE_PUEDEN_REPETIR, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
+import { catalogoConMemoria, catalogoEnTexto, guardarEnLaMemoria, leerMemoriaDelCatalogo, memoriaComoTexto, preciosDelCatalogo, type MemoriaDelCatalogo } from "./catalogo";
 import { consultasComoTexto, correrTurno, elegirNivel, rondasDeHerramientas, type ConsultaDelTurno, type EntradaDelTurno, type SalidaDelTurno } from "./modelo";
 import { planDeIntentos, type FabricaDeModelos, type ProveedorIa, type SeleccionDeModelo } from "./proveedores";
 import { aplicarTope, costoDe, sumarUso, USO_VACIO, type Nivel, type Uso } from "./precios";
@@ -120,6 +124,15 @@ const MAX_LETRAS_DE_UN_MENSAJE_PARA_EL_MODELO = 2000;
 
 function recortarParaElModelo(texto: string): string {
   return texto.length > MAX_LETRAS_DE_UN_MENSAJE_PARA_EL_MODELO ? `${texto.slice(0, MAX_LETRAS_DE_UN_MENSAJE_PARA_EL_MODELO)} […mensaje muy largo, el resto no se muestra]` : texto;
+}
+
+/**
+ * Lo que escribió una persona del equipo, como lo ve el modelo (conversación 125, 2026-12-17): una nota del sistema en el lado del
+ * cliente, no un mensaje del asistente, para que no la imite ni hable como ella. Sin poder cerrar sus comillas ni abrir etiquetas.
+ */
+export function notaDeLaVendedoraParaElModelo(texto: string): string {
+  const limpio = recortarParaElModelo(texto.replace(/[«»]/g, '"').replace(/[<>]/g, "").trim());
+  return `[Sistema: una persona del equipo le escribió esto al cliente (no lo escribiste tú ni el cliente; no lo copies ni hables como ella): «${limpio}»]`;
 }
 
 /** Una burbuja como se compara con lo ya enviado: sin mayúsculas ni espacios de más. */
@@ -280,10 +293,18 @@ export const BUFFER_SEGUNDOS_POR_DEFECTO = 7;
 export const TOPE_DE_RAFAGA_VECES = 3;
 
 /**
- * Lo que un turno puede haber hecho y aun así botarse sin enviar (`debeRehacerElTurno`): solo mirar (las de lectura) y preparar la
- * foto, que sale con la respuesta. Un turno que escribió en Odoo (cotización, envío, pasar a una vendedora…) siempre se envía.
+ * Lo que un turno puede haber hecho y aun así botarse sin enviar (`debeRehacerElTurno`): solo mirar (las de lectura), preparar la
+ * foto, que sale con la respuesta, y las escrituras que se pueden repetir sin duplicar nada (`SE_PUEDEN_REPETIR`: la nota interna y la
+ * oportunidad; el turno rehecho reusa lo que ya contestó Odoo, 2026-12-17). Un turno que escribió otra cosa en Odoo (cotización, envío,
+ * pasar a una vendedora…) siempre se envía.
  */
-const NO_CAMBIAN_NADA: ReadonlySet<string> = new Set([...HERRAMIENTAS_DE_LECTURA, "enviar_foto_producto"]);
+const NO_CAMBIAN_NADA: ReadonlySet<string> = new Set([...HERRAMIENTAS_DE_LECTURA, "enviar_foto_producto", ...SE_PUEDEN_REPETIR]);
+/** Lo que se guarda de las escrituras de un turno botado para que el rehecho no las repita en Odoo (tope de tamaño del JSON). */
+const MAX_ESCRITURAS_REHECHAS = 8;
+const MAX_LARGO_ESCRITURAS_REHECHAS = 20_000;
+const CATALOGO_VACIO: CatalogoDelTurno = { productos: [], kits: [], cuentas: [] };
+/** El peso del bebé que dio la clienta vale este tiempo: un bebé crece, y un peso viejo no puede frenar la talla de hoy. */
+const PESO_DEL_BEBE_VIGENTE_MS = 30 * 24 * 3600_000;
 const VENTANA_24H_MS = 23 * 3600_000;
 const MARCA_PIN = "••••";
 const CACHE_DE_HERRAMIENTAS_MS = 60_000;
@@ -2125,31 +2146,35 @@ export class MotorConversacion {
     if (cola.length > 0 && primeraDeAhora >= 0 && primeraDeAhora < fin) {
       filas = [...filas.slice(0, primeraDeAhora), ...cola, ...filas.slice(primeraDeAhora, fin)];
     }
-    const salida: ModelMessage[] = [];
+    // Lo que escribió una persona del equipo va como NOTA del sistema en el lado del cliente, no como si lo hubiera dicho el asistente
+    // (conversación 125, 2026-12-17: con «[Vendedora] …» entre sus propios mensajes, el modelo empezó uno con «[Vendedora]» y habló como
+    // ella). La nota empieza con «[Sistema»: si la clienta escribe algo parecido, `neutralizarEtiquetas` le cambia el corchete.
+    const salida: { m: ModelMessage; de: Rol; texto: string }[] = [];
     for (const f of filas) {
       const adj = this.notaDeAdjuntosParaElModelo(f);
       if (f.rol === "cliente") {
-        salida.push({ role: "user", content: `${notaDeContexto(f.contexto, (id) => this.mensajes.buscar(id))}${recortarParaElModelo(textoParaElModelo(f.texto))}${adj}` });
+        salida.push({ de: f.rol, texto: f.texto, m: { role: "user", content: `${notaDeContexto(f.contexto, (id) => this.mensajes.buscar(id))}${recortarParaElModelo(textoParaElModelo(f.texto))}${adj}` } });
       } else if (f.rol === "vendedora") {
-        salida.push({ role: "assistant", content: `[Vendedora] ${f.texto}` });
+        salida.push({ de: f.rol, texto: f.texto, m: { role: "user", content: notaDeLaVendedoraParaElModelo(f.texto) } });
       } else {
-        salida.push({ role: "assistant", content: f.texto });
+        salida.push({ de: f.rol, texto: f.texto, m: { role: "assistant", content: f.texto } });
       }
     }
-    // La conversación del modelo empieza con el cliente y termina con el cliente (lo último que dijo la IA no es nada que contestar). Lo
-    // que el teléfono de la tienda le escribió ANTES (la dueña para empezar: «¿Desea algún pedido?», 2026-12-02) no se pierde: va como
-    // nota en el primer mensaje del cliente, para que el asistente sepa a qué contesta.
+    // La conversación del modelo empieza con el cliente y termina con el cliente (lo último que dijo la IA o el equipo no es nada que
+    // contestar). Lo que el teléfono de la tienda le escribió ANTES (la dueña para empezar: «¿Desea algún pedido?», 2026-12-02) no se
+    // pierde: va como nota en el primer mensaje del cliente, para que el asistente sepa a qué contesta.
     const antes: string[] = [];
-    while (salida.length && salida[0].role !== "user") {
+    while (salida.length && salida[0].de !== "cliente") {
       const primero = salida.shift()!;
-      if (typeof primero.content === "string" && primero.content.startsWith("[Vendedora] ")) antes.push(primero.content.slice(12).trim());
+      if (primero.de === "vendedora") antes.push(primero.texto.trim());
     }
-    if (antes.length && salida.length && typeof salida[0].content === "string") {
+    while (salida.length && salida[salida.length - 1].de !== "cliente") salida.pop();
+    const mensajes = salida.map((x) => x.m);
+    if (antes.length && mensajes.length && typeof mensajes[0].content === "string") {
       const nota = `[Antes, la tienda le escribió desde su teléfono: «${antes.join(" / ").slice(0, 600)}»]\n`;
-      salida[0] = { role: "user", content: nota + salida[0].content };
+      mensajes[0] = { role: "user", content: nota + mensajes[0].content };
     }
-    while (salida.length && salida[salida.length - 1].role !== "user") salida.pop();
-    return salida;
+    return mensajes;
   }
 
   /**
@@ -2321,9 +2346,13 @@ export class MotorConversacion {
     const plan = planDeIntentos(cfg, nivel, this.deps.proveedoresDisponibles());
 
     const registro = new RegistroDelTurno();
+    // La memoria del catálogo (lo visto en turnos anteriores) y el peso del bebé (2026-12-17): para la nota del turno y para la guardia.
+    const memoria = this.memoriaDelCatalogo(ahora);
+    const delPeso = this.pesoDeLaConversacion(pend);
     const herramientas = construirHerramientas({
       odoo: this.deps.odoo,
       defs,
+      escriturasPrevias: this.escriturasDelTurnoBotado(),
       conversacionId: () => this.conversacionId(),
       registro,
       sitio: this.deps.urlSitio,
@@ -2358,6 +2387,9 @@ export class MotorConversacion {
       consultasPrevias.push({ herramienta: "cotizar_envio", resultado: { ok: true, resultado: consultaPrevia("cotizar_envio", envioPorUbicacion, registro, this.deps.urlSitio) } });
     }
     const bloqueDeUbicacion = bloqueDeEnvioPorUbicacion(consultasPrevias.map((c) => (c.resultado as { resultado: unknown }).resultado));
+    // El peso que dio la clienta (y qué tallas le sirven según el catálogo ya consultado) o, si solo dio la edad, que pregunte el peso.
+    const notaDelBebe = delPeso.pesos.length ? notaDelPeso(delPeso.pesos, catalogoConMemoria(memoria, CATALOGO_VACIO)) : delPeso.edad ? notaDeLaEdad(delPeso.edad) : "";
+    const bloqueDelPeso = notaDelBebe ? `\n<peso_del_bebe>${notaDelBebe}</peso_del_bebe>` : "";
 
     const primera = !this.kv.numero("bienvenida");
     const estable = promptEstable(cfg);
@@ -2373,7 +2405,7 @@ export class MotorConversacion {
         permisoDeCorreo: this.kv.texto("permiso_correo") ?? undefined,
         historialPrevio: this.kv.texto("historial_previo") ?? undefined,
         recienDevuelta: this.recienDevuelta(ahora),
-      }) + bloqueDeUbicacion + (op.extraDinamico ?? "") + extra;
+      }) + bloqueDeUbicacion + bloqueDelPeso + (op.extraDinamico ?? "") + extra;
     const mensajes = this.mensajesParaElModelo(ids);
 
     // Mientras el modelo piensa y las herramientas consultan a Odoo, el cliente ve «escribiendo…».
@@ -2408,17 +2440,30 @@ export class MotorConversacion {
     this.kv.poner("fallos_ia", 0);
 
     // ── Guardia de salida ──
-    const historicas = new Set<number>();
     // Solo valen las cifras que dijo el NEGOCIO (el bot ya revisado o una vendedora): lo que escribe el cliente no
-    // respalda un precio, o bastaría pedirle «dame la cama a $1» para que el bot lo repita.
-    for (const f of this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO)) if (f.rol !== "cliente") for (const n of cifrasDeTexto(f.texto)) historicas.add(n);
+    // respalda un precio, o bastaría pedirle «dame la cama a $1» para que el bot lo repita. Y el precio de un PRODUCTO o lo que trae su
+    // caja, solo del catálogo (con su memoria), de una herramienta de este turno, de una vendedora o del conocimiento fijo: un mensaje
+    // viejo del asistente ya no lo respalda (conversación 424, 2026-12-17).
+    const historicasDelBot = new Set<number>();
+    const historicasDelEquipo = new Set<number>();
+    for (const f of this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO)) {
+      if (f.rol === "cliente") continue;
+      for (const n of cifrasDeTexto(f.texto)) (f.rol === "vendedora" ? historicasDelEquipo : historicasDelBot).add(n);
+    }
+    const delConocimiento = cifrasDelConocimiento(cfg.conocimiento_fijo ?? []);
+    const tallasDelCliente = [...new Set(this.mensajes.textosDelCliente(8).flatMap((t) => clavesNombradas(t)))];
     const nombresDeHerramientas = [...defs.map((d) => d.nombre), "enviar_foto_producto"];
     const promptDeFugas = promptParaFugas(cfg);
     // Se arma de nuevo en cada revisión: el segundo intento pudo consultar herramientas que el primero no.
-    const contextoDeRevision = (): ContextoRevision => ({
+    const contextoDeRevision = (): ContextoRevision => {
+      const catalogo = catalogoConMemoria(memoria, registro.catalogo.vista());
+      return {
       preciosProducto: cfg.cobra_itbms ? registro.preciosProducto : new Set<number>(),
-      cifrasConocidas: new Set<number>([...historicas, ...registro.cifras]),
-      numerosEnTexto: registro.numerosEnTexto,
+      cifrasConocidas: new Set<number>([...historicasDelBot, ...historicasDelEquipo, ...registro.cifras, ...preciosDelCatalogo(catalogo), ...catalogo.cuentas, ...delConocimiento.montos]),
+      numerosEnTexto: new Set<number>([...registro.numerosEnTexto, ...delConocimiento.numeros]),
+      porcentajes: new Set<number>([...registro.porcentajes, ...delConocimiento.porcentajes]),
+      cifrasDeProducto: new Set<number>([...registro.cifras, ...historicasDelEquipo, ...delConocimiento.montos]),
+      tallaPorPeso: { pesos: delPeso.pesos.map((p) => p.lb), delCliente: tallasDelCliente },
       palabrasProhibidas: cfg.palabras_prohibidas,
       nombresHerramientas: nombresDeHerramientas,
       textoDelPrompt: promptDeFugas,
@@ -2430,11 +2475,12 @@ export class MotorConversacion {
       enlacePago: cfg.enlace_pago_yappy,
       enlacesPortal: registro.enlacesPortal,
       datosTransferencia: cfg.datos_transferencia,
-      mismoDia: registro.mismoDia,
+      mismoDia: registro.mismoDia || delConocimiento.mismoDia,
       hayParecidos: registro.hayParecidos,
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
-      catalogo: registro.catalogo.vista(),
-    });
+      catalogo,
+      };
+    };
     let analisis = analizar(salida.texto, contextoDeRevision());
     const reparables = analisis.graves.filter((g) => g.tipo !== "fuga");
     if (reparables.length > 0 && analisis.graves.every((g) => g.tipo !== "fuga")) {
@@ -2447,12 +2493,15 @@ export class MotorConversacion {
       }
     }
     const ctx = contextoDeRevision();
+    // Lo que el catálogo dijo en este turno queda en la memoria de la conversación (lo vuelto a consultar reemplaza lo de antes).
+    this.guardarMemoriaDelCatalogo(memoria, registro.catalogo.vista(), ahora);
 
     let texto = analisis.limpio;
     if (analisis.graves.some((g) => g.tipo === "fuga")) {
       texto = TEXTO_FUGA;
     } else if (analisis.graves.length > 0) {
-      texto = quitarGraves(analisis.limpio, ctx) || TEXTO_SIN_DATO;
+      // Si un dato del producto sigue mal, sale el correcto del catálogo en su lugar (nunca uno inventado); lo demás que falle se quita.
+      texto = repararConElCatalogo(analisis.limpio, ctx) || TEXTO_SIN_DATO;
     }
     if (!texto && registro.textoDeVendedora) texto = limpiarForma(registro.textoDeVendedora);
     if (!texto) texto = TEXTO_SIN_DATO;
@@ -2499,11 +2548,14 @@ export class MotorConversacion {
     if (this.debeRehacerElTurno(ids, registro)) {
       this.log("info", "la clienta escribió mientras el bot pensaba: se contesta todo junto en un solo turno");
       this.kv.poner("turno_rehecho", true);
+      // La nota o la oportunidad que ya se escribió en Odoo: el turno rehecho reusa esa respuesta y no la vuelve a mandar.
+      this.guardarEscriturasDelTurnoBotado(registro);
       this.mensajes.marcarPendientes(ids, true);
       if (this.kv.numero("t_rafaga") === null) this.kv.poner("t_rafaga", ahora);
       return;
     }
     this.kv.poner("turno_rehecho", null);
+    this.kv.poner("escrituras_rehechas", null);
 
     // ── Última puerta: ¿alguien tomó la conversación mientras el bot pensaba? ──
     if (!(await this.puedeEnviar(epoca0, registro.pasoAVendedora))) {
@@ -2538,6 +2590,82 @@ export class MotorConversacion {
     if (this.kv.bandera("turno_rehecho")) return false;
     if (!registro.llamadas.every((l) => NO_CAMBIAN_NADA.has(l.nombre))) return false;
     return this.mensajes.pendientes().some((f) => f.rol === "cliente" && !ids.includes(f.id));
+  }
+
+  /** Las escrituras repetibles del turno botado (`SE_PUEDEN_REPETIR`), con lo que contestó Odoo, para el turno que lo rehace. */
+  private guardarEscriturasDelTurnoBotado(registro: RegistroDelTurno): void {
+    const pares = [...registro.escrituras.entries()].slice(0, MAX_ESCRITURAS_REHECHAS);
+    const json = JSON.stringify(pares);
+    this.kv.poner("escrituras_rehechas", pares.length && json.length <= MAX_LARGO_ESCRITURAS_REHECHAS ? json : null);
+  }
+
+  private escriturasDelTurnoBotado(): ReadonlyMap<string, unknown> | undefined {
+    if (!this.kv.bandera("turno_rehecho")) return undefined;
+    const json = this.kv.texto("escrituras_rehechas");
+    if (!json) return undefined;
+    try {
+      const pares = JSON.parse(json) as unknown;
+      if (!Array.isArray(pares)) return undefined;
+      return new Map(pares.filter((x): x is [string, unknown] => Array.isArray(x) && x.length === 2 && typeof x[0] === "string"));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** La memoria del catálogo de esta conversación (motor/catalogo.ts): solo lo vigente. */
+  private memoriaDelCatalogo(ahora: number): MemoriaDelCatalogo {
+    return leerMemoriaDelCatalogo(this.kv.texto("catalogo_visto"), ahora);
+  }
+
+  private guardarMemoriaDelCatalogo(memoria: MemoriaDelCatalogo, turno: CatalogoDelTurno, ahora: number): void {
+    if (turno.productos.length === 0 && turno.kits.length === 0 && turno.cuentas.length === 0) return;
+    this.kv.poner("catalogo_visto", memoriaComoTexto(guardarEnLaMemoria(memoria, turno, ahora)));
+  }
+
+  /** Los pesos guardados de la conversación (los últimos que dio la clienta, si siguen vigentes), o vacío. */
+  private pesosGuardados(ahora: number): Peso[] {
+    const json = this.kv.texto("pesos_del_bebe");
+    if (!json) return [];
+    try {
+      const crudo = JSON.parse(json) as unknown;
+      if (!crudo || typeof crudo !== "object" || Array.isArray(crudo)) return [];
+      const { pesos, t } = crudo as { pesos?: unknown; t?: unknown };
+      if (typeof t !== "number" || ahora - t > PESO_DEL_BEBE_VIGENTE_MS || !Array.isArray(pesos)) return [];
+      return pesos
+        .filter((x): x is Peso => !!x && typeof x === "object" && Number.isFinite((x as Peso).lb) && Number.isFinite((x as Peso).kg))
+        .slice(0, 3)
+        .map((x) => ({ lb: x.lb, kg: x.kg, unidad: x.unidad === "kg" ? "kg" : "lb" }));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * El peso del bebé en la conversación (dcasa/peso.ts): el que la clienta acaba de dar (se guarda), si no el guardado y, si no hay, el
+   * último que dijo con su unidad en sus mensajes recientes. Un número solo cuenta como peso (en libras) si contesta a «¿cuánto pesa?».
+   * También la edad que acaba de dar, para pedir el peso si no se sabe.
+   */
+  private pesoDeLaConversacion(pend: readonly FilaMensaje[]): { pesos: Peso[]; edad: string | null } {
+    const ahora = this.deps.ahora();
+    const filas = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO);
+    let nuevos: Peso[] = [];
+    let edad: string | null = null;
+    for (const f of pend) {
+      if (f.rol !== "cliente") continue;
+      const anterior = filas.filter((x) => x.id < f.id && x.rol !== "cliente").at(-1);
+      const pesos = pesosDelTexto(f.texto, !!anterior && preguntaElPeso(anterior.texto));
+      if (pesos.length) nuevos = pesos;
+      edad = edadDelTexto(f.texto) ?? edad;
+    }
+    if (nuevos.length) {
+      this.kv.poner("pesos_del_bebe", JSON.stringify({ pesos: nuevos, t: ahora }));
+      return { pesos: nuevos, edad };
+    }
+    const guardados = this.pesosGuardados(ahora);
+    if (guardados.length) return { pesos: guardados, edad };
+    const recientes = filas.filter((f) => f.rol === "cliente" && ahora - f.ts <= PESO_DEL_BEBE_VIGENTE_MS).slice(-8);
+    const antes = recientes.map((f) => pesosDelTexto(f.texto)).filter((p) => p.length > 0).at(-1) ?? [];
+    return { pesos: antes, edad: antes.length ? null : edad };
   }
 
   /** Lo que queda de un turno que SÍ salió: cuántas herramientas usó, los PIN tapados y la pausa si pasó a una vendedora. */
@@ -2994,10 +3122,21 @@ export class MotorConversacion {
     const plan = planDeIntentos(cfg, "rapido", this.deps.proveedoresDisponibles());
     if (plan.length === 0) return { ok: false, error: "ningún proveedor de IA tiene clave" };
     const reciente = this.mensajesParaElModelo().slice(-6);
+    // Lo que ya se sabe de la conversación (2026-12-17, conversación 154): el catálogo visto, el peso del bebé y la talla que ya se le
+    // recomendó. El seguimiento no tiene herramientas: con esto no inventa una caja ni cambia la talla.
+    const catalogoDelSeguimiento = catalogoConMemoria(this.memoriaDelCatalogo(ahora), CATALOGO_VACIO);
+    const pesosDelSeguimiento = this.pesoDeLaConversacion([]).pesos;
     let r: { salida: SalidaDelTurno; usado: SeleccionDeModelo };
     try {
       r = await this.correrConRespaldo(plan, {
-        sistemaEstable: promptSeguimiento(cfg, { numero, interes: s.contexto?.interes ?? "", ahora, nombreCliente: this.kv.texto("nombre") ?? undefined }),
+        sistemaEstable: promptSeguimiento(cfg, {
+          numero,
+          interes: s.contexto?.interes ?? "",
+          ahora,
+          nombreCliente: this.kv.texto("nombre") ?? undefined,
+          catalogoVisto: catalogoEnTexto(catalogoDelSeguimiento),
+          peso: pesosDelSeguimiento.map((p) => pesoLegible(p)).join(" y "),
+        }),
         sistemaDinamico: "Redacta el mensaje de seguimiento ahora.",
         mensajes: reciente.length ? reciente : [{ role: "user", content: "(sin mensajes)" }],
         herramientas: {},
@@ -3010,7 +3149,16 @@ export class MotorConversacion {
     const modelo = r.usado.modelo;
     await this.anotarGasto(mes, modelo, r.salida.uso, cfg);
 
-    // Un seguimiento no lleva cifras de dinero: cualquiera es una invención.
+    // Un seguimiento no lleva cifras de dinero: cualquiera es una invención. Lo que trae una caja, solo del catálogo visto; la talla, la del
+    // peso y la ya recomendada; ninguna marca que la tienda no venda (2026-12-17).
+    const filasDelSeguimiento = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO);
+    const textosDelCliente = this.mensajes.textosDelCliente(12);
+    const textoDeLaTienda = [
+      cfg.nombre_publico,
+      cfg.nombre_asistente,
+      textoDelConocimiento(cfg.conocimiento_fijo ?? []),
+      ...catalogoDelSeguimiento.productos.flatMap((p) => [p.nombre, p.presentacion ?? "", ...p.tallas.map((t) => t.presentacion ?? "")]),
+    ].join("\n");
     const ctx: ContextoRevision = {
       preciosProducto: new Set(),
       cifrasConocidas: new Set(),
@@ -3020,6 +3168,14 @@ export class MotorConversacion {
       // El seguimiento retoma la compra: no ofrece una vendedora ni contradice que se vende solo en línea (2026-12-04).
       sinOfrecerPersona: true,
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
+      catalogo: catalogoDelSeguimiento,
+      cifrasDeProducto: new Set(),
+      tallaPorPeso: {
+        pesos: pesosDelSeguimiento.map((p) => p.lb),
+        delCliente: [...new Set(textosDelCliente.flatMap((t) => clavesNombradas(t)))],
+        yaRecomendadas: tallasRecomendadas(filasDelSeguimiento.filter((f) => f.rol === "bot").map((f) => f.texto)),
+      },
+      marcasAjenas: marcasQueNoVendemos(textosDelCliente, textoDeLaTienda),
     };
     const a = analizar(r.salida.texto, ctx);
     const texto = a.graves.length ? quitarGraves(a.limpio, ctx) : a.limpio;

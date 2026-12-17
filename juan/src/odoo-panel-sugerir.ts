@@ -177,6 +177,12 @@ export const QUE_SE_QUITO: Record<TipoProblema, string> = {
   precio_de_otra_talla: "un precio que no es el de esa talla (cada talla tiene el suyo)",
   cantidad_de_otra_talla: "una cantidad de unidades que no es la de la caja de esa talla",
   talla_agotada: "ofrecer como disponible una talla agotada",
+  cantidad_inventada: "una cantidad de unidades que no salió del catálogo",
+  talla_sin_peso: "una talla recomendada sin saber el peso del bebé",
+  talla_por_edad: "una talla escogida por la edad del bebé (va solo por el peso)",
+  talla_de_otro_peso: "una talla que no es para el peso del bebé",
+  contradice_talla: "una talla distinta de la que ya se le recomendó",
+  marca_ajena: "una marca que la tienda no vende",
 };
 
 /** Lo que dice la revisión de un borrador. */

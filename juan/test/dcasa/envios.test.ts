@@ -519,8 +519,13 @@ describe("el prompt: la regla de envíos", () => {
     // La cotización lleva siempre el envío (decisión del dueño, 2026-12-08): ya no se pregunta si se suma.
     expect(prompt).not.toContain("¿Desea que se lo sume a la cotización?");
     expect(como).toMatch(/La cotización lleva siempre el envío: si hay cotización en la conversación y el envío no está, en ese mismo turno llama a agregar_envio con ese lugar_id, sin preguntarle si lo sumas/);
-    // Al interior por agencia: no se pasa a una persona por eso; un lugar que no está, a una persona una sola vez.
-    expect(como).toMatch(/si buscar_conocimiento dice que ese destino va por agencia, llama a envio_por_agencia[^.]*; eso no se pasa a una vendedora/);
+    // Cómo se envía según el lugar (decisión del dueño, 2026-12-17): ciudad por motorizado, interior por Ferguson (directo), Darién sin
+    // envío y, donde van las dos, se le ofrecen las dos y ella escoge. Nunca «agencia» en lo que se le dice; nada se pasa a una persona.
+    expect(como).toMatch(/en la ciudad, solo por motorizado; a las provincias del interior, solo por Ferguson/);
+    expect(como).toMatch(/a Darién no hay envío/);
+    expect(como).toMatch(/te devuelve las dos opciones \(motorizado y Ferguson\): ofrécele las dos[^.]*no decidas por ella, y pon en la cotización la que escoja/);
+    expect(como).toMatch(/Nada de eso se pasa a una vendedora/);
+    expect(como.replace(/envio_por_agencia/g, "")).not.toMatch(/agencia/i);
     expect(como).toContain("pasa a una vendedora una sola vez para que ponga el envío, y no des un total sin él");
     expect(como).toMatch(/La promoción de envío NUNCA la calculas tú/);
     // El día y la hora de llegada los confirma el equipo (lote del jefe, 2026-12-08); lo único: la condición del mismo día (2026-12-02).
@@ -539,7 +544,9 @@ describe("el prompt: la regla de envíos", () => {
     const tres = reglas.split("\n").find((l) => l.startsWith("3. "))!;
     expect(tres).toContain("cuánto cuesta el envío a un lugar: eso lo dice cotizar_envio");
     expect(tres).toContain("qué día le llega");
-    expect(tres).toMatch(/Tú no das descuentos ni fijas entregas/);
+    // Descuentos: lo que diga la entrada de descuentos del conocimiento (conversación 423, 2026-12-17); lo demás, el equipo.
+    expect(tres).toMatch(/Tú no fijas entregas ni das un descuento que el conocimiento de la tienda no traiga/);
+    expect(tres).toMatch(/Descuentos: lo que diga la entrada de descuentos del conocimiento de la tienda/);
     expect(tres).not.toMatch(/flete|financiamiento|apartados|crédito/);
     expect(prompt).toMatch(/el costo del envío y su promoción solo como los dio cotizar_envio \(o envio_por_agencia\), sin calcular nada/);
   });
