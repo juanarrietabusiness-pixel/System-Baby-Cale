@@ -2764,3 +2764,9 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   pedirle a cada ayudante el nombre exacto de cada prueba que falló y mirarla.
 - **El disco se llena con las bases de prueba de Postgres y los worktrees viejos.** Borrar worktrees que ya no se usan
   basta; borrar bases de prueba lo frena el clasificador del modo automático: no insistir.
+- **El push a `main` y el «Run workflow» de producción comparten la cola de `ci.yml`** (`ci-${{ github.ref }}`): la
+  corrida del push frena a la de producción. Se cancela la del push (`gh api -X POST …/runs/<id>/cancel`) y sigue sola.
+- **«tienda: falta» en `/__edge/health` de producción no es una falla:** ahí `TIENDA_ESTATICA` está en `off` (solo
+  staging guarda la portada en el borde). Se mira que `/` y `/shop` den 200.
+- **El MCP de Brian acepta un parámetro nuevo antes de que la lista de herramientas de esta sesión lo muestre:**
+  `cambiar_conocimiento(siempre_a_la_vista=true)` funcionó recién desplegado aunque el esquema guardado no lo traía.

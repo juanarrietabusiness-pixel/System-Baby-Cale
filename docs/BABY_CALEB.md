@@ -547,6 +547,27 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   registrada»: falta su tarifa para que el costo salga). Los dos productos de Chrome ya estaban archivados ese día
   (`buscar_productos` «KIT» da 0).
 
+- **Plan de Caleb del 2026-12-17, EN PRODUCCIÓN esa madrugada (todo automático, pedido del dueño).** Lo aprobado
+  (decisión del 2026-12-17 arriba): conocimiento «siempre a la vista», libras/kilos, guardia con memoria del catálogo,
+  respaldo determinista de Odoo, seguimientos con catálogo, regla de descuento alineada, doble respuesta, el seguro de
+  «[Vendedora]»; envíos por región (ciudad en motorizado; interior por Ferguson sin pasar a persona; Darién sin envío;
+  Panamá Oeste ofrece las dos y escoge la clienta; nunca «agencia»); lectura amplia de imágenes (opción A); videos por
+  el puente; productos y fotos por MCP; reels de la portada con interruptor (apagados de fábrica). Detalle en
+  `docs/JUAN.md` («La guardia de Caleb, segunda vuelta») y lo aprendido en `docs/CONTEXTO_AGENTICO.md`.
+  - Pruebas locales: Caleb 2638 (41 omitidas) y tipos; puente 921; borde 328; `ruff` limpio.
+  - CI #121 cayó en 1 de 8545 pruebas de Odoo (los métodos de los reels sin su línea en la lista blanca de RPC);
+    arreglado en `177c0197`. CI #122 verde y staging sano.
+  - **Producción:** Odoo `e4c8a05d` (CI #124; la corrida duplicada del push, #123, se canceló; sano: base al día,
+    humo ok). Caleb `e4c8a05d` (Desplegar Juan #12; sigue solo el aviso viejo del precio de `muse-ember-1.1`). Puente
+    QR (Desplegar puente #7): se reconectó solo, sin QR.
+  - Después, por MCP: las entradas 54, 26, 50, 46, 49, 44, 48, 43, 55 y 60 quedaron «siempre a la vista» (sin aviso
+    de que no caben).
+  - **Volver atrás en BC no es «Volver a estable»** (apunta a imágenes de D'CASA): es Actions › Desplegar con la
+    imagen anterior (`sha256:ba32beb2…`, Odoo `7091442b`, CI #120), tras restaurar la base (`docs/OPERACION.md`).
+  - Falta probar con clientas reales: el envío de un video, la lectura de fotos reales e Instagram con video. Los reels
+    esperan contenido. El botón del video en la ficha del producto espera el «sí» del dueño (toca el diseño). Videos
+    de 16 MB con el puente en `lite` (256 MB): mirar la memoria en `estado_del_whatsapp`.
+
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
 ### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-09; mandan sobre lo de abajo)
