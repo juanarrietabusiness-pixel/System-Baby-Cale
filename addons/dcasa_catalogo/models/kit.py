@@ -20,8 +20,10 @@ bien y los reportes por producto no cambian). Ejemplos del dueño (los crea Gere
   que entran en kits, se parte: la parte del kit en su línea y lo demás en otra. Las unidades de un kit no van por
   pares (la promoción «2 por…» no se suma); las que sobran sí, si hacen par. Quitar una pieza, o que el kit venza o se
   archive, devuelve las demás a su precio normal la próxima vez que cambian las líneas.
-* **Lo que no se toca**: ventas confirmadas, bloqueadas o canceladas; el carrito de la tienda en línea (apagada en Baby
-  Caleb); líneas facturadas o entregadas, con precio puesto a mano, de combos, secciones y anticipos.
+* **Lo que no se toca**: ventas confirmadas, bloqueadas o canceladas; los pedidos de la tienda en línea (que en Baby
+  Caleb está encendida y recibe pedidos: ahí un kit no se arma solo, ``_dcasa_kits_armables``; para vender un kit por
+  la web se usa un producto «Combo» de Odoo, con su precio fijo, probado en ``tests/test_combo_web.py``); líneas
+  facturadas o entregadas, con precio puesto a mano, de combos, secciones y anticipos.
 * **En el papel** (cotización, página del cliente, factura/comprobante y el resumen de Juan) cada pieza sale a su
   precio normal y, debajo, «Descuento Kit …: −$X» (``_dcasa_combo_en_papel``, el mismo de los combos).
 * Las banderas internas valen solo con ``INTERNO`` (website_dcasa); los campos del sistema no se escriben desde afuera.
