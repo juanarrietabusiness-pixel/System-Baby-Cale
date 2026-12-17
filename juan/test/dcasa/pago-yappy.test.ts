@@ -212,7 +212,7 @@ describe("el mismo día: solo con la condición y la hora de la base de conocimi
 });
 
 describe("el recordatorio de pago (Odoo, una vez) y el seguimiento de las 5 h no se repiten", () => {
-  it("el seguimiento no repite el total ni el enlace aunque estén en la conversación (la guardia los quita)", async () => {
+  it("el seguimiento no repite el total ni el enlace aunque estén en la conversación (si los trae, no sale)", async () => {
     const m = crearMundo({ config: { enlace_pago_yappy: ENLACE } });
     conEnlace(m);
     m.guion([{ llamadas: [{ nombre: "enlace_de_pago", args: {} }] }, { texto: `El total es $52.75. Pague aquí: ${ENLACE}` }]);
@@ -222,11 +222,13 @@ describe("el recordatorio de pago (Odoo, una vez) y el seguimiento de las 5 h no
     expect(m.canal.textos.join("\n")).toContain(ENLACE);
     await m.pasar(5 * 3600_000);
     m.guion([{ texto: `Hola, le recuerdo que su total es $52.75 y puede pagar aquí: ${ENLACE}. ¿Le ayudo con algo más?` }]);
-    await m.motor.seguimiento({ conversacion_id: 12, numero: 1, contexto: { interes: "pañales", ultimo_mensaje_ts: new Date(ultimo).toISOString() } });
+    const r = await m.motor.seguimiento({ conversacion_id: 12, numero: 1, contexto: { interes: "pañales", ultimo_mensaje_ts: new Date(ultimo).toISOString() } });
+    // 2026-12-17: un seguimiento con algo que la revisión no deja ya no sale a medias; no sale.
+    expect(r).toMatchObject({ ok: true, resultado: "descartado" });
     const despues = m.canal.textos.slice(antes).join("\n");
-    expect(despues).toContain("¿Le ayudo con algo más?");
     expect(despues).not.toContain(ENLACE);
     expect(despues).not.toContain("52.75");
+    expect(m.canal.textos).toHaveLength(antes);
   });
 
   it("el prompt del seguimiento lo dice", () => {

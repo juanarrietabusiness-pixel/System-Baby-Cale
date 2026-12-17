@@ -19,10 +19,11 @@ import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sin
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { noQuiereSeguimiento, pideUnaPersona } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
-import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
+import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
-import { clavesNombradas, type CatalogoDelTurno } from "../dcasa/tallas";
+import { clavesNombradas, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
+import { conElSaludoDeLaHora, conversacionDelSeguimiento, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
 import { sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
 import { aMilisegundosOdoo, OdooError, type AdjuntoOdoo, type CuerpoComentario, type CuerpoMensaje, type DefHerramienta, type EstadoOdoo, type MotivoSinLeer, type OdooApi, type ParteOdoo, type RespuestaMensaje, type ResultadoUbicacion } from "../odoo/cliente";
@@ -32,7 +33,7 @@ import { DESCANSO_POR_REPETIDO_MS, DESCANSO_POR_TOPE_MS, esRepetido, MIRAR_ATRAS
 import { partirEnBurbujas } from "./burbujas";
 import { clasePorReglas, clasificarConIa, notaDelTurnoDeComentario, pareceQueja, textoPublico, unSoloMensaje, type ClaseDeComentario } from "./comentarios";
 import { ARMAN_LA_COTIZACION, cifrasDeTexto, consultaPrevia, construirHerramientas, HERRAMIENTAS_DE_LECTURA, RegistroDelTurno, SE_PUEDEN_REPETIR, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
-import { catalogoConMemoria, catalogoEnTexto, guardarEnLaMemoria, leerMemoriaDelCatalogo, memoriaComoTexto, preciosDelCatalogo, type MemoriaDelCatalogo } from "./catalogo";
+import { CatalogoVisto, catalogoConMemoria, catalogoEnTexto, claveDelProducto, guardarEnLaMemoria, leerMemoriaDelCatalogo, memoriaComoTexto, preciosDelCatalogo, type MemoriaDelCatalogo } from "./catalogo";
 import { consultasComoTexto, correrTurno, elegirNivel, rondasDeHerramientas, type ConsultaDelTurno, type EntradaDelTurno, type SalidaDelTurno } from "./modelo";
 import { planDeIntentos, type FabricaDeModelos, type ProveedorIa, type SeleccionDeModelo } from "./proveedores";
 import { aplicarTope, costoDe, sumarUso, USO_VACIO, type Nivel, type Uso } from "./precios";
@@ -304,6 +305,12 @@ const NO_CAMBIAN_NADA: ReadonlySet<string> = new Set([...HERRAMIENTAS_DE_LECTURA
 const MAX_ESCRITURAS_REHECHAS = 8;
 const MAX_LARGO_ESCRITURAS_REHECHAS = 20_000;
 const CATALOGO_VACIO: CatalogoDelTurno = { productos: [], kits: [], cuentas: [] };
+/** Cuántos mensajes ve el modelo del seguimiento (los de la clienta, el asistente y el equipo, con su fecha). */
+const FILAS_DEL_SEGUIMIENTO = 14;
+/** De qué productos se habló, para el seguimiento: hasta estos días (el n.º 2 sale a los 5); lo de hoy se le vuelve a pedir a Odoo. */
+const MEMORIA_PARA_EL_SEGUIMIENTO_MS = 30 * 24 * 3600_000;
+/** Cuántos productos se le vuelven a consultar a Odoo antes de escribir el seguimiento (los más recientes). */
+const MAX_PRODUCTOS_DEL_SEGUIMIENTO = 3;
 /** El peso del bebé que dio la clienta vale este tiempo: un bebé crece, y un peso viejo no puede frenar la talla de hoy. */
 const PESO_DEL_BEBE_VIGENTE_MS = 30 * 24 * 3600_000;
 const VENTANA_24H_MS = 23 * 3600_000;
@@ -3057,6 +3064,31 @@ export class MotorConversacion {
   }
 
   /**
+   * Lo que hay HOY de los productos de los que se habló (2026-12-17, conversaciones 158 y 180): la memoria del catálogo dice cuáles fueron
+   * (aunque tenga días: el n.º 2 sale a los 5) y a Odoo se le vuelve a preguntar cada uno. Lo que Odoo ya no da (archivado, sin publicar o
+   * sin respuesta) queda con todas sus tallas agotadas: el seguimiento no lo ofrece. Lo fresco se guarda en la memoria (es de Odoo, de hoy).
+   */
+  private async inventarioDelSeguimiento(ahora: number): Promise<CatalogoDelTurno> {
+    const recordados = leerMemoriaDelCatalogo(this.kv.texto("catalogo_visto"), ahora, MEMORIA_PARA_EL_SEGUIMIENTO_MS)
+      .productos.filter((x) => x.p.codigo)
+      .sort((x, y) => y.t - x.t)
+      .slice(0, MAX_PRODUCTOS_DEL_SEGUIMIENTO)
+      .map((x) => x.p);
+    const productos: ProductoDelCatalogo[] = [];
+    const frescos: ProductoDelCatalogo[] = [];
+    for (const p of recordados) {
+      const r = await this.deps.odoo.herramienta("ver_producto", { codigo: p.codigo }, this.conversacionId()).catch(() => null);
+      const visto = new CatalogoVisto();
+      if (r?.ok) visto.anotar("ver_producto", r.resultado);
+      const fresco = visto.vista().productos.find((x) => claveDelProducto(x) === claveDelProducto(p));
+      if (fresco) frescos.push(fresco);
+      productos.push(fresco ?? { ...p, tallas: p.tallas.map((t) => ({ ...t, disponibilidad: "agotado" as const })) });
+    }
+    if (frescos.length) this.guardarMemoriaDelCatalogo(this.memoriaDelCatalogo(ahora), { productos: frescos, kits: [], cuentas: [] }, ahora);
+    return { productos, kits: [], cuentas: [] };
+  }
+
+  /**
    * `POST /odoo/seguimiento`: redactar y enviar el seguimiento n.º 1 o 2. Se RECLAMA antes de redactar (issue #24): dos pedidos del
    * mismo seguimiento a la vez (Odoo reintenta tras su plazo de 25 s, el cron y un reintento a mano) no pueden mandar dos. El reclamo
    * se suelta al terminar, salga o no (lo enviado queda en `seguimientos`); si el objeto se reinicia a mitad, vence solo.
@@ -3129,11 +3161,15 @@ export class MotorConversacion {
     // El seguimiento siempre es del nivel económico: redactar dos líneas no necesita más (y respeta el tope).
     const plan = planDeIntentos(cfg, "rapido", this.deps.proveedoresDisponibles());
     if (plan.length === 0) return { ok: false, error: "ningún proveedor de IA tiene clave" };
-    const reciente = this.mensajesParaElModelo().slice(-6);
-    // Lo que ya se sabe de la conversación (2026-12-17, conversación 154): el catálogo visto, el peso del bebé y la talla que ya se le
-    // recomendó. El seguimiento no tiene herramientas: con esto no inventa una caja ni cambia la talla.
-    const catalogoDelSeguimiento = catalogoConMemoria(this.memoriaDelCatalogo(ahora), CATALOGO_VACIO);
+    // La conversación ENTERA, con fechas (2026-12-17, conversaciones 158, 161, 179 y 180): cortada en el último mensaje de la clienta y sin
+    // fechas, el modelo le contestaba ese mensaje viejo como si fuera nuevo. Ahora ve también lo que ya le dijo el asistente y el
+    // seguimiento anterior, y qué hora es.
+    const filasDelSeguimiento = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => !f.pendiente).slice(-FILAS_DEL_SEGUIMIENTO);
+    // Lo que ya se sabe de la conversación (conversación 154): el peso del bebé, la talla que ya se le recomendó y lo que hay HOY de lo que
+    // se habló (se le vuelve a pedir a Odoo: conversaciones 158 y 180, la Pants L agotada). Sin herramientas: no inventa una caja ni una talla.
+    const catalogoDelSeguimiento = await this.inventarioDelSeguimiento(ahora);
     const pesosDelSeguimiento = this.pesoDeLaConversacion([]).pesos;
+    const saludo = saludoDeLaHora(cfg.horario.zona, ahora);
     let r: { salida: SalidaDelTurno; usado: SeleccionDeModelo };
     try {
       r = await this.correrConRespaldo(plan, {
@@ -3146,7 +3182,7 @@ export class MotorConversacion {
           peso: pesosDelSeguimiento.map((p) => pesoLegible(p)).join(" y "),
         }),
         sistemaDinamico: "Redacta el mensaje de seguimiento ahora.",
-        mensajes: reciente.length ? reciente : [{ role: "user", content: "(sin mensajes)" }],
+        mensajes: [{ role: "user", content: conversacionDelSeguimiento(filasDelSeguimiento, cfg.horario.zona, ahora, numero) }],
         herramientas: {},
         cachear: false,
       });
@@ -3159,7 +3195,6 @@ export class MotorConversacion {
 
     // Un seguimiento no lleva cifras de dinero: cualquiera es una invención. Lo que trae una caja, solo del catálogo visto; la talla, la del
     // peso y la ya recomendada; ninguna marca que la tienda no venda (2026-12-17).
-    const filasDelSeguimiento = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO);
     const textosDelCliente = this.mensajes.textosDelCliente(12);
     const textoDeLaTienda = [
       cfg.nombre_publico,
@@ -3187,8 +3222,17 @@ export class MotorConversacion {
       marcasAjenas: marcasQueNoVendemos(textosDelCliente, textoDeLaTienda),
     };
     const a = analizar(r.salida.texto, ctx);
-    const texto = a.graves.length ? quitarGraves(a.limpio, ctx) : a.limpio;
-    if (!texto) return { ok: false, error: "el borrador del seguimiento no pasó la guardia de salida" };
+    // Si la revisión encuentra algo, NO sale nada (conversaciones 179 y 180: quitadas las frases malas, salía «¿Le parece bien?» solo).
+    // Se da por hecho como descartado: reintentarlo cada 15 minutos gastaría IA para escribir lo mismo.
+    // El motivo va a Odoo (hasta 200 letras, en la nota de la conversación): solo los tipos, nunca texto del borrador ni nombres.
+    if (a.graves.length) return cierra("descartado", `el mensaje no pasó la revisión (${[...new Set(a.graves.map((g) => g.tipo))].join(", ")})`.slice(0, 200));
+    const sinRespaldo = tallasSinRespaldo(a.limpio, catalogoDelSeguimiento, ctx.marca);
+    if (sinRespaldo.length) {
+      this.log("info", "seguimiento descartado: talla sin respaldo en el inventario de hoy", sinRespaldo.join("; "));
+      return cierra("descartado", "nombraba una talla que hoy no hay (agotada o fuera del inventario)");
+    }
+    const texto = conElSaludoDeLaHora(a.limpio, saludo);
+    if (!texto) return { ok: false, error: "el borrador del seguimiento salió vacío" };
 
     if (!(await this.puedeEnviar(epoca0, false))) return cierra("descartado", "una vendedora tomó la conversación");
     // Otra vez, justo antes de enviar (issue #24): mientras la IA redactaba, el cliente pudo escribir o pedir que no le escriban.
@@ -3199,7 +3243,11 @@ export class MotorConversacion {
     if (this.deps.sql.uno("SELECT 1 AS x FROM seguimientos WHERE clave = ?", clave)) return { ok: true, resultado: "descartado", motivo: "ya se envió este seguimiento" };
     // Candado (3.4): el mismo texto que el bot acaba de mandar no sale otra vez.
     const burbujasDelSeguimiento = partirEnBurbujas(texto, { maxBurbujas: 2 });
-    if (repiteLoUltimoDelBot(burbujasDelSeguimiento, this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO))) return cierra("descartado", "repetía lo último que le dijo el asistente");
+    // Se mira con y sin el saludo que puso el código: «Buenas tardes. Con gusto, ¿le armo la cotización?» repite igual.
+    const ultimasDelBot = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO);
+    if (repiteLoUltimoDelBot(burbujasDelSeguimiento, ultimasDelBot) || repiteLoUltimoDelBot(partirEnBurbujas(a.limpio, { maxBurbujas: 2 }), ultimasDelBot)) {
+      return cierra("descartado", "repetía lo último que le dijo el asistente");
+    }
 
     try {
       await this.emitir({ burbujas: burbujasDelSeguimiento, medios: [], autor: "bot", registrar: true, modelo });

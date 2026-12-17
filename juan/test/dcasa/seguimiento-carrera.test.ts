@@ -17,7 +17,8 @@ async function interesada(m: Mundo) {
 }
 
 const pedir = (m: Mundo, ultimo: number) => m.motor.seguimiento({ conversacion_id: 12, numero: 1, contexto: { interes: "cama queen", ultimo_mensaje_ts: new Date(ultimo).toISOString() } });
-const seguimientosEnviados = (m: Mundo) => m.canal.textos.filter((t) => t === SEGUIMIENTO).length;
+// El saludo lo pone el código según la hora (2026-12-17): «Hola Karen, …» sale como «Buenas tardes, Karen, …».
+const seguimientosEnviados = (m: Mundo) => m.canal.textos.filter((t) => t.endsWith(SEGUIMIENTO.replace(/^Hola /, ""))).length;
 
 describe("el seguimiento no le gana a la respuesta del cliente (issue #24)", () => {
   it("si el cliente escribe MIENTRAS se redacta el seguimiento, no sale", async () => {

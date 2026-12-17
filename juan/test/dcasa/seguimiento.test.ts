@@ -9,6 +9,8 @@ import { describe, expect, it } from "vitest";
 import { crearMundo, type Mundo } from "../helpers/mundo";
 
 const SEGUIMIENTO_1 = "Hola Karen, ¿pudiste ver la cama queen? Si quieres, te ayudo con medidas o fotos. Y si prefieres, escríbeme *persona*.";
+/** Como sale: el saludo lo pone el código según la hora de Panamá (2026-12-17, conversación 158). A las 3 p. m., «Buenas tardes». */
+const ENVIADO_1 = SEGUIMIENTO_1.replace(/^Hola /, "Buenas tardes, ");
 
 async function conversacionInteresada(m: Mundo) {
   m.guion([{ texto: "Tenemos camas queen. ¿Te cuento de las medidas?" }]);
@@ -27,7 +29,8 @@ describe("el seguimiento se redacta con el motor y se envía", () => {
     const g = m.guion([{ texto: SEGUIMIENTO_1 }]);
     const r = await pedir(m, ultimo);
     expect(r).toEqual({ ok: true, resultado: "enviado" });
-    expect(m.canal.textos.at(-1)).toBe(SEGUIMIENTO_1);
+    // El saludo lo pone el código según la hora de Panamá (2026-12-17, conversación 158): a las 3 p. m., «Buenas tardes».
+    expect(m.canal.textos.at(-1)).toBe(ENVIADO_1);
     expect(m.odoo.mensajes.at(-1)).toMatchObject({ autor: "bot", direccion: "saliente" });
     await m.pasar(1_000);
     expect(m.odoo.mensajes.at(-1)!.texto).toContain("¿pudiste ver la cama queen?");
@@ -71,26 +74,26 @@ describe("el seguimiento se redacta con el motor y se envía", () => {
     expect(m.odoo.hechos[0].numero).toBe(2);
   });
 
-  it("un seguimiento con un precio, un descuento o presión NO sale", async () => {
+  it("un seguimiento con un precio, un descuento o presión NO sale (y se da por descartado: no se reintenta)", async () => {
     const m = crearMundo();
     const ultimo = await conversacionInteresada(m);
     await m.pasar(5 * 3600_000);
     m.guion([{ texto: "¡Última oportunidad! La queen está en $499 con 20% de descuento." }]);
     const r = await pedir(m, ultimo);
-    expect(r.ok).toBe(false);
+    expect(r).toMatchObject({ ok: true, resultado: "descartado", motivo: expect.stringMatching(/no pasó la revisión/) });
     expect(m.canal.textos.join("\n")).not.toMatch(/499|descuento|oportunidad/);
-    expect(m.odoo.hechos).toHaveLength(0);
+    expect(m.odoo.hechos).toEqual([expect.objectContaining({ numero: 1, resultado: "descartado" })]);
   });
 
-  it("si el borrador mezcla algo bueno y algo malo, sale solo lo bueno", async () => {
+  it("si el borrador mezcla algo bueno y algo malo, NO sale nada (ni a medias: conversaciones 179 y 180)", async () => {
     const m = crearMundo();
     const ultimo = await conversacionInteresada(m);
     await m.pasar(5 * 3600_000);
+    const antes = m.canal.textos.length;
     m.guion([{ texto: "Hola Karen, ¿pudiste ver la cama? Hoy tiene 15% de descuento. Escríbeme *persona* si prefieres." }]);
     const r = await pedir(m, ultimo);
-    expect(r).toEqual({ ok: true, resultado: "enviado" });
-    expect(m.canal.textos.at(-1)).not.toMatch(/descuento/);
-    expect(m.canal.textos.at(-1)).toContain("¿pudiste ver la cama?");
+    expect(r).toMatchObject({ ok: true, resultado: "descartado" });
+    expect(m.canal.textos).toHaveLength(antes);
   });
 
   it("uno o dos emojis como mucho (nunca un «visto») y sin signos dobles", async () => {
@@ -99,7 +102,7 @@ describe("el seguimiento se redacta con el motor y se envía", () => {
     await m.pasar(5 * 3600_000);
     m.guion([{ texto: "¡¡Hola Karen!! ✅ 😊🙏🏻✨ ¿Sigue buscando los pañales para su bebé?" }]);
     await pedir(m, ultimo);
-    expect(m.canal.textos.at(-1)).toBe("¡Hola Karen! 😊🙏🏻 ¿Sigue buscando los pañales para su bebé?");
+    expect(m.canal.textos.at(-1)).toBe("¡Buenas tardes, Karen! 😊🙏🏻 ¿Sigue buscando los pañales para su bebé?");
   });
 });
 
@@ -185,7 +188,7 @@ describe("cuándo NO se envía (y qué se le dice a Odoo)", () => {
     await pedir(m, ultimo);
     const segunda = await pedir(m, ultimo);
     expect(segunda).toMatchObject({ resultado: "descartado", motivo: expect.stringMatching(/ya se envió/) });
-    expect(m.canal.textos.filter((t) => t === SEGUIMIENTO_1)).toHaveLength(1);
+    expect(m.canal.textos.filter((t) => t === ENVIADO_1)).toHaveLength(1);
   });
 
   it("número inválido → error claro", async () => {
@@ -239,7 +242,7 @@ describe("la ventana de 24 h de Messenger, Instagram y WhatsApp Cloud", () => {
     await m.pasar(5 * 3600_000);
     m.guion([{ texto: SEGUIMIENTO_1 }]);
     expect((await pedir(m, ultimo)).ok).toBe(true);
-    expect(m.canal.textos.at(-1)).toBe(SEGUIMIENTO_1);
+    expect(m.canal.textos.at(-1)).toBe(ENVIADO_1);
   });
 
   it("WhatsApp por QR y Telegram no tienen ventana: el de los 5 días sale", async () => {

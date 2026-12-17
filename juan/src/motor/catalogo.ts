@@ -178,8 +178,11 @@ function productoGuardado(v: unknown): ProductoDelCatalogo | null {
   };
 }
 
-/** La memoria guardada (JSON en el kv de la conversación) → lo vigente. Nunca lanza: algo roto o viejo, se descarta. */
-export function leerMemoriaDelCatalogo(json: string | null, ahora: number): MemoriaDelCatalogo {
+/**
+ * La memoria guardada (JSON en el kv de la conversación) → lo vigente. Nunca lanza: algo roto o viejo, se descarta. `vigenciaMs` más larga
+ * solo para saber DE QUÉ se habló (el seguimiento, que vuelve a pedirle a Odoo lo de hoy): lo viejo nunca respalda un precio.
+ */
+export function leerMemoriaDelCatalogo(json: string | null, ahora: number, vigenciaMs: number = MEMORIA_DEL_CATALOGO_MS): MemoriaDelCatalogo {
   if (!json) return MEMORIA_VACIA();
   let crudo: unknown;
   try {
@@ -188,7 +191,7 @@ export function leerMemoriaDelCatalogo(json: string | null, ahora: number): Memo
     return MEMORIA_VACIA();
   }
   if (!esObjeto(crudo)) return MEMORIA_VACIA();
-  const vigente = (t: number | null): t is number => t !== null && ahora - t <= MEMORIA_DEL_CATALOGO_MS && t <= ahora + 60_000;
+  const vigente = (t: number | null): t is number => t !== null && ahora - t <= vigenciaMs && t <= ahora + 60_000;
   const productos: MemoriaDelCatalogo["productos"] = [];
   for (const x of Array.isArray(crudo.productos) ? crudo.productos : []) {
     if (!esObjeto(x)) continue;

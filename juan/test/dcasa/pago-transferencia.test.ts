@@ -140,7 +140,7 @@ describe("datos_de_transferencia en el chat", () => {
     expect(resultados(m)).not.toContain("volver_a_cotizar");
   });
 
-  it("el seguimiento de las 5 h nunca repite datos de una cuenta (la guardia los quita)", async () => {
+  it("el seguimiento de las 5 h nunca repite datos de una cuenta (si los trae, no sale)", async () => {
     const m = crearMundo({ config: { datos_transferencia: DATOS } });
     conDatos(m);
     m.guion([{ llamadas: [{ nombre: "datos_de_transferencia", args: {} }] }, { texto: RESULTADO_LISTO.frase_para_el_cliente }]);
@@ -149,10 +149,11 @@ describe("datos_de_transferencia en el chat", () => {
     const antes = m.canal.textos.length;
     await m.pasar(5 * 3600_000);
     m.guion([{ texto: "Hola, le recuerdo que puede transferir a la cuenta 00-11-22-333333-4 del Banco Inventado. ¿Le ayudo con algo más?" }]);
-    await m.motor.seguimiento({ conversacion_id: 12, numero: 1, contexto: { interes: "pañales", ultimo_mensaje_ts: new Date(ultimo).toISOString() } });
-    const despues = m.canal.textos.slice(antes).join("\n");
-    expect(despues).toContain("¿Le ayudo con algo más?");
-    expect(despues).not.toContain("333333");
+    const r = await m.motor.seguimiento({ conversacion_id: 12, numero: 1, contexto: { interes: "pañales", ultimo_mensaje_ts: new Date(ultimo).toISOString() } });
+    // 2026-12-17: un seguimiento con algo que la revisión no deja ya no sale a medias; no sale.
+    expect(r).toMatchObject({ ok: true, resultado: "descartado" });
+    expect(m.canal.textos.slice(antes).join("\n")).not.toContain("333333");
+    expect(m.canal.textos).toHaveLength(antes);
   });
 });
 

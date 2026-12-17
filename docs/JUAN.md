@@ -260,6 +260,18 @@ Casos reales que la motivaron (conversaciones 396, 402, 420, 423, 424, 154, 125 
   dice UNA vez que le quedaría pequeña o grande y cuál le sirve (`talla_pedida_de_otro_peso`); ya avisada (`tallasYaAvisadas`), se
   respeta lo que escoja. La nota del peso dice «le sirven SOLO…». Un peso de más de 55 lb se confirma antes de cotizar: eso va por
   la regla 50 del Conocimiento («Peso en libras…»), no por código; si vuelve a fallar, pasa a código.
+* **El seguimiento ve la conversación entera, la hora y lo que hay hoy (conversaciones 158, 161, 179 y 180, 2026-12-17,
+  aprobado por el dueño):** la ronda n.º 2 de esa mañana mandó «Buenas noches» a las 9:30 a. m., le contestó a una clienta una
+  pregunta de hacía seis días, ofreció la Pants L agotada y mandó mensajes a medias («¿Le parece bien?» solo). La causa: el modelo
+  del seguimiento veía la conversación cortada en el último mensaje de la clienta (sin lo que ya le había contestado el asistente
+  ni el seguimiento n.º 1) y sin fechas, y la memoria del catálogo (72 h) ya había vencido. Ahora (`dcasa/seguimiento.ts` y
+  `seguimientoReclamado` en `motor/conversacion.ts`): (1) ve los últimos 14 mensajes de todos, con fecha y hora, y una nota de
+  cuánto hace que la persona escribió y que lo de arriba ya tiene respuesta; (2) el saludo lo pone el código según la hora de
+  Panamá (`saludoDeLaHora`, `conElSaludoDeLaHora`); (3) si la revisión encuentra cualquier cosa, NO sale nada (antes quitaba la
+  frase y mandaba el resto) y se le avisa a Odoo «descartado», que cierra el ciclo de esa persona; (4) antes de escribir se le
+  vuelve a pedir a Odoo (`ver_producto`) cada producto del que se habló (hasta 3, de los últimos 30 días): lo que Odoo ya no da
+  queda con sus tallas agotadas, y una talla agotada o fuera del inventario de hoy no sale (`tallasSinRespaldo`); (5) se apagan y
+  se ajustan por MCP (`ver_seguimientos`, `cambiar_seguimientos`). Sigue con el modelo económico y sin herramientas.
 * **Seguimientos** con el catálogo, el peso y la talla ya dichos (nada de «60 pañales» inventado).
 * **Descuentos:** un porcentaje que sale del Conocimiento ya no se frena; la regla del prompt va alineada con la entrada de
   descuentos.

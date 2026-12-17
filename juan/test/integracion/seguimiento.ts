@@ -55,7 +55,8 @@ export function seccionSeguimiento(e: Escena) {
       expect(e.w.entradas.filter((x) => x.ruta === "/odoo/seguimiento").at(-1)!.estado).toBe(200);
       expect(e.w.puente.envios.length).toBe(envios + 1);
       expect(e.w.puente.envios.at(-1)!.para).toBe(celular);
-      expect(e.w.puente.envios.at(-1)!.chunks.join(" ")).toContain("Hola Luis, ¿pudiste ver el colchón?");
+      // El saludo lo pone el código según la hora (2026-12-17): «Hola Luis, …» sale con «Buenos días», «Buenas tardes» o «Buenas noches».
+      expect(e.w.puente.envios.at(-1)!.chunks.join(" ")).toMatch(/^(Buenos días|Buenas tardes|Buenas noches), Luis, ¿pudiste ver el colchón\?/);
       // El seguimiento se redacta SIN herramientas (no puede traer precios ni existencias) y con el interés que Odoo mandó.
       const peticion = e.w.ia.peticiones.at(-1)!.cuerpo;
       expect(peticion.tools ?? []).toEqual([]);

@@ -51,6 +51,12 @@ const CONOCIMIENTO = [
 function mundo(config: Record<string, unknown> = {}): Mundo {
   const m = crearMundo({ config });
   m.odoo.manejadores.buscar_productos = (a) => ({ productos: /brisa/i.test(String(a.consulta ?? "")) ? [BRISA] : [NUBE] });
+  // El seguimiento le vuelve a pedir a Odoo lo de hoy de lo que se habló (2026-12-17, conversaciones 158 y 180).
+  m.odoo.manejadores.ver_producto = (a) => {
+    const p = [NUBE, BRISA].find((x) => x.codigo === String(a.codigo));
+    if (!p) throw new Error("producto no encontrado");
+    return { producto: p };
+  };
   return m;
 }
 
@@ -59,8 +65,8 @@ const texto = (m: Mundo) => m.canal.textos.join("\n");
 const sistemas = (m: Mundo, i: number) =>
   (m.modelo.doGenerateCalls[i].prompt as { role: string; content: unknown; providerOptions?: unknown }[]).filter((p) => p.role === "system");
 
-const seguimiento = (m: Mundo, ultimo: number) =>
-  m.motor.seguimiento({ conversacion_id: 12, numero: 1, contexto: { interes: "pañales", ultimo_mensaje_ts: new Date(ultimo).toISOString() } });
+const seguimiento = (m: Mundo, ultimo: number, numero: 1 | 2 = 1) =>
+  m.motor.seguimiento({ conversacion_id: 12, numero, contexto: { interes: "pañales", ultimo_mensaje_ts: new Date(ultimo).toISOString() } });
 
 describe("1 · conversación 396: el «Recién Nacido» a B/. 7.95 y «paquete de 40»", () => {
   it("antes salía; ahora no sale y en su lugar va lo que dice el catálogo de la RN", async () => {
@@ -308,31 +314,34 @@ describe("7 · conversación 154: el seguimiento con «60 pañales por paquete»
     return { m, ultimo };
   }
 
-  it("lo que trae la caja en el seguimiento solo sale del catálogo visto", async () => {
+  it("lo que trae la caja en el seguimiento solo sale del catálogo visto (si no, no sale nada)", async () => {
     const { m, ultimo } = await conPesoYTalla();
+    const antes = m.canal.textos.length;
     const g = m.guion([{ texto: "Hola, ¿pudo ver los pañales? La talla S trae 60 pañales por paquete." }]);
     const r = await seguimiento(m, ultimo);
-    expect(r).toEqual({ ok: true, resultado: "enviado" });
-    expect(m.canal.textos.at(-1)).toBe("Hola, ¿pudo ver los pañales?");
-    // El seguimiento recibió el catálogo visto y el peso (no tiene herramientas).
+    expect(r).toMatchObject({ ok: true, resultado: "descartado", motivo: expect.stringMatching(/no pasó la revisión/) });
+    expect(m.canal.textos).toHaveLength(antes);
+    // El seguimiento recibió lo de hoy de lo que se habló (se lo volvió a pedir a Odoo) y el peso (no tiene herramientas).
+    expect(m.odoo.llamadas.filter((l) => l.nombre === "ver_producto").map((l) => l.args)).toEqual([{ codigo: "NUBE-PRUEBA" }]);
     const visto = g.prompts()[0];
-    expect(visto).toContain("Lo que el catálogo dijo en esta conversación");
+    expect(visto).toContain("Lo que hay HOY de lo que se habló");
     expect(visto).toContain("caja de 150");
     expect(visto).toContain("8 lb (3.6 kg)");
   });
 
-  it("no cambia la talla ya recomendada para el mismo peso", async () => {
+  it("no cambia la talla ya recomendada para el mismo peso (si lo intenta, no sale nada)", async () => {
     const { m, ultimo } = await conPesoYTalla();
+    const antes = m.canal.textos.length;
     m.guion([{ texto: "Hola, ¿pudo ver los pañales? Para su bebé de 8 libras la talla RN es ideal." }]);
-    await seguimiento(m, ultimo);
-    expect(m.canal.textos.at(-1)).toBe("Hola, ¿pudo ver los pañales?");
+    expect(await seguimiento(m, ultimo)).toMatchObject({ resultado: "descartado" });
+    expect(m.canal.textos).toHaveLength(antes);
   });
 
   it("la talla y la caja correctas sí salen en el seguimiento", async () => {
     const { m, ultimo } = await conPesoYTalla();
     m.guion([{ texto: "Hola, ¿pudo ver los pañales? La talla S viene en caja de 150." }]);
     await seguimiento(m, ultimo);
-    expect(m.canal.textos.at(-1)).toBe("Hola, ¿pudo ver los pañales? La talla S viene en caja de 150.");
+    expect(m.canal.textos.at(-1)).toBe("Buenas tardes, ¿pudo ver los pañales? La talla S viene en caja de 150.");
   });
 });
 
@@ -368,9 +377,16 @@ describe("9 · conversación 415: «usan Lirio Baby» (una marca que se vende) y
     await m.conversar("usamos Lirio Baby y antes usábamos Marcalejana");
     const ultimo = m.ahora();
     await m.pasar(5 * 3600_000);
+    // Con una marca que no vende, no sale nada (2026-12-17: un seguimiento con una frase quitada salía a medias).
+    const antes = m.canal.textos.length;
     m.guion([{ texto: "Hola, ¿pudo ver las toallitas Lirio Baby? Si extraña las Marcalejana, aquí estamos." }]);
-    await seguimiento(m, ultimo);
-    expect(m.canal.textos.at(-1)).toBe("Hola, ¿pudo ver las toallitas Lirio Baby?");
+    expect(await seguimiento(m, ultimo)).toMatchObject({ resultado: "descartado" });
+    expect(m.canal.textos).toHaveLength(antes);
+    // Con la que sí vende, sale.
+    m.guion([{ texto: "Hola, ¿pudo ver las toallitas Lirio Baby?" }]);
+    await m.pasar(60_000);
+    expect(await seguimiento(m, ultimo, 2)).toMatchObject({ resultado: "enviado" });
+    expect(m.canal.textos.at(-1)).toBe("Buenas tardes, ¿pudo ver las toallitas Lirio Baby?");
   });
 });
 
@@ -381,5 +397,66 @@ describe("el turno que se rehace y el conocimiento fijo vacío no cambian lo de 
     await m.conversar("hola");
     expect(String(sistemas(m, 0)[0].content)).not.toContain("Respuestas que la tienda cargó en su Conocimiento");
     expect(String(sistemas(m, 0)[0].content)).not.toContain("[#");
+  });
+});
+
+describe("11 · seguimientos del 2026-12-17 (conversaciones 158, 161, 179 y 180): ven la conversación entera, la hora y lo que hay hoy", () => {
+  async function deNoche() {
+    const m = mundo();
+    await m.pasar(10 * 3600_000); // 8 p. m. en Panamá
+    m.guion([buscarNube, { texto: "Para 8 libras le sirve la talla S de Pañales Nube de Prueba, caja de 150, a $48.00." }]);
+    await m.conversar("Buenas noches, mi bebé pesa 8 libras, ¿qué talla de nube le sirve?");
+    return { m, ultimo: m.ahora() };
+  }
+
+  it("el n.º 2, días después a las 9:30 a. m.: ve lo que ya se le contestó, con fechas, y saluda con «Buenos días»", async () => {
+    const { m, ultimo } = await deNoche();
+    await m.pasar(5 * 24 * 3600_000 + 13.5 * 3600_000); // 9:30 a. m., más de 5 días después
+    const g = m.guion([{ texto: "Buenas noches. ¿Pudo ver los pañales? La talla S viene en caja de 150." }]);
+    expect(await seguimiento(m, ultimo, 2)).toEqual({ ok: true, resultado: "enviado" });
+    expect(m.canal.textos.at(-1)).toBe("Buenos días. ¿Pudo ver los pañales? La talla S viene en caja de 150.");
+    const visto = g.prompts()[0];
+    expect(visto).toContain("Cliente: Buenas noches, mi bebé pesa 8 libras");
+    expect(visto).toContain("Tienda (asistente): Para 8 libras le sirve la talla S de Pañales Nube de Prueba");
+    expect(visto).toMatch(/Lo último de la conversación lo dijo la tienda/);
+    expect(visto).toMatch(/hace \d+ días/);
+    expect(visto).toMatch(/Empieza con «Buenos días»/);
+    // La memoria del catálogo ya venció (72 h), pero se sabe de qué se habló y se le pidió a Odoo lo de hoy.
+    expect(m.odoo.llamadas.filter((l) => l.nombre === "ver_producto").map((l) => l.args)).toEqual([{ codigo: "NUBE-PRUEBA" }]);
+    expect(visto).toContain("Lo que hay HOY de lo que se habló");
+  });
+
+  it("si hoy la talla está agotada, el seguimiento que la ofrece no sale y el modelo la vio «(agotada)»", async () => {
+    const { m, ultimo } = await deNoche();
+    await m.pasar(13 * 3600_000);
+    m.odoo.manejadores.ver_producto = () => ({ producto: { ...NUBE, variantes: NUBE.variantes.map((v) => (v.opcion === "S" ? { ...v, disponibilidad: "agotado" } : v)) } });
+    const antes = m.canal.textos.length;
+    const g = m.guion([{ texto: "Hola, ¿le preparo la caja de Pañales Nube de Prueba talla S?" }]);
+    expect(await seguimiento(m, ultimo)).toMatchObject({ ok: true, resultado: "descartado" });
+    expect(m.canal.textos).toHaveLength(antes);
+    expect(g.prompts()[0]).toMatch(/talla S: [^\n]*\(agotada\)/);
+  });
+
+  it("si el producto ya no está (archivado), ninguna de sus tallas se ofrece", async () => {
+    const { m, ultimo } = await deNoche();
+    await m.pasar(5 * 24 * 3600_000 + 13.5 * 3600_000);
+    m.odoo.manejadores.ver_producto = () => {
+      throw new Error("producto no encontrado");
+    };
+    const antes = m.canal.textos.length;
+    m.guion([{ texto: "¿Pudo ver la talla S de Pañales Nube de Prueba?" }]);
+    expect(await seguimiento(m, ultimo, 2)).toMatchObject({ resultado: "descartado", motivo: expect.stringMatching(/talla que hoy no hay/) });
+    expect(m.canal.textos).toHaveLength(antes);
+  });
+
+  it("un seguimiento sin tallas ni datos sale aunque Odoo no tenga el producto", async () => {
+    const { m, ultimo } = await deNoche();
+    await m.pasar(13 * 3600_000);
+    m.odoo.manejadores.ver_producto = () => {
+      throw new Error("producto no encontrado");
+    };
+    m.guion([{ texto: "Hola, ¿pudo ver los pañales? Aquí estamos para lo que necesite 🙏🏻" }]);
+    expect(await seguimiento(m, ultimo)).toEqual({ ok: true, resultado: "enviado" });
+    expect(m.canal.textos.at(-1)).toBe("Buenos días, ¿pudo ver los pañales? Aquí estamos para lo que necesite 🙏🏻");
   });
 });

@@ -404,7 +404,7 @@ describe("el turno rehecho y el seguimiento", () => {
   it("el prompt del seguimiento lleva el catálogo visto, el peso y el conocimiento fijo, y sigue sin precios", () => {
     const cfg = normalizarConfig({ conocimiento_fijo: [{ id: 60, titulo: "Marcas que vendemos", contenido: "Lirio Baby es una marca." }] });
     const p = promptSeguimiento(cfg, { numero: 1, interes: "pañales", ahora: AHORA_INICIAL, catalogoVisto: catalogoEnTexto(CATALOGO), peso: "8 lb (3.6 kg)" });
-    expect(p).toContain("<catalogo_visto>\nLo que el catálogo dijo en esta conversación");
+    expect(p).toContain("<catalogo_visto>\nLo que hay HOY de lo que se habló en esta conversación");
     expect(p).toContain("talla S: caja de 150");
     expect(p).toContain("8 lb (3.6 kg)");
     expect(p).toContain("[#60] Marcas que vendemos");
