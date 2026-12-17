@@ -698,7 +698,7 @@ function anotarConsulta(nombre: string, resultado: unknown, reg: RegistroDelTurn
   if (HERRAMIENTAS_DE_LECTURA.has(nombre) && !(nombre === "buscar_productos" && busquedaFlojaDe(resultado))) reg.consultasUtiles++;
   // El costo de un envío que sí se encontró es una respuesta útil (no hace falta anotar la pregunta como «sin respuesta»).
   // También el lugar encontrado que falta confirmar («¿El envío es para …?», 2026-12-14): sin precio todavía, pero encontrado.
-  if (nombre === "cotizar_envio" && esObjeto(resultado) && ["precio", "varios", "confirmar_lugar"].includes(String(resultado.estado))) reg.consultasUtiles++;
+  if (nombre === "cotizar_envio" && esObjeto(resultado) && ["precio", "varios", "confirmar_lugar", "agencia", "elegir_via", "no_enviamos"].includes(String(resultado.estado))) reg.consultasUtiles++;
   return procesarResultado(resultado, reg, sitio);
 }
 

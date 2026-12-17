@@ -377,7 +377,7 @@ describe("los envíos en el prompt (decisión del dueño, 2026-12-17)", () => {
     expect(prompt).toContain("en la ciudad, solo por motorizado");
     expect(prompt).toContain("a las provincias del interior, solo por Ferguson");
     expect(prompt).toContain("a Darién no hay envío");
-    expect(prompt).toMatch(/ofrécele las dos, cada una con su frase y sus cifras tal cual, no decidas por ella, y pon en la cotización la que escoja/);
+    expect(prompt).toMatch(/ofrécele las dos, cada una con su frase y sus cifras tal cual, no decidas por ella, y cuando escoja vuelve a llamar cotizar_envio/);
   });
 
   it("la palabra «agencia» no aparece (solo el nombre interno de la herramienta, que el cliente no ve)", () => {

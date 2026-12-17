@@ -339,6 +339,18 @@ describe("el lugar del envío se elige de la lista y se confirma antes del preci
     consultaPrevia("cotizar_envio", { estado: "pedir_ubicacion", frase_para_el_cliente: "¿Me comparte su ubicación? Toque 📎 › Ubicación." }, otro, undefined);
     expect(otro.consultasUtiles).toBe(0);
   });
+
+  it("las respuestas de provincias (2026-12-17) cuentan como consulta útil: interior por agencia, las dos vías y «no enviamos»", () => {
+    for (const estado of ["agencia", "elegir_via", "no_enviamos"]) {
+      const reg = new RegistroDelTurno();
+      consultaPrevia("cotizar_envio", { estado, lugar: { nombre: "Pueblo Inventado" }, frase_para_el_cliente: "Frase de prueba." }, reg, undefined);
+      expect(reg.consultasUtiles, estado).toBe(1);
+    }
+  });
+
+  it("con las dos vías, el texto base dice cómo poner la que escoge: otra vez cotizar_envio con «motorizado» o con la agencia", () => {
+    expect(como).toContain('vuelve a llamar cotizar_envio con lugar="motorizado" o con lugar= el nombre de Ferguson tal cual te lo dio la herramienta');
+  });
 });
 
 describe("el respaldo lo arma Odoo y el modelo no lo ve", () => {
@@ -523,7 +535,7 @@ describe("el prompt: la regla de envíos", () => {
     // envío y, donde van las dos, se le ofrecen las dos y ella escoge. Nunca «agencia» en lo que se le dice; nada se pasa a una persona.
     expect(como).toMatch(/en la ciudad, solo por motorizado; a las provincias del interior, solo por Ferguson/);
     expect(como).toMatch(/a Darién no hay envío/);
-    expect(como).toMatch(/te devuelve las dos opciones \(motorizado y Ferguson\): ofrécele las dos[^.]*no decidas por ella, y pon en la cotización la que escoja/);
+    expect(como).toMatch(/te devuelve las dos opciones \(motorizado y Ferguson\): ofrécele las dos[^.]*no decidas por ella, y cuando escoja vuelve a llamar cotizar_envio/);
     expect(como).toMatch(/Nada de eso se pasa a una vendedora/);
     expect(como.replace(/envio_por_agencia/g, "")).not.toMatch(/agencia/i);
     expect(como).toContain("pasa a una vendedora una sola vez para que ponga el envío, y no des un total sin él");
