@@ -2770,3 +2770,15 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   staging guarda la portada en el borde). Se mira que `/` y `/shop` den 200.
 - **El MCP de Brian acepta un parámetro nuevo antes de que la lista de herramientas de esta sesión lo muestre:**
   `cambiar_conocimiento(siempre_a_la_vista=true)` funcionó recién desplegado aunque el esquema guardado no lo traía.
+- **El seguimiento de Caleb es un camino aparte (2026-12-17, conversaciones 158, 161, 179 y 180):** lo que se arregla en el
+  turno en vivo (catálogo, guardia, historial) no le llega solo. Tenía su propio prompt, sin herramientas, con el modelo
+  económico y `mensajesParaElModelo()`, que corta la conversación en el último mensaje del CLIENTE: sirve para contestar,
+  no para retomar (el modelo contestaba un mensaje de hacía días como si fuera nuevo). Al tocar el turno en vivo, mirar
+  también `seguimientoReclamado` y `dcasa/seguimiento.ts`.
+- **Una guardia que quita frases puede dejar un mensaje sin sentido** («¿Le parece bien?» solo). En un mensaje que nadie
+  pidió (el seguimiento), si la revisión encuentra algo no sale nada; quitar frases solo vale donde hay a quién contestar.
+- **Brian convierte «si»/«no» en booleanos** antes de llamar la herramienta (`coercer` de `dcasa_brian`): una prueba
+  que espera error con `'si'` en un parámetro booleano falla.
+- **Para correr las pruebas de Odoo en este contenedor** faltan librerías: `pip install -r vendor/odoo/requirements.txt`
+  falla al compilar `psycopg2` y `python-ldap`; se instala el resto con `psycopg2-binary` y sin `python-ldap`, y
+  `service postgresql start`.
