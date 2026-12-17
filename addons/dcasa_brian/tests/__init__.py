@@ -45,3 +45,4 @@ from . import test_conciliacion_automatica
 from . import test_kits
 from . import test_archivar_producto
 from . import test_ia_de_brian
+from . import test_tallas_brian

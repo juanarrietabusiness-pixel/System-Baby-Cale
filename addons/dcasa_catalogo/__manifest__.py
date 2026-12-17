@@ -38,10 +38,12 @@ Carga el catálogo del negocio en Odoo: el mismo producto para el inventario, la
   juntas, a un precio que pone Gerencia en Ventas › Productos › Kits (con vigencia opcional). No es un producto: la
   venta arma sola los kits completos y cada pieza va a su parte del precio del kit, sin líneas negativas; el papel
   dice «Descuento Kit …». Juan los conoce y Brian los crea, los cambia y los arma por MCP (models/kit.py).
+* Video del producto (``dcasa_video``, 2026-12-17): un MP4 corto (hasta 16 MB) en un adjunto; Odoo lo sirve solo si
+  el producto está publicado y Caleb lo manda por el chat. Lo ponen y lo quitan Brian y el MCP (dcasa_conversaciones).
 * Idempotente: volver a correr la carga solo crea lo que falta; no pisa lo que se cambió en Odoo (precios, fotos,
   textos, existencias).
 """,
-    'version': '19.0.2.5.0',
+    'version': '19.0.2.6.0',
     'category': 'Sales',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
