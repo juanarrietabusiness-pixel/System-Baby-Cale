@@ -1128,6 +1128,10 @@ provocan a propósito: ruido). El resultado real está en la línea `✖ Fallaro
   mide `dcasa_brian` (`TestHerramientas.test_contrato_para_modelos_pequenos`), que no estaba en su corrida parcial. Al
   tocar el texto de cualquier herramienta, correr también `/dcasa_brian:TestHerramientas`; lo que no cabe va en la
   descripción del parámetro o en los ejemplos.
+- **Lanzar el CI justo después del `git push` puede probar el commit anterior** (2026-12-17, CI #129: corrió sobre
+  `3eb42169` en vez de `239d6670`, 70 minutos perdidos y la misma falla). El `workflow_dispatch` toma la punta de la
+  rama que GitHub tiene en ese instante. Antes de lanzarlo: `git ls-remote origin <rama>` tiene que dar el mismo SHA
+  que `git rev-parse HEAD`, y después mirar el `head_sha` de la corrida nueva.
 - **Tres ayudantes en paralelo que tocan el mismo archivo chocan en el mismo bloque.** Caleb, Brian y la web
   agregaron cada uno las marcas de `product.combo` en `marcas.py`; al juntar se dejó una sola versión (la más amplia,
   la que marca el combo y las fichas de sus opciones) y se corrieron las pruebas de los dos lados. Al repartir trabajo,
