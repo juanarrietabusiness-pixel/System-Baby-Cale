@@ -269,7 +269,8 @@ class DcasaConversacionCatalogo(models.Model):
                 raise UserError(self.env._('Alguno de los productos ya no está publicado en la tienda.'))
             if variante.type == 'combo':
                 raise UserError(self.env._(
-                    '«%s» es un combo: se cotiza desde Ventas, donde se escogen sus piezas (la cama y el colchón).',
+                    '«%s» es un combo: se cotiza desde Ventas, donde se escoge la talla de cada parte (o la cotiza '
+                    'el asistente con la talla que pidió la clienta).',
                     variante.display_name))
             valores.append((0, 0, {'product_id': variante.id, 'product_uom_qty': cantidad}))
         orden = self.env['sale.order'].create({

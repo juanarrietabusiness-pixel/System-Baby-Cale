@@ -1,4 +1,6 @@
-"""Juan y la caja de respuesta con un producto tipo «Combo» (cama + colchón): no arman una cotización en cero."""
+"""Caleb y la caja de respuesta con un producto tipo «Combo» de Odoo cuyas partes tienen una sola opción: Caleb lo
+cotiza solo (desde el 2026-12-17, ver ``test_combos_caleb.py`` para los combos con tallas); la caja de respuesta no
+arma una cotización en cero. Productos y precios inventados."""
 from odoo import Command
 from odoo.exceptions import UserError
 from odoo.tests import tagged
@@ -21,14 +23,23 @@ def _combo_publicado(env, cama, colchon):
 @tagged('post_install', '-at_install')
 class TestJuanConCombos(CotizarCase):
 
-    def test_un_combo_publicado_no_se_cotiza_solo_lo_arma_una_vendedora(self):
-        _combo_publicado(self.env, self.cama, self.colchon)
-        antes = self.env['sale.order'].search_count([])
+    def test_un_combo_de_partes_sin_opciones_se_cotiza_como_lo_arma_odoo(self):
+        """Antes (D'CASA) un combo lo armaba una vendedora. Ahora Caleb lo cotiza: cada parte tiene una sola opción, así
+        que no hay nada que preguntar; la línea del combo y una por parte, con el precio del combo repartido."""
+        combo = _combo_publicado(self.env, self.cama, self.colchon)
         datos = self.cotizar({'codigo': 'ZZ-COMBO'})
-        self.assertFalse(datos['creada'])
-        self.assertEqual(datos['motivo'], 'es_combo')
-        self.assertIn('pasar_a_vendedora', datos['mensaje'])
-        self.assertEqual(self.env['sale.order'].search_count([]), antes, 'No deja una cotización en cero')
+        self.assertTrue(datos['creada'], datos)
+        (orden,) = self.ordenes()
+        linea_combo = orden.order_line.filtered(lambda ln: ln.product_id.product_tmpl_id == combo)
+        partes = orden.order_line.filtered(lambda ln: ln.linked_line_id == linea_combo)
+        self.assertEqual(partes.product_id, self.cama.product_variant_id | self.colchon.product_variant_id)
+        self.assertTrue(all(partes.mapped('combo_item_id')))
+        self.assertAlmostEqual(orden.amount_untaxed, 700.0, 2, 'el precio del combo, no la suma de las piezas')
+        (fila,) = datos['cotizacion']['lineas']
+        self.assertTrue(fila['es_combo'])
+        self.assertEqual(fila['precio_unitario_texto'], '$700.00 + ITBMS')
+        self.assertEqual(len(fila['lleva']), 2)
+        self.assertNotIn('cama + colchón', datos['resumen_para_el_cliente'])
 
     def test_los_demas_productos_se_siguen_cotizando(self):
         _combo_publicado(self.env, self.cama, self.colchon)

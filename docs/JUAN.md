@@ -99,7 +99,8 @@ Meta). El par es único.
      disponibilidad en etiqueta (`disponible|pocas|agotado`, **nunca** el número; la misma regla y el mismo cálculo
      que la ficha de la tienda: `dcasa_base/disponibilidad.py` y `product.template._dcasa_disponibilidad`), medidas,
      combo, URL, foto, solo **publicados**.
-   - `ver_producto(codigo)` → lo anterior más descripción, variantes, galería.
+   - `ver_producto(codigo)` → lo anterior más descripción, variantes, galería. De un combo, sus partes; de una parte
+     (el pañal, las toallitas), los combos que la llevan (ver «Los combos de Odoo en Caleb»).
    - `listar_categorias()`.
    - `reglas_socios()` → cifras de `puntos.json` ya redactadas en lenguaje de cliente.
    - `horario_y_tienda()` → dirección real, horario de atención, WhatsApp, cómo llegar, fecha y
@@ -278,6 +279,38 @@ Casos reales que la motivaron (conversaciones 396, 402, 420, 423, 424, 154, 125 
 * **«[Vendedora]»:** lo que escribe una vendedora llega al modelo como nota del sistema y cualquier marca entre corchetes al
   inicio de la respuesta se borra antes de salir.
 * **Envíos por región:** ver «Cómo se envía según la región» más abajo.
+
+### Los combos de Odoo en Caleb (2026-12-17, plan aprobado por el dueño)
+
+Un **combo** es un producto de Odoo de tipo «Combo»: un solo precio por varias cosas (por ejemplo, pañales + toallitas). Cada
+cosa es una **parte**; una parte puede tener varias opciones (las tallas del pañal) y la clienta escoge una. Antes Caleb no los
+cotizaba (los mandaba a una vendedora, como en D'CASA con la cama y el colchón). Ahora:
+
+* **Los ve.** `buscar_productos` y `ver_producto` de un combo publicado traen su precio, foto y enlace, `es_combo`, sus
+  `partes` (cada una con sus opciones y la etiqueta de cada una: disponible, quedan pocas o agotado; **nunca** el número) y,
+  si una parte tiene tallas, `variantes`: una por talla, con el precio del combo con esa talla y la etiqueta del combo con esa
+  talla. El «agotado» sale de la misma función que la ficha de la tienda (`_dcasa_disponibilidad_combo`, dcasa_catalogo): si
+  falta una parte, el combo está agotado; con la talla escogida, cuenta esa talla.
+* **Lo ofrece.** `ver_producto` de una parte trae `combos`: los combos publicados, a la venta y no agotados que la llevan
+  (con su precio y las tallas de ese producto que se pueden escoger en el combo). Caleb puede ofrecer el combo cuando la clienta
+  pide una de sus partes.
+* **Lo cotiza con la talla.** `cotizar` acepta el código del combo con la talla en `opcion` («S», «talla S»); la parte de una
+  sola opción se escoge sola. Sin la talla contesta `falta_la_talla` con las tallas y su etiqueta, y no arma nada. Con una talla
+  agotada contesta `talla_agotada` con las que sí hay, y no arma nada; con el combo agotado, `combo_agotado`. Con la talla, la
+  cotización lleva la línea del combo y, debajo, una línea por parte, como la arma Odoo (el mismo total que la web): el enlace
+  de pago, Yappy y el comprobante siguen igual. El resumen para la clienta dice el combo y lo que lleva («1 × Combo …: $30.00
+  (lleva Pañal … (S) + Toallitas …)»). Ya no dice «cama + colchón» en ningún lado.
+* **La guardia de Caleb lo acepta.** Como el combo llega con sus tallas en `variantes`, la guardia (`juan/src/dcasa/tallas.ts`)
+  lo trata como cualquier producto con tallas: «Combo … talla S a $30.00» pasa y decir que hay una talla agotada del combo se
+  frena. El precio de un combo que vino en `combos` de la ficha de una parte también respalda la cifra dicha junto a esa parte
+  (`juan/src/motor/catalogo.ts`). El seguimiento acepta la talla del combo si hoy hay (`tallasSinRespaldo`); un seguimiento
+  sigue sin llevar precios (decisión de antes, no cambia).
+* **El prompt** (`juan/src/dcasa/prompt.ts`, regla «Combos») dice: un solo precio por todo, nunca sumar las partes, preguntar la
+  talla y cotizar con el código del combo y la talla, no ofrecer una talla agotada y ofrecer el combo desde la ficha de una parte.
+* **Pruebas:** `addons/dcasa_conversaciones/tests/test_combos_caleb.py` y `test_combos.py` (Odoo) y
+  `juan/test/dcasa/combos.test.ts` (Worker), con productos y precios inventados.
+* **Lo que no cambia:** el botón «Cotización» de la caja de respuesta del panel no arma combos (se cotizan desde Ventas, o los
+  cotiza Caleb). Los kits armables (`dcasa.kit`) y el precio por par siguen como estaban.
 
 ## Contrato Worker `juan` ↔ puente QR (`puente-wa/`)
 

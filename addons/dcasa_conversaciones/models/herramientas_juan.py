@@ -334,6 +334,12 @@ class BrianHerramientasJuan(models.AbstractModel):
         return filas
 
     @api.model
+    def _j_con_variantes(self, plantilla):
+        """¿Trae «variantes» (una por talla, medida o color, cada una con lo suyo)? Las de varias variantes; un combo
+        con tallas que escoger, también (``herramientas_juan_combos.py``)."""
+        return plantilla.product_variant_count > 1
+
+    @api.model
     def _j_precio_de_variantes(self, variantes, mas_itbms, campana):
         """``(precio, precio_texto, varia)`` de un producto con tallas: si todas cuestan lo mismo, ese; si no, el más
         bajo como «desde $…» (el precio del producto NO es el de todas las tallas: cada una trae el suyo)."""
@@ -359,7 +365,7 @@ class BrianHerramientasJuan(models.AbstractModel):
             precio_texto += f' (precio de {campana}; el normal es {P.precio_texto(normal, False)})'
         # Con tallas, cada una con lo suyo (precio, disponibilidad, presentación y promoción): el precio del producto
         # pasa a ser el de todas (si cuestan lo mismo) o «desde» el más bajo, con ``precio_varia_por_talla``.
-        variantes = self._j_variantes(plantilla, mas_itbms) if plantilla.product_variant_count > 1 else []
+        variantes = self._j_variantes(plantilla, mas_itbms) if self._j_con_variantes(plantilla) else []
         con_tallas = {}
         if variantes:
             precio, precio_texto, varia = self._j_precio_de_variantes(variantes, mas_itbms, campana)
@@ -588,7 +594,7 @@ class BrianHerramientasJuan(models.AbstractModel):
         ficha = self._j_ficha_corta(plantilla, base)
         descripcion = plantilla.description_sale or html2plaintext(plantilla.description_ecommerce or '')
         ficha['descripcion'] = P.recortar(descripcion)
-        if plantilla.product_variant_count > 1:
+        if self._j_con_variantes(plantilla):
             # Sin código por variante: el código público es del producto y la medida o el color se elige con «opcion».
             # Con campaña rigiendo, cada medida baja lo mismo (la regla de la tarifa): el precio que cobra el carrito.
             ficha['variantes'] = self._j_variantes(plantilla, ficha['mas_itbms'], completa=True)

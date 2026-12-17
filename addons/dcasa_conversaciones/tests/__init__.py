@@ -96,3 +96,4 @@ from . import test_estado_instagram
 from . import test_kits_juan
 from . import test_mensajes_automaticos
 from . import test_medios_producto
+from . import test_combos_caleb

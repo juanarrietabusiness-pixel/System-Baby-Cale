@@ -356,6 +356,7 @@ class TestCotizarComboCamaColchon(CotizarCase):
         linea_cama, linea_colchon = datos['cotizacion']['lineas']
         self.assertEqual(linea_colchon['precio_unitario_texto'], '$300.00 + ITBMS')
         self.assertEqual(linea_colchon['subtotal_texto'], '$300.00')
-        self.assertEqual(linea_colchon['combo'], 'Descuento combo cama + colchón: −$40.00')
+        # Sin «cama + colchón» (Baby Caleb no vende camas, 2026-12-17): el descuento con un nombre que sirve a todos.
+        self.assertEqual(linea_colchon['combo'], 'Descuento combo: −$40.00')
         self.assertNotIn('combo', linea_cama)
         self.assertAlmostEqual(datos['cotizacion']['subtotal'], 660.0)

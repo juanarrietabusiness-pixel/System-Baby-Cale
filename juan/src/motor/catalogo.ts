@@ -89,6 +89,13 @@ export class CatalogoVisto {
     const precios = [...(precio !== null ? [precio] : []), ...montos(f.precio_texto)];
     for (const t of tallas) precios.push(...(t.precio !== null ? [t.precio] : []), ...t.otros);
     const combo = esObjeto(f.combo) ? [...(numero(f.combo.precio) !== null ? [f.combo.precio as number] : []), ...montos(f.combo.precio_texto), ...montos(f.combo.texto)] : [];
+    // Los productos «Combo» que llevan este producto (ver_producto de una parte, 2026-12-17): su precio vale dicho junto a esta talla
+    // («la S también viene en el Combo Nube a $30»), igual que el combo de siempre. El combo visto por su cuenta trae sus tallas en «variantes».
+    for (const c of Array.isArray(f.combos) ? f.combos : []) {
+      if (!esObjeto(c)) continue;
+      const precioDelCombo = numero(c.precio);
+      combo.push(...(precioDelCombo !== null ? [precioDelCombo] : []), ...montos(c.precio_texto));
+    }
     const clave = claveDelProducto({ nombre, codigo });
     const antes = this.productos.get(clave);
     this.productos.set(clave, {

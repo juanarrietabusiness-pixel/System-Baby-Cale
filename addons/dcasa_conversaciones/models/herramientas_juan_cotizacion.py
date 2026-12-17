@@ -13,6 +13,9 @@ sigue las mismas reglas, más estrictas porque aquí no hay una persona revisand
   Odoo calcula (subtotal, ITBMS, total) es lo único que Juan puede decir. El código de algo que se vende sin estar
   publicado no se cotiza, pero tampoco se niega (``sin_publicar``: lo confirma una vendedora).
 * Nunca confirma una venta, ni reserva existencias, ni cobra. Deja un borrador en Ventas que una vendedora revisa.
+* Un producto «Combo» de Odoo (plan del 2026-12-17) se cotiza con la talla escogida de cada parte en «opcion»
+  (``herramientas_juan_combos.py``): la línea del combo y una línea por parte, como la arma Odoo; sin la talla, o con
+  una agotada, no se arma nada.
 * Se enciende y se apaga en Ajustes de Juan (``cotizacion_automatica``). Apagada, Juan avisa que una vendedora se la
   prepara y pasa la conversación; el botón «Cotización» de la pantalla funciona igual con la opción encendida o apagada.
 * Con tope: pocas cotizaciones nuevas por conversación y por día (un bucle o un mal uso no llena Ventas de borradores),
@@ -60,17 +63,15 @@ def _no_creada(motivo, mensaje, **extra):
     return {'creada': False, 'motivo': motivo, 'mensaje': mensaje, **extra}
 
 
-def _no_cotizable_combo(plantilla):
-    """Un combo (cama + colchón) lo arma una vendedora: sus piezas se escogen en Ventas, no aquí."""
-    nombre = plantilla._dcasa_nombre_cliente()
-    return _no_creada(
-        'es_combo',
-        f'«{nombre}» es un combo y los combos los arma una vendedora. Dile al cliente su precio de la ficha y '
-        f'llama a pasar_a_vendedora para que se lo prepare. {A_VENDEDORA}')
-
-
 def _dinero(valor):
     return P.precio_texto(valor, mas_itbms=False)
+
+
+def _par(par):
+    """Lo que se cotiza de un producto: ``(variante, cantidad, opciones del combo)``. Las opciones
+    (``product.combo.item``) van vacías en un producto normal; ``(variante, cantidad)`` también vale."""
+    variante, cantidad, *resto = par
+    return variante, cantidad, (resto[0] if resto else variante.env['product.combo.item'])
 
 
 def _opcion_palabra_por_palabra(variantes, opcion):
@@ -123,8 +124,7 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
             de_codigo = Variante.search([('product_tmpl_id', 'in', publicadas.ids), ('default_code', 'ilike', codigo)])
             exacta = de_codigo.filtered(lambda v: (v.default_code or '').lower() == codigo.lower())[:1]
             if exacta:
-                return (None, _no_cotizable_combo(exacta.product_tmpl_id)) if exacta.type == 'combo' \
-                    else (exacta, None)
+                return exacta, None
             plantilla = publicadas.filtered(lambda p: (p.default_code or '').lower() == codigo.lower())[:1]
         if not plantilla:
             sin_publicar = self._j_plantilla_por_codigo(codigo, self._j_plantillas_sin_publicar())
@@ -141,7 +141,8 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
                 f'No encuentro el código «{codigo}» en el sistema: no lo cotices. Búscalo con '
                 f'buscar_productos y cotiza con el código que devuelva. {NO_NIEGUES}')
         if plantilla.type == 'combo':
-            return None, _no_cotizable_combo(plantilla)
+            # Sus tallas se escogen en ``_j_lineas_para_cotizar`` (``_j_combo_para_cotizar``), no aquí.
+            return plantilla.sudo().product_variant_id, None
         variantes = plantilla.sudo().product_variant_ids
         opcion = ' '.join(str(opcion or '').split())[:80]
         if len(variantes) > 1 and opcion:
@@ -164,7 +165,8 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
 
     @api.model
     def _j_lineas_para_cotizar(self, lineas):
-        """``([(variante, cantidad)], None)`` o ``(None, rechazo)``. Lo mal escrito es ``BrianError``."""
+        """``([(variante, cantidad, opciones del combo)], None)`` o ``(None, rechazo)``. Lo mal escrito es
+        ``BrianError``. Un combo lleva las opciones escogidas de cada parte (la talla); un producto normal, ninguna."""
         if isinstance(lineas, str):      # los modelos chicos a veces mandan la lista como texto JSON
             try:
                 lineas = json.loads(lineas)
@@ -174,6 +176,7 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
             raise BrianError(f'«lineas» es una lista de 1 a {MAX_LINEAS_AUTOMATICAS} productos, cada uno con su '
                              '«codigo» y su «cantidad».')
         publicadas = self._j_plantillas_publicadas()
+        Opcion = self.env['product.combo.item'].sudo()
         cantidades = {}
         for linea in lineas:
             if not isinstance(linea, dict):
@@ -181,11 +184,17 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
             variante, rechazo = self._j_variante_para_cotizar(linea.get('codigo'), linea.get('opcion'), publicadas)
             if rechazo:
                 return None, rechazo
+            opciones = Opcion
+            if variante.type == 'combo':
+                elecciones, rechazo = self._j_combo_para_cotizar(variante.product_tmpl_id, linea.get('opcion'))
+                if rechazo:
+                    return None, rechazo
+                opciones = Opcion.browse([item.id for item in elecciones.values()])
             cantidad = self._j_cantidad_de_linea(linea.get('cantidad'), linea.get('codigo'))
-            cantidades[variante] = cantidades.get(variante, 0) + cantidad
+            cantidades[(variante, opciones)] = cantidades.get((variante, opciones), 0) + cantidad
         if any(c > MAX_CANTIDAD for c in cantidades.values()):
             raise BrianError(f'Son demasiadas unidades de un mismo producto (máximo {MAX_CANTIDAD}).')
-        return list(cantidades.items()), None
+        return [(variante, cantidad, opciones) for (variante, opciones), cantidad in cantidades.items()], None
 
     # ------------------------------------------------------------------
     # La cotización en Ventas
@@ -205,15 +214,21 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
 
     @api.model
     def _j_mismas_lineas(self, orden, pares):
-        """¿La cotización tiene exactamente estos productos y cantidades?"""
+        """¿La cotización tiene exactamente estos productos y cantidades (y, en un combo, las mismas tallas)?"""
         # El envío (y su promoción) no cuenta: la misma compra con el envío ya sumado es la misma cotización.
-        # Por producto: la promoción por pares (dcasa_catalogo) parte 3 cajas en dos líneas (2 + 1).
+        # Por producto: la promoción por pares (dcasa_catalogo) parte 3 cajas en dos líneas (2 + 1). Las partes de un
+        # combo cuentan aparte (con su opción): la talla S del combo no es la talla S suelta.
         cantidades = {}
         for linea in orden.order_line:
             if not linea.display_type and not linea._dcasa_es_envio():
-                cantidades[linea.product_id.id] = cantidades.get(linea.product_id.id, 0.0) + linea.product_uom_qty
-        hay = sorted((producto, float(cantidad)) for producto, cantidad in cantidades.items())
-        return hay == sorted((v.id, float(c)) for v, c in pares)
+                clave = (linea.product_id.id, linea.combo_item_id.id or 0)
+                cantidades[clave] = cantidades.get(clave, 0.0) + linea.product_uom_qty
+        esperadas = {}
+        for variante, cantidad, opciones in map(_par, pares):
+            for clave in [(variante.id, 0), *((item.product_id.id, item.id) for item in opciones)]:
+                esperadas[clave] = esperadas.get(clave, 0.0) + cantidad
+        hay = sorted((clave, float(c)) for clave, c in cantidades.items())
+        return hay == sorted((clave, float(c)) for clave, c in esperadas.items())
 
     # ------------------------------------------------------------------
     # Una cotización por pedido (pedido del jefe, 2026-12-04, punto 1.1)
@@ -251,8 +266,10 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         orden = orden.sudo()
         antes = _dinero(orden.amount_total)
         productos = orden.order_line.filtered(lambda linea: not linea.display_type and not linea._dcasa_es_envio())
+        normales = [(v, c) for v, c, opciones in map(_par, pares) if not opciones]
         orden.write({'order_line': [Command.unlink(linea.id) for linea in productos]
-                     + [Command.create({'product_id': v.id, 'product_uom_qty': c}) for v, c in pares]})
+                     + [Command.create({'product_id': v.id, 'product_uom_qty': c}) for v, c in normales]})
+        self._j_agregar_combos(orden, pares)
         orden._dcasa_promocion_volver_a_ofrecer()
         orden.write({'dcasa_aviso_cierre': False, 'dcasa_aviso_cierre_el': False})
         orden._dcasa_alargar_vencimiento()
@@ -301,7 +318,9 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
             # (el usuario del asistente no debe figurar como vendedor en los reportes).
             'user_id': conv.asignada_a.id or False,
             'origin': origen,
-            'order_line': [(0, 0, {'product_id': v.id, 'product_uom_qty': c}) for v, c in pares]})
+            'order_line': [(0, 0, {'product_id': v.id, 'product_uom_qty': c})
+                           for v, c, opciones in map(_par, pares) if not opciones]})
+        self._j_agregar_combos(orden, pares)
         # Una cotización que arma Juan nace por un flujo digital: es venta online mientras ninguna vendedora intervenga
         # (``dcasa_base.models.venta_online``; la comprobación se hace al confirmar). Solo esta herramienta la marca,
         # con la llave interna: ni por contexto ni por un campo que alguien pueda mandar.
@@ -315,10 +334,45 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         return orden
 
     @api.model
+    def _j_agregar_combos(self, orden, pares):
+        """Cada combo con las opciones escogidas, como lo arma Odoo: la línea del combo (en 0) y, debajo, una línea por
+        parte con su parte del precio (``sale.order._dcasa_agregar_producto`` de dcasa_catalogo)."""
+        for variante, cantidad, opciones in map(_par, pares):
+            if opciones:
+                orden._dcasa_agregar_producto(
+                    variante, cantidad, elecciones={item.combo_id.id: item.product_id.id for item in opciones})
+
+    @api.model
+    def _j_combo_como_fila(self, orden, linea):
+        """La línea de un combo para la clienta: su precio (la suma de sus partes, lo que cobra Odoo), su etiqueta con
+        las tallas escogidas y lo que lleva. Ninguna cifra la calcula el modelo de IA."""
+        plantilla = linea.product_id.product_tmpl_id
+        partes = orden.order_line.filtered(lambda ln: ln.linked_line_id == linea and ln.combo_item_id)
+        mas_itbms = self._j_mas_itbms(plantilla)
+        cantidad = linea.product_uom_qty
+        return {
+            'codigo': plantilla.dcasa_codigo_publico or '',
+            'producto': nombre_para_cliente(linea.product_id.with_context(display_default_code=False).display_name
+                                            or linea.name),
+            'cantidad': int(cantidad) if float(cantidad).is_integer() else cantidad,
+            'precio_unitario_texto': P.precio_texto(sum(partes.mapped('price_unit')), mas_itbms),
+            'subtotal_texto': _dinero(sum(partes.mapped('price_subtotal'))),
+            'disponibilidad': plantilla._dcasa_disponibilidad_combo(partes.product_id),
+            'es_combo': True,
+            'lleva': [nombre_para_cliente(p.product_id.with_context(display_default_code=False).display_name)
+                      for p in partes],
+        }
+
+    @api.model
     def _j_cotizacion_como_dict(self, orden):
         lineas = []
         # El envío va aparte (``envio``): sus cifras no son precios de producto y no llevan «+ ITBMS» por sí solas.
         for linea in orden.order_line.filtered(lambda linea: not linea.display_type and not linea._dcasa_es_envio()):
+            if linea.product_type == 'combo':
+                lineas.append(self._j_combo_como_fila(orden, linea))
+                continue
+            if linea.combo_item_id and linea.linked_line_id:
+                continue   # una parte de un combo: va dentro de la fila del combo
             plantilla = linea.product_id.product_tmpl_id
             mas_itbms = self._j_mas_itbms(plantilla)
             fila = {
@@ -333,17 +387,17 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
             }
             papel = linea._dcasa_combo_en_papel()
             if papel:
-                # Combo cama + colchón (dcasa_catalogo): Juan dice lo mismo que el PDF que manda (decisión de la dueña,
-                # 2026-10-23): el colchón a su precio normal y el descuento del combo aparte. No calcula nada.
+                # Un precio especial que pone el sistema (el combo armable de dcasa_catalogo o un kit, models/kit.py):
+                # Caleb dice lo mismo que el PDF que manda, la pieza a su precio normal y el descuento aparte
+                # («Descuento Kit …»). No calcula nada.
                 fila['precio_unitario_texto'] = P.precio_texto(papel['precio'], mas_itbms)
                 fila['subtotal_texto'] = _dinero(papel['importe'])
-                # Kit armable (dcasa_catalogo, models/kit.py): igual, la pieza a su precio normal y «Descuento Kit …».
-                texto = papel.get('texto') or 'Descuento combo cama + colchón'
+                texto = papel.get('texto') or 'Descuento combo'
                 fila['combo'] = f'{texto}: −{_dinero(papel["descuento"])}'
                 if linea.dcasa_kit_id:
                     fila['kit'] = linea.dcasa_kit_id.name
             elif linea.dcasa_combo_con_precio and linea.dcasa_combo_ahorro > 0:
-                fila['combo'] = 'Combo cama + colchón'
+                fila['combo'] = 'Precio de combo'
             promocion = linea._dcasa_par_etiqueta()
             if promocion:
                 # La promoción por pares (dcasa_catalogo): «Promoción: 2 cajas por $35.00» en la línea del par y «Caja
@@ -365,6 +419,8 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         filas = [f'Su pedido {datos["numero"]}:']
         for linea in datos['lineas']:
             extra = linea.get('promocion') or linea.get('combo')
+            if linea.get('lleva'):   # un combo: lo que lleva, con la talla escogida
+                extra = 'lleva ' + ' + '.join(linea['lleva'])
             filas.append(f'• {linea["cantidad"]} × {linea["producto"]}: {linea["subtotal_texto"]}'
                          + (f' ({extra})' if extra else ''))
         for linea in (datos.get('envio') or {}).get('lineas', []):
@@ -443,8 +499,9 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
     @herramienta(
         nombre=PREFIJO + 'cotizar',
         descripcion='Arma o actualiza la cotización de ESTA conversación (una por pedido) y devuelve el resumen '
-                    'corto para la clienta: productos, envío, total y, con el envío sumado, el enlace de pago. El PDF '
-                    'solo si lo pide (con_pdf). Sin descuentos. No confirma ventas.',
+                    'corto para la clienta: productos, envío, total y, con el envío sumado, el enlace de pago. Un '
+                    'combo va con la talla escogida en «opcion». El PDF solo si lo pide (con_pdf). Sin descuentos. No '
+                    'confirma ventas.',
         parametros={
             'lineas': {
                 'type': 'array', 'minItems': 1, 'maxItems': MAX_LINEAS_AUTOMATICAS,
@@ -456,7 +513,9 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
                         'codigo': {'type': 'string', 'description': 'Código del producto, p. ej. «NAT-M».'},
                         'cantidad': {'type': 'integer', 'description': 'Cuántas unidades. Por defecto 1.'},
                         'opcion': {'type': 'string', 'description': 'Solo si el producto tiene varias opciones: el '
-                                                                    'tamaño o el color que eligió el cliente.'},
+                                                                    'tamaño, el color o la talla que eligió el '
+                                                                    'cliente (en un combo, la talla de su parte con '
+                                                                    'tallas, p. ej. «S»).'},
                     }},
             },
             'con_pdf': {'type': 'boolean', 'description': 'true SOLO si el cliente pidió el PDF de la cotización. Por '
@@ -465,6 +524,7 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         requeridos=['lineas'], nivel='construccion', categoria='ventas', grupos=GRUPOS,
         ejemplos=['«quiero estos dos» → cotizar(lineas=[{codigo: …}, {codigo: …}])',
                   '«mejor que sean 3» (ya cotizado) → cotizar(lineas=[{codigo: …, cantidad: 3}]): actualiza la misma',
+                  '«quiero el combo en talla S» → cotizar(lineas=[{codigo: <el del combo>, opcion: "S"}])',
                   '«mándame el PDF» → cotizar(lineas=[…lo mismo…], con_pdf=true)'],
     )
     def _juan_cotizar(self, lineas, con_pdf=False):
