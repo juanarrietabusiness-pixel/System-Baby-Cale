@@ -21,3 +21,4 @@ from . import test_promo_par_carrito
 from . import test_existencias_variantes
 from . import test_kits
 from . import test_combo_web
+from . import test_combo_disponibilidad

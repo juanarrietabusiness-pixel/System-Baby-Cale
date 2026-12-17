@@ -4,6 +4,13 @@ from odoo.fields import Domain
 
 # Lo que lee el cliente en la ficha de la tienda (nunca el número de existencias).
 TEXTOS_DISPONIBILIDAD = {DISPONIBLE: 'Disponible', POCAS: 'Quedan pocas', AGOTADO: 'Agotado'}
+# De peor a mejor: la de un combo es la peor de sus partes; la de una parte, la mejor de sus opciones.
+ORDEN_ETIQUETAS = (AGOTADO, POCAS, DISPONIBLE)
+
+
+def _mejor_etiqueta(etiquetas):
+    """La mejor de unas etiquetas (``agotado`` si no hay ninguna)."""
+    return max(etiquetas, key=ORDEN_ETIQUETAS.index, default=AGOTADO)
 
 
 def orden_de_variante(variante):
@@ -176,11 +183,56 @@ class ProductTemplate(models.Model):
         """
         self.ensure_one()
         plantilla = self.sudo()
+        if plantilla.type == 'combo':
+            return plantilla._dcasa_disponibilidad_combo()
         if not plantilla.is_storable:
             return etiqueta_existencias(0, controla_inventario=False)
         variantes = variante.sudo() if variante else plantilla.product_variant_ids
         libres = sum(max(v.free_qty, 0.0) for v in variantes)
         return etiqueta_existencias(libres, umbral=plantilla.available_threshold)
+
+    def _dcasa_partes_del_combo(self):
+        """Las partes de un producto «Combo» de Odoo (pedido del dueño, 2026-12-17: Caleb, la ficha y Brian dicen lo
+        mismo). Una por grupo (``product.combo``, p. ej. «Pañal» y «Wipes»), con sus opciones (las variantes que la
+        clienta escoge, p. ej. las tallas, en el orden de la tienda) y la etiqueta de cada una; la de la parte es la
+        mejor de sus opciones. Una opción archivada o que no se vende cuenta como agotada. Nunca el número.
+
+        ``[{'nombre': 'Pañal', 'disponibilidad': 'pocas', 'opciones': [{'variante': product.product, 'talla': 'S',
+        'extra': 0.0, 'disponibilidad': 'pocas'}, …]}, …]``; ``[]`` si no es un combo."""
+        self.ensure_one()
+        plantilla = self.sudo()
+        if plantilla.type != 'combo':
+            return []
+        partes = []
+        for grupo in plantilla.combo_ids.sorted(lambda g: (g.sequence, g.id)):
+            opciones = []
+            items = grupo.combo_item_ids.with_context(active_test=False)
+            for item in items.sorted(lambda i: orden_de_variante(i.product_id)):
+                variante = item.product_id
+                if not (variante.active and variante.product_tmpl_id.active and variante.sale_ok):
+                    estado = AGOTADO
+                else:
+                    estado = variante.product_tmpl_id._dcasa_disponibilidad(variante)
+                talla = variante.product_template_attribute_value_ids._get_combination_name()
+                opciones.append({'variante': variante, 'talla': talla or '', 'extra': item.extra_price,
+                                 'disponibilidad': estado})
+            partes.append({'nombre': grupo.name, 'opciones': opciones,
+                           'disponibilidad': _mejor_etiqueta(o['disponibilidad'] for o in opciones)})
+        return partes
+
+    def _dcasa_disponibilidad_combo(self, elegidas=None):
+        """La etiqueta de un combo: la peor de sus partes (si a una parte no le queda ninguna opción, el combo está
+        agotado). Con ``elegidas`` (las variantes que escogió la clienta, p. ej. la talla S), en cada parte cuenta la
+        escogida; en las demás, la mejor. Sin partes, agotado: no se puede vender."""
+        partes = self._dcasa_partes_del_combo()
+        if not partes:
+            return AGOTADO
+        elegidas = elegidas or self.env['product.product']
+        etiquetas = []
+        for parte in partes:
+            escogidas = [o['disponibilidad'] for o in parte['opciones'] if o['variante'] in elegidas]
+            etiquetas.append(_mejor_etiqueta(escogidas) if escogidas else parte['disponibilidad'])
+        return min(etiquetas, key=ORDEN_ETIQUETAS.index)
 
     def _dcasa_disponibilidad_ficha(self, variante=None):
         """Lo que pinta la ficha de la tienda: ``{'estado': 'pocas', 'texto': 'Quedan pocas'}``."""
@@ -208,6 +260,15 @@ class ProductProduct(models.Model):
         string='Presentación',
         help='Cómo lo describe la lista del dueño, tal cual: unidades por caja, rango de peso, color '
              '(p. ej. «Pañal Nateen Talla M de cierre — caja de 144 (8–19 lbs / 4–9 kg)»).')
+
+    def _dcasa_combos_que_lo_llevan(self):
+        """Los productos «Combo» activos y a la venta que llevan alguna de estas variantes como opción (para sugerir el
+        combo en la ficha, el carrito y Caleb). Quien llama filtra lo publicado en su sitio y lo agotado."""
+        items = self.env['product.combo.item'].sudo().search([('product_id', 'in', self.ids)])
+        if not items:
+            return self.env['product.template']
+        return self.env['product.template'].sudo().search(
+            [('type', '=', 'combo'), ('sale_ok', '=', True), ('combo_ids', 'in', items.combo_id.ids)])
 
     @api.model
     def _search_display_name(self, operator, value):
