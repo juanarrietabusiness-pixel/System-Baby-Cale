@@ -771,6 +771,20 @@ LISTA_BLANCA = {
     ('website_dcasa', 'dcasa.portada.diapositiva', 'create'):
         OVERRIDE + ' Si llega el padre (``ajustes_id``) y no el sitio, el sitio es el de esos ajustes; sin sudo salvo '
         'para leer ese padre.',
+    # Reels de la portada (models/reels.py, 2026-12-17): uno por sitio, ACL de Gerencia y administradores, como el
+    # carrusel; Gerencia no escribe nada en `website`.
+    ('website_dcasa', 'dcasa.reels.ajustes', 'action_abrir'):
+        'Abre los reels del sitio actual; si faltan, los crea apagados como el usuario (ACL: Gerencia y '
+        'administradores). ' + SIN_SUDO,
+    ('website_dcasa', 'dcasa.reels.ajustes', 'write'):
+        OVERRIDE + ' Solo impide pasar los reels a otro sitio; sin sudo: el ACL manda.',
+    ('website_dcasa', 'dcasa.reel', 'create'):
+        OVERRIDE + ' Limpia el enlace de Instagram, el texto y la portada (WebP); si llega el padre (``ajustes_id``) '
+        'y no el sitio, revisa el permiso de crear y toma el sitio de esos ajustes; sin sudo salvo para leer ese '
+        'padre.',
+    ('website_dcasa', 'dcasa.reel', 'write'):
+        OVERRIDE + ' Limpia el enlace, el texto y la portada e impide pasar un reel a otro sitio; sin sudo: el ACL '
+        'manda.',
     # Campaña del sitio (models/campana.py): el ACL de dcasa.campana es solo de Gerencia y administradores.
     ('website_dcasa', 'dcasa.campana', 'action_abrir'):
         'Abre la campaña del sitio actual; si falta, la crea como el usuario (ACL: Gerencia y administradores). '
@@ -920,6 +934,18 @@ LISTA_BLANCA = {
         OVERRIDE + ' Marca el carrusel de la portada para regenerar su HTML; sin sudo().',
     ('dcasa_tienda_borde', 'dcasa.portada.diapositiva', 'unlink'):
         OVERRIDE + ' Marca el carrusel de la portada para regenerar su HTML; sin sudo().',
+    ('dcasa_tienda_borde', 'dcasa.reels.ajustes', 'create'):
+        OVERRIDE + ' Marca los reels de la portada para regenerar su HTML; sin sudo().',
+    ('dcasa_tienda_borde', 'dcasa.reels.ajustes', 'write'):
+        OVERRIDE + ' Marca los reels de la portada para regenerar su HTML; sin sudo().',
+    ('dcasa_tienda_borde', 'dcasa.reels.ajustes', 'unlink'):
+        OVERRIDE + ' Marca los reels de la portada para regenerar su HTML; sin sudo().',
+    ('dcasa_tienda_borde', 'dcasa.reel', 'create'):
+        OVERRIDE + ' Marca los reels de la portada para regenerar su HTML; sin sudo().',
+    ('dcasa_tienda_borde', 'dcasa.reel', 'write'):
+        OVERRIDE + ' Marca los reels de la portada para regenerar su HTML; sin sudo().',
+    ('dcasa_tienda_borde', 'dcasa.reel', 'unlink'):
+        OVERRIDE + ' Marca los reels de la portada para regenerar su HTML; sin sudo().',
     # --- dcasa_brian ----------------------------------------------------------------------
     # El chat del panel: ACL de group_user + regla «cada quien sus conversaciones»; los
     # métodos validan dueño de la conversación y de la acción (B-04).
