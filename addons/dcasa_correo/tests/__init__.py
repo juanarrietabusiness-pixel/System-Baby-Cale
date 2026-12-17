@@ -14,3 +14,4 @@ from . import test_nombres_cliente
 from . import test_opinar
 from . import test_pago_en_linea
 from . import test_pago_validacion
+from . import test_combo_pagado_en_linea

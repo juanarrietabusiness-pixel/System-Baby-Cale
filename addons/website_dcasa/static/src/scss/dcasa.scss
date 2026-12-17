@@ -4557,3 +4557,110 @@ html.o_dcasa_navegando::before {
         border: 2px solid $bc-fg;
     }
 }
+
+// ---------------------------------------------------------------------------
+// Reels de Instagram (models/reels.py · website_dcasa.seccion_reels): portadas 9:16 que abren su reel en una pestaña
+// nueva. Tarjeta como las del carril (surface, filo `line`, radio de 16 px, sombra casi nada) y el botón de «play» en
+// un círculo crema con el ícono navy (adorno: lo que se toca es la portada entera, mucho más de 44 px). Dos columnas en
+// el teléfono y, desde 768 px, una por reel (hasta 4) de 18rem como mucho. Sin desplazamiento de lado.
+// ---------------------------------------------------------------------------
+
+.o_dcasa_reels_lista {
+    --reels-columnas: 2;
+    display: grid;
+    grid-template-columns: repeat(var(--reels-columnas), minmax(0, 1fr));
+    gap: .75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    @media (min-width: 768px) {
+        grid-template-columns: repeat(var(--reels-columnas), minmax(0, 18rem));
+        gap: 1.25rem;
+    }
+}
+
+// Un solo reel: en el teléfono, media pantalla (no una portada de toda la altura).
+.o_dcasa_reels_1 {
+    --reels-columnas: 1;
+    grid-template-columns: minmax(0, calc(50% - .375rem));
+
+    @media (min-width: 768px) {
+        grid-template-columns: minmax(0, 18rem);
+    }
+}
+
+.o_dcasa_reels_3,
+.o_dcasa_reels_4 {
+    @media (min-width: 768px) {
+        --reels-columnas: 3;
+    }
+}
+
+.o_dcasa_reels_4 {
+    @media (min-width: 768px) {
+        --reels-columnas: 4;
+    }
+}
+
+.o_dcasa_reels_item {
+    min-width: 0;
+}
+
+.o_dcasa_reel {
+    position: relative;
+    display: block;
+    aspect-ratio: 9 / 16;
+    overflow: hidden;
+    border: 1px solid $bc-line;
+    border-radius: $bc-r-md;
+    background: $bc-surface;
+    box-shadow: $bc-sombra;
+    color: $bc-fg;
+    transition: transform .3s ease, border-color .3s ease, box-shadow .3s ease;
+
+    img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    &:hover,
+    &:focus-visible {
+        transform: translateY(-4px);
+        border-color: $bc-accent-edge;
+        box-shadow: $bc-sombra-alta;
+        color: $bc-fg;
+    }
+}
+
+.o_dcasa_reel_play {
+    position: absolute;
+    left: .75rem;
+    bottom: .75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: rgba($bc-bg, .92);
+    color: $bc-fg;
+    box-shadow: $bc-sombra;
+
+    svg {
+        margin-left: 2px;   // el triángulo se ve centrado
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .o_dcasa_reel {
+        transition: none;
+
+        &:hover,
+        &:focus-visible {
+            transform: none;
+        }
+    }
+}

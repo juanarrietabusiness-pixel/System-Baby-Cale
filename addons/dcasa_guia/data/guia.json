@@ -3299,6 +3299,29 @@
    ]
   },
   {
+   "id": "reels-portada",
+   "categoria": "tienda",
+   "grupo": "Tienda en línea",
+   "titulo": "Poner reels de Instagram en la portada de la tienda",
+   "logras": "Enciendes o apagas la sección «Míralo en video» de la portada (va debajo de «Lo más buscado») y eliges hasta 4 reels o publicaciones de Instagram. Para cada uno pones su enlace (el de «Copiar enlace» en Instagram), una foto vertical de portada y una frase que cuente lo que se ve en el video. Arrastrando eliges el orden. Quien entra a la página toca la portada y el video se abre en Instagram, en una pestaña nueva.",
+   "destino": {
+    "menu": "website_dcasa.menu_dcasa_reels"
+   },
+   "nota": "Viene apagado: la portada no cambia hasta que lo enciendas. Si está apagado, o no hay ningún reel activo, la sección no sale. Solo sirven enlaces de reels o publicaciones de Instagram, y la foto en JPG, PNG o WebP; se guarda liviana y sin los datos escondidos de la foto. La frase la lee en voz alta el lector de pantalla de quien no ve la imagen. Un reel apagado se guarda pero no sale. También se hace pidiéndoselo a Brian (por el chat, Telegram o el MCP). Lo ven y lo cambian Gerencia y los administradores.",
+   "palabras": [
+    "reels",
+    "reel",
+    "instagram",
+    "videos de instagram",
+    "videos en la página",
+    "video en la portada",
+    "poner un reel en la web",
+    "portada",
+    "inicio de la página",
+    "redes sociales en la página"
+   ]
+  },
+  {
    "id": "buscar-foto",
    "categoria": "tienda",
    "grupo": "Tienda en línea",

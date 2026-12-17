@@ -15,3 +15,4 @@ from . import buscador
 from . import horario_tienda
 from . import resena
 from . import portada
+from . import reels
