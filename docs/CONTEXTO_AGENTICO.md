@@ -1123,6 +1123,11 @@ provocan a propósito: ruido). El resultado real está en la línea `✖ Fallaro
   combos activos que llevan esa variante (`_con_sus_combos`, buscando `product.combo.item` directo porque el módulo no
   depende de `dcasa_catalogo`). Regla general: si una etiqueta se calcula con datos de otro registro, la marca de la
   caché va donde cambia ese otro registro.
+- **La descripción de una herramienta de Caleb o de Brian tiene tope: menos de 260 letras** (2026-12-17, CI #128: 1 de
+  8604 pruebas). El ayudante de combos alargó la de `juan_cotizar` a 297 y sus 132 pruebas pasaron, porque el tope lo
+  mide `dcasa_brian` (`TestHerramientas.test_contrato_para_modelos_pequenos`), que no estaba en su corrida parcial. Al
+  tocar el texto de cualquier herramienta, correr también `/dcasa_brian:TestHerramientas`; lo que no cabe va en la
+  descripción del parámetro o en los ejemplos.
 - **Tres ayudantes en paralelo que tocan el mismo archivo chocan en el mismo bloque.** Caleb, Brian y la web
   agregaron cada uno las marcas de `product.combo` en `marcas.py`; al juntar se dejó una sola versión (la más amplia,
   la que marca el combo y las fichas de sus opciones) y se corrieron las pruebas de los dos lados. Al repartir trabajo,

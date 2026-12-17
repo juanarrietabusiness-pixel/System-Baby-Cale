@@ -498,10 +498,10 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
 
     @herramienta(
         nombre=PREFIJO + 'cotizar',
-        descripcion='Arma o actualiza la cotización de ESTA conversación (una por pedido) y devuelve el resumen '
-                    'corto para la clienta: productos, envío, total y, con el envío sumado, el enlace de pago. Un '
-                    'combo va con la talla escogida en «opcion». El PDF solo si lo pide (con_pdf). Sin descuentos. No '
-                    'confirma ventas.',
+        # Menos de 260 letras: lo exige el contrato para modelos pequeños (dcasa_brian, test_herramientas).
+        descripcion='Arma o actualiza la cotización de ESTA conversación (una por pedido) y devuelve el resumen: '
+                    'productos, envío, total y, con el envío sumado, el enlace de pago. Un combo lleva su talla en '
+                    '«opcion». PDF solo si lo pide. Sin descuentos. No confirma ventas.',
         parametros={
             'lineas': {
                 'type': 'array', 'minItems': 1, 'maxItems': MAX_LINEAS_AUTOMATICAS,
