@@ -1116,6 +1116,17 @@ provocan a propósito: ruido). El resultado real está en la línea `✖ Fallaro
   `catalogo.scss`, la hoja de la tienda): las 402 pruebas de catálogo y tienda pasaron igual, porque solo las de
   `dcasa_interfaz` y `test_seo_y_promesas` compilan la hoja; lo vio la revisión con capturas (banda roja «A css error
   occured»). Desde entonces `dcasa_catalogo` tiene su propia prueba (`test_l_la_hoja_del_sitio_compila...`).
+- **La etiqueta de un combo sale de sus partes, y la caché del borde también tiene que saberlo (2026-12-17).** Un
+  combo de Odoo no se almacena: su «Quedan pocas»/«Agotado» se calcula con las existencias de las tallas de cada grupo.
+  Las marcas de `dcasa_tienda_borde` solo ensuciaban la ficha del producto que se movió, así que la página del combo
+  guardada en el borde seguía diciendo «Disponible» con la talla agotada. Ahora `stock.quant` marca también los
+  combos activos que llevan esa variante (`_con_sus_combos`, buscando `product.combo.item` directo porque el módulo no
+  depende de `dcasa_catalogo`). Regla general: si una etiqueta se calcula con datos de otro registro, la marca de la
+  caché va donde cambia ese otro registro.
+- **Tres ayudantes en paralelo que tocan el mismo archivo chocan en el mismo bloque.** Caleb, Brian y la web
+  agregaron cada uno las marcas de `product.combo` en `marcas.py`; al juntar se dejó una sola versión (la más amplia,
+  la que marca el combo y las fichas de sus opciones) y se corrieron las pruebas de los dos lados. Al repartir trabajo,
+  decir de antemano quién es dueño de cada archivo compartido.
 - **El servidor de capturas guarda los estilos compilados:** después de cambiar un `.scss`, reiniciar `servidor.sh` antes
   de repetir las capturas (si no, salen con el estilo viejo).
 - **Un *override* nuevo de un método público de Odoo** (`crm.team.action_your_pipeline`) también va a `LISTA_BLANCA`
