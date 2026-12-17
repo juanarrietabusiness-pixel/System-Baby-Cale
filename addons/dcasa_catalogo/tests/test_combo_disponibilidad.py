@@ -75,5 +75,8 @@ class TestComboDisponibilidad(TransactionCase):
         self.assertEqual(self.wipes._dcasa_combos_que_lo_llevan(), self.combo)
         otro = self.env['product.template'].create({'type': 'consu', 'name': 'ZZSUELTO'}).product_variant_id
         self.assertFalse(otro._dcasa_combos_que_lo_llevan())
-        self.combo.sale_ok = False
+        self.combo.active = False
+        self.assertFalse(self.s.with_context(active_test=False)._dcasa_combos_que_lo_llevan(),
+                         'un combo archivado no se sugiere, ni sin el filtro de archivados')
+        self.combo.write({'active': True, 'sale_ok': False})
         self.assertFalse(self.s._dcasa_combos_que_lo_llevan(), 'un combo que no se vende no se sugiere')

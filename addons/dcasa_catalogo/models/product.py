@@ -267,8 +267,10 @@ class ProductProduct(models.Model):
         items = self.env['product.combo.item'].sudo().search([('product_id', 'in', self.ids)])
         if not items:
             return self.env['product.template']
+        # «active» va escrito: con ``active_test=False`` en el contexto, un combo archivado no se cuela.
         return self.env['product.template'].sudo().search(
-            [('type', '=', 'combo'), ('sale_ok', '=', True), ('combo_ids', 'in', items.combo_id.ids)])
+            [('type', '=', 'combo'), ('sale_ok', '=', True), ('active', '=', True),
+             ('combo_ids', 'in', items.combo_id.ids)])
 
     @api.model
     def _search_display_name(self, operator, value):
