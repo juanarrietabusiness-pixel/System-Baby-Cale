@@ -346,6 +346,18 @@ class ProductProduct(models.Model):
 class SaleOrder(models.Model):
     _inherit = 'sale.order'
 
+    dcasa_hay_camas_y_colchones = fields.Boolean(
+        compute='_compute_dcasa_hay_camas_y_colchones',
+        help='El catálogo tiene camas y colchones a la venta: solo entonces sale «Armar combo cama + colchón» en la '
+             'cotización. Un negocio sin muebles (Baby Caleb, 2026-12-17) no ve ese botón.')
+
+    def _compute_dcasa_hay_camas_y_colchones(self):
+        Plantilla = self.env['product.template'].sudo()
+        hay = all(Plantilla.search_count([('dcasa_tipo_combo', '=', tipo), ('sale_ok', '=', True)], limit=1)
+                  for tipo, _etiqueta in TIPOS)
+        for orden in self:
+            orden.dcasa_hay_camas_y_colchones = hay
+
     # ------------------------------------------------------------------
     # Emparejar y recalcular (reglas en el servidor)
     # ------------------------------------------------------------------

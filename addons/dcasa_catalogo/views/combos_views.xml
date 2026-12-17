@@ -11,18 +11,21 @@
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
+            <xpath expr="//field[@name='order_line']" position="before">
+                <field name="dcasa_hay_camas_y_colchones" invisible="1"/>
+            </xpath>
             <xpath expr="//field[@name='order_line']/list/control/button[@name='action_add_from_catalog']"
                    position="before">
                 <button string="Armar combo cama + colchón" name="action_dcasa_armar_combo" type="object"
                         icon="fa-bed" class="px-4 btn-link fw-bold o_dcasa_btn_armar_combo"
                         context="{'order_id': parent.id}"
-                        invisible="parent.state not in ('draft', 'sent')"/>
+                        invisible="parent.state not in ('draft', 'sent') or not parent.dcasa_hay_camas_y_colchones"/>
             </xpath>
             <xpath expr="//field[@name='order_line']/kanban/control/button[@name='action_add_from_catalog']"
                    position="before">
                 <button string="Armar combo" name="action_dcasa_armar_combo" type="object" icon="fa-bed"
                         class="btn-primary o_dcasa_btn_armar_combo" context="{'order_id': parent.id}"
-                        invisible="parent.state not in ('draft', 'sent')"/>
+                        invisible="parent.state not in ('draft', 'sent') or not parent.dcasa_hay_camas_y_colchones"/>
             </xpath>
             <xpath expr="//field[@name='order_line']/list/field[@name='price_unit']" position="before">
                 <field name="dcasa_combo_texto" string="Combo" optional="show" readonly="1"

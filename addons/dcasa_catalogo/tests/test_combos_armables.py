@@ -174,6 +174,21 @@ class CombosCommon(TransactionCase):
 @tagged('post_install', '-at_install')
 class TestProductosParaCombos(CombosCommon):
 
+    def test_el_boton_armar_combo_solo_sale_con_camas_y_colchones_a_la_venta(self):
+        """Baby Caleb no vende muebles (2026-12-17): sin camas o sin colchones a la venta, la cotización no ofrece
+        «Armar combo cama + colchón»."""
+        orden = self.env['sale.order'].create({'partner_id': self.cliente.id})
+        self.assertTrue(orden.dcasa_hay_camas_y_colchones)
+        Plantilla = self.env['product.template'].with_context(active_test=False)
+        colchones = Plantilla.search([('dcasa_tipo_combo', '=', 'colchon')])
+        colchones.sale_ok = False
+        orden.invalidate_recordset(['dcasa_hay_camas_y_colchones'])
+        self.assertFalse(orden.dcasa_hay_camas_y_colchones, 'camas sin colchones a la venta: no hay combo que armar')
+        colchones.sale_ok = True
+        Plantilla.search([('dcasa_tipo_combo', '!=', False)]).dcasa_tipo_combo = False
+        orden.invalidate_recordset(['dcasa_hay_camas_y_colchones'])
+        self.assertFalse(orden.dcasa_hay_camas_y_colchones)
+
     def test_tipo_y_medida_salen_del_tamano_o_del_nombre(self):
         self.assertEqual((self.cama_king.dcasa_tipo_combo, self.cama_king.dcasa_medida), ('cama', 'King'))
         self.assertEqual((self.cama_var_queen.dcasa_medida, self.cama_var_king.dcasa_medida), ('Queen', 'King'))

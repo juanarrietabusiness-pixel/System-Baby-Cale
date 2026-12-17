@@ -36,9 +36,10 @@ puesto** y, cuando ya hay costumbre, **lo que ella o él más usa**.
 6. «**Lo que más se necesita**» (las 10 tareas de `empezar`) solo sale cuando tu puesto no tiene lista.
 
 Hay tareas con **pasos**: **Preparar la declaración de renta**, **Pasarle los números a mi contador**, imprimir un
-cheque, el combo fijo de cama y colchón, **armar un combo cama + colchón en una cotización**, **poner el precio en combo
-de un colchón**, **crear un combo de temporada** (producto «Combo» de Odoo: pañal en su talla + toallitas a un solo
-precio; 2026-12-17, también por Brian), imprimir documentos. Y tareas **para cambiar el estado de algo**: confirmar una
+cheque, **crear un combo de temporada** (producto «Combo» de Odoo: pañal en su talla + toallitas a un solo precio;
+2026-12-17, también por Brian), imprimir documentos. (Las tres de cama y colchón de D'CASA se quitaron de esta copia el
+2026-12-17: Baby Caleb no vende muebles; el botón «Armar combo cama + colchón» solo sale si hay camas y colchones a la
+venta.) Y tareas **para cambiar el estado de algo**: confirmar una
 factura en borrador, corregir o anular una factura publicada (solo Gerencia desde el 2026-10-17), reabrir un mes
 cerrado. Las de cobrar (registrar un cobro, un abono, cobrar con Tafi o Crediviva) salen solo a quien cobra (Caja,
 Gerencia, contabilidad); las de notas de crédito y anular, solo a Gerencia: llevan `grupos`.
