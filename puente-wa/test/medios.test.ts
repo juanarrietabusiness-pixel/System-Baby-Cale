@@ -21,6 +21,9 @@ const OLE = bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
 const HTML = new TextEncoder().encode("<!doctype html><html><body>hola</body></html>");
 const EXE = bytes(0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0);
 const TXT = new TextEncoder().encode("a,b,c\n1,2,3\n");
+/** Una caja «ftyp» con su marca: MP4 de verdad, o un .mov / HEIC / M4A que empiezan igual. */
+const ftyp = (marca: string) => Uint8Array.from([0, 0, 0, 0x18, ...new TextEncoder().encode(`ftyp${marca}`), 0, 0, 0, 0]);
+const MP4 = ftyp("mp42");
 
 describe("sniffMime: lo que el archivo ES, no lo que dice ser", () => {
   it("reconoce las firmas", () => {
@@ -33,6 +36,15 @@ describe("sniffMime: lo que el archivo ES, no lo que dice ser", () => {
     expect(sniffMime(HTML)).toBe(null);
     expect(sniffMime(EXE)).toBe(null);
     expect(sniffMime(bytes())).toBe(null);
+  });
+
+  it("MP4 por su caja «ftyp»; el .mov, las fotos HEIC/AVIF y el audio M4A no son un video MP4", () => {
+    for (const marca of ["mp42", "isom", "avc1", "M4V ", "3gp4"]) expect(sniffMime(ftyp(marca))).toBe("video/mp4");
+    for (const marca of ["qt  ", "heic", "mif1", "avif", "M4A "]) expect(sniffMime(ftyp(marca))).toBe(null);
+    expect(contenidoCoincide("video/mp4", MP4)).toBe(true);
+    expect(contenidoCoincide("video/mp4", ftyp("qt  "))).toBe(false);
+    expect(contenidoCoincide("video/mp4", HTML)).toBe(false);
+    expect(contenidoCoincide("image/jpeg", MP4)).toBe(false);
   });
 });
 
@@ -108,7 +120,17 @@ describe("tipos y límites", () => {
   it("los límites caben en un contenedor de 256 MiB", () => {
     const MB = 1024 * 1024;
     for (const v of Object.values(LIMITE_ENTRANTE)) expect(v).toBeLessThanOrEqual(12 * MB);
-    for (const v of Object.values(LIMITE_SALIENTE)) expect(v).toBeLessThanOrEqual(12 * MB);
+    // Lo que sale no pasa por base64 ni JSON (Baileys lo cifra a un archivo temporal): el video de un producto llega al
+    // tope de WhatsApp (16 MB, 2026-12-17); lo demás sigue en 12.
+    const { video, ...resto } = LIMITE_SALIENTE;
+    for (const v of Object.values(resto)) expect(v).toBeLessThanOrEqual(12 * MB);
+    expect(video).toBe(16 * MB);
+  });
+
+  it("el video que sale es solo MP4 (lo que WhatsApp reproduce en el chat)", () => {
+    expect(MIMES_SALIENTES.video).toEqual(["video/mp4"]);
+    expect(extensionDe("video/mp4")).toBe("mp4");
+    expect(nombreSeguro("Pañal Nateen", "video/mp4", "video")).toBe("Pañal Nateen.mp4");
   });
 
   it("no se envían ejecutables, HTML ni scripts", () => {
@@ -122,6 +144,10 @@ describe("tipos y límites", () => {
 describe("validarMedioSaliente", () => {
   it("acepta una imagen y un documento", () => {
     expect(validarMedioSaliente({ tipo: "imagen", url: "https://x.com/a.jpg", pie: "Cama" })).toMatchObject({ ok: true });
+    expect(validarMedioSaliente({ tipo: "video", url: "https://x.com/v.mp4", mime: "video/mp4", pie: "Pañal" })).toEqual({
+      ok: true,
+      valor: { tipo: "video", url: "https://x.com/v.mp4", nombre: undefined, mime: "video/mp4", pie: "Pañal" },
+    });
     expect(
       validarMedioSaliente({ tipo: "documento", url: "https://x.com/c.pdf", nombre: "Cotización.pdf", mime: "application/pdf" }),
     ).toMatchObject({ ok: true });
@@ -131,7 +157,9 @@ describe("validarMedioSaliente", () => {
     [null, "objeto"],
     ["texto", "objeto"],
     [{ tipo: "audio", url: "https://x.com/a.ogg" }, "imagen"],
-    [{ tipo: "video", url: "https://x.com/a.mp4" }, "imagen"],
+    [{ tipo: "gif", url: "https://x.com/a.gif" }, "video"],
+    [{ tipo: "video", url: "https://x.com/a.mov", mime: "video/quicktime" }, "no se puede enviar"],
+    [{ tipo: "video", url: "https://x.com/a.webm", mime: "video/webm" }, "no se puede enviar"],
     [{ tipo: "imagen" }, "url"],
     [{ tipo: "imagen", url: "https://x.com/a.jpg", mime: "image/gif" }, "no se puede enviar"],
     [{ tipo: "imagen", url: "https://x.com/a.jpg", mime: "application/pdf" }, "no se puede enviar"],

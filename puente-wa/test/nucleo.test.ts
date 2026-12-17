@@ -760,6 +760,22 @@ describe("POST /enviar", () => {
     expect(documento).toMatchObject({ fileName: "Cotización.pdf", mimetype: "application/pdf" });
   });
 
+  it("el video de un producto (2026-12-17): se descarga con las defensas, hasta 16 MB y con más tiempo, y sale como video", async () => {
+    const m = nuevo({ hostsPermitidos: ["babycaleb.com"] }, async (url: string) => ({ ok: true, bytes: Buffer.from("MP4"), mime: "video/mp4", url }));
+    const sock = await conectado(m);
+    const r = await post(m, "/enviar", {
+      para: "60261919",
+      chunks: ["Ahí va."],
+      medios: [{ tipo: "video", url: "https://babycaleb.com/web/content/product.template/1/dcasa_video/video.mp4?unique=ab", mime: "video/mp4", nombre: "Pañal", pie: "Pañal Nateen" }],
+    });
+    expect(r.status).toBe(200);
+    expect(r.cuerpo.enviados).toEqual({ chunks: 1, medios: 1 });
+    expect(m.descargar.mock.calls[0][1]).toMatchObject({ tipo: "video", mimesPermitidos: ["video/mp4"], maxBytes: 16 * 1024 * 1024, timeoutMs: 45_000, mimeDeclarado: "video/mp4" });
+    const [, video] = sock.enviados.map((e) => e.args[1]);
+    expect(video).toMatchObject({ mimetype: "video/mp4", caption: "Pañal Nateen" });
+    expect(Buffer.from(video.video).toString()).toBe("MP4");
+  });
+
   it("si un archivo no se puede descargar, NO sale nada (ni el texto): sin respuestas a medias", async () => {
     const m = nuevo({}, async () => ({ ok: false, estado: 422, motivo: "el servidor está en una dirección no pública" }));
     const sock = await conectado(m);

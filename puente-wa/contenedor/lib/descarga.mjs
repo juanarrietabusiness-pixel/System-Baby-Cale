@@ -63,7 +63,7 @@ export function crearLookupSeguro(resolver) {
  *
  * @param {string} urlTexto
  * @param {{
- *   tipo: "imagen" | "documento",
+ *   tipo: "imagen" | "documento" | "video",
  *   mimesPermitidos: readonly string[],
  *   maxBytes: number,
  *   hostsPermitidos?: string[],

@@ -1,7 +1,7 @@
 // @ts-check
 // Enviar una respuesta por WhatsApp con ritmo humano.
 //
-// Una «respuesta» es una secuencia: burbujas de texto, luego imágenes y
+// Una «respuesta» es una secuencia: burbujas de texto, luego imágenes, videos y
 // documentos con su pie, y los restos de pies largos. Entre una y otra se
 // respeta el ritmo (ritmo.mjs); antes de cada texto se muestra «escribiendo…».
 // El socket de Baileys llega inyectado, así que esto se prueba con un doble.
@@ -10,7 +10,7 @@ import { esperaEntreBurbujas, pausaMedio, pausaPensar, tiempoEscribiendo } from 
 
 /**
  * Un medio ya descargado y comprobado, listo para mandar.
- * @typedef {{ tipo: "imagen" | "documento", bytes: Uint8Array, mime: string, nombre: string, pie?: string, restoPie: string[] }} MedioListo
+ * @typedef {{ tipo: "imagen" | "documento" | "video", bytes: Uint8Array, mime: string, nombre: string, pie?: string, restoPie: string[] }} MedioListo
  *
  * @typedef {{
  *   sock: any,
@@ -124,10 +124,13 @@ export async function enviarSecuencia(p) {
       } else {
         await dormir(pausaMedio(azar, ritmo));
         const m = item.medio;
+        const pie = m.pie ? { caption: m.pie } : {};
         contenido =
           m.tipo === "imagen"
-            ? { image: m.bytes, mimetype: m.mime, ...(m.pie ? { caption: m.pie } : {}) }
-            : { document: m.bytes, mimetype: m.mime, fileName: m.nombre, ...(m.pie ? { caption: m.pie } : {}) };
+            ? { image: m.bytes, mimetype: m.mime, ...pie }
+            : m.tipo === "video" // el video de un producto (2026-12-17): se ve y se reproduce en el chat
+              ? { video: m.bytes, mimetype: m.mime, ...pie }
+              : { document: m.bytes, mimetype: m.mime, fileName: m.nombre, ...pie };
       }
 
       // El id se genera y se anota ANTES de enviar: es lo que distingue el eco de
