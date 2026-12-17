@@ -103,7 +103,7 @@ export function validarPeticion(c: Record<string, unknown>): PeticionBuscarFoto 
  * del pañal va en `medida` («rn», «p», «s», «m», «l», «g», «xl» o «xxl»), porque ese es el campo que Odoo espera.
  */
 export interface RegistroParaOdoo {
-  tipo: LecturaImagen["tipo"];
+  tipo: Exclude<LecturaImagen["tipo"], "bebe">;
   codigos: string[];
   categoria: LecturaImagen["categoria"];
   medida: LecturaImagen["talla"];
@@ -115,7 +115,8 @@ export interface RegistroParaOdoo {
 export function registroCerrado(l: LecturaImagen | null): RegistroParaOdoo | null {
   if (!l) return null;
   return {
-    tipo: l.tipo,
+    // Odoo no conoce «bebe»: para él es «otra».
+    tipo: l.tipo === "bebe" ? "otra" : l.tipo,
     codigos: [...l.codigos],
     categoria: l.categoria,
     medida: l.talla,
