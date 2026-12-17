@@ -240,6 +240,26 @@ Meta). El par es único.
 - Los registros del Worker no repiten claves ni tokens (`limpiarError` en `alFallarLaIA`, `motivoDeEnvio` en el envío fallido) y
   `{{LECCIONES}}` se reemplaza con una función (un `$&` o `$'` en una lección ya no mete pedazos del prompt).
 
+### La guardia de Caleb, segunda vuelta (2026-12-17, plan aprobado por el dueño)
+
+Casos reales que la motivaron (conversaciones 396, 402, 420, 423, 424, 154, 125 y 415). Pruebas en
+`juan/test/dcasa/guardia-caleb-piezas.test.ts`.
+
+* **Conocimiento siempre a la vista:** las reglas de venta marcadas «Siempre a la vista» en Odoo llegan en
+  `/config.conocimiento_fijo` y van fijas en el prompt (sin que el modelo las busque). Así una promoción como la de Dany Baby
+  no se confunde con el nombre de la clienta.
+* **Memoria del catálogo (72 h):** la guardia de salida compara precio, talla y «caja de N» con lo que dijeron las
+  herramientas en las últimas 72 h; un mensaje viejo del bot ya no respalda un precio. Lo que no cuadra se frena y se rehace.
+* **Si el turno rehecho vuelve a fallar:** respuesta armada desde Odoo (catálogo) en vez de pasar el error a la clienta.
+* **Peso (`juan/src/dcasa/peso.ts`):** la talla va por peso, nunca por edad; libras y kilos se distinguen («16 lb (7.3 kg)») y el
+  peso dicho vale 30 días.
+* **Seguimientos** con el catálogo, el peso y la talla ya dichos (nada de «60 pañales» inventado).
+* **Descuentos:** un porcentaje que sale del Conocimiento ya no se frena; la regla del prompt va alineada con la entrada de
+  descuentos.
+* **«[Vendedora]»:** lo que escribe una vendedora llega al modelo como nota del sistema y cualquier marca entre corchetes al
+  inicio de la respuesta se borra antes de salir.
+* **Envíos por región:** ver «Cómo se envía según la región» más abajo.
+
 ## Contrato Worker `juan` ↔ puente QR (`puente-wa/`)
 
 Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENTE` y viceversa
@@ -727,6 +747,13 @@ Entrada: `env.DCASA.fetch("https://dcasa/dcasa/juan/v1/…")` por **service bind
  "palabras_prohibidas": ["remate", "corre", "¡¡", "!!"], "enlace_pago_yappy": "", "datos_transferencia": ""}
 ```
 
+`conocimiento_fijo` (2026-12-17, pedido del dueño: que Caleb tenga siempre delante las reglas de venta): lista
+`[{id, titulo, contenido}]` de las entradas del Conocimiento activas con la casilla **«Siempre a la vista»**
+(`dcasa.conocimiento.siempre_a_la_vista`). Odoo manda hasta 2.000 letras por entrada y 12.000 en total; el Worker vuelve a
+recortar (30 entradas, 120 letras de título, 2.000 de contenido, 12.000 en total) y las pone en el prompt sin que el modelo
+tenga que buscarlas. Brian/MCP: `ver_conocimiento` muestra la casilla y `ensenar_a_caleb` / `cambiar_conocimiento` la
+cambian (`siempre_a_la_vista`); si no caben todas, avisa cuáles se quedaron fuera.
+
 `horario.fin_domingo` («HH:MM») solo viene si en Ajustes de Juan el domingo cierra a otra hora («El domingo cierran a
 las», 0:00 = igual que los demás días). Sin él, el domingo cierra a la hora de `fin`.
 
@@ -822,6 +849,14 @@ mismo; pasar a una persona es lo último.
   Un lugar que no está en la calculadora (o que se cotiza aparte) pasa a una persona **una sola vez**, y la persona pone
   el envío en Ventas (una línea «Flete / envío a domicilio») o con Brian/MCP (`poner_envio_en_cotizacion`, sensible):
   queda como envío de la persona y el asistente no lo cambia.
+* **Cómo se envía según la región (2026-12-17, decisión del dueño).** `cotizar_envio` decide la vía con tres listas de
+  *Ajustes de Juan* (`envio_agencia_lugares`, `envio_ambas_lugares`, `envio_sin_envio_lugares`; MCP
+  `cambiar_envio_por_agencia(lugares_agencia, lugares_ambas, lugares_sin_envio)`): la ciudad, solo por motorizado (como
+  antes); el interior, estado `agencia` (el costo directo de Ferguson, sin pedir la barriada y sin pasar a persona);
+  Panamá Oeste, estado `elegir_via` con `opciones_envio` (motorizado y Ferguson, cada una con su frase): la clienta
+  escoge y Caleb vuelve a llamar `cotizar_envio(lugar="motorizado")` o con el nombre de la agencia; Darién, estado
+  `no_enviamos` (sin montos). `agregar_envio` rechaza con `motivo: 'elegir_via'` o `'por_agencia'`. Con la clienta
+  nunca se dice «agencia»: se dice «por Ferguson». La línea queda «Envío al <agencia> (para <destino>)».
 * **Al interior, por agencia (3.5)**: `envio_por_agencia(destino, cotizacion?)`. Lo que cobra el motorizado por llevarlo a
   la agencia (*Ajustes de Juan › Agencia para el interior* y su monto; de fábrica, lo que dice el conocimiento «Envíos y
   delivery») va en la cotización como el envío (una línea de envío marcada con la agencia, sin promoción); la tarifa de
@@ -1175,7 +1210,7 @@ propósito: así un despliegue no las pisa.
 | `META_AI_BASE_URL`, `OPENAI_BASE_URL` | Solo si hay que apuntar a otra dirección de esas APIs. Vacío = la oficial. |
 
 Las que sí están en `wrangler.jsonc` (y se cambian con un despliegue): `ENTORNO`, `URL_SITIO`,
-`BUFFER_SEGUNDOS` (7; antes 15, decisión del dueño del 2026-12-02), `TOPE_DIARIO` (50), `TRANSCRIBIR_AUDIO` (1) y `RECONOCER_IMAGENES` (1).
+`BUFFER_SEGUNDOS` (7; antes 15, decisión del dueño del 2026-12-02), `TOPE_DIARIO` (50), `TRANSCRIBIR_AUDIO` (1), `RECONOCER_IMAGENES` (1) y `LECTURA_AMPLIA` (1, desde el 2026-12-17; ver 12b).
 
 ## 6. Probar con Telegram
 
@@ -1482,6 +1517,13 @@ identidad, otra o ilegible.
   mes (`tope_mes_usd`, 5 USD de fábrica, en *Sitio web › Busca con una foto*) y no se lee con el gasto de Juan por encima
   del 80 % de su tope; en los dos casos la tienda dice «Ahora no podemos buscar por foto». Hasta 1,5 MB y 12 s.
   `vision.ts` no cambió: solo se importa.
+* **Lectura amplia (Baby Caleb, 2026-12-17, opción A del dueño; `LECTURA_AMPLIA=1`):** el lector reconoce además las
+  publicaciones y empaques de Baby Caleb aunque no traigan código (`producto_bc`: `nateen_cierre`, `nateen_pants`,
+  `velvee`, `dany_baby`, `nateen_toallitas`, `fular_moon`), las cajas de otra marca (`marca_otra`: `pampers`, `huggies`,
+  `babysec`, `goon`, `otra_marca`: Caleb le ofrece lo de Baby Caleb, nunca habla mal de la otra marca) y la foto de un
+  bebé (tipo `bebe`: pregunta peso o talla, nunca la adivina por la foto). Sigue siendo un registro cerrado de listas fijas.
+  Con `"0"` vuelve a lo de antes. **Falta probar con fotos reales** la calidad de llama-4-scout para esto (las pruebas usan
+  respuestas simuladas).
 * **Lo que falta (Fase 2):** leer el monto, la referencia y la fecha de un comprobante para la vendedora y cruzarlos con el
   movimiento del banco en la conciliación. La verificación contra el banco, no la IA, es lo que protege de un comprobante falso.
 

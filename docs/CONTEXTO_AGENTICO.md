@@ -2745,3 +2745,17 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   otro no). Se comprueba con `curl -sI http://security.ubuntu.com/ubuntu/pool/main/p/python3.12/<paquete>.deb` y
   `http://archive.ubuntu.com/...`: cuando los dos dan 200, se relanza. Así pasó en #120, una hora después. Producción
   siguió sana en la versión anterior todo el rato. No cambiar el Dockerfile por un caso así.
+
+## Lo que enseñó juntar el plan de Caleb del 2026-12-17 (cinco ayudantes, todo automático)
+
+- **Los choques de código salen donde dos ayudantes tocan las mismas listas del Worker:** `HERRAMIENTAS_CON_ARCHIVO` y
+  `SE_PUEDEN_REPETIR` (`motor/herramientas.ts`), `NO_CAMBIAN_NADA` y `nombresDeHerramientas` (`motor/conversacion.ts`) y
+  las líneas del prompt (`dcasa/prompt.ts`). Se quedan los dos lados; luego `npm test` y `npm run typecheck` en `juan/`.
+- **Un tipo nuevo de medio en el puente (`video`) rompe la prueba de contrato** `puente-wa/test/contrato.test.ts`, que copia
+  el texto de `docs/JUAN.md`: se cambian juntos, el documento y la prueba.
+- **Una prueba prohíbe la palabra «agencia» en el prompt** (con la clienta se dice «por Ferguson»). Toda frase nueva del
+  prompt sobre envíos se escribe sin esa palabra; el nombre de la agencia lo da la herramienta.
+- **No usar `sed` para cambiar una expresión regular dentro de una prueba:** se comió la `/` del final y dejó el archivo
+  sin compilar. Mejor un reemplazo exacto (Edit o Python con `assert old in s`).
+- **El disco se llena con las bases de prueba de Postgres y los worktrees viejos.** Borrar worktrees que ya no se usan
+  basta; borrar bases de prueba lo frena el clasificador del modo automático: no insistir.
