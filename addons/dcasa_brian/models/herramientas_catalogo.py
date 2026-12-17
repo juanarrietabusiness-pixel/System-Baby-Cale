@@ -670,7 +670,9 @@ class BrianHerramientasCatalogo(models.AbstractModel):
     def _b_producto_para_archivar(self, producto):
         """La ficha que se archiva, revisada ANTES de la tarjeta y otra vez al confirmar. No se archiva lo que el
         sistema usa (el producto del envío u otro puesto en la empresa), lo que es pieza de un kit vigente ni lo que
-        tiene existencias: archivado dejaría de verse con unidades en la bodega."""
+        tiene existencias: archivado dejaría de verse con unidades en la bodega. Tampoco lo que es opción de un combo
+        de Odoo a la venta. Un combo sí se archiva: sus grupos de opciones se quedan, así que las cotizaciones y
+        ventas que ya lo llevan siguen calculando igual (2026-12-17)."""
         plantilla = self._b_plantilla(producto)
         variantes = plantilla.with_context(active_test=False).product_variant_ids
         del_sistema = self.env['product.product']
@@ -692,6 +694,13 @@ class BrianHerramientasCatalogo(models.AbstractModel):
         if kits:
             raise BrianError(f'«{plantilla.display_name}» es pieza del kit {", ".join(kits.mapped("name"))}: quítalo '
                              'del kit (cambiar_kit) o archiva el kit antes.')
+        # Opción de un combo de Odoo a la venta: el combo seguiría ofreciendo una talla que ya no existe. Con
+        # active_test (``variantes`` viene sin él): un combo archivado ya no cuenta.
+        combos = variantes.with_context(active_test=True)._dcasa_combos_que_lo_llevan() - plantilla
+        if combos:
+            raise BrianError(f'«{plantilla.display_name}» es opción del combo '
+                             f'{", ".join(combos.mapped("display_name"))}: quítalo del combo (editar_combo) o archiva '
+                             'el combo antes.')
         hay = sum(variantes.mapped('qty_available'))
         if hay > 0:
             raise BrianError(f'«{plantilla.display_name}» tiene {c.cantidad(hay)} en existencias: archivado dejaría de '
@@ -719,7 +728,8 @@ class BrianHerramientasCatalogo(models.AbstractModel):
     @herramienta(
         nombre='archivar_producto',
         descripcion='Archiva un producto (se deshace en Inventario › Productos › Archivados): deja de salir al buscar, '
-                    'al vender y en la web. No si tiene existencias, si es pieza de un kit o si lo usa el sistema.',
+                    'al vender y en la web. No si tiene existencias, si es pieza de un kit o de un combo o si lo '
+                    'usa el sistema.',
         parametros={'producto': PARAM_PRODUCTO,
                     'motivo': {'type': 'string', 'description': 'Por qué se archiva; queda escrito en la ficha.'}},
         requeridos=['producto', 'motivo'],

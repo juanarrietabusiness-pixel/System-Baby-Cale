@@ -272,3 +272,68 @@ class TestMarcasDeCambio(TransactionCase):
         # …pero ese usuario no puede leer ni tocar la tabla interna.
         with self.assertRaises(AccessError):
             self.env['dcasa.tienda.pendiente'].with_user(vendedor).search([])
+
+
+@tagged('post_install', '-at_install')
+class TestMarcasDeCombos(TransactionCase):
+    """Los combos de Odoo (plan del dueño del 2026-12-17): el combo, sus grupos de opciones y las fichas de las
+    opciones (que sugieren el combo) se marcan cuando el combo o sus opciones cambian, desde el panel o desde Brian."""
+
+    def setUp(self):
+        super().setUp()
+        self.Pendiente = self.env['dcasa.tienda.pendiente'].sudo()
+        Plantilla = self.env['product.template']
+        base = {'type': 'consu', 'is_storable': True, 'sale_ok': True, 'is_published': True}
+        self.chica = Plantilla.create({**base, 'name': 'ZZBORDE OPCION CHICA', 'list_price': 10})
+        self.grande = Plantilla.create({**base, 'name': 'ZZBORDE OPCION GRANDE', 'list_price': 12})
+        self.otra = Plantilla.create({**base, 'name': 'ZZBORDE OTRA COSA', 'list_price': 5})
+        self.grupo = self.env['product.combo'].create({'name': 'ZZBorde grupo', 'combo_item_ids': [
+            (0, 0, {'product_id': self.chica.product_variant_id.id}),
+            (0, 0, {'product_id': self.grande.product_variant_id.id})]})
+        self.combo = Plantilla.create({'name': 'ZZBORDE COMBO', 'type': 'combo', 'list_price': 20, 'sale_ok': True,
+                                       'combo_ids': [(6, 0, self.grupo.ids)]})
+        self._confirmar()
+        self.Pendiente.search([]).unlink()
+
+    def _confirmar(self):
+        self.env.flush_all()
+        self.env.cr.flush()
+
+    def _marcados(self):
+        self._confirmar()
+        marcados = set(self.Pendiente.search([]).mapped('producto_id'))
+        self.Pendiente.search([]).unlink()
+        return marcados
+
+    def test_crear_un_combo_marca_sus_opciones(self):
+        grupo = self.env['product.combo'].create({'name': 'ZZBorde grupo nuevo', 'combo_item_ids': [
+            (0, 0, {'product_id': self.otra.product_variant_id.id})]})
+        self.assertNotIn(self.otra.id, self._marcados(), 'un grupo que ningún combo usa no ensucia nada')
+        nuevo = self.env['product.template'].create({'name': 'ZZBORDE COMBO NUEVO', 'type': 'combo',
+                                                     'list_price': 9, 'combo_ids': [(6, 0, grupo.ids)]})
+        self.assertLessEqual({nuevo.id, self.otra.id}, self._marcados())
+
+    def test_cambiar_el_precio_o_las_partes_marca_las_de_antes_y_las_de_ahora(self):
+        self.combo.list_price = 19
+        self.assertLessEqual({self.combo.id, self.chica.id, self.grande.id}, self._marcados())
+        grupo = self.env['product.combo'].create({'name': 'ZZBorde grupo dos', 'combo_item_ids': [
+            (0, 0, {'product_id': self.otra.product_variant_id.id})]})
+        self._marcados()
+        self.combo.combo_ids = [(6, 0, grupo.ids)]
+        self.assertLessEqual({self.combo.id, self.chica.id, self.grande.id, self.otra.id}, self._marcados(),
+                             'la que sale del combo deja de sugerirlo: también se marca')
+
+    def test_cambiar_las_opciones_de_un_grupo_marca_el_combo(self):
+        opcion = self.env['product.combo.item'].create({'combo_id': self.grupo.id,
+                                                        'product_id': self.otra.product_variant_id.id})
+        self.assertLessEqual({self.combo.id, self.otra.id}, self._marcados())
+        opcion.extra_price = 1.5
+        self.assertIn(self.combo.id, self._marcados())
+        opcion.unlink()
+        self.assertIn(self.combo.id, self._marcados())
+        self.grupo.name = 'ZZBorde grupo renombrado'
+        self.assertLessEqual({self.combo.id, self.chica.id}, self._marcados())
+
+    def test_un_campo_que_no_se_ve_no_marca_las_opciones(self):
+        self.combo.write({'description_purchase': 'nota interna'})
+        self.assertFalse({self.combo.id, self.chica.id} & self._marcados())

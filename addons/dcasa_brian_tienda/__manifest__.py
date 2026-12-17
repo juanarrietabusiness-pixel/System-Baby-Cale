@@ -17,8 +17,11 @@
 * Brian y el MCP manejan los reels de Instagram de la portada (``ver_reels``, ``cambiar_reels``, ``poner_reel`` y
   ``quitar_reel``, ``models/herramientas_reels.py``): la portada se baja de un enlace https con el descargador seguro
   de los adjuntos.
+* Brian y el MCP manejan los combos de temporada de Odoo (``ver_combos``, ``crear_combo`` y ``editar_combo``,
+  ``models/herramientas_combos_tienda.py``) y la campaña del sitio (``ver_campana``, ``cambiar_campana`` y
+  ``poner_en_campana``, ``models/herramientas_campana.py``), con los mismos permisos que las pantallas.
 """,
-    'version': '19.0.1.1.0',
+    'version': '19.0.1.2.0',
     'category': 'Website/Website',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',

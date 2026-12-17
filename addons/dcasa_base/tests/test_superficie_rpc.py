@@ -946,6 +946,18 @@ LISTA_BLANCA = {
         OVERRIDE + ' Marca los reels de la portada para regenerar su HTML; sin sudo().',
     ('dcasa_tienda_borde', 'dcasa.reel', 'unlink'):
         OVERRIDE + ' Marca los reels de la portada para regenerar su HTML; sin sudo().',
+    ('dcasa_tienda_borde', 'product.combo', 'create'):
+        OVERRIDE + ' Marca el combo de Odoo que usa el grupo y las fichas de sus opciones; sin sudo() al escribir.',
+    ('dcasa_tienda_borde', 'product.combo', 'write'):
+        OVERRIDE + ' Marca el combo de Odoo que usa el grupo y las fichas de sus opciones; sin sudo() al escribir.',
+    ('dcasa_tienda_borde', 'product.combo', 'unlink'):
+        OVERRIDE + ' Marca el combo de Odoo que usa el grupo y las fichas de sus opciones; sin sudo() al escribir.',
+    ('dcasa_tienda_borde', 'product.combo.item', 'create'):
+        OVERRIDE + ' Marca el combo de Odoo que usa el grupo y las fichas de sus opciones; sin sudo() al escribir.',
+    ('dcasa_tienda_borde', 'product.combo.item', 'write'):
+        OVERRIDE + ' Marca el combo de Odoo que usa el grupo y las fichas de sus opciones; sin sudo() al escribir.',
+    ('dcasa_tienda_borde', 'product.combo.item', 'unlink'):
+        OVERRIDE + ' Marca el combo de Odoo que usa el grupo y las fichas de sus opciones; sin sudo() al escribir.',
     # --- dcasa_brian ----------------------------------------------------------------------
     # El chat del panel: ACL de group_user + regla «cada quien sus conversaciones»; los
     # métodos validan dueño de la conversación y de la acción (B-04).

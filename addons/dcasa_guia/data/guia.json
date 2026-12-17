@@ -1600,6 +1600,58 @@
    ]
   },
   {
+   "id": "combo-de-temporada",
+   "categoria": "productos",
+   "grupo": "Catálogo",
+   "titulo": "Crear un combo de temporada (por ejemplo, pañal + toallitas a un solo precio)",
+   "logras": "Creas un producto «Combo» con su propio precio que junta productos que ya tienes, por ejemplo un pañal en talla RN, S o M más una caja de toallitas. En la tienda en línea la clienta escoge la talla de cada parte y paga el precio del combo. En la cotización y la factura sale cada parte, y la entrega descuenta del inventario lo que de verdad se lleva.",
+   "destino": {
+    "menu": "sale.menu_product_template_action"
+   },
+   "pasos": [
+    {
+     "texto": "Abre la lista de productos y toca «Nuevo».",
+     "destino": {
+      "menu": "sale.menu_product_template_action"
+     }
+    },
+    {
+     "texto": "Escribe el nombre del combo (por ejemplo «Combo Cierre») y en «Tipo de producto» escoge «Combo».",
+     "destino": null
+    },
+    {
+     "texto": "Pon el precio de venta del combo completo, sin ITBMS: no el de cada parte.",
+     "destino": null
+    },
+    {
+     "texto": "En «Opciones de los combos» agrega un grupo por cada parte (por ejemplo «Pañal» y «Toallitas») y, dentro de cada grupo, las tallas o productos que la clienta puede escoger. El «Precio extra» es lo que se suma si escoge esa opción: déjalo en 0 si todas cuestan lo mismo.",
+     "destino": null
+    },
+    {
+     "texto": "Sube la foto del combo y guarda.",
+     "destino": null
+    },
+    {
+     "texto": "Cuando esté listo, activa «Está publicado» en la pestaña «Ventas» para que salga en la tienda en línea. El botón «Ir al sitio web» te lo muestra como lo verá la clienta.",
+     "destino": null
+    }
+   ],
+   "nota": "Lo crean y lo cambian Gerencia y los administradores. El precio del combo se reparte solo entre sus partes, así que al venderlo no se cambia a mano. Si una parte se agota en todas sus tallas, el combo sale como agotado. Para quitar un combo, archívalo: las cotizaciones y ventas que ya lo llevan siguen igual. También se le puede pedir a Brian (por el chat, Telegram o el MCP): «crea el Combo Cierre con NAT-RN, NAT-S o NAT-M más la caja de toallitas» y su precio; Brian también te dice cómo van tus combos y les cambia el precio, las partes, la foto o si salen en la web.",
+   "brian": "¿Cómo van mis combos?",
+   "palabras": [
+    "combo de temporada",
+    "crear un combo",
+    "combo cierre",
+    "combo",
+    "combos",
+    "pañal y toallitas",
+    "pañal con toallitas",
+    "paquete",
+    "promocion",
+    "navidad"
+   ]
+  },
+  {
    "id": "combo-cama-colchon",
    "categoria": "productos",
    "grupo": "Catálogo",
@@ -3456,11 +3508,11 @@
    "categoria": "tienda",
    "grupo": "Tienda en línea",
    "titulo": "Preparar una campaña como Black Friday (productos, precios y fechas)",
-   "logras": "Pones el nombre de la campaña y sus fechas, y eliges los productos con una casilla. A cada uno le puedes poner un precio de campaña (o un mismo descuento a varios). En esas fechas salen solos la sección en la portada, la página de la campaña, la etiqueta en las tarjetas y «Promociones» en el menú; el carrito cobra el precio de campaña y Juan y Andrés dicen ese mismo precio. Al terminar, todo vuelve solo a la normalidad.",
+   "logras": "Pones el nombre de la campaña y sus fechas, y eliges los productos con una casilla. A cada uno le puedes poner un precio de campaña (o un mismo descuento a varios). En esas fechas salen solos la sección en la portada, la página de la campaña, la etiqueta en las tarjetas y «Promociones» en el menú; el carrito cobra el precio de campaña y Caleb (en WhatsApp y en el chat de la tienda) dice ese mismo precio. Al terminar, todo vuelve solo a la normalidad.",
    "destino": {
     "menu": "website_dcasa.menu_dcasa_campana"
    },
-   "nota": "El precio de campaña es sin ITBMS, como el precio de venta, y tiene que ser menor que el normal. Sin las dos fechas no se aplica ningún precio de campaña. «Empezar de cero» desmarca todos los productos y borra sus precios de campaña. Los combos cama + colchón de la cotización van a su precio de siempre, sin el precio de campaña, mientras el interruptor «La campaña también rebaja los combos» (en la misma pantalla) esté apagado, como viene. Lo ven y lo cambian Gerencia y los administradores.",
+   "nota": "El precio de campaña es sin ITBMS, como el precio de venta, y tiene que ser menor que el normal. Sin las dos fechas no se aplica ningún precio de campaña. «Empezar de cero» desmarca todos los productos y borra sus precios de campaña. Un combo (por ejemplo un combo de temporada) puede ir en la campaña, pero sin precio de campaña: sale con su propio precio, y si lo quieres más barato le cambias el precio al combo. El interruptor «La campaña también rebaja los combos» es solo de los combos que se arman dentro de una cotización y viene apagado. También se le puede pedir a Brian (por el chat, Telegram o el MCP): «¿cómo está la campaña?», «cambia las fechas de la campaña» o «mete este producto en la campaña con este precio». Lo ven y lo cambian Gerencia y los administradores.",
    "palabras": [
     "campaña",
     "black friday",
@@ -3475,7 +3527,9 @@
     "precio de campaña",
     "cyber monday",
     "combos",
-    "combo con campaña"
+    "combo con campaña",
+    "fechas de la campaña",
+    "productos en la campaña"
    ]
   },
   {

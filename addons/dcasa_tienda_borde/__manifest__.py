@@ -17,14 +17,15 @@ quien tiene sesión propia (usuario, carrito, deseos, socio) pasa directo a Odoo
   es de otra sesión; antes de enviar un formulario se pide uno de la sesión de quien la ve.
 * Aviso de cambios: precio, nombre, publicación, fotos, existencias, ventas confirmadas, facturas,
   categorías, ajustes del sitio, plantillas, menú, páginas, tarifas, Black Weekend, el carrusel y los
-  reels de la portada dejan una marca
+  reels de la portada y los combos de Odoo (el combo, sus grupos de opciones y las fichas de esas opciones, que
+  sugieren el combo) dejan una marca
   «pendiente»; un cron (disparado al confirmar la transacción) avisa al Worker
   (``POST /__edge/tienda/regenerar``), que da por viejas las páginas guardadas y vuelve a pedir
   las principales.
 
 Contrato con el Worker: edge/CONTRATO_CONTENEDOR.md, sección «Caché de páginas».
 """,
-    'version': '19.0.2.1.0',
+    'version': '19.0.2.2.0',
     'category': 'Website/Website',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
