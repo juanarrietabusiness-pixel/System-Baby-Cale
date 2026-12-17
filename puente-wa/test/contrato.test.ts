@@ -266,7 +266,7 @@ describe("el contrato escrito en docs/JUAN.md sigue diciendo lo que el código c
       "propio:true",
       "POST /api/enviar",
       "chunks",
-      "medios?:[{tipo:\"imagen|documento\"",
+      "medios?:[{tipo:\"imagen|documento|video\"",
       "1 s entre burbujas",
       "GET /api/estado",
       "GET /api/qr",
