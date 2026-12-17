@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Reels de la portada (models/reels.py): Sitio web › Configuración › Reels de la portada, para Gerencia y
+         administradores. Una sola pantalla: arriba el interruptor y abajo la lista de reels (se ordena arrastrando;
+         cada uno se abre en su ventanita para poner el texto, el enlace y la portada). Lo mismo se ve y se cambia por
+         Brian y el MCP (ver_reels y cambiar_reels). -->
+    <record id="view_dcasa_reels_ajustes_form" model="ir.ui.view">
+        <field name="name">dcasa.reels.ajustes.form</field>
+        <field name="model">dcasa.reels.ajustes</field>
+        <field name="arch" type="xml">
+            <form string="Reels de la portada" create="false" delete="false" duplicate="false">
+                <sheet>
+                    <div class="oe_title">
+                        <h1>Reels de la portada</h1>
+                    </div>
+                    <group name="interruptor" string="En la portada">
+                        <field name="mostrar" widget="boolean_toggle"/>
+                        <div colspan="2" class="text-muted o_dcasa_reels_ayuda">
+                            Encendido, la portada muestra hasta 4 reels debajo de «Lo más buscado». Cada portada abre
+                            su video de Instagram en una pestaña nueva; la página no carga nada de Instagram.
+                        </div>
+                    </group>
+                    <group name="reels" string="Reels">
+                        <field name="reel_ids" nolabel="1" colspan="2">
+                            <list decoration-muted="not en_portada">
+                                <field name="sequence" widget="handle"/>
+                                <field name="portada_chica" widget="image" options="{'size': [27, 48]}" string=""/>
+                                <field name="titulo"/>
+                                <field name="url" widget="url" optional="show"/>
+                                <field name="active" widget="boolean_toggle"/>
+                                <field name="en_portada" widget="boolean" readonly="1"/>
+                            </list>
+                            <form string="Reel">
+                                <group>
+                                    <group>
+                                        <field name="titulo" placeholder="Cómo poner el pañal Nateen talla RN"/>
+                                        <field name="url" widget="url" placeholder="https://www.instagram.com/reel/…"/>
+                                        <field name="active" widget="boolean_toggle"/>
+                                    </group>
+                                    <group>
+                                        <field name="portada" widget="image" options="{'size': [135, 240]}"/>
+                                    </group>
+                                </group>
+                            </form>
+                        </field>
+                    </group>
+                    <div class="alert alert-info mb-0" role="note">
+                        <p class="mb-1"><strong>Cómo funciona.</strong> Con «Agregar una línea» pones un reel: una
+                            frase de lo que muestra (la lee el lector de pantalla de quien no ve la imagen), el enlace
+                            de Instagram (el de «Copiar enlace»: instagram.com/reel/… o instagram.com/p/…) y la foto
+                            de la portada, vertical. Arrastra para elegir el orden.</p>
+                        <p class="mb-0">Salen los 4 primeros que estén activos. La columna «Sale en la portada» dice
+                            cuáles se ven ahora. Si apagas el interruptor o no hay ninguno activo, la sección no sale.
+                            El cambio se ve en la página en unos segundos.</p>
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_dcasa_reels" model="ir.actions.server">
+        <field name="name">Reels de la portada</field>
+        <field name="model_id" ref="model_dcasa_reels_ajustes"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_abrir()</field>
+        <field name="group_ids" eval="[Command.set([ref('dcasa_base.group_gerencia'), ref('base.group_system')])]"/>
+    </record>
+
+    <menuitem id="menu_dcasa_reels" name="Reels de la portada" parent="website.menu_website_configuration"
+              action="action_dcasa_reels" sequence="8" groups="dcasa_base.group_gerencia,base.group_system"/>
+</odoo>

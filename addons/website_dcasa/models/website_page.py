@@ -18,4 +18,6 @@ class WebsitePage(models.Model):
             # Lo mismo con el carrusel de la portada (models/portada.py): elegir o reordenar productos en el panel se ve
             # al momento, sin esperar a que venza la página guardada.
             clave += (website._dcasa_hero_firma(),)
+            # Y los reels de Instagram (models/reels.py): encenderlos, apagarlos o cambiar uno se ve al momento.
+            clave += (website._dcasa_reels_firma(),)
         return clave

@@ -333,6 +333,41 @@
         </t>
     </template>
 
+    <!-- Reels de Instagram (models/reels.py): hasta 4 portadas verticales; cada una abre su reel en una pestaña nueva.
+         Sin reproductor ni scripts de Instagram: la portada es una foto del sitio (WebP, perezosa) y el enlace sale con
+         rel="noopener noreferrer". Sin el interruptor encendido o sin reels activos, la sección no existe. El nombre del
+         enlace para el lector de pantalla es el texto de la portada (alt) y la aclaración de que se abre en Instagram. -->
+    <template id="seccion_reels" name="Baby Caleb: reels de Instagram">
+        <t t-set="dcasa_reels" t-value="website._dcasa_reels()"/>
+        <section t-if="dcasa_reels" id="reels" class="o_dcasa_section o_dcasa_reels" aria-labelledby="dcasa-reels-titulo">
+            <div class="o_dcasa_container">
+                <div class="o_dcasa_section_head">
+                    <div data-anim-cascada="izquierda">
+                        <p class="o_dcasa_kicker">Reels de Instagram</p>
+                        <h2 id="dcasa-reels-titulo" class="o_dcasa_h2" data-titular="">Míralo en video</h2>
+                    </div>
+                    <t t-set="dcasa_reels_perfil" t-value="website._dcasa_reels_instagram()"/>
+                    <div t-if="dcasa_reels_perfil" class="o_dcasa_section_extra">
+                        <a t-att-href="dcasa_reels_perfil" target="_blank" rel="noopener noreferrer" class="o_dcasa_link">Ver más en Instagram<span class="visually-hidden"> (se abre en una pestaña nueva)</span> <span aria-hidden="true">→</span></a>
+                    </div>
+                </div>
+                <ul t-attf-class="o_dcasa_reels_lista o_dcasa_reels_#{len(dcasa_reels)}" role="list" data-anim-cascada="">
+                    <li t-foreach="dcasa_reels" t-as="item" class="o_dcasa_reels_item">
+                        <a t-att-href="item['url']" target="_blank" rel="noopener noreferrer" class="o_dcasa_reel">
+                            <img t-att-src="item['src']" t-att-srcset="item['srcset']"
+                                 sizes="(min-width: 992px) 18rem, (min-width: 576px) 30vw, 45vw"
+                                 width="540" height="960" loading="lazy" decoding="async" t-att-alt="item['titulo']"/>
+                            <span class="o_dcasa_reel_play" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" focusable="false"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+                            </span>
+                            <span class="visually-hidden"> — ver en Instagram (se abre en una pestaña nueva)</span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </section>
+    </template>
+
     <template id="homepage_dcasa" inherit_id="website.homepage" name="D'CASA: inicio">
         <xpath expr="//div[@id='wrap']" position="replace">
             <div id="wrap" class="o_dcasa_home">
@@ -395,6 +430,10 @@
                     <t t-set="titulo">Lo más buscado</t>
                     <t t-set="enlace" t-value="'/shop'"/>
                 </t>
+
+                <!-- 4b. Reels de Instagram (dinámico: Sitio web › Configuración › Reels de la portada, models/reels.py).
+                     Apagado de fábrica; sin reels activos, no sale. -->
+                <t t-call="website_dcasa.seccion_reels"/>
 
                 <!-- 5. Lo que dicen las mamás (también en /beneficios). -->
                 <t t-call="website_dcasa.seccion_testimonios"/>

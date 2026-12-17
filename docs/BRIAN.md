@@ -787,6 +787,23 @@ sale en ningún lado. Se cambia en *Ajustes › Empresas › (la empresa) › Do
 | `ver_yappy_comercial()` | El de ahora, dónde sale y dónde se cambia | lectura; Gerencia de ventas |
 | `cambiar_yappy_comercial(yappy)` | Lo cambia («minegocio» se guarda «@minegocio»; vacío lo quita). Un nombre que no sirve se rechaza antes de la tarjeta, que muestra el de ahora y el nuevo; deja una nota en la ficha de la empresa | **sensible** (es a dónde se le dice a la clienta que pague): lo aprueba una persona y por MCP nunca corre solo; solo administración (quien edita la empresa) |
 
+## Los reels de Instagram de la portada (2026-12-17, `dcasa_brian_tienda/models/herramientas_reels.py`)
+
+Un dato, un solo dueño: `dcasa.reels.ajustes` (el interruptor «Mostrar los reels en la portada», uno por sitio,
+apagado de fábrica) y su lista `dcasa.reel` (`website_dcasa/models/reels.py`). Pantalla: *Sitio web › Configuración ›
+Reels de la portada*. En la página va debajo de «Lo más buscado»: de una a cuatro portadas verticales que abren el reel
+en Instagram en una pestaña nueva, sin reproductor ni scripts de Instagram.
+
+| Herramienta | Qué hace | Nivel y quién |
+|---|---|---|
+| `ver_reels()` | Si la sección está encendida y sale, los reels en orden (número, texto, enlace, si sale), los quitados, dónde se ven y dónde se cambian | lectura; Gerencia o administradores |
+| `cambiar_reels(mostrar?, accion?, reel?, url_instagram?, url_portada?, texto?, activo?, orden?)` | `mostrar` enciende o apaga; `accion` = `agregar` (url_instagram, url_portada y texto), `reemplazar` (reel y lo que cambia), `quitar` (reel: lo **archiva**, se vuelve a poner con `reemplazar` y `activo=true`) u `ordenar` (los números separados por comas). Lo que no sirve no cambia nada | **construcción**: todo se deshace con otra llamada; borrar del todo un reel con su foto, solo en la pantalla; Gerencia o administradores |
+
+**La portada viaja como enlace https** (por el MCP solo va texto): se baja con el descargador de los adjuntos de Juan
+(`dcasa_conversaciones/models/adjuntos.py`: solo direcciones públicas, puertos 80/443, sin redirecciones, hasta 8 MB y
+con tiempo máximo), se revisa por su contenido que sea JPG, PNG o WebP y se guarda en WebP, sin metadatos y dentro de
+1080 × 1920. El enlace de Instagram solo puede ser `instagram.com/reel/…` o `/p/…` y se guarda limpio (sin `?igsh=`).
+
 ## «Conciliar solo»: la conciliación automática (2026-12-14, `dcasa_brian/models/herramientas_conciliacion_auto.py`)
 
 Un dato, un solo dueño: el interruptor, quién lo encendió, desde cuándo y el resumen de la última vuelta viven en la

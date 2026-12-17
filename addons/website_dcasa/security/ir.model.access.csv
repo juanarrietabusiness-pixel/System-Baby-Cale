@@ -10,3 +10,7 @@ access_dcasa_portada_diapositiva_gerencia,dcasa.portada.diapositiva gerencia,mod
 access_dcasa_portada_diapositiva_admin,dcasa.portada.diapositiva admin,model_dcasa_portada_diapositiva,base.group_system,1,1,1,1
 access_dcasa_portada_ajustes_gerencia,dcasa.portada.ajustes gerencia,model_dcasa_portada_ajustes,dcasa_base.group_gerencia,1,1,1,0
 access_dcasa_portada_ajustes_admin,dcasa.portada.ajustes admin,model_dcasa_portada_ajustes,base.group_system,1,1,1,1
+access_dcasa_reels_ajustes_gerencia,dcasa.reels.ajustes gerencia,model_dcasa_reels_ajustes,dcasa_base.group_gerencia,1,1,1,0
+access_dcasa_reels_ajustes_admin,dcasa.reels.ajustes admin,model_dcasa_reels_ajustes,base.group_system,1,1,1,1
+access_dcasa_reel_gerencia,dcasa.reel gerencia,model_dcasa_reel,dcasa_base.group_gerencia,1,1,1,1
+access_dcasa_reel_admin,dcasa.reel admin,model_dcasa_reel,base.group_system,1,1,1,1

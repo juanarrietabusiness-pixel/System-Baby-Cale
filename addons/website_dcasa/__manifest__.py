@@ -34,11 +34,14 @@ Sitio web sobre el constructor de sitios y el eCommerce de Odoo (copia de Baby C
   productos marcados, solo dentro de la ventana de la campaña (models/black_weekend.py).
 * Portada (2026-11-16): las fotos del hero con productos propios que Gerencia elige y ordena en
   Sitio web › Carrusel de la portada (vacío = la foto del bebé) (models/portada.py).
+* Reels de Instagram en la portada (2026-12-17): hasta 4 portadas verticales debajo de «Lo más buscado»; cada una
+  abre su reel en una pestaña nueva, sin reproductor ni scripts de Instagram. Interruptor (apagado de fábrica) y lista
+  en Sitio web › Configuración › Reels de la portada, y por Brian/MCP (models/reels.py).
 
 Todo el contenido de las páginas es editable con el constructor de Odoo
 (Sitio web > Editar), sin programador.
 """,
-    'version': '19.0.1.20.0',
+    'version': '19.0.1.21.0',
     'category': 'Website/Website',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
@@ -59,6 +62,7 @@ Todo el contenido de las páginas es editable con el constructor de Odoo
         'views/black_weekend_templates.xml',
         'views/campana_views.xml',
         'views/portada_views.xml',
+        'views/reels_views.xml',
         'views/homepage_templates.xml',
         'views/paginas_baby_caleb_templates.xml',
         'views/paginas_templates.xml',
