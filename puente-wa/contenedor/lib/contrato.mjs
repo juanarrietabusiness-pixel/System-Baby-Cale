@@ -27,13 +27,13 @@ export const MAX_MENSAJES_POR_PETICION = 16;
 export const ID_ENVIO_VALIDO = /^[A-Za-z0-9._:-]{1,160}$/;
 
 /**
- * @typedef {{ tipo: "imagen" | "documento", url: string, nombre?: string, mime?: string, pie?: string, restoPie: string[] }} MedioPlan
+ * @typedef {{ tipo: "imagen" | "documento" | "video", url: string, nombre?: string, mime?: string, pie?: string, restoPie: string[] }} MedioPlan
  * @typedef {{ para: import("./numeros.mjs").DestinoOk, burbujas: string[], medios: MedioPlan[], total: number, idEnvio: string | null }} EnvioPlan
  */
 
 /**
  * Valida y normaliza el cuerpo de `POST /api/enviar`:
- *   { para, chunks: [texto…], medios?: [{ tipo: "imagen|documento", url, nombre?, mime?, pie? }], id_envio? }
+ *   { para, chunks: [texto…], medios?: [{ tipo: "imagen|documento|video", url, nombre?, mime?, pie? }], id_envio? }
  *
  * No toca la red: solo la forma de todo, el destino y las URLs (sintaxis y
  * dominios). La descarga y la comprobación del contenido van después.

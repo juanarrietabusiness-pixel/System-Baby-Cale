@@ -65,7 +65,7 @@ import { faltantesDe, json, ok200, type Capacidades, type ResultadoEnvio, type R
 export const RUTA_INSTAGRAM_LOGIN = "/webhooks/instagram";
 
 /** Instagram por esta puerta: admite PDF; el texto, según Meta, «UTF-8 y 1000 bytes o menos» (se corta por bytes, no por letras). */
-export const CAPACIDADES_INSTAGRAM_LOGIN: Capacidades = { imagenes: true, documentos: true, ventana24h: true, maxTexto: 1000, maxBytesTexto: 1000 };
+export const CAPACIDADES_INSTAGRAM_LOGIN: Capacidades = { imagenes: true, documentos: true, videos: true, ventana24h: true, maxTexto: 1000, maxBytesTexto: 1000 };
 
 /** Lo más que el webhook espera a saber la cuenta (leerla del Durable Object o, la primera vez, preguntarla a Meta). */
 const PLAZO_CUENTA_MS = 700;

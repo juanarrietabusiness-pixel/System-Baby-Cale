@@ -290,6 +290,38 @@ describe("el envío por la Send API", () => {
     expect(grande.llamadas).toHaveLength(1);
   });
 
+  describe("el video de un producto (2026-12-17)", () => {
+    const VIDEO = { tipo: "video" as const, url: "https://sitio/video.mp4", nombre: "Cama Roma", pie: "Cama Roma", mime: "video/mp4" };
+
+    it("Messenger lo SUBE como video (filedata), y los dos canales dicen que saben mandar videos", async () => {
+      const { llamadas, adaptador } = graphFalso();
+      expect(adaptador.capacidades("messenger", env).videos).toBe(true);
+      expect(adaptador.capacidades("instagram", env).videos).toBe(true);
+      const r = await adaptador.enviar("messenger", { para: "PSID1", burbujas: [], medios: [VIDEO] }, env);
+      expect(llamadas).toHaveLength(1);
+      expect(llamadas[0].cuerpo.message).toEqual({ attachment: { type: "video", payload: { is_reusable: false } } });
+      expect(llamadas[0].cuerpo.filedata).toEqual({ nombre: "Cama Roma", tipo: "video/mp4", bytes: 4 });
+      expect(r.ids).toEqual(["m.0"]);
+    });
+
+    it("Instagram lo manda por su dirección, como video", async () => {
+      const { llamadas, descargas, adaptador } = graphFalso();
+      await adaptador.enviar("instagram", { para: "IGSID1", burbujas: [], medios: [VIDEO] }, env);
+      expect(descargas).toEqual([]);
+      expect(llamadas[0].cuerpo.message).toEqual({ attachment: { type: "video", payload: { url: "https://sitio/video.mp4" } } });
+    });
+
+    it("si Meta no lo acepta como video (o pasa de 25 MB), sale su enlace en un texto: la clienta lo ve igual", async () => {
+      const { llamadas, adaptador } = graphFalso((c, n) => (c.cuerpo?.message?.attachment ? rechazo("Error al subir el producto") : Response.json({ recipient_id: "1", message_id: `m.${n}` })));
+      const r = await adaptador.enviar("messenger", { para: "PSID1", burbujas: [], medios: [VIDEO] }, env);
+      expect(llamadas.map((l) => l.cuerpo.message.text ?? l.cuerpo.message.attachment.type)).toEqual(["video", "video", "Cama Roma: https://sitio/video.mp4"]);
+      expect(r.ids).toEqual(["m.2"]);
+      const grande = graphFalso(undefined, () => new Response(new Uint8Array(MAX_ADJUNTO_MESSENGER_BYTES + 1), { headers: { "content-type": "video/mp4" } }));
+      await grande.adaptador.enviar("messenger", { para: "PSID1", burbujas: [], medios: [VIDEO] }, env);
+      expect(grande.llamadas.map((l) => l.cuerpo.message.text)).toEqual(["Cama Roma: https://sitio/video.mp4"]);
+    });
+  });
+
   /** Graph que acepta la subida de Instagram (`me/message_attachments`) y devuelve un attachment_id. */
   const conSubida = (c: Llamada, n: number) =>
     c.url.endsWith("/me/message_attachments") ? Response.json({ attachment_id: "att.IG1" }) : Response.json({ recipient_id: "1", message_id: `m.${n}` });

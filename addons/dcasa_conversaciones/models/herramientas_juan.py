@@ -384,6 +384,10 @@ class BrianHerramientasJuan(models.AbstractModel):
             'categorias': plantilla.public_categ_ids.mapped('name'),
             'url': f'{base}{plantilla.website_url}' if plantilla.website_url else None,
             'foto': foto,
+            # El video del producto (``dcasa_video``, 2026-12-17), solo si tiene: el Worker lo guarda para
+            # ``enviar_video_producto`` y al modelo le deja ``tiene_video`` (no el enlace). Odoo lo sirve solo si el
+            # producto está publicado.
+            **({'video': video} if (video := plantilla._dcasa_video_url(base)) else {}),
             # Para las tarjetas de «Brian de la tienda» (contrato_cambios §8): la variante que se agrega, la foto y la
             # ficha en rutas relativas (sirven en producción, staging y local) y si se agrega directo.
             'producto_id': plantilla.product_variant_id.id or None,

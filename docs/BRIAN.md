@@ -447,6 +447,23 @@ precio normal. Brian corre como quien le habla (tope de descuento y «solo lo su
 | `cambiar_kit(kit, precio?, hasta?, activo?, piezas?)` | Cambia precio, fecha de fin («sin fin» la quita), piezas, o lo apaga/enciende | construcción | Gerencia |
 | `armar_kit(kit, venta? / cliente?, opciones?, cantidad?)` | Pone las piezas de un kit en una cotización (la talla en `opciones`); el precio del kit sale solo | construcción | Ventas |
 
+**Tallas, fotos y video de un producto (pedido del dueño de Baby Caleb, 2026-12-17).** `crear_producto` ya no promete «se
+suma el 7 %»: sigue el interruptor del negocio (`dcasa_base.sin_itbms`; Baby Caleb vende sin ITBMS y el producto nace sin
+impuesto, D'CASA lo sigue sumando) y la respuesta lo dice en `itbms`. Nace sin publicar, sin venderse agotado en la web y con la
+categoría de la tienda que va con la del catálogo (Pañales → Pañales). Las tallas quedan como las del catálogo
+(`dcasa_catalogo/catalogo.py`): el atributo «Talla» (crea variantes, en botones), cada talla con su código, su caja
+(`dcasa_presentacion`) y su precio exacto (`list_price` = la más barata, `price_extra` = lo de más). Las fotos y el video llegan por
+un enlace https que Odoo baja con la descarga segura de los adjuntos (solo direcciones públicas, sin redirecciones, con tope de tamaño
+y de tiempo) y se revisan por su contenido, no por el nombre. Las tres son de construcción (auditadas) y de Gerencia de ventas.
+
+| Herramienta | Qué hace | Nivel | Quién |
+|---|---|---|---|
+| `poner_talla_producto(producto, talla, precio?, caja?, codigo?)` | Agrega una talla o cambia la que tiene: precio exacto, lo que trae la caja y código. Una talla nueva pide precio y código; la primera convierte la única presentación (con sus existencias) en esa talla; una talla que no está en la lista va al final; las archivadas siguen archivadas. Un producto con otras opciones (Tamaño, Color) se cambia en su ficha | construcción | Gerencia (`dcasa_brian`, `herramientas_catalogo.py`) |
+| `poner_foto_producto(producto, url, uso?)` | La foto principal (`uso=principal`, por defecto) o una más de la galería (`extra`) desde un enlace https a un JPEG, PNG o WebP de hasta 10 MB; con el código de una talla, va a esa talla | construcción | Gerencia (`dcasa_conversaciones`, `herramientas_medios_producto.py`) |
+| `poner_video_producto(producto, url?, quitar?)` | Pone o cambia el video (MP4 de hasta 16 MB, el tope de WhatsApp; un .mov o un HEIC no) o lo quita (`quitar=true`). Va en `dcasa_video` (adjunto en R2); Caleb lo manda por el chat con `enviar_video_producto` si el producto está publicado ([JUAN.md](JUAN.md), «El video de un producto») | construcción | Gerencia (`dcasa_conversaciones`) |
+
+`ver_producto` dice también `fotos_extra` (cuántas tiene la galería) y `tiene_video`.
+
 `crear_cotizacion` con una cama y un colchón de la misma medida ya da el precio en combo, y el resumen de cualquier
 cotización (`ver_venta`, `crear_cotizacion`…) marca las líneas que van en combo (`combo`: «Combo · ahorras $40.00»).
 

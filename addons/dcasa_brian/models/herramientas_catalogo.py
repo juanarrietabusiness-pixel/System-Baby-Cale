@@ -1,7 +1,9 @@
 """Herramientas del catálogo: productos, precios, medidas, web y existencias."""
 from odoo import api, models
-from odoo.addons.dcasa_base import itbms_de_venta
+from odoo.addons.dcasa_base import itbms_de_venta, sin_itbms
+from odoo.addons.dcasa_catalogo.catalogo import CATEGORIA_INTERNA, CATEGORIA_WEB
 from odoo.addons.dcasa_catalogo.models.product import orden_de_variante
+from odoo.tools import float_compare, float_round
 
 from . import herramientas_comun as c
 from .registro import BrianError, herramienta
@@ -17,6 +19,11 @@ PARAM_PRODUCTO = {'type': 'string', 'description': 'Nombre o código del product
 PARAM_CATEGORIA = {'type': 'string', 'description': 'Categoría, p. ej. «Pañales» o «Toallitas».'}
 CAMPOS_EDITABLES = {'precio': 'list_price', 'nombre': 'name', 'descripcion': 'description_sale',
                     'medidas': 'dcasa_medidas', 'codigo': 'default_code'}
+# Las tallas, como las tiene el catálogo (dcasa_catalogo/data/catalogo.json): el atributo «Talla» que crea variantes, en
+# botones, con sus valores en el orden de la tienda (RN, P, S, M, L, G, XL, XXL).
+ATRIBUTO_TALLA = 'Talla'
+MAX_TALLA = 20
+MAX_CAJA = 300
 
 
 class BrianHerramientasCatalogo(models.AbstractModel):
@@ -33,8 +40,30 @@ class BrianHerramientasCatalogo(models.AbstractModel):
 
     @api.model
     def _b_itbms_venta(self):
-        """El mismo ITBMS que usa el catálogo de D'CASA: el 7 % que se suma al precio."""
+        """El mismo ITBMS que usa el catálogo: el que se suma al precio (el 7 % en D'CASA). Vacío si el negocio no
+        cobra ITBMS (Baby Caleb: ``DCASA_COBRA_ITBMS=0``; dcasa_base.aplicar_sin_itbms deja la empresa sin impuesto de
+        venta)."""
         return itbms_de_venta(self.env, self.env.company)
+
+    @api.model
+    def _b_como_va_el_itbms(self, plantilla):
+        """Cómo queda el precio del producto, en palabras: lo dice la respuesta de crear_producto y poner_talla_producto
+        (el precio que se da es el de venta; con ITBMS, se le suma; sin él, es el final)."""
+        impuestos = plantilla.taxes_id.filtered(lambda t: t.company_id in self.env.companies or not t.company_id)
+        if not impuestos:
+            return 'Precio final: este producto no lleva ITBMS.'
+        tasas = ' + '.join(f'{t.amount:g} %' for t in impuestos)
+        return f'Al precio se le suma el ITBMS ({tasas}) al vender.'
+
+    @api.model
+    def _b_categoria_web(self, categoria):
+        """La categoría de la tienda que va con una categoría interna del catálogo (Pañales → Pañales de la tienda),
+        como la carga del catálogo (``valores_producto_nuevo``). Vacío si no es una de esas."""
+        for clave, xmlid in CATEGORIA_INTERNA.items():
+            if categoria == self.env.ref(xmlid, raise_if_not_found=False):
+                return self.env.ref(CATEGORIA_WEB[clave], raise_if_not_found=False) or \
+                    self.env['product.public.category']
+        return self.env['product.public.category']
 
     @api.model
     def _b_precios(self, plantilla, precio=None):
@@ -81,6 +110,9 @@ class BrianHerramientasCatalogo(models.AbstractModel):
             'medidas': plantilla.dcasa_medidas or '',
             'publicado_en_web': bool(plantilla.is_published),
             'tiene_foto': bool(plantilla.image_1920),
+            # Las fotos de más y el video los ponen poner_foto_producto y poner_video_producto (dcasa_conversaciones).
+            'fotos_extra': len(plantilla.product_template_image_ids),
+            'tiene_video': bool(plantilla._dcasa_video_adjunto()),
         }
         if plantilla.dcasa_combo:
             ficha['combo'] = plantilla.dcasa_combo
@@ -246,12 +278,14 @@ class BrianHerramientasCatalogo(models.AbstractModel):
 
     @herramienta(
         nombre='crear_producto',
-        descripcion='Crea un producto inventariable con precio sin ITBMS (se suma el 7 %). Queda sin publicar '
-                    'en la web; para publicarlo usa publicar_producto_web.',
+        descripcion='Crea un producto inventariable, sin publicar en la web (eso es publicar_producto_web). El precio '
+                    'es el de venta: si el negocio cobra ITBMS se le suma; si no, es el final. Las tallas, después, '
+                    'con poner_talla_producto.',
         parametros={
             'nombre': {'type': 'string',
                        'description': 'Nombre que distingue el producto, p. ej. «Pañales talla 3 paquete grande».'},
-            'precio': {'type': 'number', 'description': 'Precio de venta sin ITBMS (se suma el 7 %), p. ej. 499.99.'},
+            'precio': {'type': 'number',
+                       'description': 'Precio de venta, p. ej. 49.99 (si el negocio cobra ITBMS, sin él: se le suma).'},
             'categoria': PARAM_CATEGORIA,
             'codigo': {'type': 'string', 'description': 'Código interno o del proveedor, p. ej. «PAN-T3». Opcional.'},
             'medidas': {'type': 'string', 'description': 'Medidas, p. ej. «Ancho × Fondo × Alto: 200 × 90 × 85 cm».'},
@@ -270,19 +304,25 @@ class BrianHerramientasCatalogo(models.AbstractModel):
             raise BrianError(f'Ya existe un producto con el código «{codigo}». Usa ese o elige otro código.')
         if self.env['product.template'].search_count([('name', '=ilike', nombre)]):
             raise BrianError(f'Ya existe un producto llamado «{nombre}». Revísalo con ver_producto o usa otro nombre.')
-        valores = {'name': nombre, 'type': 'consu', 'is_storable': True, 'list_price': precio,
-                   'is_published': False}
-        impuesto = self._b_itbms_venta()
-        if impuesto:
-            valores['taxes_id'] = [(6, 0, impuesto.ids)]
+        # Como la carga del catálogo (``valores_producto_nuevo``): lo agotado no se pide en la web y la categoría
+        # interna lleva su categoría de la tienda. Con el ITBMS de venta de la empresa, si lo hay; si el negocio no
+        # cobra ITBMS (Baby Caleb), ninguno.
+        valores = {'name': nombre, 'type': 'consu', 'is_storable': True, 'allow_out_of_stock_order': False,
+                   'list_price': precio, 'is_published': False}
+        impuesto = self.env['account.tax'] if sin_itbms(self.env) else self._b_itbms_venta()
+        valores['taxes_id'] = [(6, 0, impuesto.ids)]
         if categoria:
-            valores['categ_id'] = self._b_categoria(categoria).id
+            interna = self._b_categoria(categoria)
+            valores['categ_id'] = interna.id
+            if web := self._b_categoria_web(interna):
+                valores['public_categ_ids'] = [(6, 0, web.ids)]
         if codigo:
             valores['default_code'] = codigo.strip()
         if medidas:
             valores['dcasa_medidas'] = medidas.strip()
         plantilla = self.env['product.template'].create(valores)
         return {'mensaje': f'Producto «{plantilla.name}» creado (sin publicar en la web).',
+                'itbms': self._b_como_va_el_itbms(plantilla),
                 **self._b_ficha_producto(plantilla)}
 
     @herramienta(
@@ -322,6 +362,196 @@ class BrianHerramientasCatalogo(models.AbstractModel):
             raise BrianError(f'El código «{valor}» ya es de otro producto.')
         plantilla[CAMPOS_EDITABLES[campo]] = valor or False
         return {'mensaje': f'Actualicé {campo} de «{plantilla.display_name}».', **self._b_ficha_producto(plantilla)}
+
+    # ------------------------------------------------------------------
+    # Tallas (pedido del dueño de Baby Caleb, 2026-12-17): como las tiene el catálogo, cada talla con su precio
+    # exacto, su caja y su código (dcasa_catalogo/catalogo.py, ``_crear_producto``)
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _b_atributo_talla(self):
+        """El atributo «Talla» del catálogo (crea variantes, en botones); si no existe, se crea como en la carga."""
+        Atributo = self.env['product.attribute'].sudo()
+        return Atributo.search([('name', '=', ATRIBUTO_TALLA), ('create_variant', '=', 'always')], limit=1) or \
+            Atributo.create({'name': ATRIBUTO_TALLA, 'create_variant': 'always', 'display_type': 'radio'})
+
+    @api.model
+    def _b_valor_de_talla(self, atributo, talla):
+        """``(valor, nuevo)``: el valor de esa talla (sin mirar mayúsculas; uno archivado se vuelve a usar) o uno nuevo
+        AL FINAL de la lista: la tienda muestra las tallas en el orden de la lista (RN, P, S…) y una nueva no va
+        delante."""
+        valores = atributo.with_context(active_test=False).value_ids
+        valor = valores.filtered(lambda v: v.name.strip().lower() == talla.lower())[:1]
+        if valor:
+            if not valor.active:
+                valor.active = True
+            return valor, False
+        orden = max(valores.mapped('sequence') or [0]) + 1
+        return self.env['product.attribute.value'].sudo().create(
+            {'name': talla, 'attribute_id': atributo.id, 'sequence': orden}), True
+
+    @api.model
+    def _b_precios_exactos(self, plantilla, linea, nuevos):
+        """Cada talla con su precio exacto, como la carga del catálogo: ``list_price`` = el más bajo de las tallas y
+        ``price_extra`` = lo que cada una tiene de más. ``nuevos`` = ``{valor de la plantilla: precio}`` que cambian;
+        las demás conservan el suyo (también las archivadas, que guardan su precio por si vuelven)."""
+        ptavs = linea.product_template_value_ids.filtered('ptav_active')
+        precios = {ptav: float_round(plantilla.list_price + ptav.price_extra, precision_digits=2) for ptav in ptavs}
+        precios.update(nuevos)
+        base = min(precios.values())
+        if float_compare(plantilla.list_price, base, precision_digits=2):
+            plantilla.list_price = base
+        for ptav, precio in precios.items():
+            extra = float_round(precio - base, precision_digits=2)
+            if float_compare(ptav.price_extra, extra, precision_digits=2):
+                ptav.price_extra = extra
+
+    @api.model
+    def _b_datos_de_talla(self, talla, precio, caja, codigo):
+        """Lo que llegó, limpio y revisado: ``(talla, precio, caja, codigo)`` (``None`` lo que no se cambia)."""
+        talla = ' '.join(str(talla or '').split())
+        if not talla:
+            raise BrianError('Dime la talla, p. ej. «M» o «XL».')
+        if len(talla) > MAX_TALLA:
+            raise BrianError(f'La talla es el nombre corto del botón (hasta {MAX_TALLA} letras), p. ej. «XL».')
+        if precio is not None:
+            try:
+                precio = float(str(precio).replace('$', '').replace(',', '').strip())
+            except ValueError as error:
+                raise BrianError(f'«{precio}» no es un precio. Escríbelo como 49.99.') from error
+            if precio < 0:
+                raise BrianError('El precio no puede ser negativo.')
+            precio = float_round(precio, precision_digits=2)
+        caja = ' '.join(str(caja or '').split()) or None
+        if caja and len(caja) > MAX_CAJA:
+            raise BrianError(f'Lo que trae la caja va en una línea de hasta {MAX_CAJA} letras.')
+        codigo = str(codigo or '').strip() or None
+        if precio is None and caja is None and codigo is None:
+            raise BrianError('Dime qué poner de esa talla: el precio, lo que trae la caja o el código.')
+        return talla, precio, caja, codigo
+
+    @api.model
+    def _b_linea_de_talla(self, plantilla):
+        """``(línea, atributo)`` de las tallas del producto (la línea vacía si aún no tiene). Un producto con otras
+        opciones (Tamaño, Color) no se toca desde aquí: sus combinaciones se ven mejor en su ficha."""
+        lineas = plantilla.sudo().attribute_line_ids
+        otras = lineas.filtered(lambda ln: ln.attribute_id.name.strip().lower() != ATRIBUTO_TALLA.lower())
+        if otras:
+            nombres = ', '.join(otras.attribute_id.mapped('name'))
+            raise BrianError(f'«{plantilla.display_name}» tiene otras opciones ({nombres}): sus tallas se cambian '
+                             'desde la ficha del producto, en Atributos y variantes.')
+        linea = lineas[:1]
+        atributo = linea.attribute_id or self._b_atributo_talla()
+        if atributo.create_variant != 'always':
+            raise BrianError(f'El atributo «{atributo.name}» de este producto no crea variantes: cámbialo desde la '
+                             'ficha.')
+        return linea, atributo
+
+    @api.model
+    def _b_variante_de_talla(self, plantilla, valor):
+        return plantilla.with_context(active_test=False).product_variant_ids.filtered(
+            lambda v: v.product_template_attribute_value_ids.product_attribute_value_id == valor)[:1]
+
+    @api.model
+    def _b_agregar_talla(self, plantilla, linea, atributo, valor, avisos):
+        """Pone el valor en la línea (o crea la línea) y devuelve ``(línea, variante nueva)``. Las variantes que estaban
+        archivadas y Odoo despertó al regenerar (``_create_variant_ids``) se vuelven a archivar."""
+        todas = plantilla.with_context(active_test=False).product_variant_ids
+        archivadas = todas.filtered(lambda v: not v.active)
+        if linea:
+            linea.write({'value_ids': [(4, valor.id)]})
+        else:
+            plantilla.sudo().write({'attribute_line_ids': [(0, 0, {
+                'attribute_id': atributo.id, 'value_ids': [(6, 0, valor.ids)]})]})
+            linea = plantilla.sudo().attribute_line_ids[:1]
+            if len(todas) == 1:
+                avisos.append('El producto no tenía tallas: su única presentación (con sus existencias) pasó a ser la '
+                              f'talla «{valor.name}».')
+        despertadas = archivadas.exists().filtered('active')
+        if despertadas:
+            despertadas.write({'active': False})
+        variante = self._b_variante_de_talla(plantilla, valor)
+        if not variante:
+            raise BrianError(f'No se pudo crear la talla «{valor.name}». Revísala desde la ficha del producto.')
+        return linea, variante
+
+    @herramienta(
+        nombre='poner_talla_producto',
+        descripcion='Agrega una talla a un producto o cambia la que ya tiene: su precio, lo que trae la caja y su '
+                    'código. Cada talla queda con su precio exacto, como el resto del catálogo.',
+        parametros={
+            'producto': {'type': 'string',
+                         'description': 'Nombre o código del producto, p. ej. «Pañales Nateen» o «NAT-M».'},
+            'talla': {'type': 'string', 'description': 'La talla, p. ej. «RN», «M» o «XXL».'},
+            'precio': {'type': 'number',
+                       'description': 'Precio de venta de esa talla, p. ej. 50 (si el negocio cobra ITBMS, sin él). '
+                                      'Obligatorio si la talla es nueva.'},
+            'caja': {'type': 'string',
+                     'description': 'Lo que trae la caja de esa talla, p. ej. «Pañal Nateen Talla M — caja de 144 '
+                                    '(8–19 lbs)».'},
+            'codigo': {'type': 'string',
+                       'description': 'Código de esa talla, p. ej. «NAT-M». Obligatorio si la talla es nueva.'},
+        },
+        requeridos=['producto', 'talla'],
+        nivel='construccion', categoria='catalogo', grupos=GERENTE_VENTAS,
+        ejemplos=['agrega la talla XL a Pañales Nateen a $55, caja de 144, código NAT-XL',
+                  'la talla M de Velvee ahora cuesta $36 → talla=M, precio=36'],
+    )
+    def _h_poner_talla_producto(self, producto, talla, precio=None, caja=None, codigo=None):
+        """La talla queda como las del catálogo (``catalogo._crear_producto``): un valor del atributo «Talla» en la
+        línea del producto, su variante con su ``default_code`` y su ``dcasa_presentacion``, y el precio exacto
+        repartido entre ``list_price`` y ``price_extra``. El producto y sus variantes se escriben como quien pide; el
+        atributo, sus valores, su línea y sus extras, con sudo (Odoo los deja solo a «Productos: Crear») después de
+        comprobar que puede editar el producto.
+
+        Al agregar un valor, Odoo vuelve a activar las variantes archivadas de esa línea: las que estaban archivadas
+        antes (p. ej. la Nateen L) se vuelven a archivar. La primera talla de un producto sin tallas es su única
+        variante de siempre (con sus existencias): Odoo le pone el valor, no crea otra."""
+        plantilla = self._b_plantilla(producto)
+        plantilla.check_access('write')
+        talla, precio, caja, codigo = self._b_datos_de_talla(talla, precio, caja, codigo)
+        linea, atributo = self._b_linea_de_talla(plantilla)
+        valor, valor_nuevo = self._b_valor_de_talla(atributo, talla)
+        variante = self._b_variante_de_talla(plantilla, valor) if valor in linea.value_ids else \
+            self.env['product.product']
+        nueva = not variante
+        if nueva and (precio is None or not codigo):
+            raise BrianError(f'La talla «{valor.name}» es nueva en «{plantilla.display_name}»: dime su precio y su '
+                             'código (y, si puedes, lo que trae la caja).')
+        # La única variante de un producto sin tallas pasa a ser esta talla: su código no cuenta como repetido.
+        propias = variante or (plantilla.with_context(active_test=False).product_variant_ids if not linea else variante)
+        if codigo and self.env['product.product'].with_context(active_test=False).search_count(
+                [('default_code', '=ilike', codigo), ('id', 'not in', propias.ids)]):
+            raise BrianError(f'El código «{codigo}» ya es de otro producto o de otra talla. Elige otro.')
+
+        avisos = []
+        if valor_nuevo:
+            avisos.append(f'La talla «{valor.name}» no estaba en la lista de tallas: la agregué al final.')
+        if nueva:
+            linea, variante = self._b_agregar_talla(plantilla, linea, atributo, valor, avisos)
+        variante = self.env['product.product'].with_context(active_test=False).browse(variante.id)
+        if precio is not None:
+            ptav = linea.product_template_value_ids.filtered(lambda p: p.product_attribute_value_id == valor)
+            self._b_precios_exactos(plantilla, linea, {ptav: precio})
+        cambios = {'default_code': codigo, 'dcasa_presentacion': caja}
+        variante.write({campo: valor_ for campo, valor_ in cambios.items() if valor_})
+        if precio is not None and float_compare(variante.lst_price, precio, precision_digits=2):
+            raise BrianError(f'La talla «{valor.name}» quedó a {c.moneda(variante.lst_price)} y no a '
+                             f'{c.moneda(precio)}. Revísala desde la ficha del producto.')
+        if nueva and not caja:
+            avisos.append('Falta lo que trae su caja: el asistente no lo inventa. Pásamelo cuando lo tengas.')
+        if not variante.active:
+            avisos.append(f'La talla «{valor.name}» está archivada: no sale en la tienda ni la ve el asistente. Se '
+                          'reactiva en Inventario › Productos › Variantes (filtro Archivado).')
+        return {
+            'mensaje': f'Talla «{valor.name}» de «{plantilla.display_name}» {"agregada" if nueva else "actualizada"}.',
+            'talla': {'talla': valor.name, 'codigo': variante.default_code or '',
+                      'precio': c.moneda(variante.lst_price), 'caja': variante.dcasa_presentacion or '',
+                      'archivada': not variante.active},
+            'itbms': self._b_como_va_el_itbms(plantilla),
+            **({'avisos': avisos} if avisos else {}),
+            **self._b_ficha_producto(plantilla),
+        }
 
     @herramienta(
         nombre='poner_precio_por_par',

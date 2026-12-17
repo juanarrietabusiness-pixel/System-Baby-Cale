@@ -255,7 +255,7 @@ describe("lo que no aparece en la herramienta, no se inventa", () => {
 });
 
 describe("el modelo recibe las herramientas de Odoo tal cual", () => {
-  it("las de Odoo (también las dos de envíos) más enviar_foto_producto, con su esquema", async () => {
+  it("las de Odoo (también las dos de envíos) más enviar_foto_producto y enviar_video_producto, con su esquema", async () => {
     const m = crearMundo();
     const g = m.guion([{ texto: "Hola." }]);
     await m.conversar("hola");
@@ -271,6 +271,7 @@ describe("el modelo recibe las herramientas de Odoo tal cual", () => {
         "cotizar_envio",
         "crear_oportunidad",
         "enviar_foto_producto",
+        "enviar_video_producto",
         "horario_y_tienda",
         "listar_categorias",
         "pasar_a_vendedora",

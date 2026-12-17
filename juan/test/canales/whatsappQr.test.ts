@@ -190,6 +190,34 @@ describe("enviar por el puente", () => {
     expect(JSON.stringify(peticiones[0])).not.toContain(WA_TOKEN);
   });
 
+  it("el video de un producto (2026-12-17) va al puente como medio «video» con su tipo y su pie", async () => {
+    const { env, peticiones } = puenteFalso();
+    expect(adaptador.capacidades("whatsapp_qr", env).videos).toBe(true);
+    const video = { tipo: "video" as const, url: "https://babycaleb.com/web/content/product.template/1/dcasa_video/video.mp4?unique=ab", nombre: "Pañal", pie: "Pañal", mime: "video/mp4" };
+    await adaptador.enviar("whatsapp_qr", { para: "50760261919", burbujas: ["Ahí va"], medios: [video] }, env);
+    expect(peticiones).toHaveLength(1);
+    expect(peticiones[0].cuerpo.medios).toEqual([{ tipo: "video", url: video.url, nombre: "Pañal", mime: "video/mp4", pie: "Pañal" }]);
+  });
+
+  it("un puente de antes del video lo rechaza entero sin mandar nada: sale igual, con el video como su enlace en una burbuja", async () => {
+    const { env, peticiones } = puenteFalso((p) =>
+      p.cuerpo.medios?.some((m: { tipo: string }) => m.tipo === "video")
+        ? Response.json({ error: "medios[1]: el tipo de medio debe ser «imagen» o «documento»." }, { status: 400 })
+        : Response.json({ ok: true, ids: ["A", "B", "C"], enviados: { chunks: 2, medios: 1 } }),
+    );
+    const foto = { tipo: "imagen" as const, url: "https://babycaleb.com/foto.jpg" };
+    const video = { tipo: "video" as const, url: "https://babycaleb.com/video.mp4", nombre: "Pañal", mime: "video/mp4" };
+    const r = await adaptador.enviar("whatsapp_qr", { para: "50760261919", burbujas: ["Ahí va"], medios: [foto, video] }, env);
+    expect(peticiones).toHaveLength(2);
+    expect(peticiones[1].cuerpo.chunks).toEqual(["Ahí va", "Pañal: https://babycaleb.com/video.mp4"]);
+    expect(peticiones[1].cuerpo.medios).toEqual([{ tipo: "imagen", url: foto.url }]);
+    expect(r.ids).toEqual(["A", "B", "C"]);
+    // Cualquier otro 400 (o uno sin video) sigue siendo un error.
+    const otro = puenteFalso(() => Response.json({ error: "chunks: vacío." }, { status: 400 }));
+    await expect(adaptador.enviar("whatsapp_qr", { para: "50760261919", burbujas: ["x"], medios: [video] }, otro.env)).rejects.toThrow(/400/);
+    expect(otro.peticiones).toHaveLength(1);
+  });
+
   it("devuelve los ids reales que dio el puente (Odoo cruza el mensaje con WhatsApp)", async () => {
     const { env } = puenteFalso(() => Response.json({ ok: true, id_mensaje: "3EB0B2", ids: ["3EB0B1", "3EB0B2"], enviados: { chunks: 2, medios: 0 } }));
     const r = await adaptador.enviar("whatsapp_qr", { para: "50760261919", burbujas: ["Uno", "Dos"], medios: [] }, env);

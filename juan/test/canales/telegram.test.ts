@@ -183,6 +183,36 @@ describe("enviar por Telegram", () => {
     expect(f.llamadas[1].cuerpo).toMatchObject({ document: "https://odoo.example/cot.pdf", caption: "Tu cotización" });
   });
 
+  describe("el video de un producto (2026-12-17)", () => {
+    const VIDEO = { tipo: "video" as const, url: "https://dcasapty.com/web/content/product.template/1/dcasa_video/video.mp4?unique=ab", nombre: "Cama Queen Milán", pie: "Cama Queen Milán", mime: "video/mp4" };
+
+    it("sale con sendVideo por su dirección, con el pie; el canal dice que sabe mandar videos", async () => {
+      const f = telegramFalso();
+      const { adaptador } = tg(f);
+      expect(adaptador.capacidades("telegram", env).videos).toBe(true);
+      const r = await adaptador.enviar("telegram", { para: "555", burbujas: [], medios: [VIDEO] }, env);
+      expect(f.llamadas.map((l) => l.url.split("/").pop())).toEqual(["sendVideo"]);
+      expect(f.llamadas[0].cuerpo).toEqual({ chat_id: "555", video: VIDEO.url, supports_streaming: true, caption: "Cama Queen Milán" });
+      expect(r.ids).toHaveLength(1);
+    });
+
+    it("si Telegram responde 400 (no pudo bajarlo o no lo acepta), sale su enlace en un texto", async () => {
+      const f = telegramFalso({ sendVideo: Response.json({ ok: false, description: "Bad Request: failed to get HTTP URL content" }, { status: 400 }) });
+      const { adaptador } = tg(f);
+      const r = await adaptador.enviar("telegram", { para: "555", burbujas: [], medios: [VIDEO] }, env);
+      expect(f.llamadas.map((l) => l.url.split("/").pop())).toEqual(["sendVideo", "sendMessage"]);
+      expect(f.llamadas[1].cuerpo).toEqual({ chat_id: "555", text: `Cama Queen Milán: ${VIDEO.url}` });
+      expect(r.ids).toHaveLength(1);
+    });
+
+    it("un 429 no se maquilla", async () => {
+      const f = telegramFalso({ sendVideo: Response.json({ ok: false, description: "Too Many Requests: retry after 5" }, { status: 429 }) });
+      const { adaptador } = tg(f);
+      await expect(adaptador.enviar("telegram", { para: "555", burbujas: [], medios: [VIDEO] }, env)).rejects.toThrow(/429/);
+      expect(f.llamadas.map((l) => l.url.split("/").pop())).toEqual(["sendVideo"]);
+    });
+  });
+
   describe("una foto que Telegram no acepta como foto", () => {
     const rechazoDeFoto = (descripcion: string, status = 400) => ({ sendPhoto: Response.json({ ok: false, description: descripcion }, { status }) });
 

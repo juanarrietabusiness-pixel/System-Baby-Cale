@@ -224,7 +224,7 @@ describe("qué puede y qué no puede hacer el borrador", () => {
     await m.pedir();
     const herramientas = ((m.guion.doGenerateCalls[0] as any).tools as { name: string }[]).map((t) => t.name).sort();
     expect(herramientas).toEqual([...HERRAMIENTAS_PERMITIDAS].sort());
-    for (const prohibida of ["crear_oportunidad", "anotar_conversacion", "pasar_a_vendedora", "registrar_pregunta_sin_respuesta", "etiquetar_conversacion", "saldo_puntos", "enviar_foto_producto"]) {
+    for (const prohibida of ["crear_oportunidad", "anotar_conversacion", "pasar_a_vendedora", "registrar_pregunta_sin_respuesta", "etiquetar_conversacion", "saldo_puntos", "enviar_foto_producto", "enviar_video_producto"]) {
       expect(herramientas).not.toContain(prohibida);
     }
   });

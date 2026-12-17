@@ -137,6 +137,14 @@ describe("enviarSecuencia: imágenes y documentos", () => {
     }
   });
 
+  it("el video de un producto (2026-12-17) → { video, mimetype, caption }: se reproduce en el chat, no es un archivo", async () => {
+    const VIDEO = { tipo: "video" as const, bytes: Uint8Array.from([0, 0, 0, 0x18]), mime: "video/mp4", nombre: "Pañal.mp4", pie: "Pañal Nateen", restoPie: [] };
+    const { sock, correr } = montar({ burbujas: [], medios: [VIDEO] });
+    const r = await correr();
+    expect(r).toMatchObject({ ok: true, enviados: { chunks: 0, medios: 1 } });
+    expect(sock.enviados.map((e) => e.args[1])).toEqual([{ video: VIDEO.bytes, mimetype: "video/mp4", caption: "Pañal Nateen" }]);
+  });
+
   it("sin pie, sin caption", async () => {
     const { sock, correr } = montar({ burbujas: [], medios: [{ ...IMAGEN, pie: undefined }] });
     await correr();

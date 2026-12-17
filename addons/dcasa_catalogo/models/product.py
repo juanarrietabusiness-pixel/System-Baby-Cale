@@ -50,6 +50,15 @@ class ProductTemplate(models.Model):
         string='Existencias por variante', compute='_compute_dcasa_existencias_variantes',
         help='Una fila por variante (talla, medida o color) de los productos que controlan inventario y tienen más de '
              'una: nombre de la variante, código, precio y unidades en existencia (las mismas que suma «Stock»).')
+    # El video del producto (pedido del dueño de Baby Caleb, 2026-12-17): un MP4 corto (hasta 16 MB, el tope de
+    # WhatsApp) que Caleb manda por el chat cuando la clienta pide verlo de verdad. Lo pone Brian por el MCP desde un
+    # enlace https (``poner_video_producto``, dcasa_conversaciones). Vive en un adjunto (R2 con dcasa_adjuntos_r2) y
+    # Odoo lo sirve en ``/web/content/product.template/<id>/dcasa_video`` SOLO si el producto está publicado (website:
+    # ``_can_return_content``). Sin ``groups`` a propósito: con grupos, la tienda no lo serviría a nadie de afuera.
+    dcasa_video = fields.Binary(
+        string='Video del producto', attachment=True, copy=False,
+        help='Video MP4 corto del producto (hasta 16 MB). El asistente lo manda por el chat cuando la clienta pide '
+             'verlo; solo sale si el producto está publicado en la web. Se pone y se quita con Brian.')
 
     @api.depends('is_storable', 'product_variant_ids.active', 'product_variant_ids.stock_quant_ids.quantity',
                  'product_variant_ids.stock_quant_ids.location_id.usage')
@@ -78,6 +87,24 @@ class ProductTemplate(models.Model):
         for plantilla in self:
             if len(plantilla.product_variant_ids) == 1:
                 plantilla.product_variant_ids.dcasa_presentacion = plantilla.dcasa_presentacion
+
+    def _dcasa_video_adjunto(self):
+        """El adjunto del video (``dcasa_video``) o un conjunto vacío. Con sudo: los adjuntos de un campo los guarda
+        Odoo así, y aquí solo se mira si existe (quien lo lee de verdad pasa por ``/web/content`` y sus permisos)."""
+        self.ensure_one()
+        return self.env['ir.attachment'].sudo().search([
+            ('res_model', '=', 'product.template'), ('res_id', '=', self.id), ('res_field', '=', 'dcasa_video')],
+            limit=1)
+
+    def _dcasa_video_url(self, base=''):
+        """La dirección del video para quien lo manda (Caleb) o ``None`` si no tiene. Lleva la versión del archivo
+        (``unique``): al cambiar el video cambia la dirección, y Meta o el teléfono no se quedan con el de antes. Solo
+        abre si el producto está publicado (ver ``dcasa_video``)."""
+        adjunto = self._dcasa_video_adjunto()
+        if not adjunto:
+            return None
+        version = (adjunto.checksum or str(adjunto.id))[:16]
+        return f'{base}/web/content/product.template/{self.id}/dcasa_video/video.mp4?unique={version}'
 
     def _dcasa_presentaciones(self):
         """``[(variante, texto)]`` de las variantes activas que tienen su presentación (para la ficha de la tienda).

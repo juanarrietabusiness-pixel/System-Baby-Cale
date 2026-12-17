@@ -166,6 +166,8 @@ export const RECONEXION_RAPIDA_MS = 1000;
 export const AZAR_DE_ESPERA = 0.2;
 /** Cuánto puede tardar en salir UN mensaje (texto / archivo) antes de dar la conexión por enferma. */
 export const PLAZOS_DE_ENVIO = Object.freeze({ textoMs: 45_000, medioMs: 120_000, adornoMs: 10_000 });
+/** Lo que puede tardar en bajar el video de un producto (hasta 16 MB) antes de mandarlo (2026-12-17). */
+export const TIMEOUT_DESCARGA_VIDEO_MS = 45_000;
 /** Tope para cerrar la sesión en WhatsApp al desvincular: si no contesta, la sesión se borra igual. */
 export const LOGOUT_PLAZO_MS = 5000;
 /** Tope para pedir la foto de perfil (un adorno: pasado esto, «sin foto»). */
@@ -1421,6 +1423,8 @@ export function crearNucleo(deps) {
             maxBytes: LIMITE_SALIENTE[m.tipo],
             hostsPermitidos,
             mimeDeclarado: m.mime,
+            // Un video de hasta 16 MB necesita más que los 20 s de una foto o un PDF.
+            ...(m.tipo === "video" ? { timeoutMs: TIMEOUT_DESCARGA_VIDEO_MS } : {}),
           });
           if (!r.ok) {
             return { fallo: { status: r.estado === 422 ? 422 : 502, cuerpo: { error: `medios[${i}]: ${r.motivo}.` } } };
@@ -1429,7 +1433,7 @@ export function crearNucleo(deps) {
             tipo: m.tipo,
             bytes: r.bytes,
             mime: r.mime,
-            nombre: nombreSeguro(m.nombre, r.mime, m.tipo === "imagen" ? "imagen" : "documento"),
+            nombre: nombreSeguro(m.nombre, r.mime, m.tipo === "documento" ? "documento" : m.tipo),
             pie: m.pie,
             restoPie: m.restoPie,
           });

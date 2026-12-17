@@ -585,8 +585,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
      sin total; aviso al momento de las preguntas encendido de fábrica; el producto sin publicar sigue pasando a una
      persona; las fallas técnicas entran a la lista; la auditoría de `buscar_conversaciones` guarda el nombre buscado;
      un saludo puede quedar anotado como pregunta; el contacto con nombre de mueblería; plantillas de Sofía y frases de
-     la calculadora a «usted»; el 7 % de ITBMS de `crear_producto`; si se usa el chat de la web (allí sigue «¿se lo
-     sumo?»).
+     la calculadora a «usted»; si se usa el chat de la web (allí sigue «¿se lo sumo?»). (El 7 % de ITBMS de
+     `crear_producto` ya no va: sigue el interruptor del negocio desde el 2026-12-17, rama `ayudante/productos-videos`.)
    - **Píxel de Meta:** la parte de la política está publicada desde el 2026-12-09 (`a673fe2`); lo que falta lo hace el
      dueño (token como secreto y redespliegue, dominio, número del píxel, evento de prueba, interruptores; ver
      «Estado»). Los otros puntos de programación de [META_EVENTOS.md](META_EVENTOS.md) esperan su «sí».

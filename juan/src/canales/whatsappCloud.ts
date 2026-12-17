@@ -231,7 +231,8 @@ export interface OpcionesWhatsappCloud {
   ahora?: () => number;
 }
 
-const CAPACIDADES: Capacidades = { imagenes: true, documentos: true, ventana24h: true, maxTexto: 3500, pie: true, pedirUbicacion: true };
+// Video (2026-12-17): MP4 de hasta 16 MB, el tope de WhatsApp; Meta lo baja de la dirección como la foto.
+const CAPACIDADES: Capacidades = { imagenes: true, documentos: true, videos: true, ventana24h: true, maxTexto: 3500, pie: true, pedirUbicacion: true };
 
 /** El texto de encima del botón «Enviar ubicación»: Meta deja hasta 1024 letras; este va siempre corto. */
 const MAX_TEXTO_PEDIR_UBICACION = 1024;
@@ -551,10 +552,13 @@ export function crearWhatsappCloud(op: OpcionesWhatsappCloud = {}): AdaptadorCan
           burbujas++;
         }
         for (const m of salida.medios) {
+          const pie = m.pie ? { caption: m.pie.slice(0, 1000) } : {};
           await enviar(
             m.tipo === "imagen"
-              ? { to: salida.para, type: "image", image: { link: m.url, ...(m.pie ? { caption: m.pie.slice(0, 1000) } : {}) } }
-              : { to: salida.para, type: "document", document: { link: m.url, ...(m.nombre ? { filename: m.nombre } : {}), ...(m.pie ? { caption: m.pie.slice(0, 1000) } : {}) } },
+              ? { to: salida.para, type: "image", image: { link: m.url, ...pie } }
+              : m.tipo === "video"
+                ? { to: salida.para, type: "video", video: { link: m.url, ...pie } }
+                : { to: salida.para, type: "document", document: { link: m.url, ...(m.nombre ? { filename: m.nombre } : {}), ...pie } },
           );
           medios++;
         }

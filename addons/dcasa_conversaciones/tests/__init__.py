@@ -92,3 +92,4 @@ from . import test_telegram_envio_aparte
 from . import test_estado_instagram
 from . import test_kits_juan
 from . import test_mensajes_automaticos
+from . import test_medios_producto

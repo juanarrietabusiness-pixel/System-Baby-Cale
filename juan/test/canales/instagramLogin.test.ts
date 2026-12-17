@@ -561,8 +561,8 @@ describe("qué puerta, qué falta y que sin los secretos nuevos todo queda como 
 
   it("capacidades: por esta puerta, PDF sí y texto de 1000 bytes; sin env o sin los secretos, las de siempre", () => {
     const { adaptador } = igFalso();
-    expect(adaptador.capacidades("instagram", envIg)).toEqual({ imagenes: true, documentos: true, ventana24h: true, maxTexto: 1000, maxBytesTexto: 1000 });
-    expect(adaptador.capacidades("instagram", envPagina)).toEqual({ imagenes: true, documentos: false, ventana24h: true, maxTexto: 950 });
+    expect(adaptador.capacidades("instagram", envIg)).toEqual({ imagenes: true, documentos: true, videos: true, ventana24h: true, maxTexto: 1000, maxBytesTexto: 1000 });
+    expect(adaptador.capacidades("instagram", envPagina)).toEqual({ imagenes: true, documentos: false, videos: true, ventana24h: true, maxTexto: 950 });
     expect(adaptador.capacidades("instagram")).toEqual(adaptador.capacidades("instagram", envPagina));
     expect(adaptador.capacidades("messenger", envIg)).toEqual(adaptador.capacidades("messenger"));
   });

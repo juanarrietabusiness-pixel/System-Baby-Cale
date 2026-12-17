@@ -114,8 +114,9 @@ export const PLAZO_POR_INTENTO_MS: Record<ProveedorIa, number> = { anthropic: 45
 export const PLAZO_DEL_TURNO_MS = 100_000;
 /** Con menos de esto por delante no se empieza otro intento: no alcanzaría a contestar. */
 const PLAZO_MINIMO_PARA_INTENTAR_MS = 5_000;
-/** La línea con que un archivo saliente queda en el historial («[Foto enviada: …]», «[Documento enviado: …]»). */
-const etiquetaDeMedio = (m: MedioSaliente) => `[${m.tipo === "documento" ? "Documento enviado" : "Foto enviada"}${m.nombre ? `: ${m.nombre}` : ""}]`;
+/** La línea con que un archivo saliente queda en el historial («[Foto enviada: …]», «[Documento enviado: …]», «[Video enviado: …]»). */
+const etiquetaDeMedio = (m: MedioSaliente) =>
+  `[${m.tipo === "documento" ? "Documento enviado" : m.tipo === "video" ? "Video enviado" : "Foto enviada"}${m.nombre ? `: ${m.nombre}` : ""}]`;
 
 const ESPERA_ENTRE_BURBUJAS_MS = 1000;
 const HISTORIAL_PARA_EL_MODELO = 20;
@@ -298,7 +299,7 @@ export const TOPE_DE_RAFAGA_VECES = 3;
  * oportunidad; el turno rehecho reusa lo que ya contestó Odoo, 2026-12-17). Un turno que escribió otra cosa en Odoo (cotización, envío,
  * pasar a una vendedora…) siempre se envía.
  */
-const NO_CAMBIAN_NADA: ReadonlySet<string> = new Set([...HERRAMIENTAS_DE_LECTURA, "enviar_foto_producto", ...SE_PUEDEN_REPETIR]);
+const NO_CAMBIAN_NADA: ReadonlySet<string> = new Set([...HERRAMIENTAS_DE_LECTURA, "enviar_foto_producto", "enviar_video_producto", ...SE_PUEDEN_REPETIR]);
 /** Lo que se guarda de las escrituras de un turno botado para que el rehecho no las repita en Odoo (tope de tamaño del JSON). */
 const MAX_ESCRITURAS_REHECHAS = 8;
 const MAX_LARGO_ESCRITURAS_REHECHAS = 20_000;
@@ -587,6 +588,8 @@ interface EnVuelo {
   textos: string[];
   imagen: number;
   documento: number;
+  /** El video de un producto (2026-12-17); falta en lo anotado antes. */
+  video?: number;
 }
 const PREFIJO_EN_VUELO = "vuelo:";
 const EN_VUELO_MS = 5 * 60_000;
@@ -969,11 +972,11 @@ export class MotorConversacion {
     if (adjuntos.length === 0) return false;
     const cupos = vuelos.map(({ v }) => ({ ...v }));
     for (const a of adjuntos) {
-      if (a.tipo !== "imagen" && a.tipo !== "documento") return false;
+      if (a.tipo !== "imagen" && a.tipo !== "documento" && a.tipo !== "video") return false;
       const tipo = a.tipo;
-      const con = cupos.find((c) => c[tipo] > 0);
+      const con = cupos.find((c) => (c[tipo] ?? 0) > 0);
       if (!con) return false;
-      con[tipo]--;
+      con[tipo] = (con[tipo] ?? 0) - 1;
     }
     vuelos.forEach(({ k }, i) => this.kv.poner(k, JSON.stringify(cupos[i])));
     return true;
@@ -987,9 +990,10 @@ export class MotorConversacion {
       hasta: ahora + EN_VUELO_MS,
       // Un documento que el canal no logra mandar como archivo sale como su enlace en un texto aparte (Instagram por inicio de sesión
       // de Instagram): su eco también es nuestro, no de una vendedora.
-      textos: [...burbujas, ...medios.filter((m) => m.tipo === "documento").map(enlaceDeMedio)].map(normalizarEco).filter(Boolean),
+      textos: [...burbujas, ...medios.filter((m) => m.tipo !== "imagen").map(enlaceDeMedio)].map(normalizarEco).filter(Boolean),
       imagen: medios.filter((m) => m.tipo === "imagen").length,
       documento: medios.filter((m) => m.tipo === "documento").length,
+      video: medios.filter((m) => m.tipo === "video").length,
     };
     this.kv.poner(clave, JSON.stringify(v));
     return clave;
@@ -2454,7 +2458,7 @@ export class MotorConversacion {
     }
     const delConocimiento = cifrasDelConocimiento(cfg.conocimiento_fijo ?? []);
     const tallasDelCliente = [...new Set(this.mensajes.textosDelCliente(8).flatMap((t) => clavesNombradas(t)))];
-    const nombresDeHerramientas = [...defs.map((d) => d.nombre), "enviar_foto_producto"];
+    const nombresDeHerramientas = [...defs.map((d) => d.nombre), "enviar_foto_producto", "enviar_video_producto"];
     const promptDeFugas = promptParaFugas(cfg);
     // Se arma de nuevo en cada revisión: el segundo intento pudo consultar herramientas que el primero no.
     const contextoDeRevision = (): ContextoRevision => {
@@ -2818,7 +2822,7 @@ export class MotorConversacion {
     // Lo que el canal no puede llevar como archivo, sale como enlace en el texto.
     const enlaces: string[] = [];
     const medios = o.medios.filter((m) => {
-      const soporta = m.tipo === "imagen" ? cap.imagenes : cap.documentos;
+      const soporta = m.tipo === "imagen" ? cap.imagenes : m.tipo === "video" ? cap.videos === true : cap.documentos;
       if (!soporta) enlaces.push(enlaceDeMedio(m));
       return soporta;
     });
