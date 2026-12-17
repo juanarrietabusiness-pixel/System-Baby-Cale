@@ -29,6 +29,7 @@ import {
   type Saliente,
   type SaludCanal,
   EnvioParcialError,
+  enlaceDeMedio,
   MAX_FOTO_DE_PERFIL_BYTES,
   sinNegritas,
 } from "./tipos";
@@ -135,6 +136,21 @@ export function crearTelegram(op: OpcionesTelegram = {}): AdaptadorCanal {
     return j.result ?? {};
   }
 
+  /**
+   * El video de un producto (2026-12-17): Telegram lo baja él mismo de la dirección (hasta 20 MB). Si responde «400» (no pudo abrirla
+   * o no lo acepta como video), sale su enlace en un texto: la clienta lo ve igual. Un 429 o un corte de red no se maquillan.
+   */
+  async function enviarVideo(token: string, chat: string, m: MedioSaliente, pie: Record<string, unknown>): Promise<{ message_id?: number }> {
+    try {
+      return await llamar(token, "sendVideo", { chat_id: chat, video: m.url, supports_streaming: true, ...pie });
+    } catch (e) {
+      if (!/ 400: /.test(e instanceof Error ? e.message : String(e))) throw e;
+      // El texto lleva el nombre con el enlace: el pie no hace falta (la cita, si iba, sí).
+      const cita = Object.fromEntries(Object.entries(pie).filter(([k]) => k !== "caption"));
+      return llamar(token, "sendMessage", { chat_id: chat, text: sinNegritas(enlaceDeMedio(m)), ...cita });
+    }
+  }
+
   function descargable(token: string, a: TgArchivo, tipo: AdjuntoEntrante["tipo"], nombre?: string): AdjuntoEntrante {
     return {
       tipo,
@@ -157,7 +173,7 @@ export function crearTelegram(op: OpcionesTelegram = {}): AdaptadorCanal {
     ruta: "/webhooks/telegram",
 
     capacidades(): Capacidades {
-      return { imagenes: true, documentos: true, ventana24h: false, maxTexto: MAX_TEXTO, pie: true };
+      return { imagenes: true, documentos: true, videos: true, ventana24h: false, maxTexto: MAX_TEXTO, pie: true };
     },
 
     faltantes(env: Env): string[] {
@@ -267,6 +283,12 @@ export function crearTelegram(op: OpcionesTelegram = {}): AdaptadorCanal {
           const esFoto = m.tipo === "imagen";
           const pie = { ...(m.pie ? { caption: sinNegritas(m.pie).slice(0, 1000) } : {}), ...usarCita() };
           let r: { message_id?: number };
+          if (m.tipo === "video") {
+            r = await enviarVideo(token, chat, m, pie);
+            medios++;
+            if (r.message_id !== undefined) ids.push(`tg:${chat}:${r.message_id}`);
+            continue;
+          }
           try {
             r = await llamar(token, esFoto ? "sendPhoto" : "sendDocument", { chat_id: chat, [esFoto ? "photo" : "document"]: m.url, ...pie });
           } catch (e) {

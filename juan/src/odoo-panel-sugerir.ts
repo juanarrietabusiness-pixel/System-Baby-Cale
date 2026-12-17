@@ -352,8 +352,9 @@ export async function sugerir(p: PeticionSugerir, d: DepsSugerir): Promise<{ sta
     sitio: d.sitio,
     fotoPrevia: () => undefined,
   });
-  // Nunca fotos desde un borrador: solo la vendedora manda archivos.
+  // Nunca fotos ni videos desde un borrador: solo la vendedora manda archivos.
   delete herramientas.enviar_foto_producto;
+  delete herramientas.enviar_video_producto;
 
   const sistemaDinamico = contextoDelChat(cfg, { canal: p.canal, nombreCliente: nombreSeguro(p.nombre), ahora, presentacionEnviada: true });
   const mensajes: ModelMessage[] = [{ role: "user", content: transcripcion(p) }];

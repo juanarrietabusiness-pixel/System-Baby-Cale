@@ -78,7 +78,7 @@ describe("una pregunta en un comentario: corto en público y lo demás por priva
     expect(prompt).toContain("dejó este comentario en una publicación de Instagram de la tienda que dice «Sofá Roma de 3 puestos, tela gris. Pregunta por el tuyo.»");
     expect(prompt).toContain("MENSAJE PRIVADO");
     expect(herramientasDe(m, 1)).toContain("buscar_productos");
-    for (const nombre of ["enviar_foto_producto", "cotizar", "agregar_envio"]) expect(herramientasDe(m, 1)).not.toContain(nombre);
+    for (const nombre of ["enviar_foto_producto", "enviar_video_producto", "cotizar", "agregar_envio"]) expect(herramientasDe(m, 1)).not.toContain(nombre);
   });
 
   it("Facebook: la respuesta pública tampoco lleva el nombre (lo que ve todo el mundo no lleva nada que escriba quien comenta)", async () => {

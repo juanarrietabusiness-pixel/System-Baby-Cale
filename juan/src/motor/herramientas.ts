@@ -1,12 +1,14 @@
 // Las herramientas del modelo = las de Odoo (docs/JUAN.md): el Worker pide la lista
 // (`GET /herramientas`), se la pasa al modelo tal cual y ejecuta con `POST /herramienta`.
-// Además, una local: `enviar_foto_producto(codigo)`.
+// Además, dos locales: `enviar_foto_producto(codigo)` y `enviar_video_producto(codigo)`.
 //
 // Todo lo que vuelve de Odoo pasa por `procesarResultado` antes de llegar al modelo:
 //   · se quita cualquier número de existencias (el modelo solo conoce la etiqueta);
 //   · se agrega `precio_texto` («$499.00 + ITBMS») para que copie el precio ya correcto;
 //   · se anotan los precios y cifras conocidas (la guardia de salida las usa para rechazar inventos);
 //   · se recuerdan las fotos que devolvió `ver_producto`, que son las únicas que `enviar_foto_producto` puede enviar;
+//   · igual el `video` de un producto (2026-12-17, solo si tiene: `dcasa_video` en Odoo): su enlace se queda en el registro para
+//     `enviar_video_producto` y el modelo solo recibe `tiene_video: true` (no lo pega en el chat ni lo inventa);
 //   · de cualquier herramienta (`cotizar_envio`, `agregar_envio`, `envio_por_agencia`, `cotizar` y las de pago, que suman solas el envío ya
 //     elegido: 2026-12-08) se toma su `respaldo_envio` (cada lugar con sus cifras y su papel, y el total de la cotización si se sumó el
 //     envío): solo eso deja decir el costo del envío en este turno. El modelo no lo ve.
@@ -53,6 +55,8 @@ export class RegistroDelTurno {
   readonly fotos = new Map<string, { url: string; nombre?: string }>();
   /** Las otras fotos (la galería) de cada producto que devolvió `ver_producto` en este turno: de ahí salen las «más fotos». */
   readonly galerias = new Map<string, { url: string; nombre?: string }[]>();
+  /** El video (MP4) de cada producto que lo trae en este turno (`video` de Odoo): lo único que `enviar_video_producto` puede mandar. */
+  readonly videos = new Map<string, { url: string; nombre?: string }>();
   readonly medios: MedioSaliente[] = [];
   readonly llamadas: { nombre: string; ok: boolean }[] = [];
   pasoAVendedora = false;
@@ -437,14 +441,16 @@ export function procesarResultado(
   // Un producto sin ITBMS (`mas_itbms: false`): sus precios (también los de sus tallas) son cifras conocidas, pero no se
   // marcan para «+ ITBMS».
   const sinItbms = sinItbmsHeredado || valor.mas_itbms === false;
+  const codigo = aTexto(valor.codigo).trim();
   for (const [k, v] of Object.entries(valor)) {
     // El modelo nunca ve un número de existencias, aunque Odoo lo mande por error.
     if (CLAVES_DE_EXISTENCIAS.test(k) && (typeof v === "number" || (typeof v === "string" && /^\s*\d+([.,]\d+)?\s*$/.test(v)))) continue;
+    // El enlace del video de un producto no le llega al modelo (abajo queda `tiene_video`).
+    if (k === "video" && codigo && typeof v === "string") continue;
     salida[k] = procesarResultado(v, reg, sitio, k, (enPrecio || CLAVES_DE_PRECIO.test(k)) && !sinItbms, sinItbms);
   }
 
   // Un producto: código + foto. Es lo único que `enviar_foto_producto` puede mandar.
-  const codigo = aTexto(valor.codigo).trim();
   if (codigo) {
     let url: string | null = null;
     for (const c of CLAVES_DE_FOTO) {
@@ -470,6 +476,12 @@ export function procesarResultado(
         if (u && !otras.some((o) => o.url === u)) otras.push({ url: u, nombre });
       }
       if (otras.length > 0) reg.galerias.set(codigo.toUpperCase(), otras);
+    }
+    // Su video (2026-12-17): Odoo lo da solo si el producto lo tiene y está publicado. El enlace, al registro; al modelo, que hay.
+    const video = typeof valor.video === "string" ? resolverUrl(valor.video, sitio) : null;
+    if (video) {
+      reg.videos.set(codigo.toUpperCase(), { url: video, nombre: aTexto(valor.nombre) || undefined });
+      salida.tiene_video = true;
     }
   }
 
@@ -549,13 +561,13 @@ export interface OpcionesHerramientas {
   textoDespuesDeCotizar?: () => string;
   /**
    * La respuesta no puede llevar archivos (la respuesta privada a un comentario: Meta deja UN mensaje de texto): no se ofrecen las
-   * herramientas que mandan una foto o un PDF (`enviar_foto_producto`, `cotizar`, `agregar_envio`).
+   * herramientas que mandan una foto, un video o un PDF (`enviar_foto_producto`, `enviar_video_producto`, `cotizar`, `agregar_envio`).
    */
   sinArchivos?: boolean;
 }
 
-/** Las herramientas cuya respuesta sale con un archivo (foto o PDF): no se ofrecen cuando la respuesta solo puede ser texto. */
-export const HERRAMIENTAS_CON_ARCHIVO: ReadonlySet<string> = new Set(["enviar_foto_producto", "cotizar", "agregar_envio"]);
+/** Las herramientas cuya respuesta sale con un archivo (foto, video o PDF): no se ofrecen cuando la respuesta solo puede ser texto. */
+export const HERRAMIENTAS_CON_ARCHIVO: ReadonlySet<string> = new Set(["enviar_foto_producto", "enviar_video_producto", "cotizar", "agregar_envio"]);
 
 /**
  * Un turno puede correr el modelo dos veces (`sinTexto`, pasada de corrección): dentro de UN turno, la misma escritura con los mismos
@@ -764,7 +776,7 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
   };
 
   for (const def of op.defs) {
-    if (def.nombre === "enviar_foto_producto") continue; // la local manda
+    if (def.nombre === "enviar_foto_producto" || def.nombre === "enviar_video_producto") continue; // la local manda
     if (op.sinArchivos && HERRAMIENTAS_CON_ARCHIVO.has(def.nombre)) continue;
     tools[def.nombre] = tool({
       description: def.descripcion,
@@ -899,7 +911,46 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
     },
   });
 
+  tools.enviar_video_producto = tool({
+    description:
+      "Envía al cliente el video de un producto por este mismo chat. Úsala SOLO cuando el cliente pida verlo en video (o cómo se ve de verdad) " +
+      "y ver_producto o buscar_productos dijo tiene_video, con ese código. El video sale junto con tu respuesta; no digas que ya lo mandaste, di que se lo envías.",
+    inputSchema: jsonSchema({
+      type: "object",
+      properties: { codigo: { type: "string", description: "Código del producto, tal cual lo devolvió la herramienta." } },
+      required: ["codigo"],
+      additionalProperties: false,
+    } as never),
+    execute: async (args: unknown) => enviarVideo(esObjeto(args) ? aTexto(args.codigo).trim().toUpperCase() : "", op, registro),
+  });
+
   return tools;
+}
+
+/** Cuántos videos salen en una respuesta (pesan: hasta 16 MB cada uno). */
+const MAX_VIDEOS_POR_RESPUESTA = 1;
+
+/**
+ * `enviar_video_producto` (2026-12-17): solo sale un video que Odoo devolvió para ese código. Si el producto se consultó en un turno
+ * anterior, se le pregunta a Odoo otra vez (`ver_producto`): el enlace cambia con el video y deja de valer si se despublica.
+ */
+async function enviarVideo(codigo: string, op: OpcionesHerramientas, registro: RegistroDelTurno) {
+  if (codigo && !registro.videos.has(codigo) && !op.omitir?.()) {
+    const r = await op.odoo.herramienta("ver_producto", { codigo }, op.conversacionId()).catch(() => null);
+    if (r?.ok) anotarConsulta("ver_producto", r.resultado, registro, op.sitio);
+  }
+  const video = registro.videos.get(codigo);
+  registro.llamadas.push({ nombre: "enviar_video_producto", ok: !!video });
+  if (!codigo || !video) {
+    return { ok: false, error: "Ese producto no tiene video. No lo prometas ni lo inventes: si quiere verlo, mándale su foto con enviar_foto_producto." };
+  }
+  if (registro.medios.some((m) => m.url === video.url)) return { ok: true, resultado: "Ese video ya va en tu respuesta." };
+  if (registro.medios.filter((m) => m.tipo === "video").length >= MAX_VIDEOS_POR_RESPUESTA) {
+    return { ok: false, error: "Ya va un video en esta respuesta; ofrece mandar el otro después." };
+  }
+  // El video ya vive en Odoo (en la ficha del producto): al registrar el mensaje solo va la línea «[Video enviado: …]».
+  registro.medios.push({ tipo: "video", url: video.url, nombre: video.nombre, pie: video.nombre, mime: "video/mp4", sinCopia: true });
+  return { ok: true, resultado: "El video sale junto con tu respuesta." };
 }
 
 /** «Más fotos»: hasta 3 de la galería que `ver_producto` devolvió en este turno, sin repetir ninguna que ya se le mandó al cliente. */

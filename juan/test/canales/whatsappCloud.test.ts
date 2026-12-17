@@ -199,6 +199,14 @@ describe("el envío", () => {
     expect(llamadas[1].cuerpo).toMatchObject({ type: "document", document: { link: "https://sitio/ficha.pdf", filename: "ficha.pdf" } });
   });
 
+  it("el video de un producto (2026-12-17) sale como video por enlace, con su pie (sin nombre de archivo)", async () => {
+    const { llamadas, adaptador } = nubeFalsa();
+    expect(adaptador.capacidades("whatsapp_cloud", env).videos).toBe(true);
+    await adaptador.enviar("whatsapp_cloud", { para: "507", burbujas: [], medios: [{ tipo: "video", url: "https://sitio/video.mp4", nombre: "Cama Roma", pie: "Cama Roma", mime: "video/mp4" }] }, env);
+    expect(llamadas[0].cuerpo).toMatchObject({ type: "video", video: { link: "https://sitio/video.mp4", caption: "Cama Roma" } });
+    expect((llamadas[0].cuerpo as { video: Record<string, unknown> }).video).not.toHaveProperty("filename");
+  });
+
   it("fuera de las 24 h Meta pide una plantilla: el motivo sale en el error, sin el token", async () => {
     const { adaptador } = nubeFalsa(() => Response.json({ error: { message: "Re-engagement message", code: 131047 } }, { status: 400 }));
     const err = (await adaptador.enviar("whatsapp_cloud", { para: "507", burbujas: ["Hola"], medios: [] }, env).catch((e: Error) => e)) as Error;

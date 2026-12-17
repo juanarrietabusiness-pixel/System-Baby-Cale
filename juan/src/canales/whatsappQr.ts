@@ -32,6 +32,7 @@ import {
   type TipoAdjunto,
   EnvioDudosoError,
   EnvioParcialError,
+  enlaceDeMedio,
   MAX_FOTO_DE_PERFIL_BYTES,
 } from "./tipos";
 import { crearUbicacion, TEXTO_UBICACION_COMPARTIDA, TEXTO_UBICACION_ILEGIBLE, TEXTO_UBICACION_PROPIA, type UbicacionEntrante } from "./ubicacion";
@@ -248,12 +249,56 @@ export function crearWhatsappQr(op: OpcionesWhatsappQr = {}): AdaptadorCanal {
     });
   }
 
+  async function enviarAlPuente(salida: Saliente, env: Env): Promise<ResultadoEnvio> {
+    if (!esChatDeUnaPersona(salida.para)) {
+      // Mandarle texto a `status@broadcast` es PUBLICAR un estado con el número del negocio.
+      throw new Error(`whatsapp_qr: ${salida.para} no es el chat de una persona; no se envía.`);
+    }
+    // Sin PUENTE o sin WA_TOKEN lanza aquí mismo: eso seguro no salió.
+    const pedido = llamarAlPuente(env, "/api/enviar", {
+      method: "POST",
+      body: JSON.stringify({
+        para: salida.para,
+        chunks: salida.burbujas,
+        ...(salida.medios.length
+          ? { medios: salida.medios.map((m) => ({ tipo: m.tipo, url: m.url, nombre: m.nombre, mime: m.mime, pie: m.pie })) }
+          : {}),
+        // El puente no repite un envío con el mismo nombre: devuelve lo que pasó la primera vez.
+        ...(salida.idEnvio && ID_ENVIO_DEL_PUENTE.test(salida.idEnvio) ? { id_envio: salida.idEnvio } : {}),
+      }),
+    });
+    let r: Response;
+    try {
+      r = await pedido;
+    } catch (e) {
+      // El puente no contestó: pudo haberlo entregado igual. Reintentar podría repetirle el mensaje al cliente (3.4).
+      throw new EnvioDudosoError(`puente /api/enviar: no contestó (${e instanceof Error ? e.name : "error"})`);
+    }
+    if (!r.ok) {
+      const texto = await r.text().catch(() => "");
+      const mensaje = `puente /api/enviar → ${r.status} ${texto.slice(0, 200)}`;
+      // El puente dice qué alcanzó a salir (`enviados`, `ids`): eso no se repite al reintentar.
+      // `dudoso` (2026-12-10): el puente sabe que pudo salir (el contenedor se cortó a mitad, o mandó y no pudo guardar sus
+      // llaves). Va ANTES que lo parcial: lo que viene después del dudoso tampoco se sabe, y reintentar podría repetirlo.
+      const parcial = enviadoSegunElPuente(texto, salida);
+      if (dudosoSegunElPuente(texto)) throw new EnvioDudosoError(mensaje, parcial ?? undefined);
+      if (parcial) throw new EnvioParcialError(mensaje, parcial);
+      // «El contenedor no contestó»: se cayó o se cortó a mitad del envío, quizás después de mandarlo. No se sabe: no se reintenta.
+      if (r.status === 502 && /contenedor no contest/i.test(texto)) throw new EnvioDudosoError(mensaje);
+      throw new Error(mensaje);
+    }
+    // Los ids que WhatsApp dio a cada burbuja y archivo (`{ok, id_mensaje, ids, enviados}`): con ellos Odoo cruza el mensaje con
+    // sus palomitas y citas (antes se tiraban). Un cuerpo raro o sin `ids` → `[]`, como siempre. Traído de D'CASA b71b483b.
+    return { ids: idsDelPuente(await r.text().catch(() => "")) };
+  }
+
   return {
     canales: ["whatsapp_qr"],
     ruta: "/webhooks/whatsapp-qr",
 
     capacidades(): Capacidades {
-      return { imagenes: true, documentos: true, ventana24h: false, maxTexto: 3500, pie: true };
+      // Video (2026-12-17): el puente lo manda como video de WhatsApp (MP4 de hasta 16 MB, puente-wa/lib/medios.mjs).
+      return { imagenes: true, documentos: true, videos: true, ventana24h: false, maxTexto: 3500, pie: true };
     },
 
     faltantes(env: Env): string[] {
@@ -285,46 +330,15 @@ export function crearWhatsappQr(op: OpcionesWhatsappQr = {}): AdaptadorCanal {
     },
 
     async enviar(_canal: CanalId, salida: Saliente, env: Env): Promise<ResultadoEnvio> {
-      if (!esChatDeUnaPersona(salida.para)) {
-        // Mandarle texto a `status@broadcast` es PUBLICAR un estado con el número del negocio.
-        throw new Error(`whatsapp_qr: ${salida.para} no es el chat de una persona; no se envía.`);
-      }
-      // Sin PUENTE o sin WA_TOKEN lanza aquí mismo: eso seguro no salió.
-      const pedido = llamarAlPuente(env, "/api/enviar", {
-        method: "POST",
-        body: JSON.stringify({
-          para: salida.para,
-          chunks: salida.burbujas,
-          ...(salida.medios.length
-            ? { medios: salida.medios.map((m) => ({ tipo: m.tipo, url: m.url, nombre: m.nombre, mime: m.mime, pie: m.pie })) }
-            : {}),
-          // El puente no repite un envío con el mismo nombre: devuelve lo que pasó la primera vez.
-          ...(salida.idEnvio && ID_ENVIO_DEL_PUENTE.test(salida.idEnvio) ? { id_envio: salida.idEnvio } : {}),
-        }),
-      });
-      let r: Response;
       try {
-        r = await pedido;
+        return await enviarAlPuente(salida, env);
       } catch (e) {
-        // El puente no contestó: pudo haberlo entregado igual. Reintentar podría repetirle el mensaje al cliente (3.4).
-        throw new EnvioDudosoError(`puente /api/enviar: no contestó (${e instanceof Error ? e.name : "error"})`);
+        // Un puente de antes del video (2026-12-17) rechaza el pedido entero sin mandar nada («tipo» de medio desconocido): sale
+        // igual, con el video como su enlace en una burbuja más. Así no importa cuál de los dos se despliega primero.
+        if (!salida.medios.some((m) => m.tipo === "video") || !/→ 400 .*\btipo\b/.test(e instanceof Error ? e.message : "")) throw e;
+        const videos = salida.medios.filter((m) => m.tipo === "video");
+        return enviarAlPuente({ ...salida, burbujas: [...salida.burbujas, ...videos.map(enlaceDeMedio)], medios: salida.medios.filter((m) => m.tipo !== "video") }, env);
       }
-      if (!r.ok) {
-        const texto = await r.text().catch(() => "");
-        const mensaje = `puente /api/enviar → ${r.status} ${texto.slice(0, 200)}`;
-        // El puente dice qué alcanzó a salir (`enviados`, `ids`): eso no se repite al reintentar.
-        // `dudoso` (2026-12-10): el puente sabe que pudo salir (el contenedor se cortó a mitad, o mandó y no pudo guardar sus
-        // llaves). Va ANTES que lo parcial: lo que viene después del dudoso tampoco se sabe, y reintentar podría repetirlo.
-        const parcial = enviadoSegunElPuente(texto, salida);
-        if (dudosoSegunElPuente(texto)) throw new EnvioDudosoError(mensaje, parcial ?? undefined);
-        if (parcial) throw new EnvioParcialError(mensaje, parcial);
-        // «El contenedor no contestó»: se cayó o se cortó a mitad del envío, quizás después de mandarlo. No se sabe: no se reintenta.
-        if (r.status === 502 && /contenedor no contest/i.test(texto)) throw new EnvioDudosoError(mensaje);
-        throw new Error(mensaje);
-      }
-      // Los ids que WhatsApp dio a cada burbuja y archivo (`{ok, id_mensaje, ids, enviados}`): con ellos Odoo cruza el mensaje con
-      // sus palomitas y citas (antes se tiraban). Un cuerpo raro o sin `ids` → `[]`, como siempre. Traído de D'CASA b71b483b.
-      return { ids: idsDelPuente(await r.text().catch(() => "")) };
     },
 
     escribiendo(_canal: CanalId, para: string, env: Env): Promise<void> {

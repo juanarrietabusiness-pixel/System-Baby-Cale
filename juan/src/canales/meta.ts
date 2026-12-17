@@ -36,9 +36,10 @@ import {
 export { eventosDeMeta, MAX_ADJUNTO_MESSENGER_BYTES, MAX_FOTO_INSTAGRAM_BYTES, type OpcionesMeta } from "./metaComun";
 
 const CAPACIDADES: Record<"messenger" | "instagram", Capacidades> = {
-  messenger: { imagenes: true, documentos: true, ventana24h: true, maxTexto: 1900 },
+  // Video (2026-12-17): el MP4 de un producto; si Meta no lo acepta, sale su enlace (metaComun, `enviarVideo`).
+  messenger: { imagenes: true, documentos: true, videos: true, ventana24h: true, maxTexto: 1900 },
   // Instagram (por la página) no admite documentos y su texto es más corto.
-  instagram: { imagenes: true, documentos: false, ventana24h: true, maxTexto: 950 },
+  instagram: { imagenes: true, documentos: false, videos: true, ventana24h: true, maxTexto: 950 },
 };
 
 /** La página de Facebook: `graph.facebook.com` con META_PAGE_TOKEN. */

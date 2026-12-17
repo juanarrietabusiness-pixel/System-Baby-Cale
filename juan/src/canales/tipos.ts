@@ -130,7 +130,11 @@ export type EventoCanal =
   | { tipo: "reaccion"; canal: CanalId; id_externo: string; id_mensaje: string; emoji: string; ts: number };
 
 export interface MedioSaliente {
-  tipo: "imagen" | "documento";
+  /**
+   * `video` (2026-12-17): el MP4 de un producto (`enviar_video_producto`). Solo lo recibe el canal con `Capacidades.videos`; en los
+   * demás sale como su enlace en el texto, igual que un archivo que el canal no lleva.
+   */
+  tipo: "imagen" | "documento" | "video";
   url: string;
   nombre?: string;
   mime?: string;
@@ -148,7 +152,7 @@ export interface Saliente {
   para: string;
   /** Burbujas de texto, en orden. */
   burbujas: string[];
-  /** Imágenes y documentos; salen DESPUÉS del texto. */
+  /** Imágenes, documentos y videos; salen DESPUÉS del texto. */
   medios: MedioSaliente[];
   /** Pausa entre burbujas, en ms (el puente de WhatsApp la aplica él mismo). */
   esperaMs?: number;
@@ -236,6 +240,8 @@ export interface ResultadoWebhook {
 export interface Capacidades {
   imagenes: boolean;
   documentos: boolean;
+  /** El canal manda un video MP4 como video (`MedioSaliente.tipo === "video"`). Sin esto, el video sale como su enlace en el texto. */
+  videos?: boolean;
   /** El canal solo deja escribir primero dentro de las 24 h del último mensaje del cliente. */
   ventana24h: boolean;
   /** Largo máximo de un mensaje de texto. */

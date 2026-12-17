@@ -71,6 +71,9 @@ const SERVIDORES_DE_FOTO = /(^|\.)(fbsbx\.com|fbcdn\.net|cdninstagram\.com)$/i;
 
 const TIPOS_ADJUNTO: Record<string, AdjuntoEntrante["tipo"]> = { image: "imagen", audio: "audio", video: "video", file: "documento" };
 
+/** El `attachment.type` de la Send API para lo que sale: foto, video (2026-12-17) o archivo. */
+const tipoDeAdjunto = (m: MedioSaliente) => (m.tipo === "imagen" ? "image" : m.tipo === "video" ? "video" : "file");
+
 /** Convierte un POST de Meta en 0..N mensajes (un POST puede traer varios). */
 export function eventosDeMeta(cuerpo: MetaCuerpo, ahora: number): Entrante[] {
   const canal: CanalId = cuerpo.object === "instagram" ? "instagram" : "messenger";
@@ -258,12 +261,12 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
   }
 
   async function enviarSubiendo(env: Env, yo: string, destino: { id: string }, m: MedioSaliente, archivo: { bytes: ArrayBuffer; mime: string }): Promise<string | undefined> {
-    const imagen = m.tipo === "imagen";
     const cuerpo = new FormData();
     cuerpo.append("recipient", JSON.stringify(destino));
     if (puerta.messagingType) cuerpo.append("messaging_type", "RESPONSE");
-    cuerpo.append("message", JSON.stringify({ attachment: { type: imagen ? "image" : "file", payload: { is_reusable: false } } }));
-    cuerpo.append("filedata", new Blob([archivo.bytes], { type: archivo.mime }), m.nombre || (imagen ? "foto.jpg" : "archivo"));
+    cuerpo.append("message", JSON.stringify({ attachment: { type: tipoDeAdjunto(m), payload: { is_reusable: false } } }));
+    const nombre = m.tipo === "imagen" ? "foto.jpg" : m.tipo === "video" ? "video.mp4" : "archivo";
+    cuerpo.append("filedata", new Blob([archivo.bytes], { type: archivo.mime }), m.nombre || nombre);
     return publicar(env, yo, { headers: {}, body: cuerpo }); // (sin content-type: lo pone FormData con su «boundary»)
   }
 
@@ -274,11 +277,38 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
       yo,
       respuesta({
         recipient: destino,
-        message: { attachment: { type: m.tipo === "imagen" ? "image" : "file", payload: canal === "instagram" ? { url: m.url } : { url: m.url, is_reusable: true } } },
+        message: { attachment: { type: tipoDeAdjunto(m), payload: canal === "instagram" ? { url: m.url } : { url: m.url, is_reusable: true } } },
       }),
     );
 
   const motivo = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 160);
+
+  /**
+   * El video de un producto (2026-12-17): Messenger lo recibe subido (hasta 25 MB) o por su dirección; Instagram, por su dirección.
+   * Si Meta no lo acepta como video, sale su enlace en un texto: la clienta lo ve igual.
+   */
+  async function enviarVideo(env: Env, yo: string, destino: { id: string }, m: MedioSaliente, canal: "messenger" | "instagram"): Promise<string | undefined> {
+    const fallos: string[] = [];
+    let grande = false;
+    if (canal === "messenger") {
+      try {
+        const archivo = await bajarParaSubir(m, "messenger", MAX_ADJUNTO_MESSENGER_BYTES, "el video pasa de 25 MB (límite de Messenger)");
+        if (archivo) return await enviarSubiendo(env, yo, destino, m, { ...archivo, mime: "video/mp4" });
+      } catch (e) {
+        grande = /25 MB/.test(motivo(e));
+        fallos.push(`subido: ${corto(motivo(e))}`);
+      }
+    }
+    if (!grande) {
+      try {
+        return await porUrl(env, yo, destino, m, canal);
+      } catch (e) {
+        fallos.push(`URL: ${corto(motivo(e))}`);
+      }
+    }
+    console.warn(`[juan] ${canal}: el video va como enlace (${fallos.join(" · ")})`);
+    return enviarUno(env, yo, respuesta({ recipient: destino, message: { text: sinNegritas(enlaceDeMedio(m)) } }));
+  }
   /** Un motivo de Meta en corto para Odoo (que guarda 200 letras): sin «meta send 400:» y con el código entre corchetes. */
   const corto = (m: string) => m.replace(/^meta send \d+: /, "").replace(/^HTTP \d+ /, "").replace(/ \(código ([^)]*)\)$/, " [$1]").slice(0, 46);
   const resumir = (fallos: string[]) =>
@@ -431,7 +461,9 @@ export function maquinaMeta(op: OpcionesMeta, puerta: PuertaMeta): MaquinaMeta {
           // Antes de bajar el archivo: sin la cuenta, el error es ese (no «Instagram no aceptó la foto» tras tres intentos).
           const de = await cuenta();
           let id: string | undefined;
-          if (canal === "instagram") {
+          if (m.tipo === "video") {
+            id = await enviarVideo(env, de, destino, m, canal);
+          } else if (canal === "instagram") {
             id = m.tipo === "documento" ? await enviarPdfInstagram(env, de, destino, m) : await enviarFotoInstagram(env, de, destino, m);
           } else {
             const archivo = await bajarParaSubir(m, "messenger", MAX_ADJUNTO_MESSENGER_BYTES, "el archivo pasa de 25 MB (límite de Messenger)");
