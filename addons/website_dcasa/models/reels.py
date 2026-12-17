@@ -16,9 +16,9 @@
   y dentro de 1080 × 1920; al lado, una de 540 × 960 para el teléfono (``portada_chica``). Solo JPG, PNG o WebP de
   verdad (por su contenido, no por el nombre), hasta ``MAX_BYTES_PORTADA`` y ``MAX_PIXELES_PORTADA``.
 * **Quién**: Gerencia y los administradores, en «Sitio web › Configuración › Reels de la portada» y por Brian y el MCP
-  (``ver_reels`` y ``cambiar_reels``, ``dcasa_brian_tienda/models/herramientas_reels.py``). Un visitante no lee estos
-  modelos: la portada los pide con ``sudo`` y la foto se sirve por ``/web/image`` solo mientras el reel sale en la
-  portada (``_can_return_content``).
+  (``ver_reels``, ``cambiar_reels``, ``poner_reel`` y ``quitar_reel``, en
+  ``dcasa_brian_tienda/models/herramientas_reels.py``). Un visitante no lee estos modelos: la portada los pide con
+  ``sudo`` y la foto se sirve por ``/web/image`` solo mientras el reel sale en la portada (``_can_return_content``).
 * **La caché de la página** (hasta 1 h) lleva la firma de los reels (``Website._dcasa_reels_firma``): un cambio se ve
   al momento.
 """

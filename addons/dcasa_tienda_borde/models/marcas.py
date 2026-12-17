@@ -353,3 +353,54 @@ class DcasaPortadaAjustes(models.Model):
         resultado = super().unlink()
         _marcar(self.env, [0], 'carrusel de la portada')
         return resultado
+
+
+# Lo que se ve de un reel en la portada (website_dcasa, models/reels.py): su orden, su texto, su enlace, su portada y
+# si está activo. ``portada_chica`` se calcula de ``portada`` y no pasa por ``write``.
+CAMPOS_REEL = frozenset({'sequence', 'website_id', 'titulo', 'url', 'portada', 'active'})
+
+
+class DcasaReelsAjustes(models.Model):
+    """El interruptor de los reels de Instagram de la portada (website_dcasa, models/reels.py): encender o apagar la
+    sección cambia el HTML de la portada que guarda el borde, así que la regenera (como el carrusel)."""
+    _inherit = 'dcasa.reels.ajustes'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        registros = super().create(vals_list)
+        _marcar(self.env, [0], 'reels de la portada')
+        return registros
+
+    def write(self, vals):
+        resultado = super().write(vals)
+        if {'mostrar', 'website_id', 'reel_ids'} & set(vals):
+            _marcar(self.env, [0], 'reels de la portada')
+        return resultado
+
+    def unlink(self):
+        resultado = super().unlink()
+        _marcar(self.env, [0], 'reels de la portada')
+        return resultado
+
+
+class DcasaReel(models.Model):
+    """Cada reel de la portada: agregarlo, cambiarle la portada, el enlace, el texto o el orden, apagarlo o quitarlo
+    cambia la portada guardada en el borde."""
+    _inherit = 'dcasa.reel'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        registros = super().create(vals_list)
+        _marcar(self.env, [0], 'reels de la portada')
+        return registros
+
+    def write(self, vals):
+        resultado = super().write(vals)
+        if CAMPOS_REEL & set(vals):
+            _marcar(self.env, [0], 'reels de la portada')
+        return resultado
+
+    def unlink(self):
+        resultado = super().unlink()
+        _marcar(self.env, [0], 'reels de la portada')
+        return resultado

@@ -3,7 +3,7 @@
     <!-- Reels de la portada (models/reels.py): Sitio web › Configuración › Reels de la portada, para Gerencia y
          administradores. Una sola pantalla: arriba el interruptor y abajo la lista de reels (se ordena arrastrando;
          cada uno se abre en su ventanita para poner el texto, el enlace y la portada). Lo mismo se ve y se cambia por
-         Brian y el MCP (ver_reels y cambiar_reels). -->
+         Brian y el MCP (ver_reels, cambiar_reels, poner_reel y quitar_reel). -->
     <record id="view_dcasa_reels_ajustes_form" model="ir.ui.view">
         <field name="name">dcasa.reels.ajustes.form</field>
         <field name="model">dcasa.reels.ajustes</field>

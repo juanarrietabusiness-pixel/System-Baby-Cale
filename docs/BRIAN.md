@@ -797,12 +797,18 @@ en Instagram en una pestaña nueva, sin reproductor ni scripts de Instagram.
 | Herramienta | Qué hace | Nivel y quién |
 |---|---|---|
 | `ver_reels()` | Si la sección está encendida y sale, los reels en orden (número, texto, enlace, si sale), los quitados, dónde se ven y dónde se cambian | lectura; Gerencia o administradores |
-| `cambiar_reels(mostrar?, accion?, reel?, url_instagram?, url_portada?, texto?, activo?, orden?)` | `mostrar` enciende o apaga; `accion` = `agregar` (url_instagram, url_portada y texto), `reemplazar` (reel y lo que cambia), `quitar` (reel: lo **archiva**, se vuelve a poner con `reemplazar` y `activo=true`) u `ordenar` (los números separados por comas). Lo que no sirve no cambia nada | **construcción**: todo se deshace con otra llamada; borrar del todo un reel con su foto, solo en la pantalla; Gerencia o administradores |
+| `cambiar_reels(mostrar?, orden?)` | `mostrar` enciende o apaga la sección; `orden`, los números de los reels separados por comas en el orden en que salen (los que no se nombran van después) | **construcción**; Gerencia o administradores |
+| `poner_reel(reel?, url_instagram?, url_portada?, texto?, activo?)` | Sin `reel` agrega uno nuevo al final (pide url_instagram, url_portada y texto); con `reel` le cambia el enlace, la portada, el texto o si sale (`activo=true` vuelve a poner uno quitado). Lo que no sirve no cambia nada | **construcción**; Gerencia o administradores |
+| `quitar_reel(reel)` | Lo **archiva**: sale de la portada y se vuelve a poner con `poner_reel(reel, activo=true)` | **construcción**: todo se deshace con otra llamada; borrar del todo un reel con su foto, solo en la pantalla; Gerencia o administradores |
 
 **La portada viaja como enlace https** (por el MCP solo va texto): se baja con el descargador de los adjuntos de Juan
 (`dcasa_conversaciones/models/adjuntos.py`: solo direcciones públicas, puertos 80/443, sin redirecciones, hasta 8 MB y
 con tiempo máximo), se revisa por su contenido que sea JPG, PNG o WebP y se guarda en WebP, sin metadatos y dentro de
 1080 × 1920. El enlace de Instagram solo puede ser `instagram.com/reel/…` o `/p/…` y se guarda limpio (sin `?igsh=`).
+Son cuatro herramientas y no una porque el contrato del catálogo pide como mucho cinco parámetros simples por
+herramienta (`dcasa_brian/tests/test_herramientas.py`, para los modelos pequeños). Cambiar el interruptor o un reel deja
+la marca «regenerar todo» de la tienda del borde (`dcasa_tienda_borde/models/marcas.py`), así la portada guardada en
+Cloudflare también se renueva.
 
 ## «Conciliar solo»: la conciliación automática (2026-12-14, `dcasa_brian/models/herramientas_conciliacion_auto.py`)
 

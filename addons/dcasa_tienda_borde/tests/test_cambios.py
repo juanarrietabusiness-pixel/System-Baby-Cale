@@ -1,7 +1,10 @@
+import base64
+import io
 import os
 from unittest.mock import MagicMock, patch
 
 import requests
+from PIL import Image
 
 from odoo.exceptions import AccessError
 from odoo.tests import TransactionCase, tagged
@@ -101,6 +104,40 @@ class TestMarcasDeCambio(TransactionCase):
         self.Pendiente.search([]).unlink()
         ajustes.unlink()
         self.assertIn(0, self._marcados(), 'quitar los ajustes')
+
+    def test_los_reels_de_la_portada_regeneran_todo(self):
+        """Los reels de Instagram van en el HTML de la portada (website_dcasa, models/reels.py): encender o apagar la
+        sección, agregar un reel, cambiarle el texto, el enlace, la portada o el orden, apagarlo o quitarlo la
+        regenera en el borde."""
+        sitio = self.env['website'].search([], limit=1)
+        ajustes = self.env['dcasa.reels.ajustes']._dcasa_del_sitio(sitio, crear=True)
+        self.assertIn(0, self._marcados(), 'crear los ajustes')
+        self.Pendiente.search([]).unlink()
+        ajustes.mostrar = True
+        self.assertIn(0, self._marcados(), 'encender la sección')
+
+        def portada(color):
+            salida = io.BytesIO()
+            Image.new('RGB', (90, 160), color).save(salida, 'PNG')
+            return base64.b64encode(salida.getvalue())
+
+        self.Pendiente.search([]).unlink()
+        reel = self.env['dcasa.reel'].create({'website_id': sitio.id, 'titulo': 'Video de prueba borde',
+                                              'url': 'https://www.instagram.com/reel/ZZBorde1/',
+                                              'portada': portada((238, 146, 74))})
+        self.assertIn(0, self._marcados(), 'agregar un reel')
+        for valores in ({'titulo': 'Otro texto'}, {'url': 'https://www.instagram.com/p/ZZBorde2/'},
+                        {'portada': portada((74, 146, 238))}, {'sequence': 99}, {'active': False}):
+            with self.subTest(valores=list(valores)):
+                self.Pendiente.search([]).unlink()
+                reel.write(valores)
+                self.assertIn(0, self._marcados())
+        self.Pendiente.search([]).unlink()
+        reel.unlink()
+        self.assertIn(0, self._marcados(), 'quitar un reel')
+        self.Pendiente.search([]).unlink()
+        ajustes.mostrar = False
+        self.assertIn(0, self._marcados(), 'apagar la sección')
 
     def test_vista_que_no_es_del_sitio_no_marca(self):
         vista = self.env['ir.ui.view'].create({

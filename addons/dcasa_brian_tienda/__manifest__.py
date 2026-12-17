@@ -14,8 +14,9 @@
 * No se guarda la conversación ni se crean contactos ni oportunidades. Las estrellas, solo número y fecha.
 * Sitio web › Brian de la tienda (Gerencia y administradores): interruptor, presupuesto del mes, topes, gasto y
   calificaciones. Los ajustes llegan al Worker en ``GET /dcasa/juan/v1/config`` (clave ``brian_tienda``).
-* Brian y el MCP manejan los reels de Instagram de la portada (``ver_reels`` y ``cambiar_reels``,
-  ``models/herramientas_reels.py``): la portada se baja de un enlace https con el descargador seguro de los adjuntos.
+* Brian y el MCP manejan los reels de Instagram de la portada (``ver_reels``, ``cambiar_reels``, ``poner_reel`` y
+  ``quitar_reel``, ``models/herramientas_reels.py``): la portada se baja de un enlace https con el descargador seguro
+  de los adjuntos.
 """,
     'version': '19.0.1.1.0',
     'category': 'Website/Website',

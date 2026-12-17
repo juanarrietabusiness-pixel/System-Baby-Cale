@@ -5,9 +5,13 @@ administradores, como la pantalla; todo corre con los permisos de quien pregunta
 
 * ``ver_reels`` (lectura): si la sección está encendida y sale, los reels en su orden (texto, enlace, si salen), los
   quitados, dónde se ve en la página y dónde se cambia.
-* ``cambiar_reels`` (construcción): encender o apagar la sección (``mostrar``) y, con ``accion``, agregar, reemplazar,
-  quitar u ordenar reels. Todo se deshace con otra llamada: **quitar archiva** el reel (sale de la portada y se puede
-  volver a poner con ``reemplazar`` y ``activo``); borrarlo del todo, con su foto, se hace en la pantalla.
+* ``cambiar_reels`` (construcción): encender o apagar la sección (``mostrar``) y cambiar el orden (``orden``).
+* ``poner_reel`` (construcción): sin ``reel`` agrega uno nuevo al final; con ``reel`` le cambia el enlace, la portada,
+  el texto o si sale (``activo``).
+* ``quitar_reel`` (construcción): **archiva** el reel (sale de la portada y se vuelve a poner con ``poner_reel`` y
+  ``activo``); borrarlo del todo, con su foto, se hace en la pantalla. Todo se deshace con otra llamada.
+* Son cuatro y no una porque cada herramienta lleva como mucho cinco parámetros simples (el contrato de Brian para
+  los modelos pequeños, ``dcasa_brian/tests/test_herramientas.py``).
 * **La portada llega como enlace https a una imagen** (JPG, PNG o WebP): por el MCP solo viaja texto. Se baja con el
   mismo descargador de los adjuntos de Juan (``dcasa_conversaciones/models/adjuntos.py``: solo direcciones públicas,
   puertos 80/443, sin redirecciones, con tope de tamaño y de tiempo); se revisa por su contenido que sea una imagen y
@@ -26,14 +30,13 @@ from odoo.exceptions import AccessError, ValidationError
 GERENCIA_O_ADMIN = (('dcasa_base.group_gerencia', 'base.group_system'),)
 DONDE = 'Sitio web › Configuración › Reels de la portada'
 EN_LA_PAGINA = 'en la portada de la tienda, debajo de «Lo más buscado» y antes de «Lo que dicen nuestras mamás.»'
-ACCIONES = ('agregar', 'reemplazar', 'quitar', 'ordenar')
 QUE_CAMBIA = {'url': 'el enlace', 'titulo': 'el texto', 'active': 'si sale', 'portada': 'la portada'}
 NO_CAMBIE = ' No cambié nada.'
 COMO_LEERLO = (
     f'Salen como mucho {R.MAX_REELS}, en el orden de «reels», y solo con «mostrar» encendido. Cada portada abre su '
     'enlace de Instagram en una pestaña nueva; la página no carga nada de Instagram. «texto» es lo que lee el lector '
     'de pantalla a quien no ve la foto. «quitados» están archivados: no salen, y se vuelven a poner con '
-    'cambiar_reels (accion=reemplazar, reel=…, activo=true). Un cambio se ve en la página al momento.'
+    'poner_reel (reel=…, activo=true). Un cambio se ve en la página al momento.'
 )
 
 
@@ -188,14 +191,38 @@ class BrianHerramientasReels(models.AbstractModel):
     @api.model
     @herramienta(
         nombre='cambiar_reels',
-        descripcion='Enciende o apaga los reels de Instagram de la portada y agrega, reemplaza, quita (archiva) u '
-                    'ordena reels. La portada va como enlace https a una imagen JPG, PNG o WebP.',
+        descripcion='Enciende o apaga la sección de reels de Instagram de la portada y cambia su orden. Agregar o '
+                    'cambiar un reel: poner_reel; quitarlo: quitar_reel.',
         parametros={
             'mostrar': {'type': 'boolean', 'description': 'true enciende la sección en la portada; false la apaga.'},
-            'accion': {'type': 'string', 'enum': list(ACCIONES),
-                       'description': 'agregar (pide url_instagram, url_portada y texto), reemplazar (pide reel y lo '
-                                      'que cambia), quitar (pide reel) u ordenar (pide orden).'},
-            'reel': {'type': 'integer', 'description': 'Número (id) del reel, como sale en ver_reels.'},
+            'orden': {'type': 'string',
+                      'description': 'Los números de los reels separados por comas, en el orden en que salen, p. ej. '
+                                     '«12, 9, 15» (los que no nombres van después).'},
+        },
+        nivel='construccion', categoria='general', grupos=GERENCIA_O_ADMIN,
+        ejemplos=['enciende los reels de la portada → mostrar=true',
+                  'apaga los videos de Instagram de la web → mostrar=false',
+                  'pon primero el reel 15 → orden=«15, 12, 9»'],
+    )
+    def _h_cambiar_reels(self, mostrar=None, orden=None):
+        if mostrar is not None and not isinstance(mostrar, bool):
+            raise BrianError('«mostrar» es true (encender) o false (apagar).' + NO_CAMBIE)
+        orden = str(orden).strip() if orden is not None else ''
+        if mostrar is None and not orden:
+            raise BrianError('Dime qué cambio: mostrar=true o false para encender o apagar la sección, u «orden» con '
+                             'los números de los reels. Para agregar o cambiar un reel es poner_reel; para quitarlo, '
+                             'quitar_reel.' + NO_CAMBIE)
+        return self._reels_con_permiso(self._reels_cambiar, mostrar, orden)
+
+    @api.model
+    @herramienta(
+        nombre='poner_reel',
+        descripcion='Agrega un reel de Instagram a la portada de la tienda (sin «reel») o cambia uno que ya está '
+                    '(con «reel»): enlace, portada, texto o si sale. La portada va como enlace https a una imagen.',
+        parametros={
+            'reel': {'type': 'integer',
+                     'description': 'Número (id) del reel que cambia, como sale en ver_reels. Sin él, agrega uno '
+                                    'nuevo al final.'},
             'url_instagram': {'type': 'string',
                               'description': 'Enlace del reel o la publicación: instagram.com/reel/… o '
                                              'instagram.com/p/….'},
@@ -206,42 +233,53 @@ class BrianHerramientasReels(models.AbstractModel):
                       'description': f'Lo que se ve en el video, en una frase (hasta {R.MAX_TITULO} letras): lo lee el '
                                      'lector de pantalla.'},
             'activo': {'type': 'boolean',
-                       'description': 'Con reemplazar: true vuelve a poner un reel quitado; false lo quita.'},
-            'orden': {'type': 'string',
-                      'description': 'Con ordenar: los números de los reels separados por comas, en el orden en que '
-                                     'salen, p. ej. «12, 9, 15».'},
+                       'description': 'Con «reel»: true vuelve a poner un reel quitado; false lo quita.'},
         },
         nivel='construccion', categoria='general', grupos=GERENCIA_O_ADMIN,
-        ejemplos=['enciende los reels de la portada → mostrar=true',
-                  'agrega este reel con esta foto → accion=agregar, url_instagram=…, url_portada=…, texto=…',
-                  'quita el reel 12 de la página → accion=quitar, reel=12',
-                  'pon primero el 15 → accion=ordenar, orden=«15, 12, 9»'],
+        ejemplos=['agrega este reel con esta foto → url_instagram=…, url_portada=…, texto=…',
+                  'cambia la foto del reel 12 → reel=12, url_portada=…',
+                  'vuelve a poner el reel 9 → reel=9, activo=true'],
     )
-    def _h_cambiar_reels(self, mostrar=None, accion=None, reel=None, url_instagram=None, url_portada=None,
-                         texto=None, activo=None, orden=None):
-        if mostrar is not None and not isinstance(mostrar, bool):
-            raise BrianError('«mostrar» es true (encender) o false (apagar).' + NO_CAMBIE)
+    def _h_poner_reel(self, reel=None, url_instagram=None, url_portada=None, texto=None, activo=None):
         if activo is not None and not isinstance(activo, bool):
             raise BrianError('«activo» es true o false.' + NO_CAMBIE)
-        if accion is not None and accion not in ACCIONES:
-            raise BrianError(f'«accion» es {", ".join(ACCIONES)}.' + NO_CAMBIE)
-        if mostrar is None and accion is None:
-            raise BrianError('Dime qué cambio: mostrar=true o false para encender o apagar la sección, o una «accion» '
-                             f'({", ".join(ACCIONES)}).' + NO_CAMBIE)
+        datos = {'url_instagram': url_instagram, 'url_portada': url_portada, 'texto': texto, 'activo': activo}
+        if reel:
+            return self._reels_con_permiso(self._reels_reemplazar, reel, **datos)
+        if activo is False:
+            raise BrianError('Un reel nuevo sale activo: «activo» es para uno que ya está (con «reel»).' + NO_CAMBIE)
+        datos.pop('activo')
+        return self._reels_con_permiso(self._reels_agregar, **datos)
+
+    @api.model
+    @herramienta(
+        nombre='quitar_reel',
+        descripcion='Quita un reel de Instagram de la portada de la tienda: queda archivado y se vuelve a poner con '
+                    'poner_reel (reel=…, activo=true).',
+        parametros={'reel': {'type': 'integer', 'description': 'Número (id) del reel, como sale en ver_reels.'}},
+        nivel='construccion', categoria='general', grupos=GERENCIA_O_ADMIN,
+        ejemplos=['quita el reel 12 de la página → reel=12', 'saca ese video de la portada → reel=…'],
+    )
+    def _h_quitar_reel(self, reel=None):
+        return self._reels_con_permiso(self._reels_quitar, reel)
+
+    # ------------------------------------------------------------------ lo que hacen
+
+    @api.model
+    def _reels_con_permiso(self, hacer, *args, **kwargs):
+        """Corre un cambio con los permisos de quien pregunta y contesta con el estado; los errores del modelo vuelven
+        como texto para el chat, diciendo que no cambió nada."""
         try:
-            return self._reels_cambiar(mostrar, accion, reel, url_instagram, url_portada, texto, activo, orden)
+            self.env['dcasa.reel'].check_access('write')
+            return hacer(self._reels_sitio(), *args, **kwargs)
         except AccessError as error:
             raise BrianError(str(error)) from None
         except ValidationError as error:
             raise BrianError(str(error) + NO_CAMBIE) from None
 
     @api.model
-    def _reels_cambiar(self, mostrar, accion, reel, url_instagram, url_portada, texto, activo, orden):
-        sitio = self._reels_sitio()
-        self.env['dcasa.reel'].check_access('write')
-        datos = {'reel': reel, 'url_instagram': url_instagram, 'url_portada': url_portada, 'texto': texto,
-                 'activo': activo, 'orden': orden}
-        hecho = [getattr(self, f'_reels_{accion}')(sitio, **datos)] if accion else []
+    def _reels_cambiar(self, sitio, mostrar, orden):
+        hecho = [self._reels_ordenar(sitio, orden)] if orden else []
         if mostrar is not None:
             ajustes = self._reels_ajustes(sitio, crear=True)
             if ajustes.mostrar == mostrar:
@@ -255,61 +293,51 @@ class BrianHerramientasReels(models.AbstractModel):
             estado['ojo_no_sale'] = 'La sección está encendida, pero no sale hasta que haya un reel activo con portada.'
         return estado
 
-    @staticmethod
-    def _reels_solo(accion, permitidos, datos, como):
-        """Cada acción lleva sus datos y nada más: lo que sobra se dice (un modelo pequeño mezcla acciones)."""
-        sobran = [clave for clave, valor in datos.items() if clave not in permitidos and valor not in (None, '')]
-        if sobran:
-            raise BrianError(f'Para {accion} {como}' + NO_CAMBIE)
-
     @api.model
-    def _reels_agregar(self, sitio, **datos):
-        self._reels_solo('agregar', ('url_instagram', 'url_portada', 'texto'), datos,
-                         'van url_instagram, url_portada y texto (nada más).')
-        enlace = self._reels_enlace(datos['url_instagram'])
-        titulo = self._reels_texto(datos['texto'])
-        portada = self._reels_portada(datos['url_portada'])
+    def _reels_agregar(self, sitio, url_instagram=None, url_portada=None, texto=None):
+        enlace = self._reels_enlace(url_instagram)
+        titulo = self._reels_texto(texto)
+        portada = self._reels_portada(url_portada)
         ajustes = self._reels_ajustes(sitio, crear=True)
         ultimo = max(self._reels_lista(sitio).mapped('sequence') or [0])
         nuevo = self.env['dcasa.reel'].create({'ajustes_id': ajustes.id, 'website_id': sitio.id,
                                                'sequence': ultimo + 10, 'titulo': titulo, 'url': enlace,
                                                'portada': portada})
-        return f'Agregué el reel {nuevo.id} («{nuevo.titulo}») al final de la lista.'
+        mensaje = f'Agregué el reel {nuevo.id} («{nuevo.titulo}») al final de la lista.'
+        if not ajustes.mostrar:
+            mensaje += ' La sección está apagada: para que salga, cambiar_reels con mostrar=true.'
+        return self._reels_estado(mensaje)
 
     @api.model
-    def _reels_reemplazar(self, sitio, **datos):
-        self._reels_solo('reemplazar', ('reel', 'url_instagram', 'url_portada', 'texto', 'activo'), datos,
-                         'van «reel» y lo que cambia: url_instagram, url_portada, texto o activo.')
-        actual = self._reels_reel(sitio, datos['reel'])
+    def _reels_reemplazar(self, sitio, reel, url_instagram=None, url_portada=None, texto=None, activo=None):
+        actual = self._reels_reel(sitio, reel)
         valores = {}
-        if datos['url_instagram']:
-            valores['url'] = self._reels_enlace(datos['url_instagram'])
-        if datos['texto'] is not None:
-            valores['titulo'] = self._reels_texto(datos['texto'])
-        if datos['activo'] is not None:
-            valores['active'] = datos['activo']
-        if datos['url_portada']:
-            valores['portada'] = self._reels_portada(datos['url_portada'])
+        if url_instagram:
+            valores['url'] = self._reels_enlace(url_instagram)
+        if texto is not None:
+            valores['titulo'] = self._reels_texto(texto)
+        if activo is not None:
+            valores['active'] = activo
+        if url_portada:
+            valores['portada'] = self._reels_portada(url_portada)
         if not valores:
-            raise BrianError('Para reemplazar dime qué cambia del reel: url_instagram, url_portada, texto o activo.'
+            raise BrianError('Para cambiar el reel dime qué cambia: url_instagram, url_portada, texto o activo.'
                              + NO_CAMBIE)
         actual.write(valores)
-        return f'Cambié el reel {actual.id}: {", ".join(QUE_CAMBIA[clave] for clave in valores)}.'
+        return self._reels_estado(f'Cambié el reel {actual.id}: {", ".join(QUE_CAMBIA[c] for c in valores)}.')
 
     @api.model
-    def _reels_quitar(self, sitio, **datos):
-        self._reels_solo('quitar', ('reel',), datos, 'va solo «reel» (el número).')
-        actual = self._reels_reel(sitio, datos['reel'])
+    def _reels_quitar(self, sitio, reel):
+        actual = self._reels_reel(sitio, reel)
         if not actual.active:
-            return f'El reel {actual.id} ya estaba quitado: no cambié nada.'
+            return self._reels_estado(f'El reel {actual.id} ya estaba quitado: no cambié nada.')
         actual.active = False
-        return (f'Quité el reel {actual.id} («{actual.titulo}») de la portada. Queda archivado: se vuelve a poner con '
-                'accion=reemplazar y activo=true.')
+        return self._reels_estado(f'Quité el reel {actual.id} («{actual.titulo}») de la portada. Queda archivado: se '
+                                  'vuelve a poner con poner_reel (reel=…, activo=true).')
 
     @api.model
-    def _reels_ordenar(self, sitio, **datos):
-        self._reels_solo('ordenar', ('orden',), datos, 'va solo «orden» (los números separados por comas).')
-        nuevos = self._reels_orden(sitio, datos['orden'])
+    def _reels_ordenar(self, sitio, orden):
+        nuevos = self._reels_orden(sitio, orden)
         for posicion, actual in enumerate(nuevos, start=1):
             if actual.sequence != posicion * 10:
                 actual.sequence = posicion * 10
