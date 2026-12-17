@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import requests
 from PIL import Image
 
+from odoo import Command
 from odoo.exceptions import AccessError
 from odoo.tests import TransactionCase, tagged
 
@@ -51,6 +52,27 @@ class TestMarcasDeCambio(TransactionCase):
         self.producto.name = 'Silla marcas prueba 2'
         self._confirmar()
         self.assertEqual(self.Pendiente.search_count([('producto_id', '=', self.producto.id)]), 1)
+
+    def test_combo_y_sus_opciones(self):
+        """Las partes de un combo y sus opciones salen en su ficha, en /combos y en la portada (dcasa_catalogo)."""
+        grupo = self.env['product.combo'].create({
+            'name': 'Grupo marcas prueba', 'combo_item_ids': [Command.create({'product_id': self.variante.id})]})
+        combo = self.env['product.template'].create({
+            'name': 'Combo marcas prueba', 'type': 'combo', 'is_published': True,
+            'combo_ids': [Command.set(grupo.ids)]})
+        self._confirmar()
+        self.Pendiente.search([]).unlink()
+        grupo.name = 'Grupo marcas prueba 2'
+        self.assertIn(combo.id, self._marcados())
+        self.Pendiente.search([]).unlink()
+        grupo.combo_item_ids.extra_price = 2.0
+        self.assertIn(combo.id, self._marcados())
+        self.Pendiente.search([]).unlink()
+        otra = self.env['product.template'].create({'name': 'Otra opción marcas prueba', 'list_price': 5})
+        self._confirmar()
+        self.Pendiente.search([]).unlink()
+        grupo.combo_item_ids = [Command.create({'product_id': otra.product_variant_id.id})]
+        self.assertIn(combo.id, self._marcados())
 
     def test_categoria_regenera_todo(self):
         self.env['product.public.category'].create({'name': 'Categoría marcas'})

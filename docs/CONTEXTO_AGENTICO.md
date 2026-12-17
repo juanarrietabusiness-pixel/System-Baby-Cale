@@ -1112,7 +1112,10 @@ provocan a propósito: ruido). El resultado real está en la línea `✖ Fallaro
 - **SCSS de Odoo (libsass) no acepta `min()`/`max()` de CSS con unidades mezcladas** (`min(100%, 300px)` → «Incompatible
   units: 'px' and '%'»): el bundle del backend entero sale con un error y TODAS las pantallas quedan sin estilo (falla
   `test_bundle_backend_con_la_marca` y, detrás, las pruebas con navegador). Escribirlo como cadena (`#{"min(100%, 300px)"}`,
-  como ya hace `panel.scss`) o evitarlo (2026-11-03).
+  como ya hace `panel.scss`) o evitarlo (2026-11-03). **Mordió otra vez el 2026-12-17** (`min(16rem, 100%)` en
+  `catalogo.scss`, la hoja de la tienda): las 402 pruebas de catálogo y tienda pasaron igual, porque solo las de
+  `dcasa_interfaz` y `test_seo_y_promesas` compilan la hoja; lo vio la revisión con capturas (banda roja «A css error
+  occured»). Desde entonces `dcasa_catalogo` tiene su propia prueba (`test_l_la_hoja_del_sitio_compila...`).
 - **El servidor de capturas guarda los estilos compilados:** después de cambiar un `.scss`, reiniciar `servidor.sh` antes
   de repetir las capturas (si no, salen con el estilo viejo).
 - **Un *override* nuevo de un método público de Odoo** (`crm.team.action_your_pipeline`) también va a `LISTA_BLANCA`

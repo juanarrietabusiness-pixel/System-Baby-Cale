@@ -88,6 +88,53 @@ class ProductTemplateAttributeValue(models.Model):
         return resultado
 
 
+class ProductCombo(models.Model):
+    """Las partes de un producto «Combo» (y sus opciones) salen en su ficha, en la de cada parte («Llévalo en
+    combo»), en /combos y en la banda de la portada (dcasa_catalogo, combo_web.py)."""
+    _inherit = 'product.combo'
+
+    def _dcasa_plantillas_del_combo(self):
+        return self.env['product.template'].sudo().with_context(active_test=False).search(
+            [('combo_ids', 'in', self.ids)]).ids if self.ids else []
+
+    def write(self, vals):
+        resultado = super().write(vals)
+        if ids := self._dcasa_plantillas_del_combo():
+            _marcar(self.env, ids, 'combo')
+        return resultado
+
+    def unlink(self):
+        ids = self._dcasa_plantillas_del_combo()
+        resultado = super().unlink()
+        if ids:
+            _marcar(self.env, ids, 'combo borrado')
+        return resultado
+
+
+class ProductComboItem(models.Model):
+    _inherit = 'product.combo.item'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        opciones = super().create(vals_list)
+        if ids := opciones.combo_id._dcasa_plantillas_del_combo():
+            _marcar(self.env, ids, 'opción de combo')
+        return opciones
+
+    def write(self, vals):
+        resultado = super().write(vals)
+        if ids := self.combo_id._dcasa_plantillas_del_combo():
+            _marcar(self.env, ids, 'opción de combo')
+        return resultado
+
+    def unlink(self):
+        ids = self.combo_id._dcasa_plantillas_del_combo()
+        resultado = super().unlink()
+        if ids:
+            _marcar(self.env, ids, 'opción de combo')
+        return resultado
+
+
 class ProductPublicCategory(models.Model):
     _inherit = 'product.public.category'
 

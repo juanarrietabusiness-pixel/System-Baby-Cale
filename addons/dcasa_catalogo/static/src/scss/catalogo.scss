@@ -9,6 +9,8 @@ $cat-accent-strong: #985D2F;    // texto en naranja (4.60 sobre surface)
 $cat-accent-edge: #C3783D;      // borde naranja (3.01 sobre surface)
 $cat-sage: #91C9A2;             // relleno verde: nunca texto ni borde
 $cat-sage-strong: #53735C;
+$cat-sage-edge: #6A9376;        // borde verde (3.03 sobre surface)
+$cat-muted: rgba(27, 50, 70, .7);   // texto secundario (4.80 sobre surface)
 $cat-fuente: 'Montserrat', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
 // Ficha de producto: medidas, presentación de cada talla y precio en combo, con etiqueta propia (no compiten con el
@@ -119,4 +121,143 @@ $cat-fuente: 'Montserrat', system-ui, -apple-system, 'Segoe UI', Roboto, sans-se
             background: $cat-bg;
         }
     }
+}
+
+// --- Combos en la web (models/combo_web.py) ------------------------------------------------------------------------
+
+// Tarjeta: las partes del combo bajo el nombre («Pañal (RN, S o M) + Wipes») y «Desde» sobre el precio si alguna opción
+// cuesta más. Texto secundario de la marca (14 px, navy al 70 %).
+.o_dcasa_pcard_partes {
+    margin: -.25rem 0 .5rem;
+    font-family: $cat-fuente;
+    font-size: .875rem;
+    line-height: 1.4;
+    color: $cat-muted;
+    overflow-wrap: anywhere;
+}
+
+.o_dcasa_pcard_desde {
+    margin-bottom: .25rem;
+    font-size: .75rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: $cat-muted;
+}
+
+// /combos: la rejilla de tarjetas (una columna a 390 px, las que quepan en la computadora).
+// Bajo la cabecera de página, el mismo respiro que las páginas legales (no el de una sección entera).
+.o_dcasa_pagina_combos .o_dcasa_combos {
+    padding-top: 0;
+}
+
+.o_dcasa_combos_intro {
+    max-width: 40rem;
+    margin: 0;
+    font-family: $cat-fuente;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    color: $cat-fg;
+}
+
+.o_dcasa_combos_grid {
+    list-style: none;
+    margin: 1.5rem 0 0;
+    padding: 0;
+    display: grid;
+    // Entre comillas: el min() de Sass no mezcla rem con % («Incompatible units») y tumba toda la hoja del sitio.
+    grid-template-columns: #{"repeat(auto-fill, minmax(min(16rem, 100%), 1fr))"};
+    gap: 1.25rem;
+
+    > li {
+        min-width: 0;
+    }
+}
+
+// Ficha de una parte: «Llévalo en combo: <combo> $34.00», en una tarjeta de la marca bajo el botón de agregar.
+.o_dcasa_combo_sugerencias {
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+    max-width: var(--o-wsale-product-details-content-section-max-width, 520px);
+}
+
+.o_dcasa_combo_sugerencia {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid $cat-line;
+    border-radius: 16px;
+    background: $cat-surface;
+    color: $cat-fg;
+    font-family: $cat-fuente;
+
+    p {
+        margin: 0;
+    }
+}
+
+.o_dcasa_combo_sugerencia_texto {
+    font-size: 1rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.o_dcasa_combo_sugerencia_precio {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.o_dcasa_combo_sugerencia_partes {
+    font-size: .875rem;
+    line-height: 1.4;
+    color: $cat-muted;
+}
+
+// Carrito: «Lo pasamos a combo» (verde salvia claro con letra navy, como «Disponible») y la sugerencia de la línea.
+.o_dcasa_aviso_combo {
+    margin: 0 0 1rem;
+    padding: .875rem 1rem;
+    border: 1px solid $cat-sage-edge;
+    border-radius: 16px;
+    background: rgba($cat-sage, .3);
+    color: $cat-fg;
+    font-family: $cat-fuente;
+    font-size: 1rem;
+    line-height: 1.45;
+}
+
+.o_dcasa_combo_en_carrito {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .75rem;
+    margin-top: .5rem;
+    padding: .625rem .875rem;
+    border: 1px solid $cat-line;
+    border-radius: 16px;
+    background: $cat-surface;
+    color: $cat-fg;
+    font-family: $cat-fuente;
+    font-size: .875rem;
+    line-height: 1.4;
+
+    p {
+        flex: 1 1 14rem;
+        min-width: 0;
+    }
+
+    form {
+        margin: 0;
+    }
+}
+
+.o_dcasa_combo_en_carrito_boton,
+.o_dcasa_combo_en_carrito_enlace {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
 }
