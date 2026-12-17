@@ -344,6 +344,26 @@ class TestServidor(TransactionCase):
         self.assertIn('registrar-abono', self.ids_de(self.gerencia))
         self.assertNotIn('registrar-abono', self.ids_de(self.interno), 'sin permiso de facturas no sale')
 
+    def test_tallas_foto_por_enlace_y_video_de_un_producto_se_piden_a_brian(self):
+        """poner_talla_producto, poner_foto_producto y poner_video_producto (2026-12-17): se encuentran con sus palabras
+        y, sin pantalla propia, dejan lista la pregunta para Brian."""
+        casos = {
+            'agregar una talla': 'talla-de-un-producto',
+            'precio por talla': 'talla-de-un-producto',
+            'foto desde un link': 'foto-producto-desde-enlace',
+            'subir un video del producto': 'video-producto',
+            'mp4': 'video-producto',
+        }
+        for consulta, esperada in casos.items():
+            with self.subTest(consulta):
+                self.assertIn(esperada, self.buscar(consulta)[:3], self.buscar(consulta))
+        tareas = {t['id']: t for t in G.cargar_catalogo()['tareas']}
+        for clave in ('talla-de-un-producto', 'foto-producto-desde-enlace', 'video-producto'):
+            with self.subTest(clave):
+                self.assertIsNone(tareas[clave]['destino'])
+                self.assertTrue(tareas[clave]['brian'].endswith('?'))
+        self.assertIn('producto-nuevo', self.buscar('crear un producto')[:3], 'La búsqueda de siempre sigue igual')
+
     def test_las_palabras_de_la_gente_pesan_mas_que_una_coincidencia_suelta(self):
         """«ISR» es lo que se dice por «impuesto sobre la renta»: la declaración de renta va primero que la nómina."""
         ranking = self.buscar('isr')

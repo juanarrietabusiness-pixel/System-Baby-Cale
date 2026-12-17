@@ -18,6 +18,8 @@ from . import pagos_ia
 from . import brian_juan, herramientas_juan, herramientas_juan_cotizacion, herramientas_juan_envios, herramientas_crm
 # Los kits armables para Juan (dcasa_catalogo, models/kit.py; 2026-12-14).
 from . import herramientas_juan_kits
+# La foto y el video de un producto desde un enlace, por Brian y el MCP; Caleb manda el video (2026-12-17).
+from . import herramientas_medios_producto
 from . import brian_voz
 # Cerrar la venta por el chat: el enlace de pago de Yappy y el total de la cotización (decisión del dueño, 2026-12-02).
 from . import herramientas_juan_pago

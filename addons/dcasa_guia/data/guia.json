@@ -2034,6 +2034,63 @@
    "nota": "En Marketing › Fotos encuentras rápido los productos sin foto o con una sola, y les subes las fotos ahí mismo."
   },
   {
+   "id": "talla-de-un-producto",
+   "categoria": "productos",
+   "grupo": "Catálogo",
+   "titulo": "Agregarle una talla a un producto, con su precio y lo que trae la caja",
+   "logras": "Brian lo hace por ti: le dices el producto, la talla, su precio, lo que trae la caja y su código, y la talla queda con su propio precio, igual que las demás del catálogo. También le cambias el precio o la caja a una talla que ya existe.",
+   "destino": null,
+   "brian": "Quiero agregarle una talla nueva a un producto. ¿Qué datos te doy?",
+   "nota": "Para una talla nueva, Brian te pide su precio y su código. Si el producto todavía no tenía tallas, la primera que le pongas se queda con lo que ya había en existencia.",
+   "palabras": [
+    "talla",
+    "tallas",
+    "agregar talla",
+    "talla nueva",
+    "precio por talla",
+    "caja",
+    "presentacion",
+    "variante"
+   ]
+  },
+  {
+   "id": "foto-producto-desde-enlace",
+   "categoria": "productos",
+   "grupo": "Catálogo",
+   "titulo": "Ponerle la foto a un producto desde un enlace",
+   "logras": "Brian lo hace por ti: le pasas el enlace de la foto (que empiece por https) y la pone como la principal del producto o como una más de su galería. Con el código de una talla, la foto va a esa talla.",
+   "destino": null,
+   "brian": "Tengo el enlace de una foto para un producto. ¿Cómo te lo pido?",
+   "nota": "Acepta fotos JPEG, PNG o WebP de hasta 10 MB. Para subir fotos desde el celular o la computadora, usa la pantalla del producto.",
+   "palabras": [
+    "foto por enlace",
+    "foto desde link",
+    "link de la foto",
+    "enlace de imagen",
+    "poner foto",
+    "imagen del producto"
+   ]
+  },
+  {
+   "id": "video-producto",
+   "categoria": "productos",
+   "grupo": "Catálogo",
+   "titulo": "Ponerle un video a un producto para que el asistente lo mande por el chat",
+   "logras": "Brian lo hace por ti: le pasas el enlace del video (un MP4 de hasta 16 MB, con enlace https) y queda guardado en el producto. Cuando una clienta pide verlo en video, el asistente se lo manda por el chat. También lo cambias o lo quitas.",
+   "destino": null,
+   "brian": "Quiero ponerle un video a un producto. ¿Cómo te lo pido?",
+   "nota": "El asistente solo manda el video si el producto está publicado en la tienda. Los videos de iPhone (.mov) no sirven: hay que pasarlos a MP4 primero.",
+   "palabras": [
+    "video",
+    "videos",
+    "subir video",
+    "video del producto",
+    "mp4",
+    "mandar video",
+    "reel del producto"
+   ]
+  },
+  {
    "id": "precios-en-bloque",
    "categoria": "productos",
    "grupo": "Catálogo",
