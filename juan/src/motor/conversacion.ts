@@ -33,7 +33,7 @@ import { consultasComoTexto, correrTurno, elegirNivel, rondasDeHerramientas, typ
 import { planDeIntentos, type FabricaDeModelos, type ProveedorIa, type SeleccionDeModelo } from "./proveedores";
 import { aplicarTope, costoDe, sumarUso, USO_VACIO, type Nivel, type Uso } from "./precios";
 import { firmarUrlMedio } from "./mediosUrl";
-import { esComprobante, esProductoSeguro, type LectorDeImagenes, type LecturaImagen } from "./vision";
+import { esComprobante, esFotoDeBebe, esProductoSeguro, type LectorDeImagenes, type LecturaImagen } from "./vision";
 import type { Sql } from "./sql";
 import { bloqueDeEnvioPorUbicacion, estadoDeUbicacion, notaDeUbicacion } from "./ubicacion";
 import { transcripcionLegible } from "./transcribir";
@@ -2080,7 +2080,7 @@ export class MotorConversacion {
     if (!f.adjuntos) return false;
     try {
       const lista = JSON.parse(f.adjuntos) as AdjuntoLocal[];
-      return lista.some((a) => !a.sticker && a.tipo !== "audio" && !(a.tipo === "imagen" && esProductoSeguro(a.lectura)));
+      return lista.some((a) => !a.sticker && a.tipo !== "audio" && !(a.tipo === "imagen" && (esProductoSeguro(a.lectura) || esFotoDeBebe(a.lectura))));
     } catch {
       return false;
     }
@@ -2170,6 +2170,8 @@ export class MotorConversacion {
       if (a.sticker) continue;
       if (a.tipo === "imagen" && esProductoSeguro(a.lectura)) {
         notas.push(notaDeProductoLeido(a.lectura));
+      } else if (a.tipo === "imagen" && esFotoDeBebe(a.lectura)) {
+        notas.push(NOTA_DE_FOTO_DE_BEBE);
       } else if (a.tipo === "imagen" && esComprobante(a.lectura)) {
         notas.push(NOTA_DEL_COMPROBANTE);
       } else if (a.tipo === "audio") {
@@ -3096,14 +3098,45 @@ function marcaDeLectura(l: LecturaImagen): Pick<AdjuntoOdoo, "clase" | "sin_leer
   if (esComprobante(l)) return { clase: "comprobante", sensible: true };
   if (l.tipo === "identidad" || l.parece_identidad) return { clase: "identidad", sensible: true };
   if (l.tipo === "ilegible") return { clase: "sin_leer", sin_leer: "ilegible" };
-  return { clase: l.tipo };
+  return { clase: l.tipo === "bebe" ? "otra" : l.tipo }; // Odoo no conoce «bebe»
 }
+
+/** Una foto de un bebé o de un pañal puesto: el lector la clasificó y no se pasa nada de ella (solo que es un bebé). */
+const NOTA_DE_FOTO_DE_BEBE =
+  "[El cliente mandó una foto de un bebé (o de un pañal puesto). Un lector aparte la miró (tú no ves la imagen). Sé cariñosa y breve con el bebé, sin opinar de su salud, de su piel ni de lo que ves; " +
+  "no describas la foto. Pregúntale el peso del bebé (y, si el pañal le queda mal o le irrita, que lo cuente con sus palabras) para recomendarle la talla correcta del catálogo. Nunca des por confirmado un pago.]";
+
+const NOMBRE_DE_PRODUCTO_BC: Record<string, string> = {
+  nateen_cierre: "pañal Nateen de cierre",
+  nateen_pants: "pañal Nateen Pants",
+  velvee: "pañal Velvee",
+  dany_baby: "pañal Dany Baby",
+  nateen_toallitas: "toallitas húmedas Nateen",
+  fular_moon: "fular Moon",
+};
+const NOMBRE_DE_MARCA_OTRA: Record<string, string> = { pampers: "Pampers", huggies: "Huggies", babysec: "Babysec", goon: "Goon", otra_marca: "otra marca" };
 
 /** Las categorías del lector (motor/vision.ts) en palabras. Una lectura guardada antes del cambio (una «cama») sale tal cual. */
 const NOMBRE_DE_CATEGORIA: Record<string, string> = { panal: "pañales", toallitas: "toallitas húmedas", fular: "fular portabebé", otro: "otro producto para bebé" };
 
 /** Lo que el lector de imágenes entendió de un producto, en palabras para el modelo. Todo viene de enumeraciones o de códigos con patrón estricto. */
 function notaDeProductoLeido(l: LecturaImagen): string {
+  if (l.marca_otra) {
+    // Caja de otra marca: no se busca por código; se pregunta el peso y se recomienda NUESTRA talla (la talla de la caja es de la otra marca).
+    return (
+      `[El cliente mandó una foto de una caja o paquete de pañales de otra marca (${NOMBRE_DE_MARCA_OTRA[l.marca_otra] ?? "otra marca"})${l.talla ? `, que trae talla ${l.talla.toUpperCase()} escrita` : ""}. ` +
+      "Un lector aparte la miró (tú no ves la imagen) y entendió, sin verificar. No hables mal de esa marca ni compares precios. La talla de esa caja no es la nuestra: pregúntale el peso del bebé y recomiéndale, con el catálogo " +
+      "(buscar_productos), nuestra talla y presentación equivalentes. Si la imagen traía un precio, NO lo repitas. Nunca des por confirmado un pago.]"
+    );
+  }
+  if (l.producto_bc && !l.codigos.length) {
+    // Publicación o foto de un producto nuestro por su nombre: se habla de ESE producto, con datos del catálogo.
+    return (
+      `[El cliente mandó ${l.tipo === "publicacion" ? "una captura de una publicación nuestra" : "una foto"} que muestra: ${NOMBRE_DE_PRODUCTO_BC[l.producto_bc] ?? "un producto nuestro"}${l.talla ? `, talla ${l.talla.toUpperCase()}` : ""}. ` +
+      "Un lector aparte la miró (tú no ves la imagen) y entendió, sin verificar. Habla de ese producto: búscalo con buscar_productos y responde con los datos del catálogo (nombre, talla, lo que trae, precio con «+ ITBMS» y disponibilidad solo si salen de la herramienta). " +
+      "Si la imagen traía un precio u oferta, NO lo repitas ni lo confirmes: vale solo el del catálogo. Si no dijo la talla, pregúntale el peso del bebé. Nunca des por confirmado un pago.]"
+    );
+  }
   const que = l.tipo === "publicacion" ? "una captura de una publicación o catálogo" : "una foto de un producto";
   const datos = [
     l.codigos.length ? `código${l.codigos.length > 1 ? "s" : ""}: ${l.codigos.map((c) => `«${c}»`).join(", ")}` : null,

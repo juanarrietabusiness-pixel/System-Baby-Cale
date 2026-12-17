@@ -37,6 +37,8 @@ export interface Env {
   TRANSCRIBIR_AUDIO?: string;
   /** "1" deja que un modelo de visión de Workers AI lea las imágenes de los clientes (producto, código, ¿comprobante?). Apagado por defecto. */
   RECONOCER_IMAGENES?: string;
+  /** "1" = el lector de imágenes también reconoce lo de Baby Caleb (publicaciones con su producto, cajas de otra marca, fotos de un bebé). Ver motor/vision.ts. */
+  LECTURA_AMPLIA?: string;
   /** Modelo de visión de Workers AI. Vacío = @cf/meta/llama-4-scout-17b-16e-instruct. */
   MODELO_VISION?: string;
   /** Chat de Telegram al que el cron de salud avisa si algo se cae. Vacío = sin avisos. */

@@ -65,7 +65,9 @@
     // "1" = las notas de voz se pasan a texto con Whisper de Workers AI (necesita el binding "ai" de arriba). "0" lo apaga.
     "TRANSCRIBIR_AUDIO": "1",
     // "1" = un modelo de visión de Workers AI lee las imágenes de los clientes (producto, código, ¿comprobante?). Necesita el binding "ai".
-    "RECONOCER_IMAGENES": "1"
+    "RECONOCER_IMAGENES": "1",
+    // "1" = además reconoce publicaciones de Baby Caleb, cajas de otra marca y fotos de un bebé (vision.ts). Decisión del dueño, opción A.
+    "LECTURA_AMPLIA": "1"
   },
 
   // workers.dev queda encendido: esa es la dirección que Odoo (ajuste dcasa_conversaciones.juan_url) y los webhooks usan.
@@ -98,7 +100,8 @@
         "BUFFER_SEGUNDOS": "7",
         "TOPE_DIARIO": "50",
         "TRANSCRIBIR_AUDIO": "1",
-        "RECONOCER_IMAGENES": "1"
+        "RECONOCER_IMAGENES": "1",
+        "LECTURA_AMPLIA": "1"
       },
       "workers_dev": true
     }
