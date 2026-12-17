@@ -2757,5 +2757,10 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   prompt sobre envíos se escribe sin esa palabra; el nombre de la agencia lo da la herramienta.
 - **No usar `sed` para cambiar una expresión regular dentro de una prueba:** se comió la `/` del final y dejó el archivo
   sin compilar. Mejor un reemplazo exacto (Edit o Python con `assert old in s`).
+- **«Fallan por módulos no instalados» no basta como explicación:** un ayudante dijo que sus fallas de Odoo eran de
+  módulos sin instalar, y en CI #121 falló de verdad `TestSuperficieRpc.test_metodos_publicos_en_lista_blanca` (los
+  `create`/`write`/`unlink`/`action_abrir` nuevos de los reels). Todo modelo nuevo con métodos públicos va a la
+  `LISTA_BLANCA` de `addons/dcasa_base/tests/test_superficie_rpc.py` con su motivo, en el mismo cambio. Antes de subir,
+  pedirle a cada ayudante el nombre exacto de cada prueba que falló y mirarla.
 - **El disco se llena con las bases de prueba de Postgres y los worktrees viejos.** Borrar worktrees que ya no se usan
   basta; borrar bases de prueba lo frena el clasificador del modo automático: no insistir.
