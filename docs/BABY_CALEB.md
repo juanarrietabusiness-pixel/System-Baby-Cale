@@ -571,7 +571,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
     esperan contenido. El botón del video en la ficha del producto espera el «sí» del dueño (toca el diseño). Videos
     de 16 MB con el puente en `lite` (256 MB): mirar la memoria en `estado_del_whatsapp`.
 
-- **Combos de temporada y seguimientos (2026-12-17), juntos en staging; a producción con un solo «sí».** Los 14
+- **Combos de temporada y seguimientos (2026-12-17), juntos en staging (CI #130, `4e8c392a`: 8604 pruebas de Odoo y
+  todo lo demás en verde; Odoo y Caleb de staging sanos en esa versión); a producción con un solo «sí».** Los 14
   puntos aprobados (decisión del 2026-12-17 arriba). Hechos en tres ramas de ayudantes juntadas en la de trabajo:
   Caleb (`74d74d7c`), Brian y la campaña (`caadc411`) y la web (`f85340b3`); la base compartida (disponibilidad del
   combo = la peor de sus partes; una parte vale lo mejor que tenga, o la talla escogida) en `dcasa_catalogo`.
