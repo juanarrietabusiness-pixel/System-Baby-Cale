@@ -457,6 +457,7 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   talla_sin_peso: "recomendar una talla sin saber el peso del bebé (la talla va solo por el peso)",
   talla_por_edad: "escoger la talla por la edad del bebé (la talla va solo por el peso)",
   talla_de_otro_peso: "una talla que no es para el peso del bebé",
+  talla_pedida_de_otro_peso: "la talla que pidió la clienta sin decirle que no es para el peso del bebé",
   contradice_talla: "una talla distinta de la que ya se le recomendó",
   marca_ajena: "una marca que la tienda no vende",
 };

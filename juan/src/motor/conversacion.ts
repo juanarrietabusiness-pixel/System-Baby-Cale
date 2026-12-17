@@ -19,7 +19,7 @@ import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sin
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { noQuiereSeguimiento, pideUnaPersona } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
-import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
+import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
 import { clavesNombradas, type CatalogoDelTurno } from "../dcasa/tallas";
@@ -2458,6 +2458,8 @@ export class MotorConversacion {
     }
     const delConocimiento = cifrasDelConocimiento(cfg.conocimiento_fijo ?? []);
     const tallasDelCliente = [...new Set(this.mensajes.textosDelCliente(8).flatMap((t) => clavesNombradas(t)))];
+    // Las tallas de las que ya se le dijo que no son para su peso: si la clienta la quiere igual, se respeta (conversación 429).
+    const tallasAvisadas = tallasYaAvisadas(this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.rol === "bot").map((f) => f.texto));
     const nombresDeHerramientas = [...defs.map((d) => d.nombre), "enviar_foto_producto", "enviar_video_producto"];
     const promptDeFugas = promptParaFugas(cfg);
     // Se arma de nuevo en cada revisión: el segundo intento pudo consultar herramientas que el primero no.
@@ -2469,7 +2471,7 @@ export class MotorConversacion {
       numerosEnTexto: new Set<number>([...registro.numerosEnTexto, ...delConocimiento.numeros]),
       porcentajes: new Set<number>([...registro.porcentajes, ...delConocimiento.porcentajes]),
       cifrasDeProducto: new Set<number>([...registro.cifras, ...historicasDelEquipo, ...delConocimiento.montos]),
-      tallaPorPeso: { pesos: delPeso.pesos.map((p) => p.lb), delCliente: tallasDelCliente },
+      tallaPorPeso: { pesos: delPeso.pesos.map((p) => p.lb), delCliente: tallasDelCliente, yaAvisadas: tallasAvisadas },
       palabrasProhibidas: cfg.palabras_prohibidas,
       nombresHerramientas: nombresDeHerramientas,
       textoDelPrompt: promptDeFugas,
@@ -3180,6 +3182,7 @@ export class MotorConversacion {
         pesos: pesosDelSeguimiento.map((p) => p.lb),
         delCliente: [...new Set(textosDelCliente.flatMap((t) => clavesNombradas(t)))],
         yaRecomendadas: tallasRecomendadas(filasDelSeguimiento.filter((f) => f.rol === "bot").map((f) => f.texto)),
+        yaAvisadas: tallasYaAvisadas(filasDelSeguimiento.filter((f) => f.rol === "bot").map((f) => f.texto)),
       },
       marcasAjenas: marcasQueNoVendemos(textosDelCliente, textoDeLaTienda),
     };

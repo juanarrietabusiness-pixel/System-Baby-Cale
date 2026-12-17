@@ -28,7 +28,7 @@
 // (una cifra inventada, una promesa) se le devuelve al modelo una vez para que lo redacte bien;
 // si insiste, se quita la oración. Nunca sale al cliente.
 
-import { cabeEnElRango, pesoLegible, rangoDePeso, rangoLegible, tallasParaElPeso, KG_POR_LB } from "./peso";
+import { cabeEnElRango, pesoLegible, rangoDePeso, rangoLegible, tallasParaElPeso, KG_POR_LB, type RangoDePeso } from "./peso";
 import {
   afirmaDisponible,
   cajaDeLaPresentacion,
@@ -70,6 +70,7 @@ export type TipoProblema =
   | "talla_sin_peso"
   | "talla_por_edad"
   | "talla_de_otro_peso"
+  | "talla_pedida_de_otro_peso"
   | "contradice_talla"
   | "marca_ajena";
 
@@ -92,6 +93,11 @@ export interface TallaPorPeso {
   delCliente: readonly string[];
   /** Solo en el seguimiento: las tallas que el asistente ya le recomendó; nombrar otra lo contradice. */
   yaRecomendadas?: readonly string[];
+  /**
+   * Las tallas de las que el asistente ya le dijo que no son para su peso («la XL le quedaría pequeña»): si la clienta la quiere igual,
+   * se respeta (conversación 429, 2026-12-17: se le avisa una vez, no se le insiste).
+   */
+  yaAvisadas?: readonly string[];
 }
 
 export interface ContextoRevision {
@@ -1386,11 +1392,15 @@ export function quitarGraves(limpio: string, ctx: ContextoRevision): string {
 export function repararConElCatalogo(limpio: string, ctx: ContextoRevision): string {
   const por = problemasPorOracion(limpio, ctx);
   const salida: string[] = [];
+  let cambioLaTalla = false;
   oraciones(limpio).forEach((o, i) => {
     if (por[i].length === 0) {
+      // Se quitó la talla que no era de su peso: «¿cuál de estas dos le interesa?» ya no tiene entre qué escoger (conversación 429).
+      if (cambioLaTalla && ESCOGER_ENTRE.test(sinAcentos(o)) && clavesNombradas(o).length === 0) return;
       salida.push(o);
       return;
     }
+    if (por[i].some((p) => p.tipo === "talla_de_otro_peso" || p.tipo === "talla_pedida_de_otro_peso")) cambioLaTalla = true;
     for (const hecho of por[i].map((p) => p.hecho)) {
       if (!hecho || salida.includes(hecho)) continue;
       if (analizar(hecho, ctx).graves.length > 0) continue;
@@ -1399,6 +1409,9 @@ export function repararConElCatalogo(limpio: string, ctx: ContextoRevision): str
   });
   return salida.join(" ").trim();
 }
+
+/** Una pregunta para escoger entre las opciones que se le dieron: «¿cuál de estas dos le interesa?», «¿cuál prefiere?». */
+const ESCOGER_ENTRE = /(?<![\p{L}])cual (?:de (?:estas|esas|las|los)|prefiere|le interes\p{L}*|desea|quiere|le gusta)(?![\p{L}])/u;
 
 /** Un dato que el cliente dio en confianza (su PIN) y la respuesta repite. */
 function secretoRepetido(texto: string, ctx: ContextoRevision): boolean {
@@ -1463,7 +1476,11 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
       "que devuelven buscar_productos o ver_producto, de la talla que nombras; si no la tienes, consúltala)",
     talla_sin_peso: "recomendar una talla sin saber el peso del bebé (la talla se escoge SOLO por el peso: pregúntale cuánto pesa su bebé)",
     talla_por_edad: "escoger la talla por la edad del bebé (la talla va SOLO por el peso, nunca por la edad: pregúntale cuánto pesa su bebé)",
-    talla_de_otro_peso: "una talla que no es para el peso del bebé (recomienda la que cubre ese peso en su presentacion)",
+    talla_de_otro_peso:
+      "una talla que no es para el peso del bebé (ofrece SOLO la que cubre ese peso en su presentacion; ninguna otra, ni como segunda opción)",
+    talla_pedida_de_otro_peso:
+      "darle la talla que pidió la clienta sin decirle que no es para el peso de su bebé (díselo una vez, con cariño: por su peso le " +
+      "quedaría pequeña o grande, cuál le sirve, y pregúntale si confirma el peso; si la quiere igual, se respeta)",
     contradice_talla: "una talla distinta de la que ya se le recomendó en la conversación",
     marca_ajena: "una marca que la tienda no vende (habla solo de lo que la tienda tiene)",
   };
@@ -1737,6 +1754,50 @@ function seEscogePorPeso(bajo: string, tramos: readonly TramoDeTalla[], catalogo
   return tallasConClaves(catalogo, claves).some((x) => rangoDePeso(x.t.presentacion) !== null);
 }
 
+/**
+ * Con el peso ya dado, la oración le OFRECE tallas aunque no diga «le recomiendo»: «su bebé está en el rango de la XL o la XXL», «¿cuál
+ * de estas le interesa?», «tiene estas opciones» (conversación 429, 2026-12-17: ofreció la XL, que no era para su peso, junto a la XXL).
+ */
+const OFRECE = new RegExp(
+  [
+    String.raw`(?:esta|estan|entra|entran|cae|caen|queda|quedan) en (?:el )?rango`,
+    String.raw`en el rango de`,
+    String.raw`le interes\p{L}*`,
+    String.raw`cual (?:de (?:estas|esas|las|los)|prefiere|quiere|desea|le)`,
+    String.raw`opcion(?:es)?`,
+    String.raw`le (?:puede|podria|pueden|podrian) (?:servir|quedar)`,
+    String.raw`le (?:ofrezco|ofrecemos|tenemos)`,
+    String.raw`tenemos (?:la|el|las|los)`,
+  ]
+    .map((r) => `(?<![\\p{L}])(?:${r})(?![\\p{L}])`)
+    .join("|"),
+  "u",
+);
+/**
+ * La oración le dice que esa talla NO es para su peso: «la XL le quedaría pequeña», «no le sirve», «ya no le queda». Avisarlo no es
+ * ofrecerla, y deja anotado que ya se le dijo (`tallasYaAvisadas`).
+ */
+const NO_ES_SU_TALLA = new RegExp(
+  [
+    String.raw`no (?:le |les )?(?:sirve|sirven|serviria\p{L}*|queda|quedan|quedaria\p{L}*|va|cubre|alcanza)`,
+    String.raw`le (?:quedaria|quedarian|queda|quedan|va|vendria\p{L}*) (?:muy |un poco |algo )?(?:peque\p{L}*|chic\p{L}*|grande\p{L}*|apretad\p{L}*|holgad\p{L}*)`,
+    String.raw`no es (?:para su peso|la de su peso|la que le sirve|para (?:el|ese) peso)`,
+    String.raw`ya no le`,
+  ]
+    .map((r) => `(?<![\\p{L}])(?:${r})(?![\\p{L}])`)
+    .join("|"),
+  "u",
+);
+
+/** Las tallas de las que el asistente ya le dijo que no son para el peso de su bebé (en cualquiera de sus mensajes). */
+export function tallasYaAvisadas(textosDelAsistente: readonly string[]): string[] {
+  const salida = new Set<string>();
+  for (const t of textosDelAsistente) {
+    for (const o of oraciones(t)) if (NO_ES_SU_TALLA.test(sinAcentos(o))) for (const c of clavesNombradas(o)) salida.add(c);
+  }
+  return [...salida];
+}
+
 function problemasDelPeso(o: string, tramos: readonly TramoDeTalla[], catalogo: CatalogoDelTurno, ctx: ContextoRevision): Problema[] {
   const tp = ctx.tallaPorPeso!;
   const claves = [...new Set([...clavesNombradas(o), ...tramos.flatMap((t) => t.tallas.flatMap((x) => clavesDeLaOpcion(x.opcion)))])];
@@ -1744,31 +1805,72 @@ function problemasDelPeso(o: string, tramos: readonly TramoDeTalla[], catalogo: 
   const bajo = sinAcentos(o);
   if (!seEscogePorPeso(bajo, tramos, catalogo, claves)) return [];
   const salida: Problema[] = [];
-  const recomienda = RECOMIENDA.test(bajo);
+  const conPeso = tp.pesos.length > 0;
+  const recomienda = RECOMIENDA.test(bajo) || (conPeso && OFRECE.test(bajo));
   const pedidas = claves.length > 0 && claves.every((c) => tp.delCliente.includes(c));
   if (HABLA_DE_EDAD.test(bajo) && !NO_POR_LA_EDAD.test(bajo)) {
-    salida.push({ tipo: "talla_por_edad", detalle: o.slice(0, 120), hecho: tp.pesos.length === 0 ? PREGUNTA_DEL_PESO : undefined });
-  } else if (recomienda && tp.pesos.length === 0 && !pedidas) {
+    salida.push({ tipo: "talla_por_edad", detalle: o.slice(0, 120), hecho: conPeso ? undefined : PREGUNTA_DEL_PESO });
+  } else if (recomienda && !conPeso && !pedidas) {
     salida.push({ tipo: "talla_sin_peso", detalle: o.slice(0, 120), hecho: PREGUNTA_DEL_PESO });
-  } else if (recomienda && tp.pesos.length > 0 && !pedidas) {
-    // Las tallas que nombra, con su rango de peso tal cual la ficha. Si ninguna cubre el peso de la clienta, no es para su bebé.
-    const pares = [...tramos.flatMap((t) => t.tallas.map((x) => ({ p: t.producto, t: x }))), ...(tramos.length ? [] : tallasConClaves(catalogo, claves))];
-    const conRango = pares.map((x) => ({ ...x, rango: rangoDePeso(x.t.presentacion) })).filter((x) => x.rango !== null);
-    if (conRango.length > 0 && !conRango.some((x) => tp.pesos.some((lb) => cabeEnElRango(lb, x.rango!)))) {
-      const productos = [...new Set(conRango.map((x) => x.p))];
-      const sirven = tp.pesos.flatMap((lb) => tallasParaElPeso(lb, { productos, kits: [], cuentas: [] }).map((s) => ({ lb, ...s })));
-      const lista = sirven.slice(0, MAX_HECHOS).map((s) => `la talla ${s.talla.opcion} de ${s.producto.nombre} (${rangoLegible(s.rango)})`);
-      const peso = tp.pesos.map((lb) => pesoLegible({ lb, kg: lb * KG_POR_LB, unidad: "lb" })).join(" y ");
-      salida.push({
-        tipo: "talla_de_otro_peso",
-        detalle: `${conRango.map((x) => `la ${x.t.opcion} de ${x.p.nombre} es para ${rangoLegible(x.rango!)}`).join("; ")}; el bebé pesa ${peso}`,
-        hecho: lista.length ? `Para ${peso} le sirve ${lista.join(" o ")}.` : undefined,
-      });
-    }
+  } else if (conPeso && !NO_ES_SU_TALLA.test(bajo)) {
+    salida.push(...tallasQueNoSonDeSuPeso(o, tramos, catalogo, tp, recomienda));
   }
   if (tp.yaRecomendadas && tp.yaRecomendadas.length > 0) {
     const otras = claves.filter((c) => !tp.yaRecomendadas!.includes(c) && !tp.delCliente.includes(c));
     if (otras.length > 0) salida.push({ tipo: "contradice_talla", detalle: `nombra la ${otras.join(", ")} y antes se le recomendó la ${tp.yaRecomendadas.join(", ")}` });
+  }
+  return salida;
+}
+
+/**
+ * Una sola talla, la de su peso (conversación 429): cada talla que nombra la oración se mira sola, no basta con que otra de la misma
+ * oración sí le sirva. La que no cubre el peso:
+ *   · si la clienta no la pidió y la oración la ofrece → `talla_de_otro_peso` (se ofrece solo la que cubre su peso);
+ *   · si la pidió ella y todavía no se le dijo → `talla_pedida_de_otro_peso` (se le dice una vez; después, se respeta lo que escoja).
+ * Sin producto nombrado, una talla cuenta como «de su peso» si la de algún producto con ese nombre lo cubre (no se adivina cuál).
+ */
+function tallasQueNoSonDeSuPeso(
+  o: string,
+  tramos: readonly TramoDeTalla[],
+  catalogo: CatalogoDelTurno,
+  tp: TallaPorPeso,
+  recomienda: boolean,
+): Problema[] {
+  const claves = clavesNombradas(o);
+  const pares = [...tramos.flatMap((t) => t.tallas.map((x) => ({ p: t.producto, t: x }))), ...(tramos.length ? [] : tallasConClaves(catalogo, claves))];
+  const conRango = pares
+    .map((x) => ({ ...x, rango: rangoDePeso(x.t.presentacion), claves: clavesDeLaOpcion(x.t.opcion) }))
+    .filter((x): x is typeof x & { rango: RangoDePeso } => x.rango !== null);
+  const cubre = (x: { rango: RangoDePeso }) => tp.pesos.some((lb) => cabeEnElRango(lb, x.rango));
+  const noCubren = conRango.filter(
+    (x) => !cubre(x) && (tramos.length > 0 || !conRango.some((y) => cubre(y) && y.claves.some((c) => x.claves.includes(c)))),
+  );
+  if (noCubren.length === 0) return [];
+  const peso = tp.pesos.map((lb) => pesoLegible({ lb, kg: lb * KG_POR_LB, unidad: "lb" })).join(" y ");
+  const productos = [...new Set(conRango.map((x) => x.p))];
+  const sirven = tp.pesos.flatMap((lb) => tallasParaElPeso(lb, { productos, kits: [], cuentas: [] }));
+  const lista = sirven.slice(0, MAX_HECHOS).map((s) => `la talla ${s.talla.opcion} de ${s.producto.nombre} (${rangoLegible(s.rango)})`);
+  const pidio = (x: { claves: readonly string[] }) => x.claves.some((c) => tp.delCliente.includes(c));
+  const salida: Problema[] = [];
+  const ofrecidas = noCubren.filter((x) => !pidio(x));
+  if (recomienda && ofrecidas.length > 0) {
+    salida.push({
+      tipo: "talla_de_otro_peso",
+      detalle: `${ofrecidas.map((x) => `la ${x.t.opcion} de ${x.p.nombre} es para ${rangoLegible(x.rango)}`).join("; ")}; el bebé pesa ${peso}`,
+      hecho: lista.length ? `Para ${peso} le sirve ${lista.join(" o ")}.` : undefined,
+    });
+  }
+  const pedidas = noCubren.filter((x) => pidio(x) && !x.claves.some((c) => tp.yaAvisadas?.includes(c)));
+  if (pedidas.length > 0) {
+    const x = pedidas[0];
+    const lb = tp.pesos[0];
+    const como = lb > x.rango.max ? "pequeña" : "grande";
+    const cual = lista.length ? ` Por su peso le sirve ${lista.join(" o ")}.` : "";
+    salida.push({
+      tipo: "talla_pedida_de_otro_peso",
+      detalle: `pidió la ${x.t.opcion} de ${x.p.nombre} (${rangoLegible(x.rango)}) y el bebé pesa ${peso}`,
+      hecho: `Con ${peso}, la talla ${x.t.opcion} de ${x.p.nombre} (${rangoLegible(x.rango)}) le quedaría ${como}.${cual} ¿Me confirma el peso de su bebé?`,
+    });
   }
   return salida;
 }

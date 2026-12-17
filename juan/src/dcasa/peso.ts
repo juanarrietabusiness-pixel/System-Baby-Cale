@@ -188,12 +188,15 @@ export function notaDelPeso(pesos: readonly Peso[], catalogo: CatalogoDelTurno |
   const partes = pesos.map((p) => {
     const sirven = tallasParaElPeso(p.lb, catalogo).slice(0, MAX_TALLAS_EN_LA_NOTA);
     const lista = sirven.map((s) => `${s.producto.nombre} talla ${s.talla.opcion} (${rangoLegible(s.rango)})`).join("; ");
-    return `Peso del bebé que dio la clienta: ${pesoLegible(p)}.${lista ? ` Por el rango de peso de la ficha, le sirven: ${lista}.` : ""}`;
+    return `Peso del bebé que dio la clienta: ${pesoLegible(p)}.${lista ? ` Por el rango de peso de la ficha, le sirven SOLO: ${lista}; ninguna otra talla.` : ""}`;
   });
   const como = hayRangosDePeso(catalogo)
-    ? "Recomienda la talla SOLO por ese peso (la que lo cubre en su presentacion); nunca por la edad."
+    ? "Recomienda la talla SOLO por ese peso (la que lo cubre en su presentacion); nunca por la edad, y nunca otra talla como segunda opción."
     : "Para recomendar la talla, consulta el producto y escoge la que cubra ese peso en su presentacion; nunca por la edad.";
-  return `${partes.join(" ")} ${como}`;
+  // Conversación 429 (2026-12-17): la clienta pidió la XG y el asistente se la ofreció junto a la de su peso.
+  const pidio =
+    " Si la clienta pidió otra talla, dile una vez, con cariño, que por su peso le quedaría pequeña o grande y cuál le sirve; si la quiere igual, se respeta.";
+  return `${partes.join(" ")} ${como}${pidio}`;
 }
 
 /** La nota del turno cuando la clienta dio la edad y en la conversación no hay peso. */

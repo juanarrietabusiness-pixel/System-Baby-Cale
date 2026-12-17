@@ -22,6 +22,7 @@ import {
   marcasQueNoVendemos,
   repararConElCatalogo,
   tallasRecomendadas,
+  tallasYaAvisadas,
   TEXTO_SIN_DATO,
   type ContextoRevision,
 } from "../../src/dcasa/salvaguardas";
@@ -190,6 +191,9 @@ describe("el peso del bebé (dcasa/peso.ts)", () => {
     expect(nota).toContain("Peso del bebé que dio la clienta: 16 lb (7.3 kg).");
     expect(nota).toContain("Pañales Nube de Prueba talla M (12–22 lb)");
     expect(nota).toMatch(/Recomienda la talla SOLO por ese peso/);
+    // Una sola talla (conversación 429): solo las de su peso, y si pidió otra, se le dice una vez.
+    expect(nota).toContain("le sirven SOLO: Pañales Nube de Prueba talla M (12–22 lb); ninguna otra talla.");
+    expect(nota).toMatch(/Si la clienta pidió otra talla, dile una vez, con cariño, que por su peso le quedaría pequeña o grande y cuál le sirve; si la quiere igual, se respeta\./);
     expect(notaDelPeso([{ lb: 16, kg: 7.26, unidad: "lb" }], undefined)).toMatch(/consulta el producto y escoge la que cubra ese peso/);
   });
 });
@@ -295,6 +299,47 @@ describe("la guardia con el catálogo (dcasa/salvaguardas.ts)", () => {
     expect(analizar("Le recomiendo la talla M de Pañales Nube de Prueba.", con16).graves).toEqual([]);
     // Decir que NO va por la edad no es escoger por la edad.
     expect(analizar("La talla no depende de la edad sino del peso.", sinPeso).graves).toEqual([]);
+  });
+
+  it("una sola talla, la de su peso (conversación 429): cada talla nombrada se mira sola", () => {
+    const CON_XXL: ProductoDelCatalogo = {
+      ...NUBE,
+      tallas: [talla("M", 46, "caja de 140 (12–22 lbs / 5.5–10 kg)"), talla("XL", 44, "caja de 110 (26–55 lbs / 12–25 kg)"), talla("XXL", 44, "caja de 110 (+55 lbs / +25 kg)")],
+    };
+    const base = { catalogo: { productos: [CON_XXL], kits: [], cuentas: [] } };
+    const tipos = (o: string, tp: ContextoRevision["tallaPorPeso"]) => analizar(o, ctxBase({ ...base, tallaPorPeso: tp })).graves.map((g) => g.tipo);
+    const ofrece = "Con 76.6 libras, su bebé está en el rango de la talla XL o la talla XXL de Pañales Nube de Prueba.";
+    // Antes pasaba: «está en el rango» no contaba como recomendar, y bastaba con que la XXL sí le sirviera.
+    expect(tipos(ofrece, { pesos: [76.6], delCliente: [] })).toContain("talla_de_otro_peso");
+    expect(tipos("¿Le interesa la talla XL de Pañales Nube de Prueba?", { pesos: [76.6], delCliente: [] })).toContain("talla_de_otro_peso");
+    // La de su peso, sola, pasa; decirle que la otra no le queda, también.
+    expect(tipos("Con 76.6 libras le sirve la talla XXL de Pañales Nube de Prueba.", { pesos: [76.6], delCliente: [] })).toEqual([]);
+    expect(tipos("La talla XL de Pañales Nube de Prueba no le sirve; le sirve la talla XXL.", { pesos: [76.6], delCliente: [] })).toEqual([]);
+    // Sin peso, nada cambia: «¿le interesa la XL?» no es recomendar.
+    expect(tipos("¿Le interesa la talla XL de Pañales Nube de Prueba?", { pesos: [], delCliente: [] })).toEqual([]);
+  });
+
+  it("la talla que pidió la clienta y no es de su peso: se le dice una vez y luego se respeta", () => {
+    const CON_XXL: ProductoDelCatalogo = {
+      ...NUBE,
+      tallas: [talla("XL", 44, "caja de 110 (26–55 lbs / 12–25 kg)"), talla("XXL", 44, "caja de 110 (+55 lbs / +25 kg)")],
+    };
+    const ctx = (yaAvisadas: string[] = []) =>
+      ctxBase({ catalogo: { productos: [CON_XXL], kits: [], cuentas: [] }, tallaPorPeso: { pesos: [76.6], delCliente: ["XL"], yaAvisadas } });
+    const listo = "Listo. La talla XL de Pañales Nube de Prueba, a $44.00 la caja.";
+    const g = analizar(listo, ctx()).graves;
+    expect(g.map((x) => x.tipo)).toContain("talla_pedida_de_otro_peso");
+    expect(g.find((x) => x.tipo === "talla_pedida_de_otro_peso")!.hecho).toBe(
+      "Con 76.6 lb (34.7 kg), la talla XL de Pañales Nube de Prueba (26–55 lb) le quedaría pequeña. Por su peso le sirve la talla XXL de Pañales Nube de Prueba (más de 55 lb). ¿Me confirma el peso de su bebé?",
+    );
+    expect(analizar(listo, ctx(["XL"])).graves).toEqual([]);
+    // Lo que se le dijo queda anotado como aviso.
+    expect(tallasYaAvisadas(["Con 76.6 lb (34.7 kg), la talla XL de Pañales Nube de Prueba (26–55 lb) le quedaría pequeña.", "Gracias."])).toEqual(["XL"]);
+    expect(tallasYaAvisadas(["La talla XL viene en caja de 110."])).toEqual([]);
+    // Reparada, la pregunta para escoger entre las dos ya no queda colgando.
+    expect(repararConElCatalogo("Para su bebé le sirve la talla XL de Pañales Nube de Prueba o la XXL. ¿Cuál de estas dos le interesa?", ctx())).toBe(
+      "Con 76.6 lb (34.7 kg), la talla XL de Pañales Nube de Prueba (26–55 lb) le quedaría pequeña. Por su peso le sirve la talla XXL de Pañales Nube de Prueba (más de 55 lb). ¿Me confirma el peso de su bebé?",
+    );
   });
 
   it("la ropa por meses (sin rango de peso en su ficha) no se mira por el peso ni por la edad", () => {

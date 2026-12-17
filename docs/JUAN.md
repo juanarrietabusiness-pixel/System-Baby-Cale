@@ -253,6 +253,13 @@ Casos reales que la motivaron (conversaciones 396, 402, 420, 423, 424, 154, 125 
 * **Si el turno rehecho vuelve a fallar:** respuesta armada desde Odoo (catálogo) en vez de pasar el error a la clienta.
 * **Peso (`juan/src/dcasa/peso.ts`):** la talla va por peso, nunca por edad; libras y kilos se distinguen («16 lb (7.3 kg)») y el
   peso dicho vale 30 días.
+* **Una sola talla, la de su peso (conversación 429, 2026-12-17, aprobado por el dueño):** con 76.6 lb Caleb ofreció la XL
+  (26–55 lb) junto a la XXL porque la clienta había pedido «XG». La guardia (`problemasDelPeso` en `salvaguardas.ts`) ahora mira
+  cada talla nombrada sola (antes bastaba con que una sirviera), cuenta como oferta «está en el rango», «¿cuál le interesa?» y
+  «opciones», y frena la que no cubre el peso (`talla_de_otro_peso`). Si la clienta pidió una talla que no es la de su peso, se le
+  dice UNA vez que le quedaría pequeña o grande y cuál le sirve (`talla_pedida_de_otro_peso`); ya avisada (`tallasYaAvisadas`), se
+  respeta lo que escoja. La nota del peso dice «le sirven SOLO…». Un peso de más de 55 lb se confirma antes de cotizar: eso va por
+  la regla 50 del Conocimiento («Peso en libras…»), no por código; si vuelve a fallar, pasa a código.
 * **Seguimientos** con el catálogo, el peso y la talla ya dichos (nada de «60 pañales» inventado).
 * **Descuentos:** un porcentaje que sale del Conocimiento ya no se frena; la regla del prompt va alineada con la entrada de
   descuentos.
