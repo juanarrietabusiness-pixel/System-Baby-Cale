@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import requests
 from PIL import Image
 
+from odoo import Command
 from odoo.exceptions import AccessError
 from odoo.tests import TransactionCase, tagged
 
@@ -51,6 +52,27 @@ class TestMarcasDeCambio(TransactionCase):
         self.producto.name = 'Silla marcas prueba 2'
         self._confirmar()
         self.assertEqual(self.Pendiente.search_count([('producto_id', '=', self.producto.id)]), 1)
+
+    def test_combo_y_sus_opciones(self):
+        """Las partes de un combo y sus opciones salen en su ficha, en /combos y en la portada (dcasa_catalogo)."""
+        grupo = self.env['product.combo'].create({
+            'name': 'Grupo marcas prueba', 'combo_item_ids': [Command.create({'product_id': self.variante.id})]})
+        combo = self.env['product.template'].create({
+            'name': 'Combo marcas prueba', 'type': 'combo', 'is_published': True,
+            'combo_ids': [Command.set(grupo.ids)]})
+        self._confirmar()
+        self.Pendiente.search([]).unlink()
+        grupo.name = 'Grupo marcas prueba 2'
+        self.assertIn(combo.id, self._marcados())
+        self.Pendiente.search([]).unlink()
+        grupo.combo_item_ids.extra_price = 2.0
+        self.assertIn(combo.id, self._marcados())
+        self.Pendiente.search([]).unlink()
+        otra = self.env['product.template'].create({'name': 'Otra opción marcas prueba', 'list_price': 5})
+        self._confirmar()
+        self.Pendiente.search([]).unlink()
+        grupo.combo_item_ids = [Command.create({'product_id': otra.product_variant_id.id})]
+        self.assertIn(combo.id, self._marcados())
 
     def test_categoria_regenera_todo(self):
         self.env['product.public.category'].create({'name': 'Categoría marcas'})
@@ -333,6 +355,15 @@ class TestMarcasDeCombos(TransactionCase):
         self.assertIn(self.combo.id, self._marcados())
         self.grupo.name = 'ZZBorde grupo renombrado'
         self.assertLessEqual({self.combo.id, self.chica.id}, self._marcados())
+
+    def test_las_existencias_de_una_opcion_marcan_el_combo(self):
+        """La etiqueta del combo sale de sus partes: si la talla se agota, la página del combo guardada se renueva."""
+        ubicacion = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)],
+                                                       limit=1).lot_stock_id
+        self.env['stock.quant']._update_available_quantity(self.chica.product_variant_id, ubicacion, 3)
+        self.assertLessEqual({self.chica.id, self.combo.id}, self._marcados())
+        self.env['stock.quant']._update_available_quantity(self.otra.product_variant_id, ubicacion, 3)
+        self.assertNotIn(self.combo.id, self._marcados(), 'lo que no va en el combo no lo ensucia')
 
     def test_un_campo_que_no_se_ve_no_marca_las_opciones(self):
         self.combo.write({'description_purchase': 'nota interna'})

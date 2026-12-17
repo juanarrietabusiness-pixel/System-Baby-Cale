@@ -106,8 +106,9 @@
                     <div class="o_dcasa_container">
                         <p class="o_dcasa_kicker" t-out="website.name"/>
                         <h1 id="dcasa-bw-h1" class="o_dcasa_bw_titulo o_dcasa_bw_titulo_grande" t-out="bw_nombre"/>
+                        <!-- «Precios sin ITBMS» solo si algún producto de la página lo lleva (Baby Caleb vende sin ITBMS). -->
                         <p class="o_dcasa_bw_sub"><t t-if="bw_frase" t-out="bw_frase"/><t t-else="">Productos seleccionados</t><t t-if="fechas">, <t t-out="fechas"/></t>.
-                            Precios sin ITBMS: el 7 % se suma en el carrito.</p>
+                            <t t-if="[1 for item in items if website._dcasa_mas_itbms(item['producto'])]">Precios sin ITBMS: el 7 % se suma en el carrito.</t></p>
                         <!-- Orden de titulares (h1 → h2 → h3 de cada tarjeta) para el lector de pantalla. -->
                         <h2 class="visually-hidden">Productos en <t t-out="bw_nombre"/></h2>
                         <ul class="o_dcasa_bw_grid" role="list">

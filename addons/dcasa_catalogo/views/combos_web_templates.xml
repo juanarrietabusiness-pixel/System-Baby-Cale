@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ===================================================================
+         Los productos «Combo» en la tienda en línea (models/combo_web.py, controllers/combos.py; plan del dueño del
+         2026-12-17). Con los bloques que ya existen: la tarjeta y el carril de la portada, la cabecera de página, la
+         banda final y la ficha de Odoo. Precios y disponibilidad salen de Odoo (nunca escritos aquí).
+         =================================================================== -->
+
+    <!-- Tarjeta (portada, /combos, carruseles y Black Weekend): en un combo, sus partes y tallas bajo el nombre, el
+         precio «desde» si alguna opción cuesta más y el carrito que lleva a escoger las opciones. -->
+    <template id="tarjeta_combo" inherit_id="website_dcasa.tarjeta_producto" name="Baby Caleb: combo en la tarjeta">
+        <xpath expr="//h3[hasclass('o_dcasa_pcard_name')]" position="after">
+            <p t-if="producto.type == 'combo'" class="o_dcasa_pcard_partes"
+               t-out="item.get('partes') or producto._dcasa_partes_texto()"/>
+        </xpath>
+        <xpath expr="//p[hasclass('o_dcasa_pcard_price')]/span[1]" position="before">
+            <span t-if="item.get('desde')" class="o_dcasa_pcard_desde">Desde</span>
+        </xpath>
+        <xpath expr="//a[hasclass('o_dcasa_pcard_add')]" position="attributes">
+            <attribute name="title"/>
+            <attribute name="t-att-title">'Ver el combo' if producto.type == 'combo' else 'Elegir medida o color'</attribute>
+            <attribute name="t-attf-aria-label">{{ 'Ver el combo' if producto.type == 'combo' else 'Elegir medida o color de' }} {{ producto._dcasa_nombre_cliente() }}</attribute>
+        </xpath>
+    </template>
+
+    <template id="tarjeta_black_weekend_combo" inherit_id="website_dcasa.tarjeta_black_weekend"
+              name="Baby Caleb: combo en la tarjeta de la campaña">
+        <xpath expr="//h3[hasclass('o_dcasa_pcard_name')]" position="after">
+            <p t-if="producto.type == 'combo'" class="o_dcasa_pcard_partes" t-out="producto._dcasa_partes_texto()"/>
+        </xpath>
+    </template>
+
+    <!-- Menú: «Combos» solo si hay al menos un combo publicado en el sitio (como «Promociones» con la campaña). -->
+    <template id="menu_combos" inherit_id="website.navbar_nav" name="Baby Caleb: Combos en el menú">
+        <xpath expr="//t[@t-out='0']" position="after">
+            <li t-if="website and website._dcasa_combos_hay()"
+                t-attf-class="nav-item #{is_mobile and 'border-top border-bottom' or ''}" role="presentation">
+                <a href="/combos" role="menuitem"
+                   t-attf-class="nav-link o_dcasa_menu_combos #{request and request.httprequest.path == '/combos' and 'active' or ''}">
+                    <span>Combos</span>
+                </a>
+            </li>
+        </xpath>
+    </template>
+
+    <!-- Portada: la banda «Combos» después de «Lo más buscado», con el mismo carril; solo si hay combos. -->
+    <template id="portada_combos" inherit_id="website_dcasa.homepage_dcasa" name="Baby Caleb: combos en la portada">
+        <xpath expr="//t[@t-call='website_dcasa.seccion_reels']" position="before">
+            <t t-call="website_dcasa.carrusel_productos">
+                <t t-set="items" t-value="website._dcasa_combos_web(limit=8)"/>
+                <t t-set="antetitulo">Combos</t>
+                <t t-set="titulo">Llévalo en combo</t>
+                <t t-set="enlace" t-value="'/combos'"/>
+            </t>
+        </xpath>
+    </template>
+
+    <!-- /combos: todos los combos del sitio, cada uno en su tarjeta (foto, nombre, partes, precio y disponibilidad). -->
+    <template id="pagina_combos" name="Combos">
+        <t t-call="website.layout">
+            <t t-set="pageName" t-value="'combos'"/>
+            <t t-set="dcasa_header_overlay" t-value="True"/>
+            <t t-set="additional_title">Combos</t>
+            <t t-set="meta_description" t-value="combos_descripcion"/>
+            <div id="wrap" class="o_dcasa_pagina_combos">
+                <t t-call="website_dcasa.cabecera_pagina">
+                    <t t-set="cabecera_kicker">Combos</t>
+                    <t t-set="cabecera_titulo">Llévalo en combo.</t>
+                </t>
+                <section class="o_dcasa_section o_dcasa_combos" aria-labelledby="dcasa-combos-titulo">
+                    <div class="o_dcasa_container">
+                        <p class="o_dcasa_combos_intro">Varios productos juntos a un solo precio. En cada combo escoges
+                            la talla.</p>
+                        <!-- Orden de titulares (h1 de la cabecera → h2 → h3 de cada tarjeta) para el lector de pantalla. -->
+                        <h2 id="dcasa-combos-titulo" class="visually-hidden">Combos de la tienda</h2>
+                        <ul class="o_dcasa_combos_grid" role="list">
+                            <li t-foreach="items" t-as="item">
+                                <t t-call="website_dcasa.tarjeta_producto"/>
+                            </li>
+                        </ul>
+                    </div>
+                </section>
+                <t t-call="website_dcasa.seccion_cta_final"/>
+            </div>
+        </t>
+    </template>
+
+    <!-- Ficha de un combo: qué trae (cada parte con sus opciones a la venta), con las demás etiquetas de la ficha. -->
+    <template id="ficha_combo_incluye" inherit_id="dcasa_catalogo.producto_medidas_y_combo"
+              name="Baby Caleb: qué trae el combo (ficha)">
+        <xpath expr="//dl[hasclass('o_dcasa_ficha_datos')]" position="before">
+            <t t-set="dcasa_combo_incluye" t-value="product._dcasa_partes_lista()"/>
+        </xpath>
+        <xpath expr="//dl[hasclass('o_dcasa_ficha_datos')]" position="attributes">
+            <attribute name="t-if">product.dcasa_medidas or product.dcasa_combo or dcasa_presentaciones or dcasa_promos_par or dcasa_combo_incluye</attribute>
+        </xpath>
+        <xpath expr="//dl[hasclass('o_dcasa_ficha_datos')]/t[1]" position="before">
+            <t t-if="dcasa_combo_incluye">
+                <dt>Incluye</dt>
+                <dd t-foreach="dcasa_combo_incluye" t-as="parte" class="o_dcasa_combo_parte" t-out="parte"/>
+            </t>
+        </xpath>
+    </template>
+
+    <!-- Ficha de una parte (el pañal o los wipes): «Llévalo en combo: <combo> $<precio>», con el botón al combo. Solo
+         combos publicados en este sitio, a la venta y no agotados. -->
+    <template id="ficha_combo_sugerido" inherit_id="website_sale.product" name="Baby Caleb: llévalo en combo (ficha)">
+        <xpath expr="//div[hasclass('o_wsale_product_details_content_section_cta')]" position="after">
+            <t t-set="dcasa_combos_sugeridos" t-value="product._dcasa_combos_sugeridos(website)"/>
+            <div t-if="dcasa_combos_sugeridos" class="o_wsale_product_details_content_section o_dcasa_combo_sugerencias mb-4">
+                <div t-foreach="dcasa_combos_sugeridos" t-as="item" class="o_dcasa_combo_sugerencia">
+                    <p class="o_dcasa_combo_sugerencia_texto">
+                        Llévalo en combo: <strong t-out="item['producto']._dcasa_nombre_cliente()"/>
+                        <span class="o_dcasa_combo_sugerencia_precio"><t t-if="item['desde']">desde </t><t t-out="item['precio']" t-options="{'widget': 'monetary', 'display_currency': item['moneda']}"/></span>
+                    </p>
+                    <p t-if="item['partes']" class="o_dcasa_combo_sugerencia_partes" t-out="item['partes']"/>
+                    <a t-att-href="item['producto'].website_url" class="btn o_dcasa_btn_contorno o_dcasa_combo_sugerencia_boton">Ver el combo<span class="visually-hidden">: <t t-out="item['producto']._dcasa_nombre_cliente()"/></span></a>
+                </div>
+            </div>
+        </xpath>
+    </template>
+
+    <!-- Carrito: «Lo pasamos a combo» (una vez, cuando la tienda armó el combo con piezas sueltas) y, en una línea
+         suelta a cuyo combo le falta una parte, «Agrega <parte> y llévalo en combo por $<precio>». El aviso lleva
+         js_cart_lines: el carrito lo cambia entero al mover una cantidad (website_sale_utils.js). -->
+    <template id="carrito_combos" inherit_id="website_sale.cart_lines" name="Baby Caleb: combos en el carrito">
+        <xpath expr="//div[@id='cart_products']" position="before">
+            <t t-set="dcasa_aviso_combo" t-value="website_sale_order and website_sale_order._dcasa_aviso_combo_leer()"/>
+            <div t-if="dcasa_aviso_combo" class="js_cart_lines o_dcasa_aviso_combo" role="status">
+                <strong>Lo pasamos a combo:</strong>
+                <t t-out="dcasa_aviso_combo['texto']"/>.
+                <t t-if="dcasa_aviso_combo['ahorro'] &gt; 0">Te ahorras <span t-out="dcasa_aviso_combo['ahorro']" t-options="{'widget': 'monetary', 'display_currency': website_sale_order.currency_id}"/>.</t>
+            </div>
+            <t t-set="dcasa_sugerencias_combo" t-value="website_sale_order and website_sale_order._dcasa_sugerencias_combo() or {}"/>
+        </xpath>
+        <xpath expr="//div[@id='cart_products']//t[@t-call='website_sale.cart_line_description_following_lines']" position="after">
+            <t t-set="dcasa_sugerencia" t-value="dcasa_sugerencias_combo.get(line.id)"/>
+            <div t-if="dcasa_sugerencia" class="o_dcasa_combo_en_carrito">
+                <p class="mb-0"><t t-if="dcasa_sugerencia['falta']">Agrega <t t-out="dcasa_sugerencia['falta']"/> y llévalo en combo</t><t t-else="">Llévalo en combo: <t t-out="dcasa_sugerencia['combo']._dcasa_nombre_cliente()"/></t><t t-if="dcasa_sugerencia['desde']"> desde </t><t t-else=""> por </t><strong t-out="dcasa_sugerencia['precio']" t-options="{'widget': 'monetary', 'display_currency': dcasa_sugerencia['moneda']}"/>.</p>
+                <form t-if="dcasa_sugerencia['agregar']" action="/dcasa/carrito/agregar" method="post">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <input type="hidden" name="product_template_id" t-att-value="dcasa_sugerencia['agregar'].id"/>
+                    <button type="submit" class="btn o_dcasa_btn_contorno o_dcasa_combo_en_carrito_boton">Agregar <t t-out="dcasa_sugerencia['agregar']._dcasa_nombre_cliente()"/></button>
+                </form>
+                <a t-else="" t-att-href="dcasa_sugerencia['url']" class="o_dcasa_link o_dcasa_combo_en_carrito_enlace" t-out="dcasa_sugerencia['enlace']"/>
+            </div>
+        </xpath>
+    </template>
+</odoo>

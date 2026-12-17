@@ -137,6 +137,33 @@ muebles ni «Para dormir mejor». Con los productos publicados salen «Lo más b
 muebles de D'CASA siguen existiendo (vacías) en `dcasa_base` y `website_dcasa`, porque unas 25 pruebas las usan; un
 visitante no ve una categoría vacía en la tienda (regla de Odoo).
 
+### Combos en la web (2026-12-17)
+
+Un combo («Combo Cierre»: pañal RN, S o M + toallitas) es un producto de tipo **Combo** de Odoo con sus grupos de
+opciones. En la web se publica con **el mismo interruptor que cualquier producto** («Publicado»): sin publicar no sale en
+la tienda, ni en `/combos`, ni en las sugerencias. Todo el precio sale de Odoo; la web no inventa ahorros. Código:
+`addons/dcasa_catalogo/models/combo_web.py`, `controllers/combos.py` y `views/combos_web_templates.xml`.
+
+- **La página del combo** dice lo que hay de verdad («Disponible», «Quedan pocas», «Agotado»), sumando las piezas. Un
+  combo agotado no se puede agregar al carrito. Debajo de los datos sale **«Incluye»**: cada pieza con sus tallas
+  («Pañal (RN, S o M)», «Toallitas»); una talla agotada no se nombra.
+- **En la página de una pieza** (el pañal o las toallitas) sale la cajita «Llévalo en combo: Combo Cierre $…» con el
+  botón «Ver el combo». Solo combos publicados en esta web, a la venta y no agotados.
+- **En el carrito**: si la clienta puso las piezas sueltas y juntas salen más baratas en combo, el carrito **las pasa a
+  combo solo** (como si lo hubiera escogido en la página del combo) y avisa «Lo pasamos a combo: … Te ahorras $X.». Lo que
+  sobra queda suelto (con su precio por par, si aplica). Si no baja el total, no se toca. Si le falta una pieza, debajo
+  de la línea sale «Agrega Toallitas y llévalo en combo por $…» con un botón para agregarla (o un enlace a la pieza
+  cuando hay que escoger talla). No se toca un carrito que no es de la web, ni uno confirmado, apartado o con un pago en
+  camino. Los carritos que arman Andrés o Brian por su cuenta se pasan a combo cuando la clienta abre el carrito.
+- **`/combos`**: foto, nombre, precio («Desde $…» si alguna talla cuesta más), piezas, si quedan pocas o está agotado, y
+  el botón al combo. El menú «Combos» y la franja «Llévalo en combo» de la portada salen **solo** si hay al menos un combo
+  publicado.
+- **Black Weekend**: un combo marcado «En la campaña» sale en `/promociones` con su precio normal (los combos no tienen
+  precio de campaña) y sus piezas.
+- **Borde (caché)**: publicar, cambiar o archivar un combo, cambiar sus grupos u opciones avisa al borde para que
+  regenere la tienda. `/combos` y `/promociones` no se guardan en el borde: siempre salen frescas de Odoo. En la portada,
+  lo de «quedan pocas» de la franja puede tardar hasta una hora, como las demás franjas.
+
 ### Preguntas pendientes para el dueño
 
 1. ~~**Promoción de Dany Baby**~~: decidida el 2026-11-24 («2 cajas por $35.00», sin fecha de fin; la caja suelta a

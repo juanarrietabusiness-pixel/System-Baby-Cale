@@ -40,10 +40,14 @@ Carga el catálogo del negocio en Odoo: el mismo producto para el inventario, la
   dice «Descuento Kit …». Juan los conoce y Brian los crea, los cambia y los arma por MCP (models/kit.py).
 * Video del producto (``dcasa_video``, 2026-12-17): un MP4 corto (hasta 16 MB) en un adjunto; Odoo lo sirve solo si
   el producto está publicado y Caleb lo manda por el chat. Lo ponen y lo quitan Brian y el MCP (dcasa_conversaciones).
+* Combos en la web (``product.combo`` de Odoo, plan del dueño de Baby Caleb del 2026-12-17): la ficha del combo dice su
+  disponibilidad real y qué trae; la ficha de una parte sugiere «Llévalo en combo»; el carrito de la web pasa las piezas
+  sueltas a un combo solo si le baja el total a la clienta («Lo pasamos a combo») o le dice qué parte le falta; página
+  ``/combos``, «Combos» en el menú y banda en la portada, solo si hay combos publicados (models/combo_web.py).
 * Idempotente: volver a correr la carga solo crea lo que falta; no pisa lo que se cambió en Odoo (precios, fotos,
   textos, existencias).
 """,
-    'version': '19.0.2.6.0',
+    'version': '19.0.2.7.0',
     'category': 'Sales',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
@@ -56,6 +60,7 @@ Carga el catálogo del negocio en Odoo: el mismo producto para el inventario, la
         'views/codigo_publico_views.xml',
         'views/copiar_views.xml',
         'views/product_templates.xml',
+        'views/combos_web_templates.xml',
         'views/combos_views.xml',
         'views/report_combos.xml',
         'views/kits_views.xml',

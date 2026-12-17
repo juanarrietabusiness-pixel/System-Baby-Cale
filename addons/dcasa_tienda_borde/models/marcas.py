@@ -257,14 +257,25 @@ class StockQuant(models.Model):
     @api.model
     def _update_available_quantity(self, product_id, location_id, *args, **kwargs):
         resultado = super()._update_available_quantity(product_id, location_id, *args, **kwargs)
-        _marcar(self.env, product_id.product_tmpl_id.ids, 'existencias')
+        _marcar(self.env, _con_sus_combos(self.env, product_id), 'existencias')
         return resultado
 
     @api.model
     def _update_reserved_quantity(self, product_id, location_id, *args, **kwargs):
         resultado = super()._update_reserved_quantity(product_id, location_id, *args, **kwargs)
-        _marcar(self.env, product_id.product_tmpl_id.ids, 'reserva')
+        _marcar(self.env, _con_sus_combos(self.env, product_id), 'reserva')
         return resultado
+
+
+def _con_sus_combos(env, variante):
+    """La ficha de la variante y la de los combos activos que la llevan como opción: la etiqueta de un combo («Quedan
+    pocas», «Agotado») sale de las existencias de sus partes, así que se ensucia cuando ellas cambian."""
+    ids = variante.product_tmpl_id.ids
+    opciones = env['product.combo.item'].sudo().search([('product_id', 'in', variante.ids)])
+    if opciones:
+        ids += env['product.template'].sudo().search(
+            [('type', '=', 'combo'), ('combo_ids', 'in', opciones.combo_id.ids)]).ids
+    return ids
 
 
 class SaleOrder(models.Model):

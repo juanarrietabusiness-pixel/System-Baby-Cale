@@ -22,3 +22,4 @@ from . import test_existencias_variantes
 from . import test_kits
 from . import test_combo_web
 from . import test_combo_disponibilidad
+from . import test_combos_tienda
