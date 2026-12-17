@@ -84,7 +84,7 @@ export function seccionContrato(e: Escena) {
       expect(defs.map((d) => d.nombre).sort()).toEqual(
         [
           "agregar_envio", "anotar_conversacion", "anotar_fecha_de_pago", "envio_por_agencia", "pagar_con_tarjeta", "buscar_conocimiento", "buscar_productos", "cotizar", "cotizar_envio", "crear_oportunidad", "datos_de_transferencia", "enlace_de_pago", "etiquetar_conversacion", "horario_y_tienda", "kits_vigentes",
-          "listar_categorias", "pasar_a_vendedora", "registrar_pregunta_sin_respuesta", "reglas_socios", "saldo_puntos", "ver_producto",
+          "listar_categorias", "pasar_a_vendedora", "registrar_pregunta_sin_respuesta", "reglas_socios", "saldo_puntos", "tallas_de_hoy", "ver_producto",
         ].sort(),
       );
       for (const d of defs) {

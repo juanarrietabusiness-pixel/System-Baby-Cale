@@ -2805,3 +2805,17 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Para correr las pruebas de Odoo en este contenedor** faltan librerías: `pip install -r vendor/odoo/requirements.txt`
   falla al compilar `psycopg2` y `python-ldap`; se instala el resto con `psycopg2-binary` y sin `python-ldap`, y
   `service postgresql start`.
+
+## Lo que enseñaron las tallas agotadas ofrecidas (2026-12-17, conversaciones 428, 439, 442, 443, 444 y 448)
+
+- **Una guardia que depende de lo que el modelo consultó no ve lo que el modelo no consultó.** Caleb contestaba «le
+  recomiendo la Pants L» con la tabla de pesos del conocimiento, sin llamar ninguna herramienta en ese turno: el catálogo
+  del turno quedaba vacío y la guardia no tenía con qué saber que la L estaba en 0. Lo que la guardia necesita para
+  revisar (aquí, qué hay hoy) se le pide a Odoo aparte, antes del turno, no se espera a que el modelo lo pida.
+- **«Afirma que hay» no basta:** el modelo ofrece una talla agotada sin decir «tenemos» (en una lista, como
+  recomendación, como pregunta). Una talla agotada solo se nombra para decir que se agotó.
+- **Lo que se pide para la guardia no va a la memoria de la conversación:** la lista de toda la tienda llenaría los doce
+  lugares y el seguimiento hablaría de productos que la clienta nunca preguntó (`vistaParaLaMemoria`).
+- **Un paso nuevo antes del turno cambia las pruebas que cuentan llamadas a Odoo:** por eso solo se pide si Odoo la
+  ofrece en `/herramientas`, y el Odoo falso de las pruebas la tiene aparte (`DEF_TALLAS_DE_HOY`).
+

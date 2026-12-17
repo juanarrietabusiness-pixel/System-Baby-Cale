@@ -36,6 +36,8 @@ import { marcaDe, contextoDelChat, promptParaFugas } from "./dcasa/prompt";
 import { nombreSeguro, textoParaElModelo } from "./dcasa/sensibles";
 import type { Env } from "./env";
 import { APICallError, LoadAPIKeyError, type ModelMessage } from "ai";
+import { notaDeTallasAgotadas } from "./dcasa/peso";
+import { CatalogoVisto, encimaDe, tallasAgotadas } from "./motor/catalogo";
 import { cifrasDeTexto, construirHerramientas, RegistroDelTurno } from "./motor/herramientas";
 import { consultasComoTexto, correrTurno, type SalidaDelTurno } from "./motor/modelo";
 import { aplicarTope, costoDe, sumarUso, type Uso } from "./motor/precios";
@@ -47,7 +49,7 @@ import type { DefHerramienta, OdooApi } from "./odoo/cliente";
 import type { DepsRutas } from "./rutas";
 
 /** Lo ÚNICO que el borrador puede consultar: herramientas que solo leen. */
-export const HERRAMIENTAS_PERMITIDAS: ReadonlySet<string> = new Set(["buscar_productos", "ver_producto", "listar_categorias", "reglas_socios", "horario_y_tienda", "buscar_conocimiento"]);
+export const HERRAMIENTAS_PERMITIDAS: ReadonlySet<string> = new Set(["buscar_productos", "ver_producto", "listar_categorias", "reglas_socios", "horario_y_tienda", "buscar_conocimiento", "tallas_de_hoy"]);
 
 const MAX_MENSAJES = 30;
 const MAX_TEXTO = 2000;
@@ -363,7 +365,17 @@ export async function sugerir(p: PeticionSugerir, d: DepsSugerir): Promise<{ sta
   delete herramientas.enviar_foto_producto;
   delete herramientas.enviar_video_producto;
 
-  const sistemaDinamico = contextoDelChat(cfg, { canal: p.canal, nombreCliente: nombreSeguro(p.nombre), ahora, presentacionEnviada: true });
+  // Las tallas de hoy (2026-12-17), como en el turno de Caleb: la guardia del borrador sabe qué está agotado aunque el modelo no consulte
+  // nada, y el borrador lleva la nota. Un Odoo de antes (sin la herramienta) o un error: como antes.
+  const deHoy = new CatalogoVisto();
+  if (defs.some((def) => def.nombre === "tallas_de_hoy")) {
+    const r = await (d.odoo as OdooApi).herramienta("tallas_de_hoy", {}, p.conversacion_id).catch(() => null);
+    if (r?.ok) deHoy.anotar("tallas_de_hoy", r.resultado);
+  }
+  const notaDeHoy = notaDeTallasAgotadas(tallasAgotadas(deHoy.vista()));
+  const sistemaDinamico =
+    contextoDelChat(cfg, { canal: p.canal, nombreCliente: nombreSeguro(p.nombre), ahora, presentacionEnviada: true }) +
+    (notaDeHoy ? `\n<tallas_agotadas>${notaDeHoy}</tallas_agotadas>` : "");
   const mensajes: ModelMessage[] = [{ role: "user", content: transcripcion(p) }];
   const usos = new Map<string, Uso>();
 
@@ -479,7 +491,7 @@ export async function sugerir(p: PeticionSugerir, d: DepsSugerir): Promise<{ sta
     escribePersona: true, // el borrador lo revisa, lo edita y lo envía una vendedora: ahí «soy vendedora» es cierto
     marca: marcaDe(cfg.nombre_publico),
     soloEnLinea: Boolean(cfg.venta_solo_en_linea),
-    catalogo: registro.catalogo.vista(),
+    catalogo: encimaDe(deHoy.vista(), registro.catalogo.vista()),
   });
   let revision = revisarBorrador(salida.texto, contexto());
   diagnostico.revision = revision.graves;

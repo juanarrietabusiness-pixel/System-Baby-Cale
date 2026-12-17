@@ -178,6 +178,8 @@ class TestCombosYCampanaPorMCP(HttpCase):
                                     groups='base.group_user,dcasa_base.group_gerencia')
         cls.clave = cls.env['res.users.apikeys'].with_user(cls.gerente).sudo()._generate(
             'brian', 'MCP combos y campaña', fields.Datetime.now() + timedelta(days=1))
+        cls.env['product.template'].create({'name': 'ZZPIEZA COMBO MCP', 'default_code': 'ZZCB-MCP', 'type': 'consu',
+                                            'sale_ok': True, 'list_price': 5.0})
 
     def rpc(self, metodo, params):
         cuerpo = {'jsonrpc': '2.0', 'id': 1, 'method': metodo, 'params': params}
@@ -196,6 +198,16 @@ class TestCombosYCampanaPorMCP(HttpCase):
         self.assertEqual(set(herramientas['crear_combo']['inputSchema']['properties']),
                          {'nombre', 'precio', 'partes', 'publicar', 'url_foto'})
         self.assertEqual(set(herramientas['poner_en_campana']['inputSchema']['required']), {'producto', 'en_campana'})
+        # Crear un combo desde el MCP no lo crea: queda por confirmar (en el panel o en Telegram), como los precios.
+        propuesta = self.rpc('tools/call', {'name': 'crear_combo', 'arguments': {
+            'nombre': 'ZZ Combo MCP', 'precio': 10, 'partes': 'Parte: NO-EXISTE-ZZ'}})
+        self.assertTrue(propuesta.get('isError'), 'una parte que no existe se dice en el acto')
+        self.assertFalse(self.env['product.template'].search_count([('name', '=ilike', 'ZZ Combo MCP')]))
+        propuesta = self.rpc('tools/call', {'name': 'crear_combo', 'arguments': {
+            'nombre': 'ZZ Combo MCP', 'precio': 10, 'partes': 'Parte: ZZCB-MCP'}})
+        self.assertTrue(propuesta['structuredContent']['requiere_confirmacion'], propuesta)
+        self.assertIn('Crear el combo «ZZ Combo MCP» a $10.00', propuesta['structuredContent']['resumen'])
+        self.assertFalse(self.env['product.template'].search_count([('name', '=ilike', 'ZZ Combo MCP')]))
         for nombre in ('ver_combos', 'ver_campana'):
             leido = self.rpc('tools/call', {'name': nombre, 'arguments': {}})
             self.assertFalse(leido.get('isError'), leido)

@@ -9,14 +9,21 @@ descuenta las partes, nunca el combo.
 * ``ver_combos`` (lectura): cada combo con su código, nombre, precio, si está publicado y activo, si tiene foto, y sus
   partes con sus opciones y la etiqueta de cada una (Disponible, Quedan pocas, Agotado: nunca el número), la misma
   que dicen Caleb y la ficha (``_dcasa_partes_del_combo`` de dcasa_catalogo).
-* ``crear_combo`` (construcción): nombre, precio, partes en una línea, publicar (de fábrica no) y la foto por enlace.
+* ``crear_combo`` (sensible): nombre, precio, partes en una línea, publicar (de fábrica no) y la foto por enlace.
   Nace sin ITBMS si el negocio no lo cobra (el mismo interruptor que ``crear_producto``).
-* ``editar_combo`` (construcción): precio, partes, publicar o foto. No se llama ``cambiar_combo`` porque ese nombre ya
+* ``editar_combo`` (sensible): precio, partes, publicar o foto. No se llama ``cambiar_combo`` porque ese nombre ya
   es de los combos cama + colchón de D'CASA (``dcasa_brian/models/herramientas_combos.py``) y el registro de Brian no
   admite dos herramientas con el mismo nombre.
 * Archivar un combo es ``archivar_producto`` de siempre: el combo deja de venderse y sus partes se quedan como estaban,
   así que las ventas y cotizaciones que ya lo llevan no cambian. Ese mismo ``archivar_producto`` no archiva un producto
   que es opción de un combo a la venta (como con los kits): primero se quita del combo.
+
+**Piden confirmación** (el dueño, 2026-12-17: «crear o editar un combo desde Brian debe pedir confirmación en Telegram,
+igual que los cambios de precio»): las dos son ``sensible``, así que Brian no las aplica directo; quedan «por
+confirmar» con una tarjeta que dice qué va a pasar (``_resumir_crear_combo`` / ``_resumir_editar_combo``) y la aprueba
+una persona en el panel o en Telegram (desde el MCP, el aviso con botones le llega a su Telegram). Lo que se puede
+revisar sin bajar nada (nombre repetido, precio, partes, combo archivado, pedidos abiertos) se revisa ANTES de dejarla
+por confirmar (``_verificar_…``): el error sale en el acto, no al pulsar «Confirmar». La foto se baja al confirmar.
 
 Quién: quien cambia precios (``_puede_cambiar_precios`` de dcasa_base: Gerencia, quien administra el catálogo y los
 administradores); una vendedora no las ve. Todo corre con los permisos de quien pregunta (sin ``sudo`` para escribir).
@@ -308,6 +315,52 @@ class BrianHerramientasCombosTienda(models.AbstractModel):
                                      '(publicar=true).'))
         return {'avisos': avisos} if avisos else {}
 
+    @api.model
+    def _cb_revisar_crear(self, nombre, precio, partes, publicar=False):
+        """``(nombre, precio, publicar, partes leídas)`` o ``BrianError``: todo lo de ``crear_combo`` que se revisa sin
+        bajar nada. Lo usa también ``_verificar_crear_combo``, antes de dejarla por confirmar."""
+        nombre = ' '.join(str(nombre or '').split())
+        if not nombre:
+            raise BrianError(self.env._('Dime el nombre del combo.'))
+        if len(nombre) > MAX_NOMBRE:
+            raise BrianError(self.env._('El nombre es muy largo (hasta %s letras).', MAX_NOMBRE))
+        if self.env['product.template'].search_count([('name', '=ilike', nombre)], limit=1):
+            raise BrianError(self.env._('Ya hay un producto llamado «%s»: míralo con ver_combos o usa otro nombre.',
+                                        nombre))
+        precio = self._cb_precio(precio)
+        publicar = bool(self._cb_publicar(publicar))
+        return nombre, precio, publicar, self._cb_leer_partes(partes)
+
+    @api.model
+    def _cb_revisar_editar(self, combo, precio=None, partes=None, publicar=None, url_foto=None):
+        """``(combo, precio nuevo o None, partes leídas o None, publicar)`` o ``BrianError``: lo de ``editar_combo``
+        que se revisa sin bajar nada (también desde ``_verificar_editar_combo``)."""
+        plantilla = self._cb_combo(combo)
+        if not plantilla.active:
+            raise BrianError(self.env._(
+                '«%s» está archivado: se desarchiva en Inventario › Productos › Filtros › Archivados (o haz uno nuevo '
+                'con crear_combo). No cambié nada.', plantilla.display_name))
+        publicar = self._cb_publicar(publicar)
+        partes = str(partes).strip() if partes is not None else ''
+        if precio is None and not partes and publicar is None and not url_foto:
+            raise BrianError(self.env._('Dime qué cambio del combo: precio, partes, publicar o url_foto.'))
+        nuevo = self._cb_precio(precio) if precio is not None else None
+        leidas = self._cb_leer_partes(partes) if partes else None
+        if leidas:
+            abiertos = self._cb_pedidos_abiertos(plantilla)
+            if abiertos:
+                nombres = ', '.join(abiertos[:MAX_PEDIDOS_EN_EL_AVISO].mapped('name'))
+                mas = self.env._(' y %s más', len(abiertos) - MAX_PEDIDOS_EN_EL_AVISO) \
+                    if len(abiertos) > MAX_PEDIDOS_EN_EL_AVISO else ''
+                raise BrianError(self.env._(
+                    '«%(combo)s» está en pedidos abiertos (%(pedidos)s%(mas)s): cambiarle las partes les dejaría el '
+                    'precio mal repartido. Haz un combo nuevo con las partes nuevas (crear_combo) y archiva este '
+                    '(archivar_producto), o termina o cancela esos pedidos primero. No cambié nada.',
+                    combo=plantilla.display_name, pedidos=nombres, mas=mas))
+        if publicar and not plantilla.is_published and not plantilla.sale_ok:
+            raise BrianError(self.env._('«%s» no está marcado como vendible: no se publica.', plantilla.display_name))
+        return plantilla, nuevo, leidas, publicar
+
     # ------------------------------------------------------------------ las herramientas
 
     @herramienta(
@@ -353,22 +406,12 @@ class BrianHerramientasCombosTienda(models.AbstractModel):
             'url_foto': PARAM_URL_FOTO,
         },
         requeridos=['nombre', 'precio', 'partes'],
-        nivel='construccion', categoria='catalogo', grupos=QUIEN_CAMBIA_PRECIOS,
+        nivel='sensible', categoria='catalogo', grupos=QUIEN_CAMBIA_PRECIOS,
         ejemplos=['Combo Cierre: pañal RN, S o M + wipes a 32.50 → nombre=Combo Cierre, precio=32.50, '
                   'partes=Pañal: NAT-RN, NAT-S, NAT-M; Wipes: WW-80'],
     )
     def _h_crear_combo(self, nombre, precio, partes, publicar=False, url_foto=None):
-        nombre = ' '.join(str(nombre or '').split())
-        if not nombre:
-            raise BrianError(self.env._('Dime el nombre del combo.'))
-        if len(nombre) > MAX_NOMBRE:
-            raise BrianError(self.env._('El nombre es muy largo (hasta %s letras).', MAX_NOMBRE))
-        if self.env['product.template'].search_count([('name', '=ilike', nombre)], limit=1):
-            raise BrianError(self.env._('Ya hay un producto llamado «%s»: míralo con ver_combos o usa otro nombre.',
-                                        nombre))
-        precio = self._cb_precio(precio)
-        publicar = bool(self._cb_publicar(publicar))
-        leidas = self._cb_leer_partes(partes)
+        nombre, precio, publicar, leidas = self._cb_revisar_crear(nombre, precio, partes, publicar)
         foto = self._cb_foto(url_foto) if url_foto else None
         grupos = self._cb_crear_grupos(leidas)
         impuesto = self.env['account.tax'] if sin_itbms(self.env) else self._b_itbms_venta()
@@ -404,44 +447,20 @@ class BrianHerramientasCombosTienda(models.AbstractModel):
             'url_foto': PARAM_URL_FOTO,
         },
         requeridos=['combo'],
-        nivel='construccion', categoria='catalogo', grupos=QUIEN_CAMBIA_PRECIOS,
+        nivel='sensible', categoria='catalogo', grupos=QUIEN_CAMBIA_PRECIOS,
         ejemplos=['el Combo Cierre ahora a 30 → combo=Combo Cierre, precio=30',
                   'publica el Combo Cierre → publicar=true',
                   'agrega la talla L al pañal del Combo Cierre → partes=Pañal: NAT-RN, NAT-S, NAT-M, NAT-L; '
                   'Wipes: WW-80'],
     )
     def _h_editar_combo(self, combo, precio=None, partes=None, publicar=None, url_foto=None):
-        plantilla = self._cb_combo(combo)
-        if not plantilla.active:
-            raise BrianError(self.env._(
-                '«%s» está archivado: se desarchiva en Inventario › Productos › Filtros › Archivados (o haz uno nuevo '
-                'con crear_combo). No cambié nada.', plantilla.display_name))
-        publicar = self._cb_publicar(publicar)
-        partes = str(partes).strip() if partes is not None else ''
-        if precio is None and not partes and publicar is None and not url_foto:
-            raise BrianError(self.env._('Dime qué cambio del combo: precio, partes, publicar o url_foto.'))
+        plantilla, nuevo, leidas, publicar = self._cb_revisar_editar(combo, precio, partes, publicar, url_foto)
         valores, hecho = {}, []
-        if precio is not None:
-            nuevo = self._cb_precio(precio)
+        if nuevo is not None:
             hecho.append(self.env._('precio %(antes)s → %(nuevo)s', antes=c.moneda(plantilla.list_price),
                                     nuevo=c.moneda(nuevo)))
             valores['list_price'] = nuevo
-        leidas = self._cb_leer_partes(partes) if partes else None
-        if leidas:
-            abiertos = self._cb_pedidos_abiertos(plantilla)
-            if abiertos:
-                nombres = ', '.join(abiertos[:MAX_PEDIDOS_EN_EL_AVISO].mapped('name'))
-                mas = self.env._(' y %s más', len(abiertos) - MAX_PEDIDOS_EN_EL_AVISO) \
-                    if len(abiertos) > MAX_PEDIDOS_EN_EL_AVISO else ''
-                raise BrianError(self.env._(
-                    '«%(combo)s» está en pedidos abiertos (%(pedidos)s%(mas)s): cambiarle las partes les dejaría el '
-                    'precio mal repartido. Haz un combo nuevo con las partes nuevas (crear_combo) y archiva este '
-                    '(archivar_producto), o termina o cancela esos pedidos primero. No cambié nada.',
-                    combo=plantilla.display_name, pedidos=nombres, mas=mas))
         if publicar is not None and publicar != plantilla.is_published:
-            if publicar and not plantilla.sale_ok:
-                raise BrianError(self.env._('«%s» no está marcado como vendible: no se publica.',
-                                            plantilla.display_name))
             valores['is_published'] = publicar
             hecho.append(self.env._('publicado en la web') if publicar else self.env._('quitado de la web'))
         elif publicar is not None:
@@ -464,3 +483,64 @@ class BrianHerramientasCombosTienda(models.AbstractModel):
             **self._cb_ficha(plantilla),
             **self._cb_avisos(plantilla),
         }
+
+
+class BrianPoliticaCombosTienda(models.AbstractModel):
+    """Crear y editar un combo piden confirmación (dueño, 2026-12-17): se revisan antes de quedar por confirmar y la
+    tarjeta de Telegram o del panel dice qué va a pasar, con el precio y las partes."""
+    _inherit = 'brian.politica'
+
+    @api.model
+    def _verificar_crear_combo(self, argumentos):
+        self.env['brian.herramientas']._cb_revisar_crear(
+            argumentos.get('nombre'), argumentos.get('precio'), argumentos.get('partes'),
+            argumentos.get('publicar', False))
+
+    @api.model
+    def _verificar_editar_combo(self, argumentos):
+        self.env['brian.herramientas']._cb_revisar_editar(
+            argumentos.get('combo'), argumentos.get('precio'), argumentos.get('partes'), argumentos.get('publicar'),
+            argumentos.get('url_foto'))
+
+    @api.model
+    def _cb_lineas_de_partes(self, leidas):
+        return [f'• {nombre}: ' + ', '.join(variantes.mapped('display_name')) for nombre, variantes in leidas]
+
+    @api.model
+    def _resumir_crear_combo(self, argumentos):
+        try:
+            nombre, precio, publicar, leidas = self.env['brian.herramientas']._cb_revisar_crear(
+                argumentos.get('nombre'), argumentos.get('precio'), argumentos.get('partes'),
+                argumentos.get('publicar', False))
+        except BrianError:
+            return ''
+        estado = self.env._('y publicarlo en la web') if publicar else self.env._('sin publicar en la web')
+        lineas = [self.env._('Crear el combo «%(nombre)s» a %(precio)s, %(estado)s. Partes:', nombre=nombre,
+                             precio=c.moneda(precio), estado=estado)]
+        lineas += self._cb_lineas_de_partes(leidas)
+        if argumentos.get('url_foto'):
+            lineas.append(self.env._('Foto: la del enlace (se baja al confirmar).'))
+        return '\n'.join(lineas)
+
+    @api.model
+    def _resumir_editar_combo(self, argumentos):
+        try:
+            plantilla, nuevo, leidas, publicar = self.env['brian.herramientas']._cb_revisar_editar(
+                argumentos.get('combo'), argumentos.get('precio'), argumentos.get('partes'),
+                argumentos.get('publicar'), argumentos.get('url_foto'))
+        except BrianError:
+            return ''
+        lineas = [self.env._('Cambiar el combo «%s»:', plantilla.display_name)]
+        if nuevo is not None:
+            lineas.append(self.env._('• Precio: %(antes)s → %(nuevo)s', antes=c.moneda(plantilla.list_price),
+                                     nuevo=c.moneda(nuevo)))
+        if publicar is not None and publicar != plantilla.is_published:
+            lineas.append(self.env._('• Publicarlo en la web') if publicar else self.env._('• Quitarlo de la web'))
+        if leidas:
+            lineas.append(self.env._('• Partes nuevas (reemplazan las de ahora):'))
+            lineas += ['  ' + linea for linea in self._cb_lineas_de_partes(leidas)]
+        if argumentos.get('url_foto'):
+            lineas.append(self.env._('• Foto nueva: la del enlace (se baja al confirmar).'))
+        if len(lineas) == 1:
+            lineas.append(self.env._('• Nada cambia: ya estaba así.'))
+        return '\n'.join(lineas)

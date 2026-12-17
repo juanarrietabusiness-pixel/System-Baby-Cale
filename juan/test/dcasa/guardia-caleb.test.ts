@@ -445,7 +445,8 @@ describe("11 · seguimientos del 2026-12-17 (conversaciones 158, 161, 179 y 180)
     };
     const antes = m.canal.textos.length;
     m.guion([{ texto: "¿Pudo ver la talla S de Pañales Nube de Prueba?" }]);
-    expect(await seguimiento(m, ultimo, 2)).toMatchObject({ resultado: "descartado", motivo: expect.stringMatching(/talla que hoy no hay/) });
+    // La guardia de siempre ya la frena (una talla agotada nombrada como opción, 2026-12-17) o la del seguimiento (fuera del inventario).
+    expect(await seguimiento(m, ultimo, 2)).toMatchObject({ resultado: "descartado", motivo: expect.stringMatching(/talla que hoy no hay|talla_agotada/) });
     expect(m.canal.textos).toHaveLength(antes);
   });
 

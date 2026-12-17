@@ -37,7 +37,7 @@ import { HERRAMIENTAS_DE_LA_TIENDA, promptTienda } from "../../src/tienda/prompt
 import { pideCambiarCarrito, pideSumarEnvio, pideVerCarrito, TEXTO_DE_INDICACIONES, tituloDelGrupo } from "../../src/tienda/bloques";
 import { crearSqlNode } from "../helpers/sqlNode";
 import { modeloGuionado, type ModeloGuionado, type PasoDelGuion } from "../helpers/modeloGuionado";
-import { ENVIOS, OdooFalso } from "../helpers/odooFalso";
+import { DEF_TALLAS_DE_HOY, ENVIOS, OdooFalso } from "../helpers/odooFalso";
 
 const DIA = Date.UTC(2026, 10, 13, 16, 0); // viernes, 11:00 en Panamá: dentro del horario
 const NOCHE = Date.UTC(2026, 10, 14, 3, 0); // viernes, 22:00 en Panamá: fuera del horario
@@ -204,8 +204,9 @@ describe("un turno con la IA: tarjetas solo con datos de las herramientas", () =
 });
 
 describe("la lista blanca de herramientas", () => {
-  it("el modelo solo recibe las siete de lectura y responder_tienda", async () => {
+  it("el modelo solo recibe las ocho de lectura y responder_tienda", async () => {
     const m = montar();
+    m.odoo.defs = [...m.odoo.defs, DEF_TALLAS_DE_HOY];
     ok(await m.pedir({ texto: "hola" }));
     const nombres = (m.guion.doGenerateCalls[0].tools ?? []).map((t) => (t as { name: string }).name).sort();
     expect(nombres).toEqual([...HERRAMIENTAS_DE_LA_TIENDA, "responder_tienda"].sort());

@@ -840,8 +840,8 @@ Productos* (abre el combo; las partes están en «Opciones de los combos»). Gu�
 | Herramienta | Qué hace | Nivel y quién |
 |---|---|---|
 | `ver_combos(combo?, todos?)` | Cada combo con código, precio, si está publicado y activo, si tiene foto y sus partes con cada talla y su etiqueta (Disponible, Quedan pocas, Agotado: **nunca el número**, la misma de Caleb y la ficha); lo que costarían las partes sueltas más baratas | lectura; quien cambia precios (Gerencia, quien administra el catálogo, administradores) |
-| `crear_combo(nombre, precio, partes, publicar?, url_foto?)` | Crea el combo: `partes` en una línea, «Pañal: NAT-RN, NAT-S, NAT-M; Wipes: WW-80» («;» entre partes, «:» y las opciones separadas por comas: código o nombre exacto). Una opción que coincide con varias no se adivina: el error dice cuáles, con su código. Nace sin ITBMS si el negocio no lo cobra (como `crear_producto`) y sin publicar salvo `publicar=true` | **construcción**; quien cambia precios |
-| `editar_combo(combo, precio?, partes?, publicar?, url_foto?)` | Le cambia el precio, las partes (todas de nuevo, como en `crear_combo`), si sale en la web o la foto | **construcción**; quien cambia precios |
+| `crear_combo(nombre, precio, partes, publicar?, url_foto?)` | Crea el combo: `partes` en una línea, «Pañal: NAT-RN, NAT-S, NAT-M; Wipes: WW-80» («;» entre partes, «:» y las opciones separadas por comas: código o nombre exacto). Una opción que coincide con varias no se adivina: el error dice cuáles, con su código. Nace sin ITBMS si el negocio no lo cobra (como `crear_producto`) y sin publicar salvo `publicar=true` | **sensible**; quien cambia precios |
+| `editar_combo(combo, precio?, partes?, publicar?, url_foto?)` | Le cambia el precio, las partes (todas de nuevo, como en `crear_combo`), si sale en la web o la foto | **sensible**; quien cambia precios |
 | `ver_campana()` | La campaña del sitio: nombre, fechas, frase, estado, si sale ahora en el sitio y sus productos con su precio normal y el de campaña; el interruptor «La campaña también rebaja los combos» solo se lee | lectura; Gerencia o administradores |
 | `cambiar_campana(nombre?, desde?, hasta?, frase?)` | Nombre, fechas (días de Panamá, inclusivos; «hasta» no antes de «desde»; «sin fecha» la quita) o frase («sin frase» la quita) | **construcción**; Gerencia o administradores |
 | `poner_en_campana(producto, en_campana, precio_campana?)` | Mete o saca un producto; el precio de campaña va sin ITBMS y menor que el normal (0 lo quita); un combo va sin precio de campaña (para rebajarlo, `editar_combo`); sacarlo le quita el precio de campaña | **construcción**; Gerencia o administradores |
@@ -862,8 +862,12 @@ Productos* (abre el combo; las partes están en «Opciones de los combos»). Gu�
 * **La tienda del borde se entera sola** (`dcasa_tienda_borde/models/marcas.py`): crear, publicar o cambiar un combo
   marca su página y las de sus opciones (que sugieren el combo); cambiar un grupo o una opción desde el panel marca el
   combo que los usa; la campaña y sus productos ya marcaban.
-* Publicar con `crear_combo`/`editar_combo` no pide tarjeta (construcción, como pidió el plan), a diferencia de
-  `publicar_producto_web`, que es sensible.
+* **`crear_combo` y `editar_combo` piden confirmación** (el dueño, 2026-12-17: «igual que los cambios de precio, no
+  aplicarse directo»). Son sensibles: quedan por confirmar con una tarjeta clara (el nombre, el precio, si sale en la
+  web, cada parte con sus opciones; al editar, «Precio: $a → $b», «Quitarlo de la web», «Partes nuevas…») y, por MCP,
+  con el aviso de Telegram con sus botones. Lo que está mal (una parte que no existe, un nombre repetido, un precio en
+  0, un combo con pedidos abiertos) sale como error en el acto, sin tarjeta (`brian.politica._verificar_*`), y se
+  vuelve a revisar al confirmar. La foto se baja recién al confirmar.
 
 ## «Conciliar solo»: la conciliación automática (2026-12-14, `dcasa_brian/models/herramientas_conciliacion_auto.py`)
 

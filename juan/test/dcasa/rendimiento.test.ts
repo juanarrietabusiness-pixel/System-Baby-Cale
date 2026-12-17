@@ -77,7 +77,7 @@ describe("caché de 60 s de las herramientas de lectura", () => {
   });
 
   it("solo las de lectura de catálogo, Socios, horario y conocimiento", () => {
-    expect([...HERRAMIENTAS_DE_LECTURA].sort()).toEqual(["buscar_conocimiento", "buscar_productos", "horario_y_tienda", "listar_categorias", "reglas_socios", "ver_producto"]);
+    expect([...HERRAMIENTAS_DE_LECTURA].sort()).toEqual(["buscar_conocimiento", "buscar_productos", "horario_y_tienda", "listar_categorias", "reglas_socios", "tallas_de_hoy", "ver_producto"]);
     for (const nunca of ["saldo_puntos", "crear_oportunidad", "anotar_conversacion", "pasar_a_vendedora", "registrar_pregunta_sin_respuesta", "enviar_foto_producto"]) {
       expect(HERRAMIENTAS_DE_LECTURA.has(nunca), nunca).toBe(false);
     }

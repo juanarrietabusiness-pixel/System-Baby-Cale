@@ -6,6 +6,8 @@
 * ``ver_combos``: partes, tallas y etiquetas (Disponible, Quedan pocas, Agotado), nunca el número de unidades.
 * ``editar_combo``: precio, publicar y partes; las partes no se cambian si el combo está en un pedido abierto, y los
   grupos viejos se borran solo si nada los nombra.
+* Crear y editar piden confirmación (el dueño, 2026-12-17): quedan «por confirmar» con una tarjeta que dice el precio y
+  las partes; nada cambia ni se baja hasta que una persona confirma, y lo que está mal se dice antes de la tarjeta.
 * ``archivar_producto`` con combos: el combo se archiva y la cotización que lo lleva sigue calculando; una opción de un
   combo a la venta no se archiva.
 Productos inventados (prefijo ZZ), ninguna cifra del negocio.
@@ -82,8 +84,14 @@ class TestCombosBrian(TransactionCase):
             parche.start()
             self.addCleanup(parche.stop)
 
-    def ejecutar(self, usuario, nombre, argumentos=None):
-        return self.env['brian.herramientas'].with_user(usuario).ejecutar(nombre, argumentos or {}, canal='mcp')
+    def ejecutar(self, usuario, nombre, argumentos=None, confirmar=True):
+        """Como desde el MCP. Crear y editar un combo quedan por confirmar: con ``confirmar`` (de fábrica) la misma
+        persona la confirma enseguida, como el botón «Confirmar» de Telegram o del panel."""
+        Brian = self.env['brian.herramientas'].with_user(usuario)
+        respuesta = Brian.ejecutar(nombre, argumentos or {}, canal='mcp')
+        if confirmar and respuesta.get('requiere_confirmacion'):
+            return Brian.confirmar(respuesta['accion_id'])
+        return respuesta
 
     def ok(self, respuesta):
         self.assertTrue(respuesta['ok'], respuesta)
@@ -119,8 +127,8 @@ class TestCombosBrian(TransactionCase):
         self.assertEqual(self.bajadas, [], 'a quien no tiene permiso no se le baja nada')
         todas = Brian._todas()
         self.assertEqual(todas['ver_combos']['nivel'], 'lectura')
-        self.assertEqual(todas['crear_combo']['nivel'], 'construccion')
-        self.assertEqual(todas['editar_combo']['nivel'], 'construccion')
+        self.assertEqual(todas['crear_combo']['nivel'], 'sensible', 'el dueño: crear un combo pide confirmación')
+        self.assertEqual(todas['editar_combo']['nivel'], 'sensible', 'el dueño: editar un combo pide confirmación')
         self.assertIn('cambiar_combo', todas, 'el de los combos cama + colchón sigue: el nuevo no lo pisa')
         for nombre in HERRAMIENTAS:
             with self.subTest(nombre=nombre):
@@ -198,6 +206,60 @@ class TestCombosBrian(TransactionCase):
         self.assertEqual(self.env['product.combo'].search_count([('name', '=', 'Pañal'), ('combo_item_ids.product_id',
                                                                                         'in', self.rn.ids)]), 1)
 
+    # ------------------------------------------------------------------ piden confirmación
+
+    def test_crear_y_editar_piden_confirmacion_con_tarjeta_clara(self):
+        Accion = self.env['brian.accion'].sudo()
+        Brian = self.env['brian.herramientas'].with_user(self.gerente)
+        propuesta = self.ejecutar(self.gerente, 'crear_combo', {
+            'nombre': 'ZZ Combo Cierre', 'precio': 31.5, 'partes': PARTES, 'url_foto': FOTO}, confirmar=False)
+        self.assertFalse(propuesta['ok'])
+        self.assertTrue(propuesta['requiere_confirmacion'])
+        resumen = propuesta['resumen']
+        self.assertIn('Crear el combo «ZZ Combo Cierre» a $31.50, sin publicar en la web', resumen)
+        self.assertIn('• Pañal: ', resumen)
+        self.assertIn('ZZBC-RN', resumen)
+        self.assertIn('• Wipes: ', resumen)
+        self.assertIn('se baja al confirmar', resumen)
+        self.assertEqual(Accion.browse(propuesta['accion_id']).estado, 'por_confirmar')
+        self.assertFalse(self.combo(), 'nada se crea antes de confirmar')
+        self.assertEqual(self.bajadas, [], 'ni se baja la foto')
+        Brian.rechazar(propuesta['accion_id'])
+        self.assertEqual(Accion.browse(propuesta['accion_id']).estado, 'rechazada')
+        self.assertFalse(self.combo())
+
+        # Lo que está mal se dice en el acto, sin tarjeta.
+        mal = self.ejecutar(self.gerente, 'crear_combo', {
+            'nombre': 'ZZ Combo Malo', 'precio': 12, 'partes': 'Pañal: NO-EXISTE-ZZ'}, confirmar=False)
+        self.assertFalse(mal.get('requiere_confirmacion'), mal)
+        self.assertIn('No encontré', mal['error'])
+
+        propuesta = self.ejecutar(self.gerente, 'crear_combo', {
+            'nombre': 'ZZ Combo Cierre', 'precio': 31.5, 'partes': PARTES, 'publicar': True}, confirmar=False)
+        self.assertIn('y publicarlo en la web', propuesta['resumen'])
+        datos = self.ok(Brian.confirmar(propuesta['accion_id']))
+        self.assertIn('creado', datos['mensaje'])
+        combo = self.combo()
+        self.assertEqual((combo.list_price, combo.is_published), (31.5, True))
+        self.assertEqual(Accion.browse(propuesta['accion_id']).estado, 'hecha')
+
+        propuesta = self.ejecutar(self.gerente, 'editar_combo', {
+            'combo': 'ZZ Combo Cierre', 'precio': 29, 'publicar': False,
+            'partes': 'Pañal: ZZBC-S; Wipes: ZZBC-W80'}, confirmar=False)
+        self.assertTrue(propuesta['requiere_confirmacion'])
+        resumen = propuesta['resumen']
+        self.assertIn('Cambiar el combo «ZZ COMBO CIERRE»', resumen)
+        self.assertIn('• Precio: $31.50 → $29.00', resumen)
+        self.assertIn('• Quitarlo de la web', resumen)
+        self.assertIn('• Partes nuevas', resumen)
+        self.assertIn('ZZBC-S', resumen)
+        self.assertEqual((combo.list_price, combo.is_published), (31.5, True), 'nada cambia antes de confirmar')
+        self.ok(Brian.confirmar(propuesta['accion_id']))
+        self.assertEqual((combo.list_price, combo.is_published), (29.0, False))
+        self.assertEqual(combo.combo_ids[0].combo_item_ids.product_id, self.s)
+        self.assertIn('Dime qué cambio', self.error(self.ejecutar(self.gerente, 'editar_combo',
+                                                                  {'combo': 'ZZ Combo Cierre'}, confirmar=False)))
+
     # ------------------------------------------------------------------ editar
 
     def test_editar_precio_publicar_y_partes(self):
@@ -260,7 +322,8 @@ class TestCombosBrian(TransactionCase):
         cotizacion._dcasa_agregar_producto(combo.product_variant_id, 1, elecciones={combo.combo_ids[0].id: self.s.id})
         total = cotizacion.amount_total
         propuesta = self.ejecutar(self.gerente, 'archivar_producto', {'producto': 'ZZ Combo Cierre',
-                                                                      'motivo': 'terminó la temporada'})
+                                                                      'motivo': 'terminó la temporada'},
+                                  confirmar=False)
         self.assertTrue(propuesta.get('requiere_confirmacion'), propuesta)
         self.assertIn(cotizacion.name, propuesta.get('resumen') or str(propuesta))
         resultado = self.env['brian.herramientas'].with_user(self.gerente).confirmar(propuesta['accion_id'])

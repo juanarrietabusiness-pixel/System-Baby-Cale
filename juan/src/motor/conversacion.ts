@@ -21,7 +21,7 @@ import { noQuiereSeguimiento, pideUnaPersona } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
-import { edadDelTexto, notaDeLaEdad, notaDelPeso, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
+import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
 import { clavesNombradas, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
 import { conElSaludoDeLaHora, conversacionDelSeguimiento, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
@@ -32,8 +32,8 @@ import { Bandeja, Cola, Comentarios, crearEsquema, Fotos, Kv, Medios, Mensajes, 
 import { DESCANSO_POR_REPETIDO_MS, DESCANSO_POR_TOPE_MS, esRepetido, MIRAR_ATRAS, superaTopeDiario, TOPE_DIARIO_POR_DEFECTO } from "./antispam";
 import { partirEnBurbujas } from "./burbujas";
 import { clasePorReglas, clasificarConIa, notaDelTurnoDeComentario, pareceQueja, textoPublico, unSoloMensaje, type ClaseDeComentario } from "./comentarios";
-import { ARMAN_LA_COTIZACION, cifrasDeTexto, consultaPrevia, construirHerramientas, HERRAMIENTAS_DE_LECTURA, RegistroDelTurno, SE_PUEDEN_REPETIR, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
-import { CatalogoVisto, catalogoConMemoria, catalogoEnTexto, claveDelProducto, guardarEnLaMemoria, leerMemoriaDelCatalogo, memoriaComoTexto, preciosDelCatalogo, type MemoriaDelCatalogo } from "./catalogo";
+import { argumentosEstables, ARMAN_LA_COTIZACION, cifrasDeTexto, consultaPrevia, construirHerramientas, HERRAMIENTAS_DE_LECTURA, RegistroDelTurno, SE_PUEDEN_REPETIR, textoDeLaHerramienta, type TurnoTrasDevolucion } from "./herramientas";
+import { CatalogoVisto, catalogoConMemoria, catalogoEnTexto, claveDelProducto, encimaDe, guardarEnLaMemoria, leerMemoriaDelCatalogo, memoriaComoTexto, preciosDelCatalogo, tallasAgotadas, type MemoriaDelCatalogo } from "./catalogo";
 import { consultasComoTexto, correrTurno, elegirNivel, rondasDeHerramientas, type ConsultaDelTurno, type EntradaDelTurno, type SalidaDelTurno } from "./modelo";
 import { planDeIntentos, type FabricaDeModelos, type ProveedorIa, type SeleccionDeModelo } from "./proveedores";
 import { aplicarTope, costoDe, sumarUso, USO_VACIO, type Nivel, type Uso } from "./precios";
@@ -2354,6 +2354,8 @@ export class MotorConversacion {
     // Sin la lista de herramientas (Odoo no contestó y no hay una anterior) el modelo contestaría de memoria, sin catálogo, precios ni
     // existencias: se prefiere no contestar. Se reintenta con calma y, si Odoo no vuelve, pasa a una vendedora (igual que si fallara la IA).
     if (defs.length === 0) return { ok: false, error: new Error("Odoo no entregó las herramientas del asistente"), sinHerramientas: true };
+    // Las tallas de hoy, solo si Odoo ya las da (un Odoo de antes no tiene la herramienta): con la caché, casi siempre sin esperar a Odoo.
+    const deHoy = defs.some((d) => d.nombre === "tallas_de_hoy") ? await this.tallasDeHoy() : CATALOGO_VACIO;
     const { nivel, bajo } = aplicarTope(nivelPedido, gasto, cfg.presupuesto_ia_mensual_usd);
     if (bajo) this.log("warn", "tope mensual de IA alcanzado: se usa el modelo económico");
     const plan = planDeIntentos(cfg, nivel, this.deps.proveedoresDisponibles());
@@ -2361,6 +2363,8 @@ export class MotorConversacion {
     const registro = new RegistroDelTurno();
     // La memoria del catálogo (lo visto en turnos anteriores) y el peso del bebé (2026-12-17): para la nota del turno y para la guardia.
     const memoria = this.memoriaDelCatalogo(ahora);
+    // Debajo de lo que el modelo consulte en este turno: la memoria y, encima, las tallas de hoy (lo más fresco de cada producto).
+    const catalogoDeFondo = encimaDe(catalogoConMemoria(memoria, CATALOGO_VACIO), deHoy);
     const delPeso = this.pesoDeLaConversacion(pend);
     const herramientas = construirHerramientas({
       odoo: this.deps.odoo,
@@ -2401,8 +2405,10 @@ export class MotorConversacion {
     }
     const bloqueDeUbicacion = bloqueDeEnvioPorUbicacion(consultasPrevias.map((c) => (c.resultado as { resultado: unknown }).resultado));
     // El peso que dio la clienta (y qué tallas le sirven según el catálogo ya consultado) o, si solo dio la edad, que pregunte el peso.
-    const notaDelBebe = delPeso.pesos.length ? notaDelPeso(delPeso.pesos, catalogoConMemoria(memoria, CATALOGO_VACIO)) : delPeso.edad ? notaDeLaEdad(delPeso.edad) : "";
+    const notaDelBebe = delPeso.pesos.length ? notaDelPeso(delPeso.pesos, catalogoDeFondo) : delPeso.edad ? notaDeLaEdad(delPeso.edad) : "";
     const bloqueDelPeso = notaDelBebe ? `\n<peso_del_bebe>${notaDelBebe}</peso_del_bebe>` : "";
+    const notaDeHoy = notaDeTallasAgotadas(tallasAgotadas(deHoy));
+    const bloqueDeAgotadas = notaDeHoy ? `\n<tallas_agotadas>${notaDeHoy}</tallas_agotadas>` : "";
 
     const primera = !this.kv.numero("bienvenida");
     const estable = promptEstable(cfg);
@@ -2418,7 +2424,7 @@ export class MotorConversacion {
         permisoDeCorreo: this.kv.texto("permiso_correo") ?? undefined,
         historialPrevio: this.kv.texto("historial_previo") ?? undefined,
         recienDevuelta: this.recienDevuelta(ahora),
-      }) + bloqueDeUbicacion + bloqueDelPeso + (op.extraDinamico ?? "") + extra;
+      }) + bloqueDeUbicacion + bloqueDelPeso + bloqueDeAgotadas + (op.extraDinamico ?? "") + extra;
     const mensajes = this.mensajesParaElModelo(ids);
 
     // Mientras el modelo piensa y las herramientas consultan a Odoo, el cliente ve «escribiendo…».
@@ -2471,7 +2477,7 @@ export class MotorConversacion {
     const promptDeFugas = promptParaFugas(cfg);
     // Se arma de nuevo en cada revisión: el segundo intento pudo consultar herramientas que el primero no.
     const contextoDeRevision = (): ContextoRevision => {
-      const catalogo = catalogoConMemoria(memoria, registro.catalogo.vista());
+      const catalogo = encimaDe(catalogoDeFondo, registro.catalogo.vista());
       return {
       preciosProducto: cfg.cobra_itbms ? registro.preciosProducto : new Set<number>(),
       cifrasConocidas: new Set<number>([...historicasDelBot, ...historicasDelEquipo, ...registro.cifras, ...preciosDelCatalogo(catalogo), ...catalogo.cuentas, ...delConocimiento.montos]),
@@ -2509,7 +2515,7 @@ export class MotorConversacion {
     }
     const ctx = contextoDeRevision();
     // Lo que el catálogo dijo en este turno queda en la memoria de la conversación (lo vuelto a consultar reemplaza lo de antes).
-    this.guardarMemoriaDelCatalogo(memoria, registro.catalogo.vista(), ahora);
+    this.guardarMemoriaDelCatalogo(memoria, registro.catalogo.vistaParaLaMemoria(), ahora);
 
     let texto = analisis.limpio;
     if (analisis.graves.some((g) => g.tipo === "fuga")) {
@@ -3061,6 +3067,28 @@ export class MotorConversacion {
     }
     await this.programar();
     return { ok: true };
+  }
+
+  /**
+   * Las tallas de HOY de toda la tienda (2026-12-17, conversaciones 428, 439, 442, 443, 444 y 448: Caleb ofreció la RN de cierre y la L de
+   * Pants, agotadas, contestando con la tabla de pesos del conocimiento sin consultar nada en ese turno, así que la guardia no tenía con
+   * qué compararlas). Se pide antes de cada respuesta, con la caché de 60 s de la conversación (la misma que usa el modelo si la llama):
+   * la guardia y la nota del peso saben qué hay aunque el modelo no consulte. Un Odoo de antes (sin la herramienta), Odoo caído o un
+   * error: vacío, como antes.
+   */
+  private async tallasDeHoy(): Promise<CatalogoDelTurno> {
+    if (this.odooCaido) return CATALOGO_VACIO;
+    const clave = `${this.canalId()}:${this.idExterno()}|tallas_de_hoy|${argumentosEstables({})}`;
+    let resultado = this.cacheDelMotor.obtener(clave);
+    if (resultado === undefined) {
+      const r = await this.deps.odoo.herramienta("tallas_de_hoy", {}, this.conversacionId()).catch(() => null);
+      if (!r?.ok) return CATALOGO_VACIO;
+      resultado = r.resultado;
+      this.cacheDelMotor.guardar(clave, resultado);
+    }
+    const visto = new CatalogoVisto();
+    visto.anotar("tallas_de_hoy", resultado);
+    return visto.vista();
   }
 
   /**

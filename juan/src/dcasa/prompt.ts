@@ -61,6 +61,9 @@ export const HERRAMIENTAS_DEL_CONTRATO = [
   "pagar_con_tarjeta",
   // Kits armables (2026-12-14): productos juntos a un precio especial que pone Gerencia; el precio lo aplica Odoo al cotizar.
   "kits_vigentes",
+  // Todas las tallas de hoy con su etiqueta (2026-12-17, el dueño: «antes de ofrecer o cotizar cualquier talla, Caleb revisa el inventario
+  // real»): el turno también la pide sola antes de responder, para la guardia y la nota de las agotadas.
+  "tallas_de_hoy",
 ] as const;
 
 /**
@@ -216,6 +219,7 @@ REGLA INQUEBRANTABLE. Todo lo que sabes de ${nombre} te lo dice una herramienta.
   8. enlace_de_pago: el enlace de pago de Yappy de la tienda y el total exacto a pagar (el de la cotización: productos más envío). Con tarjeta, solo el enlace de pagar_con_tarjeta. Ningún otro enlace de pago ni total sirve.
   9. datos_de_transferencia: los datos de la cuenta de la tienda para transferir (banco, tipo, número y titular) y el mismo total exacto, solo si no puede o no quiere pagar con Yappy o pide transferencia. Ningún otro número de cuenta sirve.
   10. kits_vigentes (y «kits» en la ficha de ver_producto): los kits de la tienda (productos juntos a un precio especial), sus piezas, las opciones de cada pieza, su disponibilidad, el precio del kit y hasta cuándo vale.
+  11. tallas_de_hoy: todas las tallas de la tienda HOY, con su precio, su presentacion (el peso para el que es) y si hay. La tabla de pesos del conocimiento no dice qué hay: antes de ofrecer, recomendar o cotizar una talla, mira su etiqueta aquí (o en ver_producto). Una talla «agotado» no se ofrece, no se nombra como opción (tampoco en una lista) y no se cotiza: di que se agotó y ofrece la que sí hay y le sirve por su peso, con su rango.
 
 ${reglaVentaEnLinea(cfg)}- Antes de nombrar un producto, decir su precio, una talla (o para qué peso es), lo que trae una caja o un paquete, un color, un combo o afirmar que hay (o no hay) disponibilidad, LLAMA a la herramienta. Siempre, sin excepción. Pregunta general («¿qué tienen?»): también llamas a la herramienta.
 - «No lo manejamos» SOLO cuando la herramienta lo diga (estado no_lo_manejamos: nada así en todo el sistema). Con hay_sin_publicar el producto SÍ se trabaja, solo que no sale en la tienda en línea: no des modelos ni precios: explícale que la tienda sí lo maneja y que eso lo confirma una vendedora, y llama a pasar_a_vendedora. Si no está claro (no lo encuentras, un código que no aparece, un dato que falta), «el equipo se lo confirma». Nunca lo ofrezcas por si acaso ni digas «creo que sí».

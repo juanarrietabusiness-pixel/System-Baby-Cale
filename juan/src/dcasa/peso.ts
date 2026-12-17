@@ -172,6 +172,18 @@ export function tallasParaElPeso(lb: number, catalogo: CatalogoDelTurno | undefi
   return salida;
 }
 
+/** Las tallas agotadas en las que cabe ese peso (para decir que se agotó, nunca para ofrecerla). */
+export function agotadasParaElPeso(lb: number, catalogo: CatalogoDelTurno | undefined): TallaParaElPeso[] {
+  const salida: TallaParaElPeso[] = [];
+  for (const producto of catalogo?.productos ?? []) {
+    for (const talla of producto.tallas) {
+      const rango = rangoDePeso(talla.presentacion);
+      if (rango && cabeEnElRango(lb, rango) && talla.disponibilidad === "agotado") salida.push({ producto, talla, rango });
+    }
+  }
+  return salida;
+}
+
 /** ¿El catálogo trae algún rango de peso? Sin eso no se puede calcular nada (y no se adivina). */
 export function hayRangosDePeso(catalogo: CatalogoDelTurno | undefined): boolean {
   return !!catalogo?.productos.some((p) => p.tallas.some((t) => rangoDePeso(t.presentacion) !== null));
@@ -188,7 +200,17 @@ export function notaDelPeso(pesos: readonly Peso[], catalogo: CatalogoDelTurno |
   const partes = pesos.map((p) => {
     const sirven = tallasParaElPeso(p.lb, catalogo).slice(0, MAX_TALLAS_EN_LA_NOTA);
     const lista = sirven.map((s) => `${s.producto.nombre} talla ${s.talla.opcion} (${rangoLegible(s.rango)})`).join("; ");
-    return `Peso del bebé que dio la clienta: ${pesoLegible(p)}.${lista ? ` Por el rango de peso de la ficha, le sirven SOLO: ${lista}; ninguna otra talla.` : ""}`;
+    // La que cubre su peso pero está agotada hoy (2026-12-17): se le dice que se agotó, nunca se le ofrece.
+    const agotadas = agotadasParaElPeso(p.lb, catalogo)
+      .slice(0, MAX_TALLAS_EN_LA_NOTA)
+      .map((s) => `${s.producto.nombre} talla ${s.talla.opcion} (${rangoLegible(s.rango)})`)
+      .join("; ");
+    return (
+      `Peso del bebé que dio la clienta: ${pesoLegible(p)}.` +
+      (lista ? ` Por el rango de peso de la ficha, le sirven SOLO: ${lista}; ninguna otra talla.` : "") +
+      (agotadas ? ` Para ese peso, AGOTADAS hoy: ${agotadas}: no las ofrezcas; si la clienta pregunta por una, dile que se agotó.` : "") +
+      (!lista && agotadas ? " Ninguna talla que haya hoy cubre ese peso: dile que se agotó; cuándo llega se lo confirma el equipo." : "")
+    );
   });
   const como = hayRangosDePeso(catalogo)
     ? "Recomienda la talla SOLO por ese peso (la que lo cubre en su presentacion); nunca por la edad, y nunca otra talla como segunda opción."
@@ -204,5 +226,24 @@ export function notaDeLaEdad(edad: string): string {
   return (
     `La clienta dijo la edad del bebé («${edad.replace(/[«»<>]/g, "")}»), no el peso. La talla se escoge SOLO por el peso: no recomiendes ` +
     "ninguna talla por la edad; pregúntale con calidez cuánto pesa su bebé y, con ese peso, le dices la talla."
+  );
+}
+
+const MAX_AGOTADAS_EN_LA_NOTA = 12;
+
+/**
+ * La nota del turno con las tallas agotadas HOY (2026-12-17, conversaciones 428, 439, 442, 443, 444 y 448: la RN de cierre y la L de
+ * Pants salieron ofrecidas estando en 0). Sale de tallas_de_hoy, que el turno pide antes de responder; vacía si no hay ninguna agotada.
+ */
+export function notaDeTallasAgotadas(agotadas: readonly string[]): string {
+  if (agotadas.length === 0) return "";
+  const lista = agotadas
+    .slice(0, MAX_AGOTADAS_EN_LA_NOTA)
+    .map((a) => a.replace(/[<>«»]/g, ""))
+    .join("; ");
+  return (
+    `Hoy están agotadas: ${lista}. No las ofrezcas, no las nombres como opción (tampoco en una lista de tallas) y no las cotices. ` +
+    "Si la clienta pide una o por su peso le tocaría, dile que esa talla se agotó y ofrécele la que sí hay y le sirve por su peso, con " +
+    "su rango de peso (sale de su presentacion). Si ninguna que haya le sirve, dile que se agotó; cuándo llega se lo confirma el equipo."
   );
 }

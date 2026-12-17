@@ -42,6 +42,16 @@ export const HERRAMIENTAS_DE_PRUEBA: DefHerramienta[] = [
   { nombre: "agregar_envio", descripcion: "Suma el envío a la cotización de esta conversación.", parametros: objeto({ lugar_id: { type: "integer" }, cotizacion: { type: "string" } }, ["lugar_id"]) },
 ];
 
+/**
+ * tallas_de_hoy (2026-12-17) va aparte: con ella en la lista, cada turno de Caleb la pide antes de responder (y las pruebas que cuentan las
+ * llamadas a Odoo cambiarían). Las que la prueban la suman a `odoo.defs`.
+ */
+export const DEF_TALLAS_DE_HOY: DefHerramienta = {
+  nombre: "tallas_de_hoy",
+  descripcion: "Todas las tallas de la tienda HOY, con su precio, su presentacion y si hay.",
+  parametros: objeto({}),
+};
+
 /** Los lugares de envío de prueba, con la forma de lo que devuelve Odoo (`_juan_cotizar_envio`): la frase y el respaldo los arma el motor. */
 export const ENVIOS = {
   villaLucre: {

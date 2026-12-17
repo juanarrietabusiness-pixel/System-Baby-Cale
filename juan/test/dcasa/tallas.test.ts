@@ -112,8 +112,10 @@ describe("el precio de una talla es el de ESA talla", () => {
   });
 
   it("varias tallas en una oración: vale el precio de cualquiera; por partes con «;», cada parte con las suyas", () => {
-    expect(tipos("Pañales Zeta de Prueba: RN, S y M a $12.30; XL y XXL a $10.70.")).toEqual([]);
-    const mal = analizar("Pañales Zeta de Prueba: RN, S y M a $10.70; XL y XXL a $12.30.", ctx());
+    // La M está agotada: en una lista de tallas no va (2026-12-17); el precio de las demás está bien.
+    expect(tipos("Pañales Zeta de Prueba: RN, S y M a $12.30; XL y XXL a $10.70.")).toEqual(["talla_agotada"]);
+    expect(tipos("Pañales Zeta de Prueba: RN y S a $12.30; XL y XXL a $10.70.")).toEqual([]);
+    const mal = analizar("Pañales Zeta de Prueba: RN y S a $10.70; XL y XXL a $12.30.", ctx());
     expect(mal.graves.map((g) => g.tipo)).toEqual(["precio_de_otra_talla", "precio_de_otra_talla"]);
   });
 
@@ -128,9 +130,10 @@ describe("el precio de una talla es el de ESA talla", () => {
 
   it("una oración sin producto habla del último que se nombró (el segundo incidente: «La talla S… 60 pañales»)", () => {
     const texto = "Los Pañales Zeta de Prueba vienen en S, M y XL. La talla S está a $12.30 y cada paquete trae 60 pañales.";
-    expect(revisarTallasPorOracion(texto, ctx()).map((p) => p.map((x) => x.tipo))).toEqual([[], ["cantidad_de_otra_talla"]]);
-    expect(tipos("Los Pañales Zeta de Prueba vienen en S, M y XL. La XL está a $12.30.")).toEqual(["precio_de_otra_talla"]);
-    expect(tipos("Los Pañales Zeta de Prueba vienen en S, M y XL. La XL está a $10.70.")).toEqual([]);
+    // «vienen en S, M y XL» nombra la M, agotada (2026-12-17).
+    expect(revisarTallasPorOracion(texto, ctx()).map((p) => p.map((x) => x.tipo))).toEqual([["talla_agotada"], ["cantidad_de_otra_talla"]]);
+    expect(tipos("Los Pañales Zeta de Prueba vienen en S y XL. La XL está a $12.30.")).toEqual(["precio_de_otra_talla"]);
+    expect(tipos("Los Pañales Zeta de Prueba vienen en S y XL. La XL está a $10.70.")).toEqual([]);
   });
 
   it("«otra marca», «otro modelo» o dos productos nombrados cortan la herencia; lo heredado no revisa el «hay»", () => {
@@ -255,12 +258,14 @@ describe("una talla agotada no se ofrece como disponible", () => {
   it("«tenemos la M» de una talla agotada se frena", () => {
     const a = analizar("Sí, tenemos los Pañales Zeta de Prueba en talla M disponibles.", ctx());
     expect(a.graves.map((g) => g.tipo)).toEqual(["talla_agotada"]);
-    expect(notaDeCorreccion(a.graves)).toContain("una talla que la herramienta marca agotada");
+    expect(notaDeCorreccion(a.graves)).toContain("una talla que hoy está agotada");
+    expect(notaDeCorreccion(a.graves)).toContain("le sirve por su peso");
   });
 
   it("decir que está agotada, preguntar o condicionar pasa", () => {
     expect(tipos("La talla M de los Pañales Zeta de Prueba está agotada, pero la S sí está disponible.")).toEqual([]);
-    expect(tipos("¿Le sirve la talla M de los Pañales Zeta de Prueba? Hay que ver.")).toEqual([]);
+    // Preguntarle por una talla agotada es ofrecérsela (2026-12-17): ya no pasa.
+    expect(tipos("¿Le sirve la talla M de los Pañales Zeta de Prueba? Hay que ver.")).toEqual(["talla_agotada"]);
     expect(tipos("La talla M de los Pañales Zeta de Prueba no está disponible por ahora; la S sí la tenemos.")).toEqual([]);
     expect(afirmaDisponible("si hay de la M le aviso")).toBe(false);
   });

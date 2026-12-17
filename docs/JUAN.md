@@ -251,6 +251,15 @@ Casos reales que la motivaron (conversaciones 396, 402, 420, 423, 424, 154, 125 
   no se confunde con el nombre de la clienta.
 * **Memoria del catálogo (72 h):** la guardia de salida compara precio, talla y «caja de N» con lo que dijeron las
   herramientas en las últimas 72 h; un mensaje viejo del bot ya no respalda un precio. Lo que no cuadra se frena y se rehace.
+* **Las tallas de hoy (2026-12-17, conversaciones 428, 439, 442, 443, 444 y 448; el dueño: «Haz las dos»):** antes de cada
+  respuesta el turno pide `tallas_de_hoy` (todas las tallas de la tienda con su etiqueta; caché de 60 s de la conversación) si
+  Odoo la tiene. Va debajo de lo que el modelo consulte y encima de la memoria (`encimaDe` en `motor/catalogo.ts`); no se
+  guarda en la memoria (el seguimiento hablaría de productos que nadie preguntó). Con eso: la nota `<tallas_agotadas>`, la
+  nota del peso que dice cuál le serviría pero se agotó, y la guardia, que frena una talla agotada nombrada como opción
+  aunque no diga «tenemos» (en una lista, «le recomiendo la L», «¿le sirve la RN?»); sola, sin el producto, si está agotada en
+  todos los que la tienen. «Recién nacido» no cuenta como nombrar la RN (es la edad). Lo mismo en las respuestas sugeridas a
+  las vendedoras (`odoo-panel-sugerir.ts`); el chat de la tienda en línea tiene la herramienta. En Odoo, `cotizar` no arma
+  una talla agotada de un producto con tallas que no se vende sin existencias (`herramientas_juan_tallas.py`).
 * **Si el turno rehecho vuelve a fallar:** respuesta armada desde Odoo (catálogo) en vez de pasar el error a la clienta.
 * **Peso (`juan/src/dcasa/peso.ts`):** la talla va por peso, nunca por edad; libras y kilos se distinguen («16 lb (7.3 kg)») y el
   peso dicho vale 30 días.

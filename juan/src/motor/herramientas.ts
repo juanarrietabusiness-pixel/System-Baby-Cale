@@ -353,6 +353,7 @@ export const HERRAMIENTAS_DE_LECTURA: ReadonlySet<string> = new Set([
   "reglas_socios",
   "horario_y_tienda",
   "buscar_conocimiento",
+  "tallas_de_hoy",
 ]);
 
 export interface CacheDeHerramientas {

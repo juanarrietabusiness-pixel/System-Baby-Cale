@@ -154,8 +154,11 @@ export function clavesDeLaOpcion(opcion: string): string[] {
 
 const LETRA_SOLA = (letra: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escaparRegex(letra)}(?![\\p{L}\\p{N}]|\\.\\s?\\p{Lu}\\.)`, "u");
 
-/** ¿El texto nombra la talla de esa clave por alguno de sus nombres? Con las mismas cautelas que `nombraTalla`. */
-function nombraClave(texto: string, bajo: string, clave: string): boolean {
+/**
+ * ¿El texto nombra la talla de esa clave por alguno de sus nombres? Con las mismas cautelas que `nombraTalla`. `conApodos: false` no cuenta
+ * «recién nacido» ni «newborn» (dichos de la edad del bebé, no de la talla: «para un recién nacido le recomiendo la S» no nombra la RN).
+ */
+function nombraClave(texto: string, bajo: string, clave: string, conApodos = true): boolean {
   const g = GRUPOS_DE_TALLA.find((x) => x.clave === clave);
   if (!g) return false;
   for (const a of g.abreviaturas) {
@@ -163,16 +166,16 @@ function nombraClave(texto: string, bajo: string, clave: string): boolean {
     if (a.length === 1 ? LETRA_SOLA(a.toUpperCase()).test(texto.normalize("NFC")) : bajo.includes(` ${a} `)) return true;
   }
   for (const p of g.palabras) if (new RegExp(`\\stallas?\\s+${escaparRegex(p)}\\s`).test(bajo)) return true;
-  return g.sueltas.some((p) => bajo.includes(` ${p} `));
+  return conApodos && g.sueltas.some((p) => bajo.includes(` ${p} `));
 }
 
 /**
  * Las claves de talla que nombra un texto (de la clienta o del asistente), por cualquiera de sus nombres: «la XG», «talla grande»,
  * «recién nacido», «S». Lo que no se reconoce sin dudas («la m», «una caja grande») no cuenta.
  */
-export function clavesNombradas(texto: string): string[] {
+export function clavesNombradas(texto: string, conApodos = true): string[] {
   const bajo = ` ${normalizar(texto)} `;
-  return GRUPOS_DE_TALLA.filter((g) => nombraClave(texto, bajo, g.clave)).map((g) => g.clave);
+  return GRUPOS_DE_TALLA.filter((g) => nombraClave(texto, bajo, g.clave, conApodos)).map((g) => g.clave);
 }
 
 /**
@@ -180,14 +183,14 @@ export function clavesNombradas(texto: string): string[] {
  * «talla m»), nunca dentro de una palabra, de «XL» ni de «P.M.»; de número (1, 2, 3) solo con «talla» delante, para no confundirla con
  * «caja de 112», «6x100» o «8–19 lbs».
  */
-export function nombraTalla(texto: string, opcion: string): boolean {
+export function nombraTalla(texto: string, opcion: string, conApodos = true): boolean {
   const v = normalizar(opcion).replace(/^tallas?\s+/, "");
   if (!v) return false;
   const bajo = ` ${normalizar(texto)} `;
   if (new RegExp(`\\stallas?\\s+${escaparRegex(v)}\\s`).test(bajo)) return true;
   if (/^\d/.test(v)) return false;
   // Por otro de sus nombres: «la G» de Velvee es la «L» de Nateen; «recién nacido» es la RN; la «XG», la XL (2026-12-17).
-  if (clavesDeLaOpcion(opcion).some((c) => nombraClave(texto, bajo, c))) return true;
+  if (clavesDeLaOpcion(opcion).some((c) => nombraClave(texto, bajo, c, conApodos))) return true;
   if (v.length === 1) {
     const letra = opcion.trim().replace(/^tallas?\s+/i, "").toUpperCase();
     return LETRA_SOLA(letra).test(texto.normalize("NFC"));
@@ -349,6 +352,13 @@ const NIEGA =
   /(?<![\p{L}])(?:no|ni|agotad[oa]s?|se (?:nos )?acab\w*|acabad[oa]s?|sin (?:existencias?|stock|inventario)|ningun[oa]?|ya no|por llegar|cuando (?:llegue|lleguen|vuelva|vuelvan|haya)|proxim[oa]s?|reponer|repongamos|out of stock|sold out|not|none)(?![\p{L}])/u;
 // «si hay», «si tenemos» (condicional, sin tilde): no afirma nada. «Sí, tenemos» lleva tilde o coma y sí afirma.
 const CONDICIONAL = /(?<![\p{L}])si\s+(?:hay|tenemos|tengo|queda|quedan|est[aá])(?![\p{L}])/iu;
+
+/** «se agotó», «agotadas», «no la tenemos», «cuando llegue»…: el texto dice que NO hay (o que se acabó). */
+const AGOTO = /(?<![\p{L}])agot\p{L}*/u;
+export function diceQueNoHay(texto: string): boolean {
+  const bajo = sinAcentos(texto);
+  return NIEGA.test(bajo) || AGOTO.test(bajo);
+}
 
 /** ¿El texto dice que hay (sin negarlo, sin condición y sin preguntar)? «Tenemos la M disponible» sí; «la M está agotada», «¿hay la M?» no. */
 export function afirmaDisponible(texto: string): boolean {

@@ -97,3 +97,4 @@ from . import test_kits_juan
 from . import test_mensajes_automaticos
 from . import test_medios_producto
 from . import test_combos_caleb
+from . import test_tallas_agotadas

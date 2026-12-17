@@ -5,6 +5,8 @@
 //   · buscar_productos y ver_producto: cada producto con su nombre, su código y sus precios, y cada talla de `variantes` con su
 //     precio, su precio normal en campaña, el del par, su disponibilidad (etiqueta) y su presentación. Un Odoo de antes trae `variantes`
 //     solo en ver_producto (sin `opcion`: se toma del nombre, «Pañales Nateen De Cierre (XL)» → «XL»): funciona igual con eso.
+//   · tallas_de_hoy (2026-12-17): lo mismo que buscar_productos, de TODOS los productos con tallas. El turno la pide antes de responder
+//     (con 60 s de caché) para que la guardia sepa qué hay aunque el modelo no consulte nada: va debajo de lo de este turno (`encimaDe`).
 //   · los kits (kits_vigentes, o «kits» en ver_producto): su precio vale con cualquier talla.
 //   · cotizar, agregar_envio, enlace_de_pago… : sus totales (no las líneas) no son «el precio de otra talla».
 //
@@ -21,7 +23,9 @@ const texto = (v: unknown, max: number): string => (typeof v === "string" ? v.re
 const montos = (v: unknown): number[] => (typeof v === "string" ? extraerMontos(v).map((m) => m.valor) : []);
 const sinRepetir = (xs: Iterable<number>): number[] => [...new Set(xs)];
 
-export const HERRAMIENTAS_DEL_CATALOGO: ReadonlySet<string> = new Set(["buscar_productos", "ver_producto", "kits_vigentes"]);
+export const HERRAMIENTAS_DEL_CATALOGO: ReadonlySet<string> = new Set(["buscar_productos", "ver_producto", "kits_vigentes", "tallas_de_hoy"]);
+/** Las que devuelven una lista de fichas en `productos`. */
+const CON_LISTA_DE_PRODUCTOS: ReadonlySet<string> = new Set(["buscar_productos", "tallas_de_hoy"]);
 /** Las que calculan un total en Odoo: lo que dicen de dinero en sus campos de totales no es un precio de catálogo. */
 export const HERRAMIENTAS_DE_CUENTAS: ReadonlySet<string> = new Set([
   "cotizar",
@@ -62,16 +66,18 @@ export class CatalogoVisto {
   private readonly productos = new Map<string, ProductoDelCatalogo>();
   private readonly kits = new Set<number>();
   private readonly cuentas = new Set<number>();
+  /** Lo que solo vino de tallas_de_hoy (la lista de toda la tienda): vale para la guardia, pero no es «de lo que se habló». */
+  private readonly soloDeHoy = new Set<string>();
 
   /** Lo que devolvió una herramienta (tal cual Odoo, antes de pasar al modelo). */
   anotar(herramienta: string, resultado: unknown): void {
     if (!esObjeto(resultado)) return;
     if (HERRAMIENTAS_DEL_CATALOGO.has(herramienta)) {
       const fichas =
-        herramienta === "buscar_productos" ? (Array.isArray(resultado.productos) ? resultado.productos : []) : herramienta === "ver_producto" ? [esObjeto(resultado.producto) ? resultado.producto : resultado] : [];
+        CON_LISTA_DE_PRODUCTOS.has(herramienta) ? (Array.isArray(resultado.productos) ? resultado.productos : []) : herramienta === "ver_producto" ? [esObjeto(resultado.producto) ? resultado.producto : resultado] : [];
       for (const f of fichas) {
         if (!esObjeto(f)) continue;
-        this.anotarFicha(f);
+        this.anotarFicha(f, herramienta === "tallas_de_hoy");
         this.anotarKits(f.kits);
       }
       this.anotarKits(resultado.kits);
@@ -80,7 +86,7 @@ export class CatalogoVisto {
     }
   }
 
-  private anotarFicha(f: Record<string, unknown>): void {
+  private anotarFicha(f: Record<string, unknown>, deHoy = false): void {
     const nombre = texto(f.nombre, 160);
     if (!nombre) return;
     const codigo = texto(f.codigo, 40);
@@ -98,6 +104,8 @@ export class CatalogoVisto {
     }
     const clave = claveDelProducto({ nombre, codigo });
     const antes = this.productos.get(clave);
+    if (!deHoy) this.soloDeHoy.delete(clave);
+    else if (!antes) this.soloDeHoy.add(clave);
     this.productos.set(clave, {
       nombre,
       codigo,
@@ -135,6 +143,15 @@ export class CatalogoVisto {
 
   vista(): CatalogoDelTurno {
     return { productos: [...this.productos.values()], kits: [...this.kits], cuentas: [...this.cuentas] };
+  }
+
+  /**
+   * Lo que se guarda en la memoria de la conversación: sin lo que solo dio tallas_de_hoy (si el modelo la llama, los doce productos de la
+   * tienda llenarían la memoria y el seguimiento hablaría de productos que la clienta nunca preguntó).
+   */
+  vistaParaLaMemoria(): CatalogoDelTurno {
+    const v = this.vista();
+    return { ...v, productos: v.productos.filter((p) => !this.soloDeHoy.has(claveDelProducto(p))) };
   }
 }
 
@@ -244,6 +261,24 @@ export function catalogoConMemoria(memoria: MemoriaDelCatalogo, turno: CatalogoD
     kits: sinRepetir([...memoria.kits.map((x) => x.v), ...turno.kits]),
     cuentas: sinRepetir([...memoria.cuentas.map((x) => x.v), ...turno.cuentas]),
   };
+}
+
+/**
+ * `arriba` sobre `debajo`: un producto que está en los dos se mira solo con lo de arriba (lo más fresco o lo consultado en el turno).
+ * Las tallas de hoy van debajo de lo que el modelo consultó en el turno y encima de la memoria.
+ */
+export function encimaDe(debajo: CatalogoDelTurno, arriba: CatalogoDelTurno): CatalogoDelTurno {
+  const nuevas = new Set(arriba.productos.map(claveDelProducto));
+  return {
+    productos: [...debajo.productos.filter((p) => !nuevas.has(claveDelProducto(p))), ...arriba.productos],
+    kits: sinRepetir([...debajo.kits, ...arriba.kits]),
+    cuentas: sinRepetir([...debajo.cuentas, ...arriba.cuentas]),
+  };
+}
+
+/** «Pañales Nateen De Cierre talla RN» de cada talla agotada del catálogo (para la nota del turno). */
+export function tallasAgotadas(c: CatalogoDelTurno): string[] {
+  return c.productos.flatMap((p) => p.tallas.filter((t) => t.disponibilidad === "agotado").map((t) => `${p.nombre} talla ${t.opcion}`));
 }
 
 /** Todos los precios del catálogo (de cada talla, el general, el del par, el combo y los kits): respaldan una cifra como cualquier herramienta. */

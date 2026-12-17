@@ -12,7 +12,7 @@ import { HERRAMIENTAS_PERMITIDAS, PLAZO_TOTAL_MS, manejarSugerir, promptDelBorra
 import type { Uso } from "../src/motor/precios";
 import type { ProveedorIa } from "../src/motor/proveedores";
 import { modeloGuionado, type ModeloGuionado, type PasoDelGuion } from "./helpers/modeloGuionado";
-import { OdooFalso } from "./helpers/odooFalso";
+import { DEF_TALLAS_DE_HOY, OdooFalso } from "./helpers/odooFalso";
 
 const AHORA = Date.UTC(2026, 9, 9, 15, 0);
 const TOKEN_WORKER = "token-del-worker-de-prueba-0123456789";
@@ -221,6 +221,7 @@ describe("el borrador", () => {
 describe("qué puede y qué no puede hacer el borrador", () => {
   it("solo las herramientas de lectura; nunca las que escriben ni saldo_puntos", async () => {
     const m = montar();
+    m.odoo.defs = [...m.odoo.defs, DEF_TALLAS_DE_HOY];
     await m.pedir();
     const herramientas = ((m.guion.doGenerateCalls[0] as any).tools as { name: string }[]).map((t) => t.name).sort();
     expect(herramientas).toEqual([...HERRAMIENTAS_PERMITIDAS].sort());
@@ -238,8 +239,19 @@ describe("qué puede y qué no puede hacer el borrador", () => {
     expect(m.odoo.llamadas).toEqual([]);
   });
 
+  it("las tallas de hoy (2026-12-17): el borrador lleva la nota de las agotadas y su guardia las frena sin que el modelo consulte", async () => {
+    const m = montar({ pasos: [{ texto: "Karen, le recomiendo los Pañales Pants de Prueba talla L." }, { texto: "Karen, le recomiendo los Pañales Pants de Prueba talla L." }] });
+    m.odoo.defs = [...m.odoo.defs, DEF_TALLAS_DE_HOY];
+    m.odoo.manejadores.tallas_de_hoy = () => ({
+      productos: [{ codigo: "PANTS-PRUEBA", nombre: "Pañales Pants de Prueba", variantes: [{ opcion: "L", disponibilidad: "agotado" }, { opcion: "XL", disponibilidad: "disponible" }] }],
+    });
+    const r = await m.pedir();
+    expect(JSON.stringify((m.guion.doGenerateCalls[0] as any).prompt)).toContain("Hoy están agotadas: Pañales Pants de Prueba talla L");
+    expect(String(r.cuerpo.texto)).not.toContain("talla L.");
+  });
+
   it("la lista blanca es solo de lectura", () => {
-    expect([...HERRAMIENTAS_PERMITIDAS].sort()).toEqual(["buscar_conocimiento", "buscar_productos", "horario_y_tienda", "listar_categorias", "reglas_socios", "ver_producto"]);
+    expect([...HERRAMIENTAS_PERMITIDAS].sort()).toEqual(["buscar_conocimiento", "buscar_productos", "horario_y_tienda", "listar_categorias", "reglas_socios", "tallas_de_hoy", "ver_producto"]);
   });
 });
 

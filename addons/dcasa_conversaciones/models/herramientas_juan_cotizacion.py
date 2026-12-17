@@ -13,6 +13,8 @@ sigue las mismas reglas, más estrictas porque aquí no hay una persona revisand
   Odoo calcula (subtotal, ITBMS, total) es lo único que Juan puede decir. El código de algo que se vende sin estar
   publicado no se cotiza, pero tampoco se niega (``sin_publicar``: lo confirma una vendedora).
 * Nunca confirma una venta, ni reserva existencias, ni cobra. Deja un borrador en Ventas que una vendedora revisa.
+* Una talla agotada (o un producto agotado) no se cotiza (el dueño, 2026-12-17: solo se vende lo que hay): el «no» dice
+  cuáles tallas sí hay, con su presentación, para ofrecer la que le sirva por el peso (``herramientas_juan_tallas.py``).
 * Un producto «Combo» de Odoo (plan del 2026-12-17) se cotiza con la talla escogida de cada parte en «opcion»
   (``herramientas_juan_combos.py``): la línea del combo y una línea por parte, como la arma Odoo; sin la talla, o con
   una agotada, no se arma nada.
@@ -190,6 +192,10 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
                 if rechazo:
                     return None, rechazo
                 opciones = Opcion.browse([item.id for item in elecciones.values()])
+            elif agotada := self._j_talla_agotada(variante):
+                # Solo se vende lo que hay (el dueño, 2026-12-17): una talla agotada no se cotiza
+                # (herramientas_juan_tallas.py).
+                return None, _no_creada(agotada.pop('motivo'), agotada.pop('mensaje'), **agotada)
             cantidad = self._j_cantidad_de_linea(linea.get('cantidad'), linea.get('codigo'))
             cantidades[(variante, opciones)] = cantidades.get((variante, opciones), 0) + cantidad
         if any(c > MAX_CANTIDAD for c in cantidades.values()):

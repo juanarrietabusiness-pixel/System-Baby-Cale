@@ -37,7 +37,9 @@ import {
   cifrasDeLaPresentacion,
   clavesDeLaOpcion,
   clavesNombradas,
+  diceQueNoHay,
   hablaDeOtroProducto,
+  nombraTalla,
   productoNombrado,
   tallasNombradas,
   tramosPorOracion,
@@ -1470,7 +1472,8 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     cantidad_de_otra_talla:
       "una cantidad de unidades que no es la de la caja de esa talla (dila tal cual su presentacion, con «caja» o «paquete» como diga ahí; " +
       "si no la tienes, consúltala con ver_producto)",
-    talla_agotada: "ofrecer como disponible una talla que la herramienta marca agotada (dile que esa talla está agotada y ofrécele las que sí hay)",
+    talla_agotada:
+      "nombrar u ofrecer una talla que hoy está agotada (no la ofrezcas ni la pongas en la lista: dile que esa talla se agotó y ofrécele la que sí hay y le sirve por su peso, con su rango de peso)",
     cantidad_inventada:
       "una cantidad de pañales o toallitas (o lo que trae una caja o un paquete) que no salió del catálogo (dila solo tal cual la presentacion " +
       "que devuelven buscar_productos o ver_producto, de la talla que nombras; si no la tienes, consúltala)",
@@ -1603,12 +1606,22 @@ function problemasDelTramo(tramo: TramoDeTalla, catalogo: CatalogoDelTurno, cuen
       });
     }
   }
-  // 3) «Hay» de una talla agotada.
+  // 3) «Hay» de una talla agotada. 4) Una talla agotada nombrada como opción, aunque no diga «hay» (2026-12-17, conversaciones 428, 439,
+  // 442, 443, 444 y 448: «le recomiendo los Pants talla L», «vienen en RN y S»): una talla agotada solo se nombra para decir que se agotó.
+  // «Recién nacido» no cuenta como nombrarla (es la edad del bebé).
   const agotadas = tallas.filter((t) => t.disponibilidad === "agotado");
-  if (agotadas.length > 0 && !tramo.heredado && afirmaDisponible(tramo.texto)) {
-    salida.push({ tipo: "talla_agotada", detalle: `la talla ${agotadas.map((t) => t.opcion).join(", ")} de ${producto.nombre} está agotada` });
+  const ofrecidas = agotadas.filter((t) => nombraTalla(tramo.texto, t.opcion, false));
+  if (!tramo.heredado && ((agotadas.length > 0 && afirmaDisponible(tramo.texto)) || (ofrecidas.length > 0 && !diceQueNoHay(tramo.texto)))) {
+    const cuales = (ofrecidas.length ? ofrecidas : agotadas).map((t) => t.opcion);
+    salida.push({ tipo: "talla_agotada", detalle: `la talla ${cuales.join(", ")} de ${producto.nombre} está agotada`, hecho: hechoDeAgotadas(producto.nombre, cuales) });
   }
   return salida;
+}
+
+/** «La talla RN de Pañales Nateen De Cierre está agotada por ahora.» (lo que sale en lugar de la oración, si el modelo insiste). */
+function hechoDeAgotadas(nombre: string, opciones: readonly string[]): string {
+  const cuales = opciones.length > 1 ? `Las tallas ${opciones.slice(0, -1).join(", ")} y ${opciones[opciones.length - 1]}` : `La talla ${opciones[0]}`;
+  return `${cuales} de ${nombre.replace(/[.!?]+$/, "")} ${opciones.length > 1 ? "están agotadas" : "está agotada"} por ahora.`;
 }
 
 /**
@@ -1623,6 +1636,17 @@ function problemasDeTallaSuelta(o: string, catalogo: CatalogoDelTurno, cuentas: 
   const pares = tallasConClaves(catalogo, claves);
   if (pares.length === 0) return [];
   const salida: Problema[] = [];
+  // Una talla suelta («le recomiendo la talla L») que está agotada en TODOS los productos que la tienen (2026-12-17): solo se nombra para
+  // decir que se agotó. Sin «recién nacido» (la edad del bebé), y si en algún producto sí hay, no se sabe de cuál habla: pasa.
+  const sinApodos = tallasConClaves(catalogo, clavesNombradas(o, false));
+  if (sinApodos.length > 0 && sinApodos.every(({ t }) => t.disponibilidad === "agotado") && !diceQueNoHay(o)) {
+    const opciones = [...new Set(sinApodos.map(({ t }) => t.opcion))];
+    salida.push({
+      tipo: "talla_agotada",
+      detalle: `la talla ${opciones.join(", ")} está agotada (${[...new Set(sinApodos.map(({ p }) => p.nombre))].join("; ")})`,
+      hecho: `${opciones.length > 1 ? `Las tallas ${opciones.join(", ")} están agotadas` : `La talla ${opciones[0]} está agotada`} por ahora.`,
+    });
+  }
   const hecho = juntarHechos(pares);
   const cuales = [...new Set(pares.map(({ t }) => t.opcion))].join(", ");
   for (const m of extraerMontos(o)) {
