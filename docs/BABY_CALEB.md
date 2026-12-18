@@ -573,8 +573,15 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
     esperan contenido. El botón del video en la ficha del producto espera el «sí» del dueño (toca el diseño). Videos
     de 16 MB con el puente en `lite` (256 MB): mirar la memoria en `estado_del_whatsapp`.
 
-- **Combos de temporada y seguimientos (2026-12-17), juntos en staging (CI #130, `4e8c392a`: 8604 pruebas de Odoo y
-  todo lo demás en verde; Odoo y Caleb de staging sanos en esa versión); a producción con un solo «sí».** Los 14
+- **Combos de temporada y seguimientos (2026-12-17), EN PRODUCCIÓN el 2026-12-18 con el «sí» del dueño («Sí,
+  súbelo»), junto con la tarjeta de Brian para los combos y las tallas agotadas:** Odoo `5ab126e2` (CI #133, con
+  respaldo previo; sano: base al día, humo ok) y Caleb `5ab126e2` (Desplegar Juan #15; sigue solo el aviso viejo del
+  precio de `muse-ember-1.1`). Antes, staging: CI #130 (`4e8c392a`) y CI #131 (`5ab126e2`, 8616 pruebas de Odoo sin
+  fallas). Los seguimientos de producción siguen encendidos (el dueño, 2026-12-17).
+  - **Volver atrás:** Odoo con Actions › Desplegar e `imagen_id`
+    `sha256:f78d3ab333d53c703cb6d2a40683a6ac991b16a671a971a424f1180a16188844` (Odoo `e4c8a05d`, CI #124), tras
+    restaurar la base (`docs/OPERACION.md`); Caleb con «Desplegar Juan» (production) desde `7f168470`.
+  - Los 14
   puntos aprobados (decisión del 2026-12-17 arriba). Hechos en tres ramas de ayudantes juntadas en la de trabajo:
   Caleb (`74d74d7c`), Brian y la campaña (`caadc411`) y la web (`f85340b3`); la base compartida (disponibilidad del
   combo = la peor de sus partes; una parte vale lo mejor que tenga, o la talla escogida) en `dcasa_catalogo`.
@@ -584,7 +591,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
     camas y colchones a la venta (en BC, nunca), y la Guía ya no trae sus tres tareas de muebles (`11ef3415`).
   - Pendientes chicos: el menú «Precios en combo» (colchones de D'CASA) sigue en Catálogo, vacío; un carrito que arma Andrés o Brian se convierte en combo solo al abrir `/shop/cart`;
     `/combos` y `/promociones` no se guardan en el borde (siempre frescas).
-  - **Sumado al mismo lote el 2026-12-17 (tarde), a producción con el mismo «sí»:** (A) `crear_combo` y
+  - **Sumado al mismo lote el 2026-12-17 (tarde), subido con el mismo «sí»:** (A) `crear_combo` y
     `editar_combo` de Brian son sensibles (tarjeta en Telegram con el resumen; la foto se baja al confirmar); (B) las
     tallas agotadas: `tallas_de_hoy` (Odoo, lectura), Caleb la lee antes de cada turno (nota `<tallas_agotadas>`,
     línea del peso y guardia: una talla agotada nombrada como opción sin decir que se agotó se rehace), `cotizar` la
