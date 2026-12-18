@@ -117,6 +117,42 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-18 (noche): auditoría de la factura electrónica. En `claude/project-thread-7p6qiv`, SIN desplegar
+
+El dueño pidió auditar todo lo de la factura electrónica buscando los peores casos y cuellos de botella. Corregido,
+cada cosa con su prueba (`dcasa_fe_pa/tests/test_auditoria.py`; detalle en [FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md),
+«Auditoría del 2026-12-18»):
+
+- **Un cobro nunca se frena por la DGI:** con datos fiscales incompletos, una línea negativa o un documento que no se
+  puede armar, la factura se publica igual y su documento queda «Rechazado» (sin gastar número, con nota en la
+  factura). Interruptor nuevo para el que quiera frenar: `l10n_pa_fe_exigir_datos` (apagado).
+- **Rebajas** (premio de Socios, promoción del envío) como descuento de lo vendido con el mismo ITBMS.
+- **Cola:** un documento confirmado a la vez, uno que revienta no frena a los demás, respeta el tiempo del cron; la
+  factura de contado sin pago espera 10 minutos el cobro; los abonos informan lo pagado y lo que falta.
+- **Factura Fácil:** un duplicado se adopta solo si es el mismo cliente y de después de la factura; en contingencia
+  nunca se imprime el CUFE que calcula Odoo (Factura Fácil pone el suyo).
+- **Comprobante:** un rechazado no hace esperar; lo que espera a la DGI no ocupa lugar en la cola del correo ni en la
+  del WhatsApp (antes 20 retenidos frenaban todos los correos y hacían que la cola se pidiera sin parar).
+- **Pruebas:** `dcasa_fe_pa` en verde; `TestCola` de `dcasa_correo` y el comprobante por WhatsApp en verde.
+
+### 2026-12-18: el conector de Factura Fácil (factura electrónica de la DGI). En `claude/project-thread-7p6qiv`, SIN desplegar
+
+El dueño eligió Factura Fácil como PAC y dio el sí para empezar, solo contra su ambiente de pruebas. Detalle en
+[FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md), sección «Factura Fácil»:
+
+- **Adaptador** `dcasa_fe_pa/models/pac_facturafacil.py` (su JSON `/detailed/`, número fiscal propio para reintentar
+  sin duplicar, anular, CAFE) y el documento guarda `pac_id` y `cafe_url`. `dcasa_fe_pa` entra en `ODOO_MODULES`
+  (apagado).
+- **El comprobante espera la autorización** (`_dcasa_fe_retenido`, en `dcasa_invoice`; lo usan `dcasa_correo` y el
+  comprobante por WhatsApp de `dcasa_conversaciones`), como mucho 30 minutos.
+- **Borde:** `FACTURAFACIL_COMPANY`, `FACTURAFACIL_API_KEY`, `FACTURAFACIL_BRANCH` y `FACTURAFACIL_URL` viajan al
+  contenedor (opcionales; secretos del panel de Cloudflare).
+- **Pruebas:** `dcasa_fe_pa` 64 en verde (22 nuevas del adaptador), `TestCola` de `dcasa_correo` y el comprobante por
+  WhatsApp de `dcasa_conversaciones` (28 en verde, 2 nuevas), el borde 330 en verde. **Probado de verdad** contra
+  `qa-api.facturafacil.com.pa`: factura con descuento autorizada (0260), reintento con el mismo CUFE, nota de crédito
+  04 y anulación.
+- **Sigue:** la activación del dueño, la contadora, los datos fiscales y staging (ver PRIORIDADES).
+
 ### 2026-11-22 (tarde): «Movimiento» (comparar periodos) y un simulador de márgenes. En `claude/merge-rama-to-main-ty3koz`, SIN desplegar
 
 La dueña pidió seguir con lo de ver los artículos de mayor y menor movimiento y rotación **por tiempos y comparando periodos**, para hacer campañas de publicidad y de redes más fácil. Detalle en [MOVIMIENTO.md](MOVIMIENTO.md):

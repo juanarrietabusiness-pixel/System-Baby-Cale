@@ -22,8 +22,8 @@ class TestValidaciones(FeComun):
         itbms.l10n_pa_tasa_itbms = '00'
         self.assertEqual(itbms._l10n_pa_fe_codigo_itbms(), '00')
 
-    def test_faltan_datos_del_cliente_no_publica(self):
-        self._activar()
+    def test_faltan_datos_del_cliente_no_publica_si_se_exige(self):
+        self._activar(l10n_pa_fe_exigir_datos=True)
         cliente = self.env['res.partner'].create({'name': 'Mueblería X', 'vat': '8-NT-2-1', 'l10n_pa_dv': '3',
                                                   'country_id': self.env.ref('base.pa').id})
         factura = self._factura(cliente, publicar=False)
@@ -34,6 +34,14 @@ class TestValidaciones(FeComun):
         self.assertIn('ubicación DGI', mensaje)
         self.assertEqual(factura.state, 'draft')
         self.assertFalse(factura.l10n_pa_fe_documento_ids)
+
+    def test_rebaja_mas_grande_que_lo_vendido(self):
+        self._activar()
+        factura = self._factura(precio=10.0, publicar=False)
+        factura.write({'invoice_line_ids': [(0, 0, {'product_id': self.cama.id, 'name': 'Premio X', 'quantity': 1,
+                                                    'price_unit': -30.0})]})
+        problemas = factura._l10n_pa_fe_problemas()
+        self.assertTrue(any('La rebaja «Premio X» es mayor' in p for p in problemas), problemas)
 
     def test_la_empresa_de_fabrica_no_emite_sin_sus_datos_fiscales(self):
         """Baby Caleb de fábrica (2026-11-18): sin RUC, DV ni dirección hasta que el dueño los dé; no se inventan, así

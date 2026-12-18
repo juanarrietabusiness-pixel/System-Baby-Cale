@@ -382,7 +382,11 @@ Lo que no es programación. Absorbe lo que seguía vigente de la lista vieja
 
 ### Trámites
 
-- **Factura electrónica de la DGI:** elegir el PAC ([FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md)).
+- **Factura electrónica de la DGI:** PAC elegido: **Factura Fácil** (2026-12-18). El conector está hecho, probado en su
+  ambiente de pruebas y auditado (peores casos corregidos; rama `claude/project-thread-7p6qiv`, PR #14). Sigue: que el dueño termine la activación (firma
+  electrónica, Declaración Jurada y aceptar el PAC en eTax), las respuestas de la contadora (ITBMS de los pañales, el
+  envío del motorizado, la forma de pago DGI de Yappy y Tilopay), los datos fiscales del emisor en Odoo y probarlo en
+  staging con las credenciales de pruebas como secretos del Worker ([FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md)).
 - **Etiquetas de códigos de barras:** pedir el rollo numerado y ensayar los dos lectores ([BARRAS.md](BARRAS.md)).
 - **Dominio nuevo:** Google Search Console, Meta y lo impreso (pasos 13 a 15 de
   [historico/TRASLADO_DOMINIO.md](historico/TRASLADO_DOMINIO.md)). Los QR impresos de Socios apuntan a

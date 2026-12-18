@@ -24,6 +24,7 @@ from .test_pago_validacion import PagoCase
 
 LOG_COMPROBANTE = 'odoo.addons.dcasa_conversaciones.models.comprobante_whatsapp'
 LOG_CONVERSACION = 'odoo.addons.dcasa_conversaciones.models.conversacion'
+RUTA_RETENIDO = 'odoo.addons.dcasa_invoice.models.account_move.AccountMove._dcasa_fe_retenido'
 
 
 class ComprobanteCase(PagoCase):
@@ -147,6 +148,29 @@ class TestComprobantePorWhatsapp(ComprobanteCase):
         self.assertEqual(self.env['brian.herramientas'].sudo()._b_resumen_factura(factura)['comprobante_por_whatsapp'],
                          'enviado')
         self.assertEqual(self.Factura._dcasa_cron_comprobantes_por_whatsapp(), 0, 'una sola vez')
+        self.assertEqual(len(self.comprobantes()), 1)
+
+    # -- La factura electrónica de la DGI (dcasa_fe_pa) ---------------------------------------------------------
+
+    def test_pago_correcto_espera_la_autorizacion_de_la_dgi_y_el_mantenimiento_lo_manda(self):
+        """Con la FE encendida, «Pago correcto» no manda el comprobante sin CUFE: lo deja al mantenimiento, que lo
+        manda cuando la DGI la autoriza (una sola vez y sin marcarla «No se pudo» mientras espera)."""
+        self.configurar_worker()
+        self.desde_ayer()
+        self.cotizacion(envio=False)
+        validacion = self.traspaso()
+        with patch(RUTA_RETENIDO, return_value=True):
+            r = self.tocar(validacion)
+            self.assertTrue(r['ok'], r)
+            self.assertIn('sale solo por WhatsApp en unos minutos, cuando la DGI autorice', r['texto'])
+            factura = validacion.factura_id
+            self.assertFalse(factura.dcasa_comprobante_wa)
+            self.hace_rato(factura)
+            self.assertEqual(self.Factura._dcasa_cron_comprobantes_por_whatsapp(), 0)
+            self.assertFalse(factura.dcasa_comprobante_wa, 'esperar no es «No se pudo»')
+            self.assertFalse(self.comprobantes())
+        self.assertEqual(self.Factura._dcasa_cron_comprobantes_por_whatsapp(), 1)
+        self.assertEqual(factura.dcasa_comprobante_wa, 'enviado')
         self.assertEqual(len(self.comprobantes()), 1)
 
     def test_la_primera_vuelta_solo_anota_desde_cuando(self):

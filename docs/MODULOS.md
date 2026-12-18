@@ -14,8 +14,8 @@ Reglas que valen para todos (de [`CLAUDE.md`](../CLAUDE.md)):
 ## Cuáles se instalan
 
 `addons/` tiene **32 módulos** (2026-11-13). El contenedor instala (y actualiza en cada versión nueva) los **31** de la
-lista `ODOO_MODULES` de [`docker/entrypoint.sh`](../docker/entrypoint.sh) (línea 176): **todos menos `dcasa_fe_pa`**, que
-no está en la lista a propósito y por eso **no se instala en producción**. `make init` (el [`Makefile`](../Makefile))
+lista `ODOO_MODULES` de [`docker/entrypoint.sh`](../docker/entrypoint.sh) (línea 176): **todos**; `dcasa_fe_pa` entró el
+2026-12-18 (se instala **apagado**: sin activarla y sin PAC, Odoo factura igual). `make init` (el [`Makefile`](../Makefile))
 instala una lista más corta (28): le faltan también `dcasa_seguridad`, `dcasa_sesiones` y `dcasa_adjuntos_r2`. `scripts/test.sh` sin argumentos prueba **todos** los
 de `addons/`, también `dcasa_fe_pa`.
 
@@ -56,7 +56,7 @@ pero sin efecto hasta que alguien lo enciende.
 | `dcasa_buscar_foto` | **Busca con una foto** en la tienda web: la cámara en la búsqueda, el Worker de Juan lee la foto (solo un registro cerrado) y salen los productos publicados que se le parecen; la foto nunca se guarda | website_dcasa, conversaciones | — | No: nace **encendido** (la dueña dijo que sí); topes por visitante, por conexión y por día, y 5 USD de IA de la foto al mes | [CATALOGO.md › Busca con una foto](CATALOGO.md#busca-con-una-foto) |
 | `dcasa_meta_catalogo` | El catálogo de la tienda por URL para los anuncios de Facebook e Instagram | base, catalogo, website_dcasa | (`estado_de_meta` en `dcasa_brian`) | **Sí**: la dirección no entrega nada hasta que Gerencia lo enciende | [META_CATALOGO.md](META_CATALOGO.md) |
 | `dcasa_meta_eventos` | Píxel de Meta con consentimiento y las ventas pagadas por la Conversions API | base, contactos, tienda_borde, website_dcasa | (`estado_de_meta` en `dcasa_brian`) | **Sí**: interruptor, sección de Meta en la política de privacidad, `META_CAPI_TOKEN` y el consentimiento de la persona | [META_EVENTOS.md](META_EVENTOS.md) |
-| `dcasa_fe_pa` | Factura electrónica de la DGI (preparación, PAC simulado) | base, invoice | (1 en `dcasa_brian`) | **Sí**, y además no se instala | [FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md) |
+| `dcasa_fe_pa` | Factura electrónica de la DGI (preparación, PAC simulado) | base, invoice | (1 en `dcasa_brian`) | **Sí** (se instala apagado desde el 2026-12-18) | [FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md) |
 | `dcasa_seguridad` | Doble factor, bloqueos, accesos, puerta del equipo `/master`, Turnstile, robots.txt | — | — | La obligatoriedad y la puerta dependen de variables | [SEGURIDAD_ACCESO.md](SEGURIDAD_ACCESO.md) |
 | `dcasa_sesiones` | Sesiones de Odoo en PostgreSQL y `/dcasa/salud` | — | — | No | [DESPLIEGUE.md](DESPLIEGUE.md) |
 | `dcasa_tienda_borde` | Avisa al Worker qué páginas cambiaron (caché de páginas anónimas) | website_dcasa | — | La caché se enciende con `TIENDA_ESTATICA` | [`edge/CONTRATO_CONTENEDOR.md`](../edge/CONTRATO_CONTENEDOR.md) §5 |
@@ -622,14 +622,14 @@ además como módulo de todo el servidor (`server_wide_modules = base,web,dcasa_
 ## `dcasa_fe_pa` — Factura electrónica DGI (preparación)
 
 - **Para qué:** el terreno para la factura electrónica de la DGI: datos fiscales, documento rFE con CUFE, cola con
-  reintentos y contingencia, PAC simulado. Falta elegir el PAC.
+  reintentos y contingencia, PAC simulado y el adaptador de **Factura Fácil** (el PAC de Baby Caleb, 2026-12-18).
 - **Depende de (Odoo):** `account`, `l10n_pa`.
 - **Modelos:** `dcasa.fe.documento`, `dcasa.fe.intento`, `dcasa.fe.anular.wizard`; abstractos `dcasa.fe.pac` y
-  `dcasa.fe.pac.simulado`.
+  `dcasa.fe.pac.simulado` y `dcasa.fe.pac.facturafacil`.
 - **Pantallas y menús:** *Contabilidad › Clientes › Factura electrónica (DGI)*.
 - **Herramientas de Brian (en `dcasa_brian`):** `estado_factura_electronica`.
 - **Crons:** cola de factura electrónica (cada 5 min; no hace nada con la FE apagada).
-- **Apagado de fábrica:** **sí** (`l10n_pa_fe_activo` en falso) y **no se instala** (no está en `ODOO_MODULES`).
+- **Apagado de fábrica:** **sí** (`l10n_pa_fe_activo` en falso). Se instala (en `ODOO_MODULES` desde el 2026-12-18).
 
 ## `dcasa_seguridad` — Seguridad de acceso
 

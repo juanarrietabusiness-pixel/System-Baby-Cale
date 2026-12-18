@@ -21,6 +21,14 @@ ANTICIPO_MINIMO = 0.5
 class AccountMove(models.Model):
     _inherit = 'account.move'
 
+    def _dcasa_fe_retenido(self):
+        """True si el comprobante de esta factura todavía no debe salir a la clienta (WhatsApp y correo) porque espera
+        la autorización de la factura electrónica de la DGI. Aquí siempre False: lo cambia ``dcasa_fe_pa`` solo cuando
+        la factura electrónica está encendida (``dcasa_correo`` y ``dcasa_conversaciones`` lo preguntan sin depender de
+        ese módulo)."""
+        self.ensure_one()
+        return False
+
     # ------------------------------------------------------------------------
     # Pago: un bloque sobrio y verídico, no un sello de goma
     # ------------------------------------------------------------------------
