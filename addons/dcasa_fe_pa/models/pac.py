@@ -40,6 +40,11 @@ class DcasaFePac(models.AbstractModel):
     _name = 'dcasa.fe.pac'
     _description = 'Adaptador de PAC (interfaz)'
 
+    def _cufe_propio(self):
+        """True si el PAC recibe el XML que arma Odoo (y su CUFE vale). Un PAC que arma y firma su propio documento
+        (Factura Fácil) pone otro CUFE: el de Odoo nunca se imprime, ni siquiera en contingencia."""
+        return True
+
     def _enviar(self, documento):
         """Envía ``documento.payload`` al PAC. Debe devolver la respuesta normalizada."""
         raise NotImplementedError

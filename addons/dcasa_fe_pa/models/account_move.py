@@ -1,13 +1,15 @@
 """La factura de Odoo frente a la factura electrónica de la DGI.
 
 * Con la FE apagada (o sin PAC) nada de esto corre: ``_l10n_pa_fe_aplica`` es False.
-* Encendida: antes de publicar se validan los datos fiscales y, si falta algo, la factura NO
-  se publica y se dice qué falta; al publicar nace su ``dcasa.fe.documento`` en la cola.
+* Encendida: al publicar nace su ``dcasa.fe.documento`` en la cola. Si faltan datos fiscales, la factura se publica
+  igual (un cobro nunca se frena por la DGI) y el documento nace «Rechazado» con la lista de lo que falta y una nota en
+  la factura; con «Exigir los datos fiscales antes de publicar» (``l10n_pa_fe_exigir_datos``) no se publica.
 * Una factura con documento enviado, autorizado o en contingencia no vuelve a borrador ni
   se cancela en Odoo: se anula ante la DGI o se corrige con nota de crédito.
 """
 import base64
 from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from markupsafe import Markup
 
@@ -33,6 +35,16 @@ def fecha_dgi(momento):
     return (momento + OFFSET_PANAMA).strftime('%Y-%m-%dT%H:%M:%S-05:00')
 
 
+class AccountMoveLine(models.Model):
+    _inherit = 'account.move.line'
+
+    def _l10n_pa_fe_es_rebaja(self):
+        """Línea de producto con importe negativo (premio de Socios, promoción del envío): en la FE va como descuento
+        de las líneas vendidas, nunca como ítem."""
+        self.ensure_one()
+        return self.display_type == 'product' and self.currency_id.compare_amounts(self.price_subtotal, 0) < 0
+
+
 class AccountMove(models.Model):
     _inherit = 'account.move'
 
@@ -52,12 +64,13 @@ class AccountMove(models.Model):
 
     def _post(self, soft=True):
         aplicables = self.filtered(lambda m: m._l10n_pa_fe_aplica())
-        for move in aplicables:
+        for move in aplicables.filtered(lambda m: m.company_id.l10n_pa_fe_exigir_datos):
             problemas = move._l10n_pa_fe_problemas()
             if problemas:
                 raise UserError(self.env._(
                     'La factura %(factura)s no se puede emitir como factura electrónica. Falta corregir:\n- %(lista)s',
                     factura=move.name or move.partner_id.display_name, lista='\n- '.join(problemas)))
+        # Sin «exigir», la factura se publica igual: el documento nace rechazado con lo que falta (``_crear_para``).
         publicados = super()._post(soft=soft)
         for move in publicados & aplicables:
             self.env['dcasa.fe.documento'].sudo()._crear_para(move)
@@ -65,13 +78,14 @@ class AccountMove(models.Model):
 
     def _dcasa_fe_retenido(self):
         """El comprobante (WhatsApp y correo) espera a que la DGI autorice la factura, para que llegue con su CUFE y su
-        QR. Solo con la FE operando y por un rato (``PARAM_ESPERA_COMPROBANTE``, 30 minutos por defecto, desde que se
-        publicó): si el PAC no contesta o la rechaza, el comprobante sale igual, sin el bloque fiscal (el pago nunca
-        se queda sin su comprobante). Anulada o autorizada, no espera."""
+        QR. Solo con la FE operando, mientras el documento va camino de autorizarse (por enviar, enviado o en
+        contingencia) y por un rato (``PARAM_ESPERA_COMPROBANTE``, 30 minutos por defecto, desde que se publicó): si el
+        PAC no contesta, el comprobante sale igual, sin el bloque fiscal (el pago nunca se queda sin su comprobante).
+        Rechazada (necesita que alguien la corrija), autorizada o anulada, no espera."""
         if not self._l10n_pa_fe_aplica():
             return super()._dcasa_fe_retenido()
         doc = self.sudo().l10n_pa_fe_documento_ids[:1]
-        if not doc or doc.estado in ('autorizado', 'anulado'):
+        if not doc or doc.estado not in ('por_enviar', 'enviado', 'contingencia'):
             return False
         try:
             minutos = int(self.env['ir.config_parameter'].sudo().get_param(PARAM_ESPERA_COMPROBANTE)
@@ -168,13 +182,35 @@ class AccountMove(models.Model):
             if len(impuestos) != 1 or not impuestos._l10n_pa_fe_codigo_itbms():
                 problemas.append(_('«%s» necesita exactamente un impuesto ITBMS (0 %%, 7 %%, 10 %% o 15 %%); '
                                    'si es exento, ponle el ITBMS 0 %% exento.', nombre))
-            if linea.currency_id.compare_amounts(linea.price_subtotal, 0) < 0 or linea.quantity <= 0:
-                problemas.append(_('«%s» tiene cantidad o importe negativo: usa el descuento %% de la línea.', nombre))
-            if gobierno and not linea.product_id.product_tmpl_id.l10n_pa_cpbs:
+            if linea.quantity < 0 and not linea._l10n_pa_fe_es_rebaja():
+                problemas.append(_('«%s» tiene cantidad negativa: usa el descuento %% de la línea.', nombre))
+            if gobierno and not linea.product_id.product_tmpl_id.l10n_pa_cpbs and not linea._l10n_pa_fe_es_rebaja():
                 problemas.append(_('«%s» no tiene código CPBS (obligatorio al facturarle al Gobierno).', nombre))
+        problemas += self._l10n_pa_fe_problemas_rebajas(lineas)
         if lineas and abs(sum(lineas.mapped('price_total')) - self.amount_total) > TOLERANCIA:
             problemas.append(_('La suma de las líneas no cuadra con el total por redondeo del ITBMS: '
                                'el redondeo de impuestos debe ser «por línea».'))
+        return problemas
+
+    def _l10n_pa_fe_problemas_rebajas(self, lineas):
+        """Una rebaja (premio de Socios, promoción del envío: línea con importe negativo) va como descuento de las
+        líneas vendidas con su mismo ITBMS; la DGI no admite ítems negativos. Tiene que caber en ellas."""
+        _ = self.env._
+        problemas = []
+        rebajas = lineas.filtered(lambda line: line._l10n_pa_fe_es_rebaja())
+
+        def codigo_de(line):
+            return line.tax_ids[:1]._l10n_pa_fe_codigo_itbms() if line.tax_ids else None
+
+        for codigo in {codigo_de(line) for line in rebajas} - {None}:
+            del_codigo = rebajas.filtered(lambda line, c=codigo: codigo_de(line) == c)
+            vendido = sum(line.price_subtotal for line in lineas - rebajas
+                          if codigo_de(line) == codigo and line.quantity > 0)
+            if self.currency_id.compare_amounts(-sum(del_codigo.mapped('price_subtotal')), vendido) > 0:
+                problemas.append(_('La rebaja «%(rebaja)s» es mayor que lo vendido con su mismo ITBMS (%(tasa)s): '
+                                   'la factura electrónica la pone como descuento de esas líneas.',
+                                   rebaja=', '.join(line.name or '?' for line in del_codigo),
+                                   tasa=dict(C.TASAS_ITBMS).get(codigo, codigo)))
         return problemas
 
     # ------------------------------------------------------------------
@@ -251,13 +287,19 @@ class AccountMove(models.Model):
         return receptor
 
     def _l10n_pa_fe_items(self, tipo_receptor):
+        """Los ítems del documento: las líneas vendidas (las de cantidad 0 no van) con las rebajas ya repartidas como
+        descuento (``_l10n_pa_fe_repartir_rebajas``)."""
+        lineas = self._l10n_pa_fe_lineas()
+        rebajas = lineas.filtered(lambda line: line._l10n_pa_fe_es_rebaja())
         items = []
-        for secuencia, linea in enumerate(self._l10n_pa_fe_lineas(), start=1):
+        for linea in lineas - rebajas:
+            if not linea.quantity:
+                continue
             impuesto = linea.tax_ids[:1]
             unitario = impuesto.compute_all(linea.price_unit, currency=None, quantity=1.0,
                                             product=linea.product_id, partner=self.partner_id)['total_excluded']
             items.append({
-                'secuencia': secuencia,
+                'linea_id': linea.id, 'producto_id': linea.product_id.id,
                 'descripcion': (linea.name or linea.product_id.display_name or '')[:500],
                 'codigo': (linea.product_id.default_code or '')[:20] or None,
                 'cantidad': linea.quantity,
@@ -270,7 +312,63 @@ class AccountMove(models.Model):
                 'tasa': impuesto._l10n_pa_fe_codigo_itbms(),
                 'itbms': self.currency_id.round(linea.price_total - linea.price_subtotal),
             })
+        if rebajas:
+            items = self._l10n_pa_fe_repartir_rebajas(items, rebajas)
+        for secuencia, item in enumerate(items, start=1):
+            item['secuencia'] = secuencia
         return items
+
+    def _l10n_pa_fe_repartir_rebajas(self, items, rebajas):
+        """Reparte cada rebaja como descuento de los ítems con su mismo ITBMS: primero el mismo producto (la promoción
+        del envío rebaja el envío), luego los más grandes. El ITBMS de cada ítem se recalcula sobre su nueva base (2
+        decimales, mitad hacia arriba, como la DGI y el PAC). Si así el ITBMS total no da el de Odoo por un centavo de
+        redondeo, prueba ponerla entera en otro ítem que la aguante; si ninguno cuadra, queda el primer reparto (el
+        PAC lo frena con el motivo antes de enviar)."""
+        objetivo = self.currency_id.round(self.amount_tax)
+        primero = None
+        for orden in self._l10n_pa_fe_ordenes_de_reparto(items, rebajas):
+            repartidos = [dict(item) for item in items]
+            por_id = {item['linea_id']: item for item in repartidos}
+            for rebaja in rebajas.sorted('price_subtotal'):
+                codigo = rebaja.tax_ids[:1]._l10n_pa_fe_codigo_itbms()
+                pendiente = Decimal(str(-rebaja.price_subtotal))
+                for linea_id in orden.get(rebaja.id, []):
+                    item = por_id[linea_id]
+                    if item['tasa'] != codigo or pendiente <= 0:
+                        continue
+                    parte = min(pendiente, Decimal(str(item['precio_item'])))
+                    self._l10n_pa_fe_rebajar(item, parte)
+                    pendiente -= parte
+            if primero is None:
+                primero = repartidos
+            if not self.currency_id.compare_amounts(sum(i['itbms'] for i in repartidos), objetivo):
+                return repartidos
+        return primero
+
+    def _l10n_pa_fe_ordenes_de_reparto(self, items, rebajas):
+        """Órdenes en que se prueban los ítems para cada rebaja: el preferido y, después, cada ítem solo."""
+        preferido = {}
+        for rebaja in rebajas:
+            codigo = rebaja.tax_ids[:1]._l10n_pa_fe_codigo_itbms()
+            candidatos = sorted((i for i in items if i['tasa'] == codigo),
+                                key=lambda i, r=rebaja: (i['producto_id'] != r.product_id.id, -i['precio_item']))
+            preferido[rebaja.id] = [i['linea_id'] for i in candidatos]
+        yield preferido
+        if len(rebajas) == 1:
+            rebaja = rebajas
+            for linea_id in preferido[rebaja.id][1:]:
+                yield {rebaja.id: [linea_id] + [x for x in preferido[rebaja.id] if x != linea_id]}
+
+    def _l10n_pa_fe_rebajar(self, item, parte):
+        base = Decimal(str(item['precio_item'])) - parte
+        tasa = Decimal(str(C.PORCENTAJE_POR_TASA.get(item['tasa'], 0.0))) / 100
+        itbms = (base * tasa).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        item.update({
+            'precio_item': float(base),
+            'descuento_unitario': item['descuento_unitario'] + float(parte) / item['cantidad'],
+            'itbms': float(itbms),
+            'valor_total': float(base + itbms),
+        })
 
     def _l10n_pa_fe_totales(self, items):
         total = self.amount_total
@@ -294,29 +392,35 @@ class AccountMove(models.Model):
         return totales
 
     def _l10n_pa_fe_formas_pago(self, total):
-        """Por diario de los pagos ya conciliados; si aún no hay pagos, la forma por defecto de la empresa."""
+        """Por diario de los pagos ya conciliados; lo que falte (sin pagos aún, o un abono), con la forma por defecto
+        de la empresa. Si lo pagado pasa del total (no debería), todo va con la forma por defecto."""
         formas = {}
+        defecto = self.company_id.l10n_pa_fe_forma_pago or '02'
         for pago in self._dcasa_pagos():
             diario = self.env['account.move'].browse(pago.get('move_id')).exists().journal_id
-            codigo = diario.l10n_pa_fe_forma_pago or self.company_id.l10n_pa_fe_forma_pago
+            codigo = diario.l10n_pa_fe_forma_pago or defecto
             clave = (codigo, diario.name if codigo == C.FORMA_PAGO_OTRO else None)
             formas[clave] = formas.get(clave, 0.0) + (pago.get('amount') or 0.0)
-        if not formas or abs(sum(formas.values()) - total) > TOLERANCIA:
-            codigo = self.company_id.l10n_pa_fe_forma_pago or '02'
-            return [{'codigo': codigo, 'valor': total,
-                     'descripcion': self.env._('Otro') if codigo == C.FORMA_PAGO_OTRO else None}]
+        pagado = sum(formas.values())
+        if pagado - total > TOLERANCIA:
+            formas = {}
+            pagado = 0.0
+        if total - pagado > TOLERANCIA:
+            clave = (defecto, self.env._('Otro') if defecto == C.FORMA_PAGO_OTRO else None)
+            formas[clave] = formas.get(clave, 0.0) + self.currency_id.round(total - pagado)
         return [{'codigo': codigo, 'descripcion': descripcion, 'valor': valor}
-                for (codigo, descripcion), valor in formas.items()]
+                for (codigo, descripcion), valor in formas.items() if valor > 0]
 
     # ------------------------------------------------------------------
     # Para la factura impresa (dcasa_invoice)
     # ------------------------------------------------------------------
 
     def _l10n_pa_fe_impreso(self):
-        """El documento que se imprime: autorizado o emitido en contingencia. Vacío si no hay."""
+        """El documento que se imprime: autorizado o, si el PAC usa el CUFE que arma Odoo, emitido en contingencia.
+        Vacío si no hay: nunca se imprime un CUFE que la DGI no vaya a reconocer."""
         self.ensure_one()
         return self.sudo().l10n_pa_fe_documento_ids.filtered(
-            lambda d: d.estado in ('autorizado', 'contingencia') and d.cufe)[:1]
+            lambda d: d.cufe and (d.estado == 'autorizado' or (d.estado == 'contingencia' and d._cufe_propio())))[:1]
 
     def _l10n_pa_fe_qr_src(self):
         """La imagen del QR como data URI (wkhtmltopdf no tiene que pedir nada al servidor)."""

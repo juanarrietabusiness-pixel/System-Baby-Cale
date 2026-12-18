@@ -57,10 +57,14 @@ class TestFacturaHistorica(FeComun):
         self.assertFalse(factura.l10n_pa_fe_documento_ids)
 
     def test_una_nueva_sigue_validandose(self):
-        self._activar()
+        self._activar(l10n_pa_fe_exigir_datos=True)
         factura = self._factura(self._cliente_incompleto(), publicar=False)
         with self.assertRaises(UserError):
             factura.action_post()
+        self.company.l10n_pa_fe_exigir_datos = False
+        factura.action_post()
+        self.assertEqual(factura.state, 'posted')
+        self.assertEqual(factura.l10n_pa_fe_documento_ids.estado, 'rechazado')
 
 
 @tagged('post_install', '-at_install')

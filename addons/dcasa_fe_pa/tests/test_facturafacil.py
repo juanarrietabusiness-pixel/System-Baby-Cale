@@ -159,9 +159,40 @@ class TestFacturaFacil(FeComun):
         self.assertEqual(doc.estado, 'rechazado')
         self.assertIn('dígito verificador', doc.error)
 
-    def test_duplicado_del_mismo_documento_se_adopta(self):
+    def _original(self, **cambios):
         original = autorizado()
-        original.update(total='169.08')
+        ahora = (fields.Datetime.now() - timedelta(hours=5)).strftime('%Y-%m-%dT%H:%M:%S-05:00')
+        original.update({'total': '169.08', 'customer_name': 'Ana Gómez', 'process_date': ahora, **cambios})
+        return original
+
+    def test_duplicado_de_otro_cliente_o_de_antes_no_se_adopta(self):
+        """Peor caso: otra caja usó el mismo punto y número con el mismo total. Solo se adopta si también es el mismo
+        cliente y no es de antes de esta factura."""
+        for cambios, motivo in (({'customer_name': 'Beto Ruiz'}, 'a nombre de Beto Ruiz'),
+                                ({'process_date': '2026-01-02T10:00:00-05:00'}, 'antes que esta factura')):
+            _factura, doc = self._emitir(Respuesta(201, {'rejected': True, 'duplicated': True,
+                                                         'original': self._original(**cambios)}))
+            self.assertEqual(doc.estado, 'rechazado')
+            self.assertIn(motivo, doc.error)
+
+    def test_la_rebaja_va_como_descuento_en_el_json(self):
+        self.respuestas.append(Respuesta(201, autorizado()))
+        factura = self._factura(precio=10.0, publicar=False)
+        factura.write({'invoice_line_ids': [(0, 0, {'product_id': self.cama.id, 'name': 'Premio Socios',
+                                                    'quantity': 1, 'price_unit': -4.0})]})
+        factura.action_post()
+        doc = factura.l10n_pa_fe_documento_ids
+        doc._procesar()
+        documento = self.enviados[0]['json']['document']
+        self.assertEqual(len(documento['items']), 1)
+        item = documento['items'][0]
+        self.assertEqual((item['price'], item['discount']), ('10.00', '4.00'))
+        self.assertEqual(item['taxes'][0]['amount'], '0.42')
+        self.assertEqual(documento['payments'], [{'type': '02', 'amount': '6.42'}])
+        self.assertEqual(doc.estado, 'autorizado')
+
+    def test_duplicado_del_mismo_documento_se_adopta(self):
+        original = self._original()
         _factura, doc = self._emitir(Respuesta(201, {'rejected': True, 'duplicated': True, 'original': original}))
         self.assertEqual((doc.estado, doc.cufe), ('autorizado', CUFE))
 
@@ -264,6 +295,16 @@ class TestFacturaFacil(FeComun):
         factura = self._factura()
         self.assertFalse(factura._dcasa_fe_retenido())
         self.assertFalse(self.enviados)
+
+    def test_en_contingencia_no_se_imprime_un_cufe_que_no_es_el_de_la_dgi(self):
+        """Peor caso: Factura Fácil caída horas y el documento pasa a contingencia. El CUFE que armó Odoo no es el que
+        pondrá Factura Fácil: el comprobante sale sin bloque fiscal, nunca con un CUFE falso."""
+        self.company.l10n_pa_fe_reintentos = 1
+        factura, doc = self._emitir(requests.ConnectTimeout('sin internet'))
+        self.assertEqual(doc.estado, 'contingencia')
+        self.assertTrue(doc.cufe)
+        self.assertFalse(factura._l10n_pa_fe_impreso())
+        self.assertNotIn(doc.cufe, self._render(factura))
 
     def test_el_json_no_lleva_claves(self):
         self._emitir(Respuesta(201, autorizado()))

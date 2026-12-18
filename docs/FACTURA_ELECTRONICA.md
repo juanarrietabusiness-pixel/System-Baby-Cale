@@ -25,8 +25,10 @@ El dominio `backend-qa-api.facturafacil.com.pa` que llega en el correo de creden
   validación de la API; 429/503: caja ocupada (un reintento en línea si pide ≤ 5 s; si no, la cola); 401/403:
   credenciales.
 - **Número fiscal propio** (`fd_number` = el número DGI de Odoo, sin huecos): un reintento tras un corte devuelve
-  `duplicated` con el original en vez de emitir dos veces. Si el original es de otro total (ese número lo usó otra caja,
-  p. ej. su app de punto de venta), se rechaza con el motivo: **Odoo debe tener su propio punto de facturación**.
+  `duplicated` con el original en vez de emitir dos veces. El original se adopta solo si es este mismo documento: con
+  CUFE, el mismo total, el mismo cliente (RUC o cédula y nombre) y emitido después de que naciera el documento en Odoo.
+  Si no (ese número lo usó otra caja, p. ej. su app de punto de venta), se rechaza con el motivo: **Odoo debe tener su
+  propio punto de facturación**.
 - `_consultar` reenvía el mismo número (seguro por lo anterior). Anular: `POST /api/pac/event/issue/` con
   `type: "AN"`, el CUFE y el motivo (15 a 500 letras). CAFE en PDF: `GET /api/pac/reception_fe/{uuid}/download_cafe/`.
 - **Sin el correo de la clienta** en el JSON (si va, Factura Fácil le manda su propio correo): el correo sale por Resend.
@@ -34,6 +36,9 @@ El dominio `backend-qa-api.facturafacil.com.pa` que llega en el correo de creden
 - Los montos se calculan como la API (en `Decimal`; `subtotal = (precio − descuento) × cantidad`, ITBMS redondeado a 2
   por línea, mitad hacia arriba). Si el total no da el de la factura de Odoo, no se envía (queda rechazado con el motivo).
   Un regalo va con precio 0, no con descuento del 100 %. Una forma de pago 99 lleva su descripción (10 a 100 letras).
+- **Nunca se imprime un CUFE que no sea el de Factura Fácil**: ellos arman su documento y ponen su propio CUFE, así que
+  el que calcula Odoo no vale. Un documento en contingencia (Factura Fácil caída) no imprime bloque fiscal hasta que
+  quede autorizado (`dcasa.fe.pac._cufe_propio`).
 - **Credenciales solo del entorno**: `FACTURAFACIL_COMPANY`, `FACTURAFACIL_API_KEY` y `FACTURAFACIL_BRANCH`
   (opcional), como secretos en el panel de Cloudflare del Worker (staging con las de pruebas, producción con las de
   producción; no pasan por GitHub). `FACTURAFACIL_URL` (opcional) cambia la dirección. Nunca en git, en la base ni en el
@@ -42,8 +47,10 @@ El dominio `backend-qa-api.facturafacil.com.pa` que llega en el correo de creden
 **El comprobante espera la autorización** (`account.move._dcasa_fe_retenido`, definido en `dcasa_invoice` y cambiado
 aquí): con la FE operando, el comprobante por WhatsApp (el mantenimiento, «Pago correcto» y Brian) y el correo por
 Resend esperan a que la DGI autorice, para salir con el CUFE y el QR. Al publicar, la cola se dispara sola (no espera la
-vuelta de 5 minutos). Espera como mucho `dcasa_fe_pa.minutos_espera_comprobante` (30 por defecto) desde que se publicó:
-después sale igual, sin el bloque fiscal. «Pago correcto» dice «el comprobante sale solo en unos minutos». Si «Mandar
+vuelta de 5 minutos). Espera solo mientras el documento va camino de autorizarse (por enviar, enviado o contingencia) y
+como mucho `dcasa_fe_pa.minutos_espera_comprobante` (30 por defecto) desde que se publicó: después sale igual, sin el
+bloque fiscal. Un documento **rechazado** no hace esperar (necesita que alguien lo corrija). Los correos y comprobantes
+que esperan no ocupan lugar en la tanda de su cola: si la DGI tarda, no frenan a los demás. «Pago correcto» dice «el comprobante sale solo en unos minutos». Si «Mandar
 solo el comprobante de pago por WhatsApp» está apagado, el de «Pago correcto» que esperó se manda con Brian o desde la
 pantalla.
 
@@ -51,6 +58,28 @@ pantalla.
 final con descuento del 10 % quedó autorizada por la DGI de pruebas (código 0260) con su CUFE, protocolo, QR y CAFE; el
 reintento con el mismo número devolvió el original (mismo CUFE); una nota de crédito 04 referida por CUFE quedó
 autorizada; una segunda factura se anuló. El CAFE de Factura Fácil muestra a la empresa como la registró en su panel.
+
+**Auditoría del 2026-12-18 (los peores casos, ya corregidos y con pruebas en `tests/test_auditoria.py`):**
+
+- *Un cobro frenado por la DGI.* Antes, si a la factura le faltaba un dato fiscal (dirección o ubicación del cliente
+  empresa, un ITBMS) o llevaba una línea negativa, **no se publicaba**, y con ella fallaban «Pago correcto», el pago en
+  línea de la tienda y Brian. Ahora se publica igual y su documento queda «Rechazado» con la lista de lo que falta, sin
+  gastar número DGI, con una nota en la factura; se corrige y se usa «Regenerar». Quien prefiera frenar la publicación
+  marca «Exigir los datos fiscales antes de publicar» (Ajustes › Facturación). Si el documento no se puede armar por
+  cualquier otra razón, tampoco frena: queda rechazado con el motivo.
+- *Rebajas.* El premio de Socios y la promoción del envío son líneas negativas, que la DGI no admite como ítem. Ahora
+  van como **descuento** de las líneas vendidas con su mismo ITBMS (la promoción, del mismo envío; el premio, de lo más
+  grande), con el ITBMS recalculado por línea. Si por un centavo de redondeo no cuadra con el total de Odoo, prueba
+  otro reparto; si ninguno cuadra, el documento queda rechazado con el motivo antes de enviarse.
+- *La cola.* Cada documento se confirma aparte (si el cron se corta, lo ya autorizado no se pierde); uno que revienta
+  cuenta como falla de comunicación y no frena a los demás; si se acaba el tiempo del cron, sigue en una vuelta que se
+  pide enseguida.
+- *La forma de pago.* Una factura de contado recién publicada y sin pago espera hasta 10 minutos
+  (`dcasa_fe_pa.minutos_gracia_sin_pago`) a que se registre el cobro, para informar Yappy, tarjeta, etc. y no la forma
+  por defecto. Un abono informa lo pagado por su diario y lo que falta con la forma por defecto de la empresa (antes
+  iba todo con la de por defecto). El botón «Enviar a la DGI ahora» no espera.
+- *Fechas.* Un documento rechazado nunca existió ante la DGI: al regenerarse se emite con la fecha de ese momento, no
+  con la del primer intento.
 
 **Por confirmar con Factura Fácil:** si conviene mandar `issue_type` 02 en contingencia (hoy siempre va 01, como
 recomiendan); el plazo máximo para anular; el catálogo de unidades (`mu`, hoy no se manda); y qué punto de
@@ -259,20 +288,22 @@ Datos fiscales (todos opcionales mientras esté apagado):
 
 Flujo:
 
-1. Al **publicar** una factura o nota de crédito de un diario de ventas, se validan los datos
-   y, si falta algo, **no se publica** y se lista en español lo que falta (RUC, DV, dirección,
-   ubicación, ITBMS por línea, CPBS para Gobierno, moneda USD…).
+1. Al **publicar** una factura o nota de crédito de un diario de ventas, se revisan los datos. Si falta algo (RUC, DV,
+   dirección, ubicación, ITBMS por línea, CPBS para Gobierno, moneda USD…), la factura **se publica igual** y su
+   documento nace «Rechazado» con la lista en español y una nota en la factura (con «Exigir los datos fiscales antes de
+   publicar», `l10n_pa_fe_exigir_datos`, no se publica). Las líneas negativas (premio, promoción del envío) van como
+   descuento de lo vendido con el mismo ITBMS.
 2. Nace su `dcasa.fe.documento` (número, CUFE, XML) en `por_enviar`, o en `contingencia` si la
-   empresa está en modo contingencia.
-3. El cron «cola de factura electrónica» (cada 5 min) envía lo pendiente y consulta lo que el
-   PAC recibió (`enviado`). Fallo de comunicación: espera creciente (5, 10, 20… hasta 120 min);
+   empresa está en modo contingencia. El número DGI se toma solo cuando el documento se puede armar.
+3. El cron «cola de factura electrónica» (cada 5 min, y en cuanto se publica una factura) envía lo pendiente y consulta
+   lo que el PAC recibió (`enviado`), cada documento confirmado aparte. Fallo de comunicación: espera creciente (5, 10, 20… hasta 120 min);
    tras N fallos seguidos (6 por defecto) pasa a **contingencia**, se reemite con `iTpEmis=02`
    y se sigue intentando cada hora.
 4. `autorizado`: guarda CUFE, QR, protocolo y fecha; la factura impresa de `dcasa_invoice`
    agrega un bloque con QR, número DGI, CUFE, protocolo y la URL de consulta. En contingencia
-   imprime el CUFE con la leyenda «pendiente de autorización».
-5. `rechazado`: se muestra el error; la factura puede volver a borrador, corregirse y
-   publicarse de nuevo (o botón «Regenerar»): se reemite con **el mismo número**.
+   imprime el CUFE con la leyenda «pendiente de autorización», solo si el PAC usa el CUFE de Odoo (Factura Fácil no).
+5. `rechazado`: se muestra el error y queda una nota en la factura; la factura puede volver a borrador, corregirse y
+   publicarse de nuevo (o botón «Regenerar»): se reemite con **el mismo número** y la fecha de ese momento.
 6. Una factura con documento vivo no vuelve a borrador ni se cancela: se corrige con nota de
    crédito (04, referencia el CUFE) o se **anula ante la DGI** (asistente con motivo); ya
    anulada, Odoo permite cancelarla.

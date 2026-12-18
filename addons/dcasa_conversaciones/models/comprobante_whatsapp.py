@@ -231,7 +231,9 @@ class AccountMoveComprobanteWa(models.Model):
             ('payment_state', 'in', ('paid', 'in_payment')), ('dcasa_comprobante_wa', '=', False),
             ('create_date', '>=', desde), ('create_date', '<=', ahora - ESPERA), ('invoice_date', '>=', ayer)],
             order='id', limit=limite * 5)
-        facturas = candidatas.filtered(lambda f: f._dcasa_ultimo_pago_el() <= ahora - ESPERA)[:limite]
+        # Las que esperan la autorización de la DGI (``_dcasa_fe_retenido``) no les quitan el turno a las demás.
+        facturas = candidatas.filtered(
+            lambda f: f._dcasa_ultimo_pago_el() <= ahora - ESPERA and not f._dcasa_fe_retenido())[:limite]
         enviados = 0
         for factura in facturas:
             try:

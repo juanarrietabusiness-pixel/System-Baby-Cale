@@ -12,10 +12,13 @@ Estados::
                     │  └─ rechazado ◄┘ (se corrige la factura y se regenera con el mismo número)
                     └──► contingencia (sin PAC tras N intentos o modo contingencia) ──► autorizado
 """
+import logging
 import secrets
 from datetime import timedelta
 
-from odoo import api, fields, models
+from markupsafe import escape
+
+from odoo import api, fields, models, modules
 from odoo.exceptions import AccessError, UserError
 
 from . import catalogos as C
@@ -39,6 +42,15 @@ INMUTABLES = ('move_id', 'company_id', 'tipo_documento', 'punto', 'numero')
 EDITABLES_AUTORIZADO = {'estado', 'fecha_anulacion', 'motivo_anulacion', 'error'}
 ESPERA_MAXIMA_MIN = 120
 ESPERA_CONTINGENCIA_MIN = 60
+# Una factura de contado publicada sin pago espera este rato antes de ir a la DGI: el cobro suele registrarse justo
+# después de publicar, y así sale con su forma de pago de verdad (Yappy, tarjeta...) y no con la de por defecto.
+GRACIA_SIN_PAGO_MIN = 10
+PARAM_GRACIA_SIN_PAGO = 'dcasa_fe_pa.minutos_gracia_sin_pago'
+# La cola deja de tomar documentos cuando a su vuelta le quedan menos de estos segundos (una llamada al PAC tarda
+# hasta 70): lo que falte sigue en la siguiente, que se pide enseguida.
+MARGEN_CRON_S = 90
+
+_logger = logging.getLogger(__name__)
 
 
 class DcasaFeDocumento(models.Model):
@@ -147,8 +159,11 @@ class DcasaFeDocumento(models.Model):
         for doc in self.sudo():
             if doc.estado not in ('rechazado', 'borrador'):
                 raise UserError(self.env._('Solo se regenera un documento rechazado o en borrador.'))
-            doc._generar()
-            doc._registrar('generar', 'ok', self.env._('Regenerado tras corregir los datos.'))
+            problemas = doc.move_id._l10n_pa_fe_problemas()
+            if problemas:
+                raise UserError(self.env._('Todavía falta corregir en la factura %(f)s:\n- %(lista)s',
+                                           f=doc.move_id.name, lista='\n- '.join(problemas)))
+            doc._regenerar(self.env._('Regenerado tras corregir los datos.'))
         return True
 
     def action_anular(self):
@@ -166,27 +181,64 @@ class DcasaFeDocumento(models.Model):
 
     @api.model
     def _crear_para(self, move):
-        """Crea (o regenera, si fue rechazado) el documento de una factura recién publicada."""
+        """Crea (o regenera, si fue rechazado) el documento de una factura recién publicada. Nunca hace fallar la
+        publicación: si faltan datos o el documento no se puede armar, nace «Rechazado» con el motivo y una nota en la
+        factura (``_regenerar``)."""
         existente = self.sudo().search([('move_id', '=', move.id)], limit=1)
         if existente:
             if existente.estado in ('rechazado', 'borrador'):
-                existente._generar()
-                existente._registrar('generar', 'ok', self.env._('Regenerado al volver a publicar.'))
+                existente._regenerar(self.env._('Regenerado al volver a publicar.'))
             return existente
         tipo, referencia = move._l10n_pa_fe_tipo_documento()
         doc = self.sudo().create({
             'move_id': move.id, 'company_id': move.company_id.id, 'tipo_documento': tipo,
             'punto': move.journal_id.l10n_pa_fe_punto, 'referencia_id': referencia.id,
         })
-        doc.numero = move.journal_id._l10n_pa_fe_siguiente_numero(tipo)
-        doc._generar()
-        doc._registrar('generar', 'ok', self.env._('Documento generado.'))
-        # Que la cola lo mande en cuanto se confirme la transacción, sin esperar la vuelta de 5 minutos: el comprobante
-        # (WhatsApp y correo) espera la autorización (``account.move._dcasa_fe_retenido``).
-        cola = self.env.ref('dcasa_fe_pa.ir_cron_fe_cola', raise_if_not_found=False)
-        if cola:
-            cola.sudo()._trigger()
+        doc._regenerar(self.env._('Documento generado.'))
         return doc
+
+    def _regenerar(self, nota):
+        """Toma el número DGI (si aún no tiene) y arma el documento; si la factura tiene problemas o el armado falla,
+        lo deja rechazado con el motivo, sin gastar número. Un rechazado nunca existió ante la DGI: se emite con la
+        fecha de ahora, no con la del primer intento."""
+        self.ensure_one()
+        problemas = self.move_id._l10n_pa_fe_problemas()
+        if problemas:
+            return self._rechazar('generar', self.env._(
+                'Falta corregir en la factura antes de emitirla:\n- %s', '\n- '.join(problemas)))
+        try:
+            with self.env.cr.savepoint():
+                if not self.numero:
+                    self.numero = self.move_id.journal_id._l10n_pa_fe_siguiente_numero(self.tipo_documento)
+                if self.estado in ('rechazado', 'borrador') and self.tipo_emision != C.EMISION_CONTINGENCIA:
+                    self.fecha_emision = False
+                self._generar()
+        except Exception as error:  # noqa: BLE001 — un dato raro no frena la publicación ni el cobro
+            _logger.exception('FE: no se pudo armar el documento de la factura %s', self.move_id.id)
+            return self._rechazar('generar', self.env._('No se pudo armar el documento electrónico: %s', error))
+        self._registrar('generar', 'ok', nota)
+        if self.estado == 'rechazado':
+            self._avisar_en_factura()
+        elif self.estado in PENDIENTES:
+            # Que la cola lo mande en cuanto se confirme la transacción, sin esperar su vuelta de 5 minutos: el
+            # comprobante (WhatsApp y correo) espera la autorización (``account.move._dcasa_fe_retenido``).
+            cola = self.env.ref('dcasa_fe_pa.ir_cron_fe_cola', raise_if_not_found=False)
+            if cola:
+                cola.sudo()._trigger()
+        return True
+
+    def _rechazar(self, operacion, motivo):
+        self.write({'estado': 'rechazado', 'error': motivo, 'proximo_intento': False})
+        self._registrar(operacion, P.RECHAZADO, motivo)
+        self._avisar_en_factura()
+        return False
+
+    def _avisar_en_factura(self):
+        """Nota en la factura: un rechazo no se queda escondido en el panel de la FE."""
+        self.move_id.sudo().message_post(body=escape(self.env._(
+            'La factura electrónica (DGI) quedó RECHAZADA: %s\nCorrígelo y usa «Regenerar» en su documento '
+            'electrónico (Contabilidad › Factura electrónica).', self.error or '')),
+            message_type='comment', subtype_xmlid='mail.mt_note')
 
     def _generar(self):
         """Arma el XML, el CUFE y lo deja listo para enviar (o en contingencia)."""
@@ -217,6 +269,12 @@ class DcasaFeDocumento(models.Model):
         if errores_xsd:
             self.write({'estado': 'rechazado', 'error': self.env._('No valida contra el XSD de la DGI:\n%s',
                                                                    '\n'.join(errores_xsd[:20]))})
+
+    def _cufe_propio(self):
+        """¿El CUFE que armó Odoo es el que tendrá ante la DGI? (Ver ``dcasa.fe.pac._cufe_propio``.)"""
+        self.ensure_one()
+        modelo = f'dcasa.fe.pac.{self.adaptador or self.company_id.l10n_pa_fe_adaptador}'
+        return modelo not in self.env or self.env[modelo]._cufe_propio()
 
     def _pac(self):
         nombre = self.company_id.l10n_pa_fe_adaptador
@@ -263,6 +321,8 @@ class DcasaFeDocumento(models.Model):
         else:
             valores.update(self._valores_fallo(mensaje))
         self.write(valores)
+        if resultado == P.RECHAZADO:
+            self._avisar_en_factura()
         if valores.get('estado') == 'contingencia' and self.tipo_emision != C.EMISION_CONTINGENCIA:
             # Nunca se autorizó: se vuelve a emitir como contingencia (cambia iTpEmis y, con él, el CUFE).
             self._generar()
@@ -312,8 +372,40 @@ class DcasaFeDocumento(models.Model):
             ('company_id', 'in', companias.ids), ('estado', 'in', PENDIENTES + ('enviado',)),
             '|', ('proximo_intento', '=', False), ('proximo_intento', '<=', ahora),
         ], order='id', limit=limite)
+        en_prueba = modules.module.current_test
+        Cron = self.env['ir.cron']
         for doc in docs:
-            doc._procesar()
+            if doc._esperar_el_pago(ahora):
+                continue
+            try:
+                with self.env.cr.savepoint():
+                    doc._procesar()
+            except Exception as error:  # noqa: BLE001 — un documento raro no frena a los demás
+                _logger.exception('FE: falló el paso de la cola del documento %s', doc.id)
+                with self.env.cr.savepoint():
+                    doc._aplicar('enviar', {'resultado': P.ERROR_COMUNICACION,
+                                            'mensaje': f'{type(error).__name__}: {error}'})
+            # Cada documento queda confirmado aparte: si el cron se corta, lo ya autorizado no se pierde.
+            if not en_prueba and Cron._commit_progress(1) < MARGEN_CRON_S:
+                self.env.ref('dcasa_fe_pa.ir_cron_fe_cola').sudo()._trigger()
+                return
+        if len(docs) == limite:
+            self.env.ref('dcasa_fe_pa.ir_cron_fe_cola').sudo()._trigger()
+
+    def _esperar_el_pago(self, ahora):
+        """Factura de contado recién publicada y sin pago: espera ``GRACIA_SIN_PAGO_MIN`` (parámetro
+        ``PARAM_GRACIA_SIN_PAGO``) a que se registre el cobro. El botón «Enviar a la DGI ahora» no espera."""
+        move = self.move_id
+        try:
+            minutos = int(self.env['ir.config_parameter'].sudo().get_param(PARAM_GRACIA_SIN_PAGO, GRACIA_SIN_PAGO_MIN))
+        except ValueError:
+            minutos = GRACIA_SIN_PAGO_MIN
+        limite = self.create_date + timedelta(minutes=minutos)
+        a_plazo = bool(move.invoice_date_due and move.invoice_date and move.invoice_date_due > move.invoice_date)
+        if (minutos <= 0 or limite <= ahora or a_plazo or self.estado != 'por_enviar'
+                or move.move_type != 'out_invoice' or move.payment_state != 'not_paid'):
+            return False
+        return True   # sin tocar ``proximo_intento``: en cuanto se registre el pago, la siguiente vuelta lo manda
 
 
     @api.model

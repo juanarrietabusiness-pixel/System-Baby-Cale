@@ -195,7 +195,10 @@ class DcasaCorreoEnvio(models.Model):
         """Cron: arma y deja en la cola de Odoo los correos pendientes, del más viejo al más nuevo. Cada uno en su
         savepoint y confirmado aparte: uno que falla no frena a los demás ni toca la factura. El que no se pudo armar
         se vuelve a intentar en la siguiente vuelta, hasta ``MAX_ARMAR`` veces."""
-        pendientes = self.sudo().search([('estado', '=', 'pendiente')], order='id', limit=limite)
+        # Los que esperan la autorización de la factura electrónica (``_dcasa_fe_retenido``) no ocupan lugar en la
+        # tanda: si la DGI tarda, no frenan a los demás correos ni hacen que la cola se vuelva a pedir sin parar.
+        candidatos = self.sudo().search([('estado', '=', 'pendiente')], order='id', limit=limite * 5)
+        pendientes = candidatos.filtered(lambda envio: not envio._espera_la_dgi())[:limite]
         en_prueba = modules.module.current_test
         for envio in pendientes:
             try:
@@ -217,6 +220,11 @@ class DcasaCorreoEnvio(models.Model):
         if len(pendientes) == limite:
             self.env.ref('dcasa_correo.ir_cron_dcasa_correo_cola').sudo()._trigger()
         return len(pendientes)
+
+    def _espera_la_dgi(self):
+        self.ensure_one()
+        return bool(self.tipo in ('factura', 'abono') and self.move_id
+                    and self.move_id.sudo()._dcasa_fe_retenido())
 
     def _omitir(self, causa, motivo):
         self.write({'estado': 'omitido', 'causa': causa, 'motivo': motivo})

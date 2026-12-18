@@ -121,6 +121,20 @@ class TestCola(CorreoCase):
         self.procesar()
         self.assertEqual(envio.estado, 'enviado')
 
+    def test_los_que_esperan_a_la_dgi_no_frenan_a_los_demas(self):
+        """Peor caso (auditoría 2026-12-18): la DGI tarda y hay más correos esperando que el tamaño de la tanda. Los
+        que esperan no ocupan lugar: el de una factura ya autorizada sale igual, en la misma vuelta."""
+        self.encender()
+        retenida = self.pagada()
+        lista = self.pagada(self.beto, monto=50.0)
+        ruta = 'odoo.addons.dcasa_invoice.models.account_move.AccountMove._dcasa_fe_retenido'
+        # La tanda justa para los que NO esperan: el de la retenida es el más viejo y antes les quitaba el lugar.
+        tanda = len(self.envios(estado='pendiente').filtered(lambda envio: envio.move_id != retenida))
+        with patch(ruta, autospec=True, side_effect=lambda move: move == retenida), patch(RUTA_PDF, return_value=PDF):
+            self.env['dcasa.correo.envio'].sudo()._procesar(limite=tanda)
+        self.assertEqual(self.envios(move_id=retenida.id).estado, 'pendiente')
+        self.assertEqual(self.envios(move_id=lista.id).estado, 'enviado')
+
     def test_si_se_apagan_los_correos_antes_de_procesar_no_sale(self):
         self.encender()
         factura = self.pagada()

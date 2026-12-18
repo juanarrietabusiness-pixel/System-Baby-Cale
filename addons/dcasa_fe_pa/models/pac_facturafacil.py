@@ -27,7 +27,7 @@ import json
 import logging
 import os
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 import requests
@@ -100,6 +100,9 @@ class DcasaFePacFacturaFacil(models.AbstractModel):
     _name = 'dcasa.fe.pac.facturafacil'
     _inherit = 'dcasa.fe.pac'
     _description = 'PAC Factura Fácil'
+
+    def _cufe_propio(self):
+        return False   # Factura Fácil arma y firma su documento: el CUFE vale solo el que devuelve al autorizar
 
     # ------------------------------------------------------------------
     # HTTP
@@ -288,7 +291,7 @@ class DcasaFePacFacturaFacil(models.AbstractModel):
         respuesta, falla = self._ff_llamar(documento, 'POST', RUTA_EMITIR, json=cuerpo)
         if falla:
             return falla
-        return self._ff_resultado(documento, respuesta, total)
+        return self._ff_resultado(documento, respuesta, total, cuerpo['document']['receptor'])
 
     def _consultar(self, documento):
         # Con número fiscal propio, reenviar es seguro: si ya existía, Factura Fácil devuelve el original.
@@ -326,7 +329,7 @@ class DcasaFePacFacturaFacil(models.AbstractModel):
     # La respuesta de la emisión
     # ------------------------------------------------------------------
 
-    def _ff_resultado(self, documento, respuesta, total):
+    def _ff_resultado(self, documento, respuesta, total, receptor=None):
         estado = respuesta.status_code
         datos = self._ff_json(respuesta)
         crudo = json.dumps({'http': estado, **{k: v for k, v in datos.items() if k not in CLAVES_PESADAS}},
@@ -342,7 +345,7 @@ class DcasaFePacFacturaFacil(models.AbstractModel):
             return {'resultado': P.ERROR_COMUNICACION, 'respuesta': crudo,
                     'mensaje': self.env._('Factura Fácil no respondió bien (HTTP %s).', estado)}
         if datos.get('duplicated'):
-            return self._ff_duplicado(documento, datos, total, crudo)
+            return self._ff_duplicado(documento, datos, total, crudo, receptor or {})
         if datos.get('rejected') is False and datos.get('cufe'):
             return self._ff_autorizado(documento, datos, crudo)
         return {'resultado': P.RECHAZADO, 'respuesta': crudo,
@@ -362,16 +365,38 @@ class DcasaFePacFacturaFacil(models.AbstractModel):
             'respuesta': crudo,
         }
 
-    def _ff_duplicado(self, documento, datos, total, crudo):
+    def _ff_duplicado(self, documento, datos, total, crudo, receptor):
+        """Un reintento de este mismo documento (corte de red tras emitir) se adopta; uno que no lo es, nunca. El
+        original tiene que tener CUFE, el mismo total, el mismo cliente (RUC o cédula y nombre) y no ser de antes de
+        que naciera este documento: si no, ese número lo usó otra caja (otro sistema con el mismo punto)."""
         original = datos.get('original') or {}
-        if not original.get('cufe') or d2(original.get('total')) != total:
+        diferencias = self._ff_diferencias(documento, original, total, receptor)
+        if diferencias:
             return {'resultado': P.RECHAZADO, 'respuesta': crudo, 'mensaje': self.env._(
-                'El número fiscal %(n)s del punto %(p)s ya lo usó otro documento en Factura Fácil (total %(t)s, no '
-                '%(este)s). Puede que ese punto de facturación también se use en su app o su punto de venta: usa un '
-                'punto propio para Odoo.', n=documento.numero, p=documento.punto,
-                t=original.get('total') or '?', este=texto(total))}
+                'El número fiscal %(n)s del punto %(p)s ya lo usó otro documento en Factura Fácil (%(d)s). Puede que '
+                'ese punto de facturación también se use en su app o su punto de venta: usa un punto propio para Odoo.',
+                n=documento.numero, p=documento.punto, d='; '.join(diferencias))}
         return self._ff_autorizado(documento, original, crudo, self.env._(
             'Ya estaba autorizado en Factura Fácil (reintento): se tomaron los datos del original.'))
+
+    def _ff_diferencias(self, documento, original, total, receptor):
+        _ = self.env._
+        if not original.get('cufe'):
+            return [_('sin CUFE')]
+        diferencias = []
+        if d2(original.get('total')) != total:
+            diferencias.append(_('total %(t)s, no %(este)s', t=original.get('total') or '?', este=texto(total)))
+        ruc_original, ruc = str(original.get('customer_ruc') or '').strip(), str(receptor.get('ruc') or '').strip()
+        if ruc_original and ruc and ruc_original != ruc:
+            diferencias.append(_('cliente %(o)s, no %(e)s', o=ruc_original, e=ruc))
+        nombre_original = ' '.join(str(original.get('customer_name') or '').split()).casefold()
+        nombre = ' '.join(str(receptor.get('name') or '').split()).casefold()
+        if nombre_original and nombre and nombre_original != nombre:
+            diferencias.append(_('a nombre de %s', original.get('customer_name')))
+        emitido = a_utc(original.get('process_date'))
+        if emitido and documento.create_date and emitido < documento.create_date - timedelta(days=1):
+            diferencias.append(_('emitido el %s, antes que esta factura', original.get('process_date')))
+        return diferencias
 
     @staticmethod
     def _ff_mensajes(datos):

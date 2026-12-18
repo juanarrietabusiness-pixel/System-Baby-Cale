@@ -117,6 +117,24 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-18 (noche): auditoría de la factura electrónica. En `claude/project-thread-7p6qiv`, SIN desplegar
+
+El dueño pidió auditar todo lo de la factura electrónica buscando los peores casos y cuellos de botella. Corregido,
+cada cosa con su prueba (`dcasa_fe_pa/tests/test_auditoria.py`; detalle en [FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md),
+«Auditoría del 2026-12-18»):
+
+- **Un cobro nunca se frena por la DGI:** con datos fiscales incompletos, una línea negativa o un documento que no se
+  puede armar, la factura se publica igual y su documento queda «Rechazado» (sin gastar número, con nota en la
+  factura). Interruptor nuevo para el que quiera frenar: `l10n_pa_fe_exigir_datos` (apagado).
+- **Rebajas** (premio de Socios, promoción del envío) como descuento de lo vendido con el mismo ITBMS.
+- **Cola:** un documento confirmado a la vez, uno que revienta no frena a los demás, respeta el tiempo del cron; la
+  factura de contado sin pago espera 10 minutos el cobro; los abonos informan lo pagado y lo que falta.
+- **Factura Fácil:** un duplicado se adopta solo si es el mismo cliente y de después de la factura; en contingencia
+  nunca se imprime el CUFE que calcula Odoo (Factura Fácil pone el suyo).
+- **Comprobante:** un rechazado no hace esperar; lo que espera a la DGI no ocupa lugar en la cola del correo ni en la
+  del WhatsApp (antes 20 retenidos frenaban todos los correos y hacían que la cola se pidiera sin parar).
+- **Pruebas:** `dcasa_fe_pa` en verde; `TestCola` de `dcasa_correo` y el comprobante por WhatsApp en verde.
+
 ### 2026-12-18: el conector de Factura Fácil (factura electrónica de la DGI). En `claude/project-thread-7p6qiv`, SIN desplegar
 
 El dueño eligió Factura Fácil como PAC y dio el sí para empezar, solo contra su ambiente de pruebas. Detalle en
