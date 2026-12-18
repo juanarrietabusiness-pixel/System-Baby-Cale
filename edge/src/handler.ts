@@ -576,6 +576,15 @@ export const VARIABLES_DEL_CONTENEDOR = [
   "YAPPY_CLAVE_SECRETA",
   "YAPPY_DOMINIO",
   "YAPPY_ENTORNO",
+  // Factura Fácil, el PAC de la factura electrónica de la DGI (addons/dcasa_fe_pa; docs/FACTURA_ELECTRONICA.md).
+  // Opcionales: el dueño los pega en el panel de Cloudflare de cada Worker (staging con las credenciales del ambiente de
+  // pruebas, producción con las de producción; no pasan por GitHub). La empresa y la clave son secretas; Odoo las lee
+  // del entorno al emitir y jamás las guarda ni las escribe en un registro. La sucursal es opcional. FACTURAFACIL_URL
+  // (no secreta, opcional) cambia la dirección de la API; por defecto, la del ambiente elegido en Odoo.
+  "FACTURAFACIL_COMPANY",
+  "FACTURAFACIL_API_KEY",
+  "FACTURAFACIL_BRANCH",
+  "FACTURAFACIL_URL",
   // YAPPY_URL_BASE (no secreta, opcional): la dirección pública a la que Yappy avisa; manda sobre web.base.url al armar la
   // ipnUrl. Solo staging la fija (su dominio propio todavía no apunta al Worker); Odoo la ignora en producción.
   "YAPPY_URL_BASE",

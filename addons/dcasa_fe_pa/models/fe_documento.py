@@ -63,6 +63,9 @@ class DcasaFeDocumento(models.Model):
     qr = fields.Char(string='Contenido del QR')
     protocolo = fields.Char(string='Protocolo de autorización')
     fecha_autorizacion = fields.Datetime(string='Autorizado el')
+    pac_id = fields.Char(string='Id en el PAC',
+                         help='El identificador del documento en el PAC (Factura Fácil: su UUID).')
+    cafe_url = fields.Char(string='CAFE del PAC', help='Dirección del PDF oficial (CAFE) que generó el PAC.')
     payload = fields.Text(string='Documento (XML)')
     validacion_xsd = fields.Selection(
         [('sin_xsd', 'Sin XSD oficial cargado'), ('valido', 'Válido según XSD'), ('invalido', 'No valida')],
@@ -178,6 +181,11 @@ class DcasaFeDocumento(models.Model):
         doc.numero = move.journal_id._l10n_pa_fe_siguiente_numero(tipo)
         doc._generar()
         doc._registrar('generar', 'ok', self.env._('Documento generado.'))
+        # Que la cola lo mande en cuanto se confirme la transacción, sin esperar la vuelta de 5 minutos: el comprobante
+        # (WhatsApp y correo) espera la autorización (``account.move._dcasa_fe_retenido``).
+        cola = self.env.ref('dcasa_fe_pa.ir_cron_fe_cola', raise_if_not_found=False)
+        if cola:
+            cola.sudo()._trigger()
         return doc
 
     def _generar(self):
@@ -244,6 +252,8 @@ class DcasaFeDocumento(models.Model):
                 'cufe': respuesta.get('cufe') or self.cufe, 'qr': respuesta.get('qr'),
                 'protocolo': respuesta.get('protocolo'),
                 'fecha_autorizacion': respuesta.get('fecha') or fields.Datetime.now(),
+                'pac_id': respuesta.get('pac_id') or self.pac_id,
+                'cafe_url': respuesta.get('cafe_url') or self.cafe_url,
             })
         elif resultado == P.RECIBIDO:
             valores.update({'estado': 'enviado', 'error': False, 'intentos': 0,

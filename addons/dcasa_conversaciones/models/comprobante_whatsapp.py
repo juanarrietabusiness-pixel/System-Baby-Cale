@@ -130,6 +130,11 @@ class AccountMoveComprobanteWa(models.Model):
             return False, self.env._('pidió que no la contacten')
         if not conv._dcasa_puede_escribir_ya():
             return False, self.env._('el asistente está apagado en ese canal o pasó la ventana de 24 horas')
+        if factura._dcasa_fe_retenido():
+            # Sin marcar la factura: el mantenimiento de cada 5 minutos lo manda en cuanto la DGI la autorice
+            # (dcasa_fe_pa), con su CUFE y su QR.
+            return False, self.env._('espera la autorización de la factura electrónica de la DGI; sale sola en unos '
+                                     'minutos, con su CUFE y su QR')
         try:
             with self.env.cr.savepoint():
                 informe = self.env['account.move.send']._get_default_pdf_report_id(factura)
@@ -163,6 +168,8 @@ class AccountMoveComprobanteWa(models.Model):
         """Lo que hace el mantenimiento con una factura pagada sin comprobante por WhatsApp. Deja una nota en ella."""
         self.ensure_one()
         factura = self.sudo()
+        if factura._dcasa_fe_retenido():
+            return False   # espera la autorización de la DGI: se vuelve a mirar en la próxima vuelta, sin marcarla
         orden = factura._dcasa_orden_de_la_factura()
         conv = factura._dcasa_conversacion_para_comprobante(orden)
         if not conv:

@@ -117,6 +117,24 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-18: el conector de Factura Fácil (factura electrónica de la DGI). En `claude/project-thread-7p6qiv`, SIN desplegar
+
+El dueño eligió Factura Fácil como PAC y dio el sí para empezar, solo contra su ambiente de pruebas. Detalle en
+[FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md), sección «Factura Fácil»:
+
+- **Adaptador** `dcasa_fe_pa/models/pac_facturafacil.py` (su JSON `/detailed/`, número fiscal propio para reintentar
+  sin duplicar, anular, CAFE) y el documento guarda `pac_id` y `cafe_url`. `dcasa_fe_pa` entra en `ODOO_MODULES`
+  (apagado).
+- **El comprobante espera la autorización** (`_dcasa_fe_retenido`, en `dcasa_invoice`; lo usan `dcasa_correo` y el
+  comprobante por WhatsApp de `dcasa_conversaciones`), como mucho 30 minutos.
+- **Borde:** `FACTURAFACIL_COMPANY`, `FACTURAFACIL_API_KEY`, `FACTURAFACIL_BRANCH` y `FACTURAFACIL_URL` viajan al
+  contenedor (opcionales; secretos del panel de Cloudflare).
+- **Pruebas:** `dcasa_fe_pa` 64 en verde (22 nuevas del adaptador), `TestCola` de `dcasa_correo` y el comprobante por
+  WhatsApp de `dcasa_conversaciones` (28 en verde, 2 nuevas), el borde 330 en verde. **Probado de verdad** contra
+  `qa-api.facturafacil.com.pa`: factura con descuento autorizada (0260), reintento con el mismo CUFE, nota de crédito
+  04 y anulación.
+- **Sigue:** la activación del dueño, la contadora, los datos fiscales y staging (ver PRIORIDADES).
+
 ### 2026-11-22 (tarde): «Movimiento» (comparar periodos) y un simulador de márgenes. En `claude/merge-rama-to-main-ty3koz`, SIN desplegar
 
 La dueña pidió seguir con lo de ver los artículos de mayor y menor movimiento y rotación **por tiempos y comparando periodos**, para hacer campañas de publicidad y de redes más fácil. Detalle en [MOVIMIENTO.md](MOVIMIENTO.md):

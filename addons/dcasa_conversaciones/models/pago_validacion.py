@@ -512,8 +512,7 @@ class DcasaPagoValidacion(models.Model):
             lineas.append(self.env._('⚠️ Dijiste %(dicho)s; se registró %(total)s, el total de la factura (productos '
                                      'y envío).', dicho=moneda(monto), total=moneda(factura.amount_total)))
         whatsapp, por_que = self._mandar_por_whatsapp(factura, orden)
-        lineas.append(self.env._('• Comprobante enviado por WhatsApp en el mismo chat.') if whatsapp
-                      else self.env._('• No se mandó por WhatsApp: %s. Mándalo tú desde la factura.', por_que))
+        lineas.append(self._linea_del_whatsapp(factura, whatsapp, por_que))
         correo, motivo_correo = self._mandar_correo(factura)
         lineas.append(self._linea_del_correo(correo, motivo_correo))
         lineas.append(self.env._('• La entrega quedó creada y la mercancía apartada: Bodega la valida al despacharla.'))
@@ -639,6 +638,14 @@ class DcasaPagoValidacion(models.Model):
     def _mandar_correo(self, factura):
         """``(estado, motivo)`` del correo de la factura. Aquí no hay correo a clientes: lo pone ``dcasa_correo``."""
         return 'no_aplica', ''
+
+    def _linea_del_whatsapp(self, factura, whatsapp, por_que):
+        if whatsapp:
+            return self.env._('• Comprobante enviado por WhatsApp en el mismo chat.')
+        if factura._dcasa_fe_retenido():
+            return self.env._('• El comprobante sale solo por WhatsApp en unos minutos, cuando la DGI autorice la '
+                              'factura electrónica (con su CUFE y su QR).')
+        return self.env._('• No se mandó por WhatsApp: %s. Mándalo tú desde la factura.', por_que)
 
     def _linea_del_correo(self, correo, motivo):
         if correo == 'enviado':

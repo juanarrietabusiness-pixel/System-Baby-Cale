@@ -255,6 +255,10 @@ class DcasaCorreoEnvio(models.Model):
         if self.search_count([('move_id', '=', move.id), ('estado', '=', 'pendiente'), ('id', '>', self.id),
                               ('tipo', 'in', ('factura', 'abono'))], limit=1):
             return self._omitir('reciente', self.env._('Se mandó el más reciente de esta factura.'))
+        if move._dcasa_fe_retenido():
+            # Espera a que la DGI autorice la factura electrónica (sale con su CUFE y su QR): queda pendiente y la
+            # siguiente vuelta de la cola lo vuelve a mirar (dcasa_fe_pa; nunca más de lo que dice su espera).
+            return False
         destino = correo._destino(move)
         if not destino:
             cliente = move.partner_id.display_name or move.commercial_partner_id.display_name

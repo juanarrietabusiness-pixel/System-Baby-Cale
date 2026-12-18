@@ -1,8 +1,65 @@
 # Factura electrónica DGI (Panamá): preparación
 
-Módulo: `addons/dcasa_fe_pa`. Estado al 2 de octubre de 2026: **listo para conectar un PAC,
-apagado por defecto**. Mientras no se active y no haya un PAC configurado, Odoo factura
-exactamente igual que hoy.
+Módulo: `addons/dcasa_fe_pa`. Estado al 18 de diciembre de 2026: **conectado a Factura Fácil, el PAC que eligió el
+dueño de Baby Caleb, y probado de punta a punta en su ambiente de pruebas** (factura, nota de crédito, reintento,
+descarga del CAFE y anulación: ver «Factura Fácil» abajo). Sigue **apagado por defecto**: mientras no se active y no
+haya un PAC configurado, Odoo factura exactamente igual que hoy.
+
+## Factura Fácil (el PAC de Baby Caleb, 2026-12-18)
+
+Fuentes: el swagger del ambiente de pruebas (https://qa-api.facturafacil.com.pa/swagger/), su repositorio público de
+ejemplos (https://github.com/Factura-Facil/ejemplos: `detailed/CONTEXT.md`, `detailed/AGENTS.md` y las respuestas de
+`detailed/respuestas/`) y su guía de activación
+(https://docs.facturafacil.com.pa/books/proceso-de-inscripcion-del-cliente/page/como-funciona-el-proceso-de-activacion).
+El dominio `backend-qa-api.facturafacil.com.pa` que llega en el correo de credenciales está **deprecado**: se usa
+`qa-api.facturafacil.com.pa` (pruebas) y `api.facturafacil.com.pa` (producción).
+
+**Cómo trabaja** (adaptador `models/pac_facturafacil.py`):
+
+- No recibe el XML rFE: recibe **su propio JSON** en `POST /api/pac/reception_fe/detailed/` (cabeceras `X-FF-Company`,
+  `X-FF-API-Key` y `X-FF-Branch`). **Ellos firman** con el certificado de la empresa y transmiten a la DGI. El XML que
+  arma el módulo queda como control; el `xsd/` no hace falta con este PAC.
+- Contesta **en la misma llamada**. HTTP 201 no es «autorizado»: manda `rejected`. Autorizado trae `cufe`,
+  `authorization_number` (protocolo), `qr_code_data`, `pdf_url` (el CAFE), `document_uuid` y `process_date`; el módulo
+  los guarda (el CUFE del PAC manda sobre el calculado). Rechazo de la DGI: `rejected: true` con `messages[]`; 400:
+  validación de la API; 429/503: caja ocupada (un reintento en línea si pide ≤ 5 s; si no, la cola); 401/403:
+  credenciales.
+- **Número fiscal propio** (`fd_number` = el número DGI de Odoo, sin huecos): un reintento tras un corte devuelve
+  `duplicated` con el original en vez de emitir dos veces. Si el original es de otro total (ese número lo usó otra caja,
+  p. ej. su app de punto de venta), se rechaza con el motivo: **Odoo debe tener su propio punto de facturación**.
+- `_consultar` reenvía el mismo número (seguro por lo anterior). Anular: `POST /api/pac/event/issue/` con
+  `type: "AN"`, el CUFE y el motivo (15 a 500 letras). CAFE en PDF: `GET /api/pac/reception_fe/{uuid}/download_cafe/`.
+- **Sin el correo de la clienta** en el JSON (si va, Factura Fácil le manda su propio correo): el correo sale por Resend.
+  Se enciende con el parámetro de sistema `dcasa_fe_pa.facturafacil_correo` = `1`.
+- Los montos se calculan como la API (en `Decimal`; `subtotal = (precio − descuento) × cantidad`, ITBMS redondeado a 2
+  por línea, mitad hacia arriba). Si el total no da el de la factura de Odoo, no se envía (queda rechazado con el motivo).
+  Un regalo va con precio 0, no con descuento del 100 %. Una forma de pago 99 lleva su descripción (10 a 100 letras).
+- **Credenciales solo del entorno**: `FACTURAFACIL_COMPANY`, `FACTURAFACIL_API_KEY` y `FACTURAFACIL_BRANCH`
+  (opcional), como secretos en el panel de Cloudflare del Worker (staging con las de pruebas, producción con las de
+  producción; no pasan por GitHub). `FACTURAFACIL_URL` (opcional) cambia la dirección. Nunca en git, en la base ni en el
+  chat.
+
+**El comprobante espera la autorización** (`account.move._dcasa_fe_retenido`, definido en `dcasa_invoice` y cambiado
+aquí): con la FE operando, el comprobante por WhatsApp (el mantenimiento, «Pago correcto» y Brian) y el correo por
+Resend esperan a que la DGI autorice, para salir con el CUFE y el QR. Al publicar, la cola se dispara sola (no espera la
+vuelta de 5 minutos). Espera como mucho `dcasa_fe_pa.minutos_espera_comprobante` (30 por defecto) desde que se publicó:
+después sale igual, sin el bloque fiscal. «Pago correcto» dice «el comprobante sale solo en unos minutos». Si «Mandar
+solo el comprobante de pago por WhatsApp» está apagado, el de «Pago correcto» que esperó se manda con Brian o desde la
+pantalla.
+
+**Probado contra el ambiente de pruebas** (2026-12-18, base local con el adaptador real): una factura de consumidor
+final con descuento del 10 % quedó autorizada por la DGI de pruebas (código 0260) con su CUFE, protocolo, QR y CAFE; el
+reintento con el mismo número devolvió el original (mismo CUFE); una nota de crédito 04 referida por CUFE quedó
+autorizada; una segunda factura se anuló. El CAFE de Factura Fácil muestra a la empresa como la registró en su panel.
+
+**Por confirmar con Factura Fácil:** si conviene mandar `issue_type` 02 en contingencia (hoy siempre va 01, como
+recomiendan); el plazo máximo para anular; el catálogo de unidades (`mu`, hoy no se manda); y qué punto de
+facturación reservarle a Odoo si también se usa su app.
+
+**Activación (lo hace el dueño, guía de Factura Fácil):** (1) firma electrónica (Aviso de Operación, cédula y solicitud
+de apoderado en eTax; 48 a 72 horas hábiles), (2) Declaración Jurada de adopción en eTax, (3) aceptar a Factura Fácil
+como PAC en eTax. Si piden el «QR de seguridad» y no se viene de otro PAC: «Anular el QR». Con eso llegan las
+credenciales de producción.
 
 ## Cómo leer este documento
 
@@ -276,18 +333,15 @@ l10n_pa_fe_adaptador = fields.Selection(selection_add=[('hka', 'The Factory HKA'
 
 ## Qué falta para encender (con PAC)
 
-1. **Contratar el PAC** y obtener: ambiente de pruebas, credenciales, documentación de su API,
-   ejemplos de respuesta (autorizado, rechazado, contingencia, anulación) y si firma él.
-2. Descargar el **paquete de esquemas oficial** (`PS_FE_1.00.zip`) desde la fuente 2 y copiar
-   `FE_v1.00.xsd` (y sus `include`) en `addons/dcasa_fe_pa/xsd/`; correr los tests y corregir
-   el orden/nombres que el XSD marque.
-3. Escribir el adaptador real (sección anterior) con sus tests contra respuestas grabadas.
+1. ~~Contratar el PAC~~: Factura Fácil (2026-12-18). Falta su activación (ver arriba).
+2. ~~XSD oficial~~: no hace falta con Factura Fácil (ellos arman y firman el XML).
+3. ~~Adaptador real~~: `models/pac_facturafacil.py`, con sus pruebas (`tests/test_facturafacil.py`).
 4. Cargar los datos fiscales: ubicación DGI de la empresa (código, corregimiento, distrito,
    provincia), sucursal y punto de facturación; tipo de receptor y ubicación de los clientes
    empresa; forma de pago DGI en cada diario de cobro (Efectivo, Yappy, Tarjeta, y desde el 23 oct Visa, Mastercard
    y American Express → tarjeta de crédito, Clave → tarjeta de débito; KrediYa, Crediviva y Tafi → la contadora).
-5. Agregar `dcasa_fe_pa` a `ODOO_MODULES` en `docker/entrypoint.sh` (queda apagado al
-   instalarse), probar en staging con el ambiente de pruebas (iAmb=2) y luego producción.
+5. ~~Agregar `dcasa_fe_pa` a `ODOO_MODULES`~~ (2026-12-18; queda apagado al instalarse). Probar en staging con el
+   ambiente de pruebas (iAmb=2) y las credenciales de pruebas como secretos del Worker de staging; luego producción.
 6. Revisar con el PAC/contador si la factura impresa de D'CASA sirve como CAFE o si hay que
    imprimir el CAFE del PAC (`_descargar(..., 'cafe')`).
 

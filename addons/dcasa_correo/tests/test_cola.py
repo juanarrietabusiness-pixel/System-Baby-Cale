@@ -108,6 +108,19 @@ class TestCola(CorreoCase):
         self.procesar()
         self.assertEqual(self.envios(move_id=otra.id).estado, 'omitido')
 
+    def test_espera_la_autorizacion_de_la_factura_electronica(self):
+        """Con la FE de la DGI encendida (dcasa_fe_pa), el correo espera a que la autoricen: sale con su CUFE y QR."""
+        self.encender()
+        factura = self.pagada()
+        ruta = 'odoo.addons.dcasa_invoice.models.account_move.AccountMove._dcasa_fe_retenido'
+        with patch(ruta, return_value=True):
+            self.procesar()
+        (envio,) = self.envios(move_id=factura.id)
+        self.assertEqual((envio.estado, envio.intentos), ('pendiente', 0), 'Esperar no es un fallo')
+        self.assertFalse(self.correos_de(factura))
+        self.procesar()
+        self.assertEqual(envio.estado, 'enviado')
+
     def test_si_se_apagan_los_correos_antes_de_procesar_no_sale(self):
         self.encender()
         factura = self.pagada()

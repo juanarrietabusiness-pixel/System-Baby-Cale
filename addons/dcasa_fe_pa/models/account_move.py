@@ -23,6 +23,9 @@ OFFSET_PANAMA = timedelta(hours=-5)
 TOLERANCIA = 0.005
 # Documentos que existen ante la DGI (o van camino de existir): la factura ya no se toca.
 VIVOS = ('por_enviar', 'enviado', 'autorizado', 'contingencia')
+# Cuánto espera el comprobante a la clienta la autorización de la DGI antes de salir sin el bloque fiscal.
+PARAM_ESPERA_COMPROBANTE = 'dcasa_fe_pa.minutos_espera_comprobante'
+ESPERA_COMPROBANTE = 30
 
 
 def fecha_dgi(momento):
@@ -59,6 +62,23 @@ class AccountMove(models.Model):
         for move in publicados & aplicables:
             self.env['dcasa.fe.documento'].sudo()._crear_para(move)
         return publicados
+
+    def _dcasa_fe_retenido(self):
+        """El comprobante (WhatsApp y correo) espera a que la DGI autorice la factura, para que llegue con su CUFE y su
+        QR. Solo con la FE operando y por un rato (``PARAM_ESPERA_COMPROBANTE``, 30 minutos por defecto, desde que se
+        publicó): si el PAC no contesta o la rechaza, el comprobante sale igual, sin el bloque fiscal (el pago nunca
+        se queda sin su comprobante). Anulada o autorizada, no espera."""
+        if not self._l10n_pa_fe_aplica():
+            return super()._dcasa_fe_retenido()
+        doc = self.sudo().l10n_pa_fe_documento_ids[:1]
+        if not doc or doc.estado in ('autorizado', 'anulado'):
+            return False
+        try:
+            minutos = int(self.env['ir.config_parameter'].sudo().get_param(PARAM_ESPERA_COMPROBANTE)
+                          or ESPERA_COMPROBANTE)
+        except ValueError:
+            minutos = ESPERA_COMPROBANTE
+        return doc.create_date > fields.Datetime.now() - timedelta(minutes=max(minutos, 0))
 
     def _l10n_pa_fe_bloquea_cambios(self, estados):
         bloqueados = self.l10n_pa_fe_documento_ids.filtered(lambda d: d.estado in estados)
