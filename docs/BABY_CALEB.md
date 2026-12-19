@@ -617,6 +617,11 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 
 ### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-09; mandan sobre lo de abajo)
 
+-1. **Parte A de la auditoría de Caleb (2026-12-19): probada y en staging, espera el «sí» del dueño para producción.**
+   Detalle en «Estado» arriba. Al subirla, avisar a la sesión del canal para que quite las cifras de los combos de las
+   entradas 11, 33, 53 y 61 del conocimiento (parte B). Producción: «CI/CD» con `produccion` desde `main` (avance
+   rápido) y «Desplegar Juan» `production`.
+
 0. **Instagram (DMs) por inicio de sesión de Instagram: plan guardado el 2026-12-11, sin aplicar.** Todo en
    `docs/PLAN_INSTAGRAM.md` (fases A Caleb, B MCP, C pasos del dueño). Se implementa solo cuando el dueño lo diga.
    Junto con él, `docs/PLAN_INTERRUPTORES.md` (guardado el mismo día): casillas para apagar el mensaje del mapa al
