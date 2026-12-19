@@ -59,6 +59,8 @@ export interface ProductoDelCatalogo {
   presentacion?: string | null;
   /** El combo de un producto de una sola presentación (con tallas, va en cada talla). */
   comboSugerido?: ComboSugerido | null;
+  /** Hoy no hay: un producto de una sola presentación sin existencias, o uno que Odoo ya no da (archivado o sin publicar). */
+  agotado?: boolean;
 }
 
 export interface CatalogoDelTurno {

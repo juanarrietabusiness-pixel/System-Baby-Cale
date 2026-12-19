@@ -446,7 +446,7 @@ describe("11 · seguimientos del 2026-12-17 (conversaciones 158, 161, 179 y 180)
     const antes = m.canal.textos.length;
     m.guion([{ texto: "¿Pudo ver la talla S de Pañales Nube de Prueba?" }]);
     // La guardia de siempre ya la frena (una talla agotada nombrada como opción, 2026-12-17) o la del seguimiento (fuera del inventario).
-    expect(await seguimiento(m, ultimo, 2)).toMatchObject({ resultado: "descartado", motivo: expect.stringMatching(/talla que hoy no hay|talla_agotada/) });
+    expect(await seguimiento(m, ultimo, 2)).toMatchObject({ resultado: "descartado", motivo: expect.stringMatching(/que hoy no hay|talla_agotada/) });
     expect(m.canal.textos).toHaveLength(antes);
   });
 
@@ -459,5 +459,53 @@ describe("11 · seguimientos del 2026-12-17 (conversaciones 158, 161, 179 y 180)
     m.guion([{ texto: "Hola, ¿pudo ver los pañales? Aquí estamos para lo que necesite 🙏🏻" }]);
     expect(await seguimiento(m, ultimo)).toEqual({ ok: true, resultado: "enviado" });
     expect(m.canal.textos.at(-1)).toBe("Buenos días, ¿pudo ver los pañales? Aquí estamos para lo que necesite 🙏🏻");
+  });
+});
+
+describe("12 · conversación 201 (2026-12-19): el seguimiento n.º 2 ofreció unas toallitas que hoy no hay, sin nombrar talla", () => {
+  /** Unas toallitas de una sola presentación (la caja), como las de la tienda. */
+  const LIRIO = {
+    codigo: "LIRIO-PRUEBA",
+    nombre: "Toallitas Lirio Baby de Prueba",
+    precio: 20,
+    precio_texto: "$20.00",
+    mas_itbms: false,
+    disponibilidad: "disponible",
+    presentacion: "Toallitas Lirio Baby — caja de 600 toallitas (6 paquetes de 100)",
+  };
+  const BORRADOR = "Buenos días. ¿Le preparo su pedido de Pañales Nube de Prueba y las toallitas Lirio Baby? 🙏🏻";
+
+  async function hablaronDeLasDos(lirioDeHoy: () => unknown) {
+    const m = mundo();
+    m.odoo.manejadores.buscar_productos = () => ({ productos: [NUBE, LIRIO] });
+    await m.pasar(1 * 3600_000); // 11 a. m. en Panamá
+    m.guion([{ llamadas: [{ nombre: "buscar_productos", args: { consulta: "nube y toallitas lirio" } }] }, { texto: "Tenemos los dos: Pañales Nube de Prueba y Toallitas Lirio Baby de Prueba." }]);
+    await m.conversar("Hola, ¿tienen pañales nube y toallitas lirio?");
+    const ultimo = m.ahora();
+    m.odoo.manejadores.ver_producto = (a) => (String(a.codigo) === NUBE.codigo ? { producto: NUBE } : lirioDeHoy());
+    await m.pasar(5 * 24 * 3600_000); // el n.º 2, días después, también a media mañana
+    return { m, ultimo };
+  }
+
+  it("las toallitas hoy sin publicar: el seguimiento que las ofrece no sale, y el modelo las vio «(agotado)»", async () => {
+    const { m, ultimo } = await hablaronDeLasDos(() => ({ estado: "hay_sin_publicar" }));
+    const antes = m.canal.textos.length;
+    const g = m.guion([{ texto: BORRADOR }]);
+    expect(await seguimiento(m, ultimo, 2)).toMatchObject({ ok: true, resultado: "descartado", motivo: expect.stringMatching(/producto que hoy no hay/) });
+    expect(m.canal.textos).toHaveLength(antes);
+    expect(g.prompts()[0]).toContain("Toallitas Lirio Baby de Prueba (agotado)");
+  });
+
+  it("publicadas pero sin existencias: tampoco", async () => {
+    const { m, ultimo } = await hablaronDeLasDos(() => ({ producto: { ...LIRIO, disponibilidad: "agotado" } }));
+    m.guion([{ texto: BORRADOR }]);
+    expect(await seguimiento(m, ultimo, 2)).toMatchObject({ resultado: "descartado", motivo: expect.stringMatching(/producto que hoy no hay/) });
+  });
+
+  it("si hoy sí hay, el mismo seguimiento sale", async () => {
+    const { m, ultimo } = await hablaronDeLasDos(() => ({ producto: LIRIO }));
+    m.guion([{ texto: BORRADOR }]);
+    expect(await seguimiento(m, ultimo, 2)).toEqual({ ok: true, resultado: "enviado" });
+    expect(m.canal.textos.at(-1)).toBe(BORRADOR);
   });
 });

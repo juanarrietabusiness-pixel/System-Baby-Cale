@@ -24,7 +24,7 @@ import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, rep
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
 import { clavesNombradas, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
-import { conElSaludoDeLaHora, conversacionDelSeguimiento, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
+import { conElSaludoDeLaHora, conversacionDelSeguimiento, productosAgotadosNombrados, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
 import { prometeQueLeConfirman, prometeQueLeEscriben, sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
 import { aMilisegundosOdoo, OdooError, type AdjuntoOdoo, type CuerpoComentario, type CuerpoMensaje, type DefHerramienta, type EstadoOdoo, type MotivoSinLeer, type OdooApi, type ParteOdoo, type RespuestaMensaje, type ResultadoUbicacion } from "../odoo/cliente";
@@ -3190,7 +3190,7 @@ export class MotorConversacion {
       if (r?.ok) visto.anotar("ver_producto", r.resultado);
       const fresco = visto.vista().productos.find((x) => claveDelProducto(x) === claveDelProducto(p));
       if (fresco) frescos.push(fresco);
-      productos.push(fresco ?? { ...p, tallas: p.tallas.map((t) => ({ ...t, disponibilidad: "agotado" as const })) });
+      productos.push(fresco ?? { ...p, agotado: true, tallas: p.tallas.map((t) => ({ ...t, disponibilidad: "agotado" as const })) });
     }
     if (frescos.length) this.guardarMemoriaDelCatalogo(this.memoriaDelCatalogo(ahora), { productos: frescos, kits: [], cuentas: [] }, ahora);
     return { productos, kits: [], cuentas: [] };
@@ -3334,10 +3334,11 @@ export class MotorConversacion {
     // Se da por hecho como descartado: reintentarlo cada 15 minutos gastaría IA para escribir lo mismo.
     // El motivo va a Odoo (hasta 200 letras, en la nota de la conversación): solo los tipos, nunca texto del borrador ni nombres.
     if (a.graves.length) return cierra("descartado", `el mensaje no pasó la revisión (${[...new Set(a.graves.map((g) => g.tipo))].join(", ")})`.slice(0, 200));
-    const sinRespaldo = tallasSinRespaldo(a.limpio, catalogoDelSeguimiento, ctx.marca);
+    // Tampoco un producto que hoy no hay, aunque no nombre su talla (conversación 201, 2026-12-19: «toallitas Dany Baby», sin publicar).
+    const sinRespaldo = [...tallasSinRespaldo(a.limpio, catalogoDelSeguimiento, ctx.marca), ...productosAgotadosNombrados(a.limpio, catalogoDelSeguimiento, ctx.marca)];
     if (sinRespaldo.length) {
-      this.log("info", "seguimiento descartado: talla sin respaldo en el inventario de hoy", sinRespaldo.join("; "));
-      return cierra("descartado", "nombraba una talla que hoy no hay (agotada o fuera del inventario)");
+      this.log("info", "seguimiento descartado: talla o producto sin respaldo en el inventario de hoy", sinRespaldo.join("; "));
+      return cierra("descartado", "nombraba una talla o un producto que hoy no hay (agotado o fuera del inventario)");
     }
     const texto = conElSaludoDeLaHora(a.limpio, saludo);
     if (!texto) return { ok: false, error: "el borrador del seguimiento salió vacío" };

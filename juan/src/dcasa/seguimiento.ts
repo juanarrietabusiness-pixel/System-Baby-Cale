@@ -6,6 +6,7 @@
 //   · `conversacionDelSeguimiento`: la conversación entera, con la fecha y hora de cada mensaje y quién lo dijo, como dato.
 //   · `saludoDeLaHora` y `conElSaludoDeLaHora`: el saludo lo pone el código según la hora de Panamá, no el modelo.
 //   · `tallasSinRespaldo`: una talla que no está en el inventario de HOY (agotada, archivada o nunca consultada) no se nombra.
+//   · `productosAgotadosNombrados`: tampoco un producto que hoy no hay (sin existencias, sin publicar o con todas sus tallas agotadas).
 
 import type { Rol } from "../motor/almacen";
 import { textoParaElModelo } from "./sensibles";
@@ -133,4 +134,15 @@ export function tallasSinRespaldo(texto: string, catalogo: CatalogoDelTurno, mar
     }
   }
   return [...new Set(malas)];
+}
+
+/**
+ * Los productos que el borrador nombra y que hoy no hay: sin existencias, ya no están en la tienda (archivados o sin publicar) o con todas
+ * sus tallas agotadas. Se mira cada uno por su cuenta, porque una oración puede nombrar dos («los Nateen de cierre y las toallitas Dany
+ * Baby»). Conversación 201 (2026-12-19): el seguimiento n.º 2 ofreció unas toallitas sin publicar, sin nombrar ninguna talla.
+ */
+export function productosAgotadosNombrados(texto: string, catalogo: CatalogoDelTurno, marca?: string): string[] {
+  const agotados = catalogo.productos.filter((p) => p.agotado || (p.tallas.length > 0 && p.tallas.every((t) => t.disponibilidad === "agotado")));
+  const malos = agotados.filter((p) => oraciones(texto).some((o) => productoNombrado(o, { productos: [p], kits: [], cuentas: [] }, marca).unico));
+  return [...new Set(malos.map((p) => `${p.nombre} (hoy no hay)`))];
 }

@@ -3,7 +3,7 @@
  * entera con fechas y las tallas que el inventario de hoy no respalda.
  */
 import { describe, expect, it } from "vitest";
-import { conElSaludoDeLaHora, conversacionDelSeguimiento, saludoDeLaHora, tallasSinRespaldo } from "../../src/dcasa/seguimiento";
+import { conElSaludoDeLaHora, conversacionDelSeguimiento, productosAgotadosNombrados, saludoDeLaHora, tallasSinRespaldo } from "../../src/dcasa/seguimiento";
 import type { CatalogoDelTurno, ProductoDelCatalogo, TallaDelCatalogo } from "../../src/dcasa/tallas";
 
 const ZONA = "America/Panama";
@@ -88,5 +88,24 @@ describe("las tallas que el inventario de hoy no respalda (conversaciones 158 y 
   it("lo disponible y un mensaje sin tallas pasan", () => {
     expect(tallasSinRespaldo("¿Le preparo los Pañales Nube Pants talla XL?", HOY)).toEqual([]);
     expect(tallasSinRespaldo("¿Pudo ver los pañales? Aquí estamos para lo que necesite.", HOY)).toEqual([]);
+  });
+});
+
+describe("los productos que hoy no hay, aunque no se nombre su talla (conversación 201: las toallitas sin publicar)", () => {
+  const TOALLITAS = { ...producto("Toallitas Lirio de agua", "LIRIO", []), agotado: true };
+  const PANTS_SIN_NADA = producto("Pañales Nube Pants", "PANTS", [talla("L", "agotado"), talla("XL", "agotado")]);
+
+  it("uno marcado agotado (sin existencias o sin publicar) no se ofrece, aunque la oración nombre otro que sí hay", () => {
+    const hoy: CatalogoDelTurno = { productos: [CIERRE, TOALLITAS], kits: [], cuentas: [] };
+    expect(productosAgotadosNombrados("¿Le preparo el Pañal Nube de cierre y las toallitas Lirio de agua?", hoy)).toEqual(["Toallitas Lirio de agua (hoy no hay)"]);
+  });
+
+  it("uno con todas sus tallas agotadas, tampoco; con alguna talla disponible, sí se puede nombrar", () => {
+    expect(productosAgotadosNombrados("¿Pudo ver los Pañales Nube Pants?", { productos: [PANTS_SIN_NADA], kits: [], cuentas: [] })).toEqual(["Pañales Nube Pants (hoy no hay)"]);
+    expect(productosAgotadosNombrados("¿Pudo ver los Pañales Nube Pants?", HOY)).toEqual([]);
+  });
+
+  it("un mensaje que no lo nombra pasa", () => {
+    expect(productosAgotadosNombrados("¿Pudo ver los pañales? Aquí estamos para lo que necesite.", { productos: [TOALLITAS, PANTS_SIN_NADA], kits: [], cuentas: [] })).toEqual([]);
   });
 });

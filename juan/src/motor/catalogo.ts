@@ -132,6 +132,8 @@ export class CatalogoVisto {
       // Lo que trae la caja de un producto de una sola presentación (las toallitas).
       presentacion: texto(f.presentacion, 300) || antes?.presentacion || null,
       ...conCombo("comboSugerido", comboSugerido ?? (tallas.length === 0 ? antes?.comboSugerido : null) ?? null),
+      // De una sola presentación, su disponibilidad es la del producto (con tallas, va en cada una).
+      ...(tallas.length === 0 && f.disponibilidad === "agotado" ? { agotado: true } : {}),
     });
   }
 
@@ -322,7 +324,7 @@ export function catalogoEnTexto(c: CatalogoDelTurno): string {
     .map((p) => {
       const tallas = p.tallas.map((t) => `talla ${t.opcion}${t.presentacion ? `: ${t.presentacion}` : ""}${t.disponibilidad === "agotado" ? " (agotada)" : ""}`);
       const detalle = tallas.length ? tallas.join("; ") : (p.presentacion ?? "");
-      return `- ${p.nombre}${detalle ? `: ${detalle}` : ""}`;
+      return `- ${p.nombre}${p.agotado ? " (agotado)" : ""}${detalle ? `: ${detalle}` : ""}`;
     })
     .join("\n");
 }
