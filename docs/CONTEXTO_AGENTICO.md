@@ -2834,8 +2834,10 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **`ultimoMensajeEn` solo cuenta lo que se atiende:** lo «historial» (atrasado de más de 15 min tras una reconexión) se
   ignora y no lo mueve. Odoo y Brian no reciben `ultimaReconexion` (atendidos y sin contestar) ni el historial de cierres:
   sin los registros, no se sabe qué entregó la reconexión.
-- Entre las 9:26 y las 9:30 PM alguien tocó «Desvincular» (queda en el historial de Ajustes de Caleb) y el puente quedó
-  esperando el QR. Lo que llegó durante el silencio no se contesta solo: va a mano desde el teléfono.
+- Entre las 9:26 y las 9:30 PM el dueño tocó «Desvincular» para volver a conectar. Al escanear, el teléfono dijo «Revisa
+  tu conexión y vuelve a intentarlo» (el código se estaba venciendo; cada uno dura 60 s el primero y 20 s los demás); a las
+  9:35 PM quedó vinculado (sesión e instalación completas, 7 códigos generados). Lo que llegó durante el silencio no se
+  contesta solo: va a mano desde el teléfono. La prueba que cuenta sigue siendo escribir desde otro teléfono.
 - **Propuesto, sin aplicar (espera el «sí» del dueño):** detector de silencio a cualquier hora dentro del horario en que
   escriben las clientas (reconectar una vez sin QR y, si sigue, avisar); alargar el horario del aviso; y mostrar por
   Brian/MCP los últimos cortes, reconexiones y atrasados sin contestar.
