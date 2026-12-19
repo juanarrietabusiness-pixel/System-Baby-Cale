@@ -612,6 +612,12 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   - Arreglos chicos: se quita el «+ ITBMS» inventado (BC no lo cobra); si Caleb promete que una vendedora le escribe, la
     conversación pasa de verdad (y «el equipo se lo confirma» queda anotado para el equipo); dos huecos de la doble
     respuesta cerrados (`kits_vigentes` cuenta como lectura; los mensajes nuevos se miran después de preguntarle a Odoo).
+  - Errores 19 y 20 (sumados con el «sí, las dos» del dueño): el seguimiento no sale si nombra un producto que hoy no hay
+    (sin existencias, sin publicar o con todas sus tallas agotadas), aunque no nombre la talla (conversación 201,
+    `productosAgotadosNombrados`); y si una persona del equipo le dio el envío a la clienta en el chat («El envío a … es
+    de $9»), la cotización que arma Caleb lo lleva como envío de la persona (conversaciones 241 y 497,
+    `_j_poner_envio_del_equipo` en `herramientas_cierre_envio.py`). Solo si el mensaje lo dice claro; si no, como antes.
+    El dueño bajó los seguimientos automáticos de 2 a 1 mientras tanto (Ajustes).
 
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 

@@ -25,13 +25,18 @@ puede ofrecer pagar con tarjeta en la tienda en línea? → Sí, ya»).
 * ``poner_envio_en_cotizacion`` (Brian, Ventas; sensible: cambia lo que paga la clienta): el envío a un lugar que no
   está en la calculadora, con el monto que acordó el equipo. Queda como envío de la persona: el sistema no lo reemplaza
   solo.
+* El envío que una persona del equipo le dio a la clienta en el chat (2026-12-19, conversaciones 241 y 497: la
+  vendedora escribió «El envío a Nuevo Tocumen es de $9» y la cotización que armó después el asistente salió sin él):
+  si el asistente no calculó otro después, ``_j_asegurar_envio`` lo suma como envío de la persona. Solo si el mensaje
+  lo dice claro (un solo monto junto a «envío», sin «gratis», «desde» ni una promoción); si no, como antes: sin total.
 """
 import json
 import re
+from datetime import timedelta
 
 from markupsafe import Markup, escape
 
-from odoo import api, models
+from odoo import api, fields, models
 from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
 from odoo.addons.dcasa_envios.models.venta import PONIENDO, PONIENDO_ENVIO
 from odoo.addons.dcasa_envios.motor import buscador
@@ -55,6 +60,17 @@ MAX_MONTO_TEXTO = 20
 PARAMETROS_REGIONES = {'lugares_agencia': ER.AGENCIA, 'lugares_ambas': ER.AMBAS, 'lugares_sin_envio': ER.SIN_ENVIO}
 NOMBRES_REGIONES = {ER.AGENCIA: 'Solo por la agencia (el interior)', ER.AMBAS: 'Motorizado o agencia, lo que prefiera',
                     ER.SIN_ENVIO: 'A donde no enviamos'}
+# El envío que dio una persona del equipo en el chat: «El envío a Nuevo Tocumen es de $9», «Delivery: B/. 9.50».
+RE_MENCIONA_ENVIO = re.compile(r'\b(?:env[ií]o|delivery)\b', re.IGNORECASE)
+RE_MONTO_DICHO = re.compile(r'(?:\$|B/\.?)\s?(\d{1,3}(?:[.,]\d{1,2})?)(?!\d)')
+RE_FIN_DE_ORACION = re.compile(r'(?<![Bb]/\.)(?<=[.!?])\s+|\n')     # «B/. 9» no termina la oración
+RE_LUGAR_DICHO = re.compile(r'\b(?:env[ií]o|delivery)\s+(?:a|al|para|hasta)\s+([^$\n,.:]{2,40}?)\s+'
+                            r'(?:es|sale|ser[ií]a|cuesta|queda|tiene)\b', re.IGNORECASE)
+# Un mensaje con una condición o una promoción no es «el precio del envío»: lo resuelve una persona, como antes.
+RE_CONDICION_DEL_ENVIO = re.compile(r'\b(?:gratis|desde|a partir|m[ií]nimo|compras? de|descuento|promoci[oó]n)\b',
+                                    re.IGNORECASE)
+VIGENCIA_ENVIO_DEL_EQUIPO = timedelta(hours=72)
+MAX_MENSAJES_DEL_EQUIPO = 20
 NUNCA_CONFIRMES = (' El pago lo valida siempre una persona: nunca le digas que está pagado ni que ya quedó; cuando '
                    'mande la captura, sigue lo de los comprobantes.')
 
@@ -65,6 +81,22 @@ def _nombres_de_la_linea(texto):
     primera = (texto or '').split('\n')[0]
     partes = [primera] + re.split(r'[:(),]', primera)
     return [p.strip() for p in partes if p.strip()]
+
+
+def envio_dicho(texto):
+    """``(monto, lugar)`` del envío que dice un mensaje del equipo («El envío a Nuevo Tocumen es de $9» → ``(9.0, 'Nuevo
+    Tocumen')``; el lugar, vacío si no lo nombra así) o ``None`` si no lo dice claro: ningún monto junto a «envío», dos
+    distintos o una condición («gratis», «desde», «por compras de…»)."""
+    texto = texto or ''
+    if RE_CONDICION_DEL_ENVIO.search(texto):
+        return None
+    # Los montos de las oraciones que hablan del envío («El envío es $9. El total queda en $64.» → solo el 9).
+    del_envio = [o for o in RE_FIN_DE_ORACION.split(texto) if RE_MENCIONA_ENVIO.search(o)]
+    montos = {round(float(m.group(1).replace(',', '.')), 2) for o in del_envio for m in RE_MONTO_DICHO.finditer(o)}
+    if len(montos) != 1 or min(montos) <= 0:
+        return None
+    lugar = RE_LUGAR_DICHO.search(texto)
+    return montos.pop(), (lugar.group(1).strip() if lugar else '')
 
 
 class BrianHerramientasCierreEnvio(models.AbstractModel):
@@ -128,13 +160,57 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
                 return {'estado': 'falta'}
             puesto = orden._dcasa_envio_agencia_poner(agencia[0], eleccion, agencia[1])
         else:
-            return {'estado': 'falta'}
+            return self._j_poner_envio_del_equipo(conv, orden)
         if not puesto['puesto']:
             return {'estado': 'no_se_pudo', 'motivo': puesto['motivo']}
         conv._aviso(self.env._('🚚 El asistente sumó a la cotización %(n)s el envío que ya le había dado a la clienta '
                                '(total %(total)s): la cotización lleva siempre el envío.',
                                n=orden.name, total=dinero(orden.amount_total)))
         return {'estado': 'sumado', 'tipo': tipo}
+
+    @api.model
+    def _j_envio_del_equipo(self, conv):
+        """``(monto, lugar)`` del envío que una persona del equipo le dio a la clienta en ESTA conversación, o ``None``:
+        el último mensaje del equipo que habla del envío, de las últimas 72 h y posterior al último ``cotizar_envio`` o
+        ``envio_por_agencia`` (si el asistente calculó otro después, manda ese). Si no lo dice claro, nada."""
+        desde = fields.Datetime.now() - VIGENCIA_ENVIO_DEL_EQUIPO
+        ultima = self.env['brian.accion'].sudo().search([
+            ('herramienta', 'in', HERRAMIENTAS_DEL_LUGAR), ('dcasa_conversacion_id', '=', conv.id),
+            ('estado', '=', 'hecha')], order='id desc', limit=1)
+        if ultima and ultima.create_date > desde:
+            desde = ultima.create_date
+        mensajes = self.env['dcasa.mensaje'].sudo().search([
+            ('conversacion_id', '=', conv.id), ('tipo', '=', 'mensaje'), ('autor', '=', 'vendedora'),
+            ('ts', '>', desde)], order='ts desc, id desc', limit=MAX_MENSAJES_DEL_EQUIPO)
+        del_envio = next((m for m in mensajes if RE_MENCIONA_ENVIO.search(m.texto or '')), None)
+        return envio_dicho(del_envio.texto) if del_envio else None
+
+    @api.model
+    def _j_poner_envio_del_equipo(self, conv, orden):
+        """Pone en ``orden`` (sin envío) el que le dio el equipo en el chat, como envío de la persona (el sistema no lo
+        reemplaza solo), por el mismo camino que ``poner_envio_en_cotizacion``. ``{'estado': …}`` como
+        ``_j_asegurar_envio``."""
+        # Con los envíos del asistente apagados, ni este (como el que ya se dio con la calculadora).
+        dicho = self._j_envio_del_equipo(conv) if conv and not self._j_envios_encendidos() else None
+        if not dicho:
+            return {'estado': 'falta'}
+        if orden.state not in ('draft', 'sent') or orden.locked:
+            return {'estado': 'no_se_pudo', 'motivo': 'confirmada'}
+        transportista = orden._dcasa_envio_transportista()
+        if not transportista:
+            return {'estado': 'no_se_pudo', 'motivo': 'sin_transportista'}
+        monto, lugar = dicho
+        orden.with_context(**{PONIENDO_ENVIO: PONIENDO}).set_delivery_line(transportista, monto)
+        envio = orden.order_line.filtered(lambda linea: linea.is_delivery and not linea.display_type)[-1:]
+        donde = R.quitar_direccion_exacta(' '.join(lugar.split()))[:MAX_LUGAR]
+        envio.write({'name': self.env._('Envío a domicilio: %s', donde) if donde else self.env._('Envío a domicilio')})
+        orden.message_post(body=Markup('<p>%s</p>') % escape(self.env._(
+            '🚚 El asistente sumó el envío que una persona del equipo le dio a la clienta en el chat: %s.',
+            dinero(monto))), subtype_xmlid='mail.mt_note')
+        conv._aviso(self.env._('🚚 El asistente sumó a la cotización %(n)s el envío que el equipo le dio a la clienta '
+                               'en el chat (%(monto)s): total %(total)s. Si no era ese, cámbialo en Ventas.',
+                               n=orden.name, monto=dinero(monto), total=dinero(orden.amount_total)))
+        return {'estado': 'sumado', 'tipo': 'equipo'}
 
     @staticmethod
     def _j_sin_envio(herramienta, que='enlace'):

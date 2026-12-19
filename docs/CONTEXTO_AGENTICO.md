@@ -2860,3 +2860,9 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   en una prueba, `self.env.invalidate_all()` antes de volver a leer (si no, el combo sigue «disponible»).
 - **Dos productos de prueba con las mismas palabras distintivas («Nube», «Prueba») son ambiguos para `productoNombrado`:**
   en pruebas del Worker, nombres que se distingan como en el catálogo real.
+- **Una guardia por talla no ve el producto entero.** El seguimiento revisaba solo las tallas nombradas; «las toallitas
+  Dany Baby» (sin publicar) pasó porque no nombraba talla (201). Un producto agotado se revisa por su cuenta, uno por
+  uno (una oración puede nombrar dos y `productoNombrado` la daría por ambigua).
+- **Lo que el equipo dice en el chat no llega solo a Odoo.** La vendedora dio el envío por WhatsApp y la cotización de
+  Caleb salió sin él (241, 497). Odoo lee el último mensaje del equipo sobre el envío y lo suma solo si lo dice claro (un
+  monto en la oración del envío, sin «gratis», «desde» ni promoción); al partir oraciones, «B/. 9» no es un punto final.

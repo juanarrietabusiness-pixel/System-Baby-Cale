@@ -10,6 +10,7 @@ decisiones del dueño del 2026-12-08), de punta a punta en Odoo (``herramientas_
 
 La agencia, los lugares, los montos y los nombres son de prueba (inventados)."""
 import json
+from datetime import timedelta
 from unittest.mock import patch
 
 from odoo import fields
@@ -17,6 +18,7 @@ from odoo.addons.dcasa_envios.motor.texto import dinero
 from odoo.tests import tagged
 
 from ..models.ajustes import ENVIO_AGENCIA_MONTO, ENVIO_AGENCIA_NOMBRE
+from ..models.herramientas_cierre_envio import envio_dicho
 from ..models.sale_origen import hoy_en_panama
 from .test_cierre_venta import CierreCase
 from .test_pago_yappy import ENLACE
@@ -394,3 +396,66 @@ class TestUltimoAvisoConElEnvio(CierreEnvioCase):
         validacion.write({'estado': 'no_llego'})      # (así la resuelve una persona: aquí, a mano)
         self.assertTrue(self.env['sale.order'].sudo().search([('id', '=', orden.id)] + dominio),
                         'resuelta la validación, vuelve a la lista')
+
+
+@tagged('post_install', '-at_install')
+class TestEnvioQueDioElEquipo(CierreEnvioCase):
+    """Conversaciones 241 y 497 (2026-12-19): el asistente pasó la conversación para cotizar un envío lejano, la
+    vendedora le dio el precio en el chat y la cotización que armó después el asistente salió sin él."""
+
+    def del_equipo(self, texto, horas=0, tipo='mensaje'):
+        return self.env['dcasa.mensaje'].sudo().with_context(dcasa_mensaje_sistema=True).create({
+            'conversacion_id': self.conv.id, 'id_mensaje': f'wamid.equipo{len(self.conv.mensaje_ids)}', 'tipo': tipo,
+            'direccion': 'saliente' if tipo == 'mensaje' else 'interna', 'autor': 'vendedora', 'texto': texto,
+            'ts': fields.Datetime.now() - timedelta(hours=horas), 'estado_envio': 'enviado'})
+
+    def test_lo_que_dice_claro_un_mensaje_del_equipo(self):
+        self.assertEqual(envio_dicho('Buen día, le saluda Yuli 🙋🏻‍♀️ El envío a Pueblo Lejano es de $9'),
+                         (9.0, 'Pueblo Lejano'))
+        self.assertEqual(envio_dicho('Delivery: B/. 9.50'), (9.5, ''))
+        self.assertEqual(envio_dicho('El envío sale en $7,50 hasta su casa'), (7.5, ''))
+        self.assertEqual(envio_dicho('El envío a Pueblo Lejano es de $9. Con su pedido, el total queda en $64.'),
+                         (9.0, 'Pueblo Lejano'), 'el total de otra oración no es el envío')
+        for nada in ('El envío es gratis en compras de $50', 'El envío a Pueblo Lejano es de $9 o $12 por agencia',
+                     'Su pedido sale en $55', 'El envío desde $5', '', None):
+            with self.subTest(texto=nada):
+                self.assertIsNone(envio_dicho(nada))
+
+    def test_la_cotizacion_del_asistente_lleva_el_envio_que_dio_la_vendedora(self):
+        self.envio(lugar='pruebaxx zzz')          # el asistente no lo tiene en la calculadora y pasa a una persona
+        self.del_equipo('Buen día, un gusto atenderle 🙋🏻‍♀️ El envío a Pueblo Lejano es de $9')
+        self.ajustes.cotizar_envios = False       # con los envíos del asistente apagados, tampoco este
+        self.assertNotIn('pago', self.cotizar({'codigo': 'ZZ-SOFA'}))
+        self.assertFalse(self.envio_de(self.ordenes()))
+        self.ajustes.cotizar_envios = True
+        datos = self.cotizar({'codigo': 'ZZ-SOFA'})
+        (orden,) = self.ordenes()
+        envio = self.envio_de(orden)
+        self.assertEqual((envio.price_unit, envio.name), (9.0, 'Envío a domicilio: Pueblo Lejano'))
+        self.assertFalse(envio.dcasa_envio_lugar_id or envio.dcasa_envio_agencia, 'es de la persona: no se cambia solo')
+        self.assertTrue(datos['cotizacion']['envio'])
+        self.assertEqual(datos['pago']['total_texto'], datos['cotizacion']['total_texto'], 'productos más envío')
+        self.assertEqual(datos['cotizacion']['total'], round(orden.amount_total, 2))
+        self.assertEqual(datos['respaldo_envio']['total'], round(orden.amount_total, 2), 'para la guardia del Worker')
+        self.assertTrue(self.avisos('el envío que el equipo le dio'), 'el equipo lo ve en el hilo')
+        self.assertEqual(self.sumar(self.costa)['motivo'], 'ya_tiene_envio', 'el asistente no lo reemplaza')
+
+    def test_si_no_lo_dice_claro_o_ya_no_vale_no_se_suma_nada(self):
+        casos = (('El envío a Pueblo Lejano es de $9 o $12 por agencia', 0, 'mensaje'),   # dos montos
+                 ('El envío a Pueblo Lejano es de $9', 80, 'mensaje'),                     # de hace más de 72 h
+                 ('El envío a Pueblo Lejano es de $9', 0, 'nota'))                         # nota interna: no se le dijo
+        for texto, horas, tipo in casos:
+            with self.subTest(texto=texto, horas=horas, tipo=tipo):
+                mensaje = self.del_equipo(texto, horas=horas, tipo=tipo)
+                datos = self.cotizar({'codigo': 'ZZ-SOFA'})
+                self.assertNotIn('pago', datos)
+                self.assertFalse(self.envio_de(self.ordenes()))
+                mensaje.unlink()
+        # Lo último que se decidió manda: si después el asistente cotizó otro lugar sin precio, ese mensaje ya no vale.
+        self.del_equipo('El envío a Pueblo Lejano es de $9', horas=1)
+        self.envio(lugar='pruebaxx zzz')
+        self.assertNotIn('pago', self.cotizar({'codigo': 'ZZ-SOFA'}))
+        # Y si el asistente calculó uno con precio, ese es el que va.
+        self.envio_a(self.costa)
+        self.cotizar({'codigo': 'ZZ-SOFA'})
+        self.assertEqual(self.envio_de(self.ordenes()).dcasa_envio_lugar_id, self.costa)

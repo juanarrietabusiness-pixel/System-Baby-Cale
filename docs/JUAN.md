@@ -918,7 +918,9 @@ mismo; pasar a una persona es lo último.
   cualquier herramienta). Si no se sabe a dónde va, ninguna da un total (`sin_envio`). Ya no se pregunta «¿se lo sumo?».
   Un lugar que no está en la calculadora (o que se cotiza aparte) pasa a una persona **una sola vez**, y la persona pone
   el envío en Ventas (una línea «Flete / envío a domicilio») o con Brian/MCP (`poner_envio_en_cotizacion`, sensible):
-  queda como envío de la persona y el asistente no lo cambia.
+  queda como envío de la persona y el asistente no lo cambia. Si la persona solo se lo dijo a la clienta en el chat («El
+  envío a … es de $9», 2026-12-19), `_j_asegurar_envio` lo suma igual, como envío de la persona: el último mensaje del
+  equipo sobre el envío, de las últimas 72 h y posterior al último cálculo del asistente, si lo dice claro.
 * **Cómo se envía según la región (2026-12-17, decisión del dueño).** `cotizar_envio` decide la vía con tres listas de
   *Ajustes de Juan* (`envio_agencia_lugares`, `envio_ambas_lugares`, `envio_sin_envio_lugares`; MCP
   `cambiar_envio_por_agencia(lugares_agencia, lugares_ambas, lugares_sin_envio)`): la ciudad, solo por motorizado (como
