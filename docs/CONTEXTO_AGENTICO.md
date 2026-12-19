@@ -2819,3 +2819,23 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Un paso nuevo antes del turno cambia las pruebas que cuentan llamadas a Odoo:** por eso solo se pide si Odoo la
   ofrece en `/herramientas`, y el Odoo falso de las pruebas la tiene aparte (`DEF_TALLAS_DE_HOY`).
 
+
+## Lo que enseñó el puente sordo del viernes 18 de diciembre de 2026 (6:11 PM a 9:30 PM, Panamá)
+
+- **Sordo sin ilegibles.** Desde las 6:11 PM (conversación 486) no entró ningún mensaje al puente en más de tres horas,
+  con el puente «conectado», sin errores, sin ilegibles y con memoria y procesador sanos. La clienta reportó por otra vía
+  que el bot no contestaba. WhatsApp dejó de entregarle al dispositivo vinculado sin cerrar la conexión. La causa exacta
+  solo se ve en los registros del puente (Cloudflare, Workers Logs de `sistemabk-puente-wa`): desde una sesión sin llave
+  de Cloudflare no se pueden leer, y el MCP de Cloudflare de estas sesiones no trae registros.
+- **Por qué nadie se enteró.** El aviso «no entra ningún mensaje» (`ALERTA_SIN_MENSAJES_MINUTOS`, `src/alarmas.ts`) solo
+  cuenta dentro de `HORARIO_INICIO`–`HORARIO_FIN` (9:00–18:00, lunes a sábado): el silencio empezó 11 minutos después del
+  cierre. Y el detector de sordera (`src/sordera.ts`) solo salta con mensajes ilegibles: el silencio total no lo dispara,
+  y el puente no se reconecta solo por eso.
+- **`ultimoMensajeEn` solo cuenta lo que se atiende:** lo «historial» (atrasado de más de 15 min tras una reconexión) se
+  ignora y no lo mueve. Odoo y Brian no reciben `ultimaReconexion` (atendidos y sin contestar) ni el historial de cierres:
+  sin los registros, no se sabe qué entregó la reconexión.
+- Entre las 9:26 y las 9:30 PM alguien tocó «Desvincular» (queda en el historial de Ajustes de Caleb) y el puente quedó
+  esperando el QR. Lo que llegó durante el silencio no se contesta solo: va a mano desde el teléfono.
+- **Propuesto, sin aplicar (espera el «sí» del dueño):** detector de silencio a cualquier hora dentro del horario en que
+  escriben las clientas (reconectar una vez sin QR y, si sigue, avisar); alargar el horario del aviso; y mostrar por
+  Brian/MCP los últimos cortes, reconexiones y atrasados sin contestar.
