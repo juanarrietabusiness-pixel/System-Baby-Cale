@@ -624,7 +624,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 ### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-09; mandan sobre lo de abajo)
 
 -1. **Parte A de la auditoría de Caleb (2026-12-19): probada y en staging, espera el «sí» del dueño para producción.**
-   Detalle en «Estado» arriba. Al subirla, avisar a la sesión del canal para que quite las cifras de los combos de las
+   Siete puntos (los cinco de la auditoría y los errores 19 y 20: seguimiento sin agotados y envío de la vendedora en
+   la cotización). Detalle en «Estado» arriba. Con ella en producción, el dueño decide si vuelve a 2 seguimientos. Al subirla, avisar a la sesión del canal para que quite las cifras de los combos de las
    entradas 11, 33, 53 y 61 del conocimiento (parte B). Producción: «CI/CD» con `produccion` desde `main` (avance
    rápido) y «Desplegar Juan» `production`.
 
