@@ -98,7 +98,7 @@ class TestPausaDelAsistente(JuanCase):
 
         cambio = self.Herramientas.with_user(self.gerente).ejecutar(
             'cambiar_pausa_del_asistente', {'al_atender': 'hasta_devolver', 'al_pasar': 'minutos',
-                                            'al_pasar_horas': 6}, canal='mcp')
+                                            'al_pasar_minutos': 360}, canal='mcp')
         self.assertTrue(cambio['ok'], cambio)
         self.assertEqual((self.ajustes.pausa_al_atender_modo, self.ajustes.pausa_al_pasar_modo,
                           self.ajustes.pausa_al_pasar_minutos), ('hasta_devolver', 'minutos', 360))

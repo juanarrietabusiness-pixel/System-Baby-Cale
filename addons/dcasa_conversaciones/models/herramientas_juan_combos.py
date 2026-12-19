@@ -24,6 +24,7 @@ import re
 from odoo import api, models
 from odoo.addons.dcasa_base.disponibilidad import AGOTADO
 from odoo.fields import Domain
+from odoo.http import request
 
 from . import publico as P
 from .herramientas_juan import MAX_VARIANTES
@@ -206,7 +207,11 @@ class BrianHerramientasJuanCombos(models.AbstractModel):
     def _j_combos_por_variante(self):
         """``{variante.id: (combo, recargo)}``: el combo publicado y a la venta cuya PRIMERA parte (la de menor
         secuencia) trae esa variante y que, con ella, no está agotado. Si dos combos la traen primero, el de nombre
-        menor (siempre el mismo)."""
+        menor (siempre el mismo). Una vez por pedido HTTP (la vitrina de la tienda arma 12 fichas, ``buscar_productos``
+        varias); sin pedido (crons, pruebas), cada vez."""
+        guardado = getattr(request, '_dcasa_combos_por_variante', None) if request else None
+        if guardado and guardado[0] is self.env.cr:
+            return guardado[1]
         combos = self.env['product.template'].sudo().search(
             Domain.AND([self._j_dominio_publicado(), [('type', '=', 'combo')]]))
         mapa = {}
@@ -221,6 +226,8 @@ class BrianHerramientasJuanCombos(models.AbstractModel):
                 if combo._dcasa_disponibilidad_combo(variante) == AGOTADO:
                     continue
                 mapa[variante.id] = (combo, opcion['extra'])
+        if request:
+            request._dcasa_combos_por_variante = (self.env.cr, mapa)
         return mapa
 
     @api.model
