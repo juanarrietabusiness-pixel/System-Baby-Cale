@@ -2823,8 +2823,8 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 ## Lo que enseñó el puente sordo del viernes 18 de diciembre de 2026 (6:11 PM a 9:30 PM, Panamá)
 
 - **Sordo sin ilegibles.** Desde las 6:11 PM (conversación 486) no entró ningún mensaje al puente en más de tres horas,
-  con el puente «conectado», sin errores, sin ilegibles y con memoria y procesador sanos. La clienta reportó por otra vía
-  que el bot no contestaba. WhatsApp dejó de entregarle al dispositivo vinculado sin cerrar la conexión. La causa exacta
+  con el puente «conectado», sin errores, sin ilegibles y con memoria y procesador sanos. Lo avisó una persona del
+  equipo («el bot no está respondiendo»). WhatsApp dejó de entregarle al dispositivo vinculado sin cerrar la conexión. La causa exacta
   solo se ve en los registros del puente (Cloudflare, Workers Logs de `sistemabk-puente-wa`): desde una sesión sin llave
   de Cloudflare no se pueden leer, y el MCP de Cloudflare de estas sesiones no trae registros.
 - **Por qué nadie se enteró.** El aviso «no entra ningún mensaje» (`ALERTA_SIN_MENSAJES_MINUTOS`, `src/alarmas.ts`) solo
