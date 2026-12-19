@@ -115,6 +115,14 @@ export interface Config {
   texto_privacidad_corto: string;
   palabras_prohibidas: string[];
   pausa_por_defecto_minutos: number;
+  /**
+   * Cuánto calla el asistente cuando una persona escribe o toma la conversación (2026-12-19, «Caleb pelea con Yuli»): unos minutos, el
+   * resto del día (hasta la medianoche del negocio) o hasta que se la devuelvan. Ajustes de Juan y Brian/MCP (`cambiar_pausa_del_asistente`).
+   * Un Odoo viejo no la manda: entonces son `pausa_por_defecto_minutos` minutos, como antes.
+   */
+  pausa_al_atender: Pausa;
+  /** Cuánto calla cuando el asistente mismo pasa la conversación (comprobante, queja, falla). Sin la clave: igual que al atender. */
+  pausa_al_pasar: Pausa;
   /** Guardar en Odoo la foto de perfil de quien escribe (la dueña lo apaga en Ajustes de Juan). Nunca va a la IA. */
   guardar_foto_perfil: boolean;
   /** Chats de Telegram que pueden hablar con Juan (el canal de pruebas). Lista vacía = nadie: Telegram no es un canal abierto al público. */
@@ -227,6 +235,16 @@ export const MAX_POR_PERSONA = 10;
 export const PRIVADAS_POR_HORA_POR_DEFECTO = 60;
 const MAX_TEXTO_PUBLICO = 300;
 
+export type ModoDePausa = "minutos" | "resto_del_dia" | "hasta_devolver";
+export interface Pausa {
+  modo: ModoDePausa;
+  /** Solo cuenta con `modo: "minutos"`. */
+  minutos: number;
+}
+const MODOS_DE_PAUSA: readonly ModoDePausa[] = ["minutos", "resto_del_dia", "hasta_devolver"];
+/** El tope de una pausa en minutos (dos semanas), el mismo de Odoo (`MAX_PAUSA_MINUTOS`). «Hasta que la devuelvan» callará así de largo. */
+export const MAX_PAUSA_MINUTOS = 60 * 24 * 14;
+
 export const CONFIG_POR_DEFECTO: Config = {
   // Sin Odoo, un nombre neutro («Buenas, un gusto atenderle. Somos la tienda.»): el de la empresa lo pone la dueña en Ajustes de Juan.
   nombre_publico: "el equipo de la tienda",
@@ -254,6 +272,8 @@ export const CONFIG_POR_DEFECTO: Config = {
   texto_privacidad_corto: "",
   palabras_prohibidas: [],
   pausa_por_defecto_minutos: 120,
+  pausa_al_atender: { modo: "minutos", minutos: 120 },
+  pausa_al_pasar: { modo: "minutos", minutos: 120 },
   guardar_foto_perfil: true,
   telegram_chats: [],
   telegram_abierto: false,
@@ -508,6 +528,8 @@ export function normalizarPrecios(v: unknown): Record<string, PrecioModelo> {
 export function normalizarConfig(crudo: unknown): Config {
   const d = CONFIG_POR_DEFECTO;
   const c = esObjeto(crudo) ? crudo : {};
+  const pausaPorDefecto = numero(c.pausa_por_defecto_minutos, d.pausa_por_defecto_minutos, 1, MAX_PAUSA_MINUTOS);
+  const alAtender = normalizarPausa(c.pausa_al_atender, { modo: "minutos", minutos: pausaPorDefecto });
   const h = esObjeto(c.horario) ? c.horario : {};
   const s = esObjeto(c.seguimiento) ? c.seguimiento : {};
   const ca = esObjeto(c.canales_activos) ? c.canales_activos : {};
@@ -560,7 +582,9 @@ export function normalizarConfig(crudo: unknown): Config {
     palabras_prohibidas: Array.isArray(c.palabras_prohibidas)
       ? c.palabras_prohibidas.filter((p): p is string => typeof p === "string" && p.trim().length > 0).map((p) => p.trim())
       : [],
-    pausa_por_defecto_minutos: numero(c.pausa_por_defecto_minutos, d.pausa_por_defecto_minutos, 1, 60 * 24 * 14),
+    pausa_por_defecto_minutos: pausaPorDefecto,
+    pausa_al_atender: alAtender,
+    pausa_al_pasar: normalizarPausa(c.pausa_al_pasar, alAtender),
     guardar_foto_perfil: typeof c.guardar_foto_perfil === "boolean" ? c.guardar_foto_perfil : d.guardar_foto_perfil,
     telegram_chats: normalizarChats(c.telegram_chats),
     telegram_abierto: c.telegram_abierto === true,
@@ -668,6 +692,29 @@ const DIAS_CORTOS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function minutos(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;
+}
+
+/** `{modo, minutos}` de Odoo; lo que no se entienda queda en `defecto`. Minutos fuera de 1..MAX con `modo: "minutos"` = el de `defecto`. */
+function normalizarPausa(v: unknown, defecto: Pausa): Pausa {
+  if (!esObjeto(v) || !MODOS_DE_PAUSA.includes(v.modo as ModoDePausa)) return defecto;
+  const modo = v.modo as ModoDePausa;
+  if (modo !== "minutos") return { modo, minutos: 0 };
+  return { modo, minutos: numero(v.minutos, defecto.modo === "minutos" ? defecto.minutos : CONFIG_POR_DEFECTO.pausa_por_defecto_minutos, 1, MAX_PAUSA_MINUTOS) };
+}
+
+/**
+ * Hasta cuándo calla el asistente (ms) con esa pausa, desde `ahora`: unos minutos; la próxima medianoche en la zona del negocio (el mismo
+ * corte que Odoo, `horario.medianoche_siguiente`); o, «hasta que la devuelvan», el tope de dos semanas: la devuelve Odoo (`fijarEstado`
+ * «bot», que Odoo reintenta hasta que llega) y mientras tanto Odoo también la tiene en «humano» sin fecha.
+ */
+export function finDePausa(pausa: Pausa, ahora: number, zona: string): number {
+  if (pausa.modo === "hasta_devolver") return ahora + MAX_PAUSA_MINUTOS * 60_000;
+  if (pausa.modo === "resto_del_dia") {
+    const { minutosDelDia } = relojDelNegocio(zona, ahora);
+    // Las zonas van por minutos enteros: los segundos locales son los de UTC.
+    return ahora - (ahora % 60_000) + (24 * 60 - minutosDelDia) * 60_000;
+  }
+  return ahora + pausa.minutos * 60_000;
 }
 
 /** Hora, minuto y día de la semana (0 = domingo) en la zona del negocio. */

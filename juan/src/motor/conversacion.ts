@@ -12,11 +12,12 @@
 // Eso es de Odoo (docs/JUAN.md → «Quién sabe qué»).
 
 import type { ModelMessage } from "ai";
-import { atiendeEntrante, canalActivo, CONFIG_POR_DEFECTO, dentroDeHorario, diaDelNegocio, mesDelNegocio, porQueNoContesta, type Config } from "../config";
+import { atiendeEntrante, canalActivo, CONFIG_POR_DEFECTO, dentroDeHorario, diaDelNegocio, finDePausa, mesDelNegocio, porQueNoContesta, type Config } from "../config";
 import type { AdaptadorCanal, CanalId, CitaEntrante, ComentarioEntrante, Entrante, MedioSaliente, Saliente } from "../canales/tipos";
 import { VIDA_DE_UN_COMENTARIO_MS } from "../canales/metaComentarios";
 import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sinNegritas } from "../canales/tipos";
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
+import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
 import { noQuiereSeguimiento, pideUnaPersona } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
@@ -25,7 +26,7 @@ import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDeTallasAgotadas, pesoLegi
 import { clavesNombradas, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
 import { conElSaludoDeLaHora, conversacionDelSeguimiento, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
-import { sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
+import { prometeQueLeConfirman, prometeQueLeEscriben, sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
 import { aMilisegundosOdoo, OdooError, type AdjuntoOdoo, type CuerpoComentario, type CuerpoMensaje, type DefHerramienta, type EstadoOdoo, type MotivoSinLeer, type OdooApi, type ParteOdoo, type RespuestaMensaje, type ResultadoUbicacion } from "../odoo/cliente";
 import type { Env } from "../env";
 import { Bandeja, Cola, Comentarios, crearEsquema, Fotos, Kv, Medios, Mensajes, Recibidos, type CitaLocal, type ContextoLocal, type FilaBandeja, type FilaComentario, type FilaMensaje, type Rol, type UbicacionLocal } from "./almacen";
@@ -78,7 +79,16 @@ const NOTA_DE_VOZ_SIN_TEXTO =
  * de los 98 clientes sin respuesta acababan de recibir un mensaje del teléfono (2026-12-02).
  */
 export const TOMA_DESDE_MS = 10_000;
-export const TOMA_HASTA_MS = 30 * 60_000;
+/**
+ * 24 h (antes 30 min; 2026-12-19, «Caleb pelea con Yuli»: Yuli contestaba desde el teléfono a los 40 min o a las 2 h y su mensaje no
+ * contaba, así que el asistente seguía hablando encima de ella). Con 24 h cuenta todo lo que conteste a una clienta que escribió hoy.
+ */
+export const TOMA_HASTA_MS = 24 * 3600_000;
+/**
+ * Si alguien del equipo ya escribió HOY en la conversación (y no se la devolvió al asistente), el asistente espera un minuto antes de
+ * contestar y vuelve a mirar: si la persona contesta en ese minuto, el asistente se calla (2026-12-19, pedido del dueño).
+ */
+export const ESPERA_DE_CORTESIA_MS = 60_000;
 
 /** ¿Ese mensaje del teléfono toma la conversación? Solo en WhatsApp por QR se mira el tiempo: en los demás canales, como siempre. */
 export function tomaLaConversacion(canal: CanalId | null, tsMensaje: number, ultimoDelCliente: number | null): boolean {
@@ -572,6 +582,9 @@ interface Redaccion {
 
 /** El contexto de una pregunta que salió con TEXTO_SIN_DATO: lo lee el equipo en «Preguntas sin respuesta». */
 const RESUMEN_SIN_DATO = "Registrada automáticamente: el asistente no tenía con qué contestarlo y le dijo que el equipo se lo confirma por aquí.";
+const RESUMEN_PROMESA = "Registrada automáticamente: el asistente le dijo que el equipo (o una vendedora) se lo confirma por aquí.";
+/** El motivo del pase que hace el Worker cuando el asistente prometió que una persona le escribe y no la pasó (conversación 493). */
+const MOTIVO_PROMESA = "El asistente le dijo al cliente que una persona del equipo le escribe por aquí: atenderlo.";
 
 /** Cómo se compara un eco: Messenger e Instagram no entienden la negrita de WhatsApp y la devuelven sin asteriscos (`sinNegritas`). */
 const normalizarEco = (texto: string) => sinNegritas(texto).replace(/\s+/g, " ").trim();
@@ -709,11 +722,16 @@ export class MotorConversacion {
     return this.silencioLocal(ahora) || this.silencioDeOdoo(ahora);
   }
 
-  /** Una persona intervino: el bot suelta lo que traía, cancela la respuesta en curso y se calla. */
-  private humanoIntervino(cfg: Config | null, ahora: number, hasta?: number | null): void {
+  /**
+   * Una persona intervino: el bot suelta lo que traía, cancela la respuesta en curso y se calla hasta `hasta` o, sin fecha, lo que diga
+   * «Cuando una persona escribe» (`pausa_al_atender`: minutos, el resto del día o hasta que se la devuelvan).
+   */
+  private humanoIntervino(cfg: Config | null, ahora: number, hasta?: number | null, escribio = false): void {
     this.kv.sumar("epoca");
-    const minutos = cfg?.pausa_por_defecto_minutos ?? 120;
-    this.kv.poner("pausa_hasta", hasta ?? ahora + minutos * 60_000);
+    this.kv.poner("pausa_hasta", hasta ?? finDePausa(cfg?.pausa_al_atender ?? CONFIG_POR_DEFECTO.pausa_al_atender, ahora, cfg?.horario.zona ?? CONFIG_POR_DEFECTO.horario.zona));
+    // Para la espera de cortesía (`ESPERA_DE_CORTESIA_MS`): alguien del equipo le escribió hoy a la clienta (tomarla sin escribir no cuenta).
+    if (escribio) this.kv.poner("persona_escribio", ahora);
+    this.kv.poner("cortesia_hasta", null);
     this.mensajes.limpiarPendientes();
     this.kv.poner("t_rafaga", null);
     this.kv.poner("pide_persona", null);
@@ -952,7 +970,7 @@ export class MotorConversacion {
       await this.programar();
       return { ok: true, accion: "propio" };
     }
-    this.humanoIntervino(cfg, ahora);
+    this.humanoIntervino(cfg, ahora, null, true);
     await this.programar();
     return { ok: true, accion: "propio" };
   }
@@ -1747,6 +1765,8 @@ export class MotorConversacion {
       // antes de llegar a Odoo (esperaba un minuto justo para esto: ver `ESPERA_ECO_SIN_HISTORIA_MS`), así Odoo no la pone en «humano».
       this.deps.sql.correr("UPDATE mensajes SET rol = 'bot' WHERE id = ?", previo.id);
       this.kv.poner("pausa_hasta", null);
+      // Tampoco escribió nadie del equipo: sin el minuto de cortesía.
+      this.kv.poner("persona_escribio", null);
       const quitados = n.id_envio ? this.cola.quitarMensajeDeVendedora(n.id_envio) : 0;
       this.log("warn", `el eco de una respuesta a un comentario llegó antes que su aviso y se tomó como una vendedora: se deshizo la pausa${quitados ? " y no llegó a Odoo" : " (ya había llegado a Odoo)"}`);
       await this.anotarEnSalud("comentario_eco_adelantado", { red: n.red, ts: ahora, en_odoo: quitados === 0 });
@@ -2056,6 +2076,7 @@ export class MotorConversacion {
       await this.atenderPeticionDePersona(cfg, "El cliente pidió hablar con una persona.");
       return;
     }
+    if (this.esperaDeCortesia(cfg, ids, ahora)) return;
 
     if (planDeIntentos(cfg, "rapido", this.deps.proveedoresDisponibles()).length === 0) {
       // Ningún proveedor de IA tiene clave (p. ej. el primer despliegue, antes de pegar los secretos): el cliente no se
@@ -2087,8 +2108,43 @@ export class MotorConversacion {
     const dentro = this.kv.texto("odoo_dentro_horario") !== null ? this.kv.bandera("odoo_dentro_horario") : dentroDeHorario(cfg.horario, ahora);
     texto ??= textoPasoAVendedora(dentro, cfg.horario);
     await this.responder(cfg, this.sinRepetirElAviso(texto), [], undefined);
-    this.kv.poner("pausa_hasta", ahora + cfg.pausa_por_defecto_minutos * 60_000);
+    this.kv.poner("pausa_hasta", this.finDeLaPausaAlPasar(cfg, ahora));
     await this.programar();
+  }
+
+  /** Hasta cuándo calla el asistente cuando él mismo pasa la conversación (`pausa_al_pasar`). */
+  private finDeLaPausaAlPasar(cfg: Config, ahora: number): number {
+    return finDePausa(cfg.pausa_al_pasar, ahora, cfg.horario.zona);
+  }
+
+  /**
+   * La espera de cortesía (`ESPERA_DE_CORTESIA_MS`): si alguien del equipo escribió hoy y no se la devolvió al asistente, la ráfaga se
+   * pospone un minuto (los mensajes vuelven a quedar pendientes). Si la persona contesta en ese minuto, `humanoIntervino` suelta la
+   * ráfaga y el asistente no dice nada; si no, contesta, y no vuelve a esperar hasta que alguien del equipo escriba otra vez.
+   * Devuelve true si pospuso.
+   */
+  private esperaDeCortesia(cfg: Config, ids: number[], ahora: number): boolean {
+    const hasta = this.kv.numero("cortesia_hasta");
+    if (hasta !== null && ahora < hasta) {
+      this.mensajes.marcarPendientes(ids, true);
+      this.reprogramarRafaga(hasta);
+      return true;
+    }
+    this.kv.poner("cortesia_hasta", null);
+    if (hasta !== null) {
+      // Ya esperó y nadie contestó: el asistente contesta, y la espera queda gastada.
+      this.kv.poner("persona_escribio", null);
+      return false;
+    }
+    const escribio = this.kv.numero("persona_escribio");
+    const devuelta = this.kv.numero("devuelta_el");
+    const zona = cfg.horario.zona;
+    if (escribio === null || (devuelta !== null && devuelta >= escribio) || diaDelNegocio(zona, escribio) !== diaDelNegocio(zona, ahora)) return false;
+    this.kv.poner("cortesia_hasta", ahora + ESPERA_DE_CORTESIA_MS);
+    this.mensajes.marcarPendientes(ids, true);
+    this.reprogramarRafaga(ahora + ESPERA_DE_CORTESIA_MS);
+    this.log("info", "alguien del equipo escribió hoy en esta conversación: el asistente espera un minuto antes de contestar");
+    return true;
   }
 
   /** ¿Una persona devolvió la conversación al asistente hace menos de `RECIEN_DEVUELTA_MS`? */
@@ -2480,11 +2536,12 @@ export class MotorConversacion {
       const catalogo = encimaDe(catalogoDeFondo, registro.catalogo.vista());
       return {
       preciosProducto: cfg.cobra_itbms ? registro.preciosProducto : new Set<number>(),
+      cobraItbms: cfg.cobra_itbms,
       cifrasConocidas: new Set<number>([...historicasDelBot, ...historicasDelEquipo, ...registro.cifras, ...preciosDelCatalogo(catalogo), ...catalogo.cuentas, ...delConocimiento.montos]),
       numerosEnTexto: new Set<number>([...registro.numerosEnTexto, ...delConocimiento.numeros]),
       porcentajes: new Set<number>([...registro.porcentajes, ...delConocimiento.porcentajes]),
       cifrasDeProducto: new Set<number>([...registro.cifras, ...historicasDelEquipo, ...delConocimiento.montos]),
-      tallaPorPeso: { pesos: delPeso.pesos.map((p) => p.lb), delCliente: tallasDelCliente, yaAvisadas: tallasAvisadas },
+      tallaPorPeso: { pesos: delPeso.pesos, delCliente: tallasDelCliente, yaAvisadas: tallasAvisadas },
       palabrasProhibidas: cfg.palabras_prohibidas,
       nombresHerramientas: nombresDeHerramientas,
       textoDelPrompt: promptDeFugas,
@@ -2526,6 +2583,12 @@ export class MotorConversacion {
     }
     if (!texto && registro.textoDeVendedora) texto = limpiarForma(registro.textoDeVendedora);
     if (!texto) texto = TEXTO_SIN_DATO;
+    // El combo de esa talla (o la promo de las toallitas) junto al precio de la caja, con el precio de Odoo (2026-12-19, `combo-sugerido.ts`).
+    // No en el turno que armó la cotización: ya escogió.
+    if (texto !== TEXTO_FUGA && texto !== TEXTO_SIN_DATO && !registro.llamadas.some((l) => l.ok && ARMAN_LA_COTIZACION.has(l.nombre))) {
+      const delBot = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.rol === "bot").map((f) => f.texto);
+      texto = conElComboDeLaTalla(texto, ctx.catalogo, delBot, marcaDe(cfg.nombre_publico));
+    }
 
     // El gasto se anota aunque la respuesta no llegue a salir (cada modelo con SU precio).
     for (const { sel, uso } of usos.values()) await this.anotarGasto(mes, sel.modelo, uso, cfg);
@@ -2541,6 +2604,8 @@ export class MotorConversacion {
     };
     if (registro.busquedasFlojas > 0 && registro.consultasUtiles === 0) anotarParaElEquipo("Registrada automáticamente: la base de conocimiento no tenía respuesta.");
     if (texto === TEXTO_SIN_DATO) anotarParaElEquipo(RESUMEN_SIN_DATO);
+    // «El equipo se lo confirma…» dicho por el modelo es la misma promesa (conversación 493): el equipo tiene que saberlo para cumplirla.
+    else if (!registro.pasoAVendedora && prometeQueLeConfirman(texto)) anotarParaElEquipo(RESUMEN_PROMESA);
     this.kv.poner("busqueda_floja", registro.busquedasFlojas > 0 || registro.preguntaRegistrada);
     return { ok: true, r: { texto, registro, modelo: usado.modelo, anotarParaElEquipo } };
   }
@@ -2561,11 +2626,22 @@ export class MotorConversacion {
     }
     texto = this.sinRepetirElAviso(texto);
     const ahora = this.deps.ahora();
+    // Promete que una persona le escribe sin haberla pasado (conversación 493: «Una vendedora le escribirá aquí»): la promesa se cumple
+    // pasándola de verdad cuando la respuesta sale. Recién devuelta por una persona no se vuelve a pasar: se le anota al equipo.
+    const prometio = !registro.pasoAVendedora && texto !== TEXTO_SIN_DATO && prometeQueLeEscriben(texto);
+    if (prometio && registro.traspasoFrenado) red.r.anotarParaElEquipo(RESUMEN_PROMESA);
+
+    // ── Última puerta: ¿alguien tomó la conversación mientras el bot pensaba? ──
+    if (!(await this.puedeEnviar(epoca0, registro.pasoAVendedora))) {
+      this.log("info", "una persona tomó la conversación mientras el bot pensaba: no se envía");
+      return;
+    }
 
     // ── La clienta siguió escribiendo mientras el bot pensaba («S» y enseguida «7 libras», 2026-12-14): esta respuesta solo
     // contesta lo primero y el turno siguiente contestaría lo otro: dos respuestas seguidas. Si el turno no cambió nada, se bota
     // sin enviar y lo pendiente (lo de antes y lo nuevo) se contesta junto, en su ráfaga. Una sola vez seguida: quien no para de
-    // escribir recibe la respuesta del turno siguiente igual.
+    // escribir recibe la respuesta del turno siguiente igual. Se mira DESPUÉS de preguntarle a Odoo (lo último que se espera antes de
+    // enviar): un mensaje que llega en esa espera también cuenta (conversaciones 489 y 494, 2026-12-19).
     if (this.debeRehacerElTurno(ids, registro)) {
       this.log("info", "la clienta escribió mientras el bot pensaba: se contesta todo junto en un solo turno");
       this.kv.poner("turno_rehecho", true);
@@ -2577,12 +2653,6 @@ export class MotorConversacion {
     }
     this.kv.poner("turno_rehecho", null);
     this.kv.poner("escrituras_rehechas", null);
-
-    // ── Última puerta: ¿alguien tomó la conversación mientras el bot pensaba? ──
-    if (!(await this.puedeEnviar(epoca0, registro.pasoAVendedora))) {
-      this.log("info", "una persona tomó la conversación mientras el bot pensaba: no se envía");
-      return;
-    }
 
     for (const [codigo, f] of registro.fotos) this.fotos.guardar(codigo, f.url, f.nombre, ahora);
     const ultimoIdAntes = this.mensajes.ultimos(1)[0]?.id ?? 0;
@@ -2600,6 +2670,11 @@ export class MotorConversacion {
       return;
     }
     this.kv.poner("fallos_envio", 0);
+    if (prometio && !registro.traspasoFrenado && !repetido) {
+      this.log("info", "el asistente prometió que una persona le escribe: se pasa a una vendedora de verdad");
+      this.cola.agregar("herramienta", { nombre: "pasar_a_vendedora", argumentos: { motivo: MOTIVO_PROMESA } }, this.deps.ahora());
+      registro.pasoAVendedora = true;
+    }
     this.despuesDelTurno(cfg, registro, pend);
   }
 
@@ -2696,7 +2771,7 @@ export class MotorConversacion {
     for (const pin of new Set(registro.pines)) this.mensajes.redactar(pin, MARCA_PIN);
     // Un PIN escrito en el chat no se queda en la historia que se le muestra al modelo, lo haya usado o no.
     for (const pin of new Set(pend.flatMap((p) => pinesEscritos(p.texto)))) this.mensajes.redactar(pin, MARCA_PIN);
-    if (registro.pasoAVendedora) this.kv.poner("pausa_hasta", this.deps.ahora() + cfg.pausa_por_defecto_minutos * 60_000);
+    if (registro.pasoAVendedora) this.kv.poner("pausa_hasta", this.finDeLaPausaAlPasar(cfg, this.deps.ahora()));
     // Cuándo se armó (o se le sumó el envío a) la última cotización: lo que cambie el cliente después pide volver a cotizar.
     if (registro.llamadas.some((l) => l.ok && ARMAN_LA_COTIZACION.has(l.nombre))) this.kv.poner("cotizado_el", this.deps.ahora());
   }
@@ -2727,7 +2802,7 @@ export class MotorConversacion {
     const motivo = "Falla técnica del asistente: no pudo responder al cliente. Atender a mano.";
     this.cola.agregar("herramienta", { nombre: "pasar_a_vendedora", argumentos: { motivo } }, this.deps.ahora());
     await this.responder(cfg, TEXTO_FALLO_TECNICO, [], undefined);
-    this.kv.poner("pausa_hasta", this.deps.ahora() + cfg.pausa_por_defecto_minutos * 60_000);
+    this.kv.poner("pausa_hasta", this.finDeLaPausaAlPasar(cfg, this.deps.ahora()));
   }
 
   /**
@@ -2763,7 +2838,7 @@ export class MotorConversacion {
         ? "No se sabe si la respuesta del asistente le llegó al cliente (el canal no contestó a tiempo). Revisar el chat antes de escribirle."
         : "El canal no dejó entregar la respuesta del asistente. Atender a mano.";
     this.cola.agregar("herramienta", { nombre: "pasar_a_vendedora", argumentos: { motivo } }, ahora);
-    this.kv.poner("pausa_hasta", ahora + cfg.pausa_por_defecto_minutos * 60_000);
+    this.kv.poner("pausa_hasta", this.finDeLaPausaAlPasar(cfg, ahora));
   }
 
   /** El re-chequeo con Odoo justo antes de enviar (docs/JUAN.md, `GET /estado`). */
@@ -3002,7 +3077,7 @@ export class MotorConversacion {
         burbujas = [];
       }
       // Primero se corta lo que el bot traiga a medias: una persona está escribiendo. (Odoo a nombre del asistente no corta nada.)
-      if (autor === "vendedora") this.humanoIntervino(cfg, ahora);
+      if (autor === "vendedora") this.humanoIntervino(cfg, ahora, null, true);
       ids = await this.emitir({
         burbujas,
         medios,
@@ -3050,7 +3125,12 @@ export class MotorConversacion {
     const cfg = await this.deps.config();
     const ahora = this.deps.ahora();
     if (s.estado === "humano") {
-      this.humanoIntervino(cfg, ahora, aMilisegundosOdoo(s.pausada_hasta));
+      const hasta = aMilisegundosOdoo(s.pausada_hasta);
+      this.humanoIntervino(cfg, ahora, hasta);
+      // Lo que Odoo dijo: sin fecha, la conversación es de la persona hasta que se la devuelvan (`silencioDeOdoo`), aunque la pausa
+      // propia sea más corta.
+      this.kv.poner("odoo_estado", "humano");
+      this.kv.poner("odoo_pausa_hasta", hasta);
       // Quien toma la conversación borra la nota anterior (Odoo hace lo mismo).
       this.kv.poner("nota_vendedora", null);
       this.kv.poner("devuelta_el", null);
@@ -3242,7 +3322,7 @@ export class MotorConversacion {
       catalogo: catalogoDelSeguimiento,
       cifrasDeProducto: new Set(),
       tallaPorPeso: {
-        pesos: pesosDelSeguimiento.map((p) => p.lb),
+        pesos: pesosDelSeguimiento,
         delCliente: [...new Set(textosDelCliente.flatMap((t) => clavesNombradas(t)))],
         yaRecomendadas: tallasRecomendadas(filasDelSeguimiento.filter((f) => f.rol === "bot").map((f) => f.texto)),
         yaAvisadas: tallasYaAvisadas(filasDelSeguimiento.filter((f) => f.rol === "bot").map((f) => f.texto)),

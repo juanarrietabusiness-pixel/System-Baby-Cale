@@ -814,7 +814,7 @@ class DcasaConversacionPago(models.Model):
         ahora = fields.Datetime.now()
         horario = ajustes.horario()
         if self._controla_bot():
-            self._poner_en_humano()
+            self._poner_en_humano(cuando='pasar')
         conv = self.sudo()
         if not conv.traspaso_sin_atender_desde:
             conv.write({'traspaso_sin_atender_desde': ahora})

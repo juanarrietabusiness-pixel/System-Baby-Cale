@@ -313,8 +313,10 @@ class BrianHerramientasJuan(models.AbstractModel):
         juntó la caja de la XL con el precio de la RN. ``completa`` (ver_producto) suma el nombre con la talla."""
         plantilla = plantilla.sudo()
         rebaja = self._j_rebaja_de_campana(plantilla)
+        variantes = plantilla.product_variant_ids.sorted(orden_de_variante)[:MAX_VARIANTES]
+        extra = self._j_extra_de_variantes(variantes)
         filas = []
-        for v in plantilla.product_variant_ids.sorted(orden_de_variante)[:MAX_VARIANTES]:
+        for v in variantes:
             precio = round(v.lst_price + rebaja, 2)
             fila = {'opcion': v.product_template_attribute_value_ids._get_combination_name()
                     or v._dcasa_nombre_cliente()}
@@ -330,8 +332,15 @@ class BrianHerramientasJuan(models.AbstractModel):
                 # En la búsqueda, sin la nota (la misma en cada talla): la trae ver_producto. Así la respuesta no crece
                 # tanto que el asistente tenga que recortar productos.
                 fila['promocion'] = promocion if completa else {k: x for k, x in promocion.items() if k != 'nota'}
+            fila.update(extra.get(v.id, {}))
             filas.append(fila)
         return filas
+
+    @api.model
+    def _j_extra_de_variantes(self, variantes):
+        """``{variante.id: {...}}``: lo que otros módulos suman a cada talla (p. ej. su combo, en
+        ``herramientas_juan_combos.py``). Aquí, nada."""
+        return {}
 
     @api.model
     def _j_con_variantes(self, plantilla):

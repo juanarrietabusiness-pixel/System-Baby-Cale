@@ -16,6 +16,18 @@ import { escaparRegex, normalizar, oraciones, sinAcentos } from "./texto";
 
 export type Etiqueta = "disponible" | "pocas" | "agotado";
 
+/**
+ * El combo que trae esta talla (o este producto de una sola presentación) como su parte principal, con el precio de Odoo con ella
+ * (`combo_sugerido`, 2026-12-19: «precios con un solo dueño»). El Worker lo dice junto al precio de la caja (`combo-sugerido.ts`).
+ */
+export interface ComboSugerido {
+  nombre: string;
+  codigo: string;
+  precio: number | null;
+  /** Tal cual Odoo («$85.00»; con «+ ITBMS» si el negocio lo cobra). */
+  precioTexto: string;
+}
+
 export interface TallaDelCatalogo {
   /** Lo que la distingue, tal cual la herramienta («XL», «Talla 1», «Gris»). */
   opcion: string;
@@ -30,6 +42,8 @@ export interface TallaDelCatalogo {
   presentacion: string | null;
   /** Su `precio_texto` tal cual la herramienta («$45.00», «$45.00 + ITBMS»): con eso se arma el dato correcto (`hechoDeLaTalla`). */
   precioTexto?: string | null;
+  /** El combo de esta talla (ver `ComboSugerido`). */
+  combo?: ComboSugerido | null;
 }
 
 export interface ProductoDelCatalogo {
@@ -43,6 +57,8 @@ export interface ProductoDelCatalogo {
   tallas: TallaDelCatalogo[];
   /** Lo que trae la caja de un producto de UNA sola presentación (las toallitas: «caja de 600 toallitas (6 paquetes de 100)»). */
   presentacion?: string | null;
+  /** El combo de un producto de una sola presentación (con tallas, va en cada talla). */
+  comboSugerido?: ComboSugerido | null;
 }
 
 export interface CatalogoDelTurno {

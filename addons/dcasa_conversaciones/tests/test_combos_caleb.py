@@ -247,3 +247,52 @@ class TestCotizacionDePrueba2Tuplas(CombosCalebCase):
     def test_pares_de_dos(self):
         orden = self.env['brian.herramientas']._j_crear_cotizacion(self.conv, [(self.sofa.product_variant_id, 1)])
         self.assertEqual(orden.order_line.product_id, self.sofa.product_variant_id)
+
+
+@tagged('post_install', '-at_install')
+class TestCalebSugiereElComboDeLaTalla(CombosCalebCase):
+    """El combo de la talla junto al precio de la caja (auditoría del 2026-12-19): cada talla que es la PRIMERA parte
+    de un combo trae ``combo_sugerido`` con el precio del combo con ella, tal cual Odoo; así el precio del combo no
+    vive en el conocimiento."""
+
+    def test_cada_talla_que_arma_el_combo_lo_trae_con_su_precio(self):
+        variantes = {v['opcion']: v for v in self.ficha(self.panal)['variantes']}
+        self.assertEqual(variantes['RN']['combo_sugerido'], {
+            'nombre': self.combo._dcasa_nombre_cliente(), 'codigo': self.combo.dcasa_codigo_publico,
+            'precio': 30.0, 'precio_texto': '$30.00'})
+        self.assertEqual(variantes['S']['combo_sugerido']['precio'], 30.0)
+        self.assertNotIn('combo_sugerido', variantes['M'], 'la M agotada no arma el combo')
+        # El combo mismo no se sugiere a sí mismo.
+        self.assertTrue(all('combo_sugerido' not in v for v in self.ficha(self.combo)['variantes']))
+
+    def test_con_recargo_el_precio_del_combo_con_esa_talla(self):
+        self.grupo_panal.combo_item_ids.filtered(lambda i: i.product_id == self.rn).extra_price = 1.5
+        variantes = {v['opcion']: v for v in self.ficha(self.panal)['variantes']}
+        self.assertEqual(variantes['RN']['combo_sugerido']['precio_texto'], '$31.50')
+        self.assertEqual(variantes['S']['combo_sugerido']['precio_texto'], '$30.00')
+
+    def test_la_segunda_parte_no_lo_trae_y_un_combo_agotado_o_sin_publicar_tampoco(self):
+        self.assertNotIn('combo_sugerido', self.ficha(self.toallitas), 'las toallitas son la segunda parte')
+        self.combo.is_published = False
+        self.assertTrue(all('combo_sugerido' not in v for v in self.ficha(self.panal)['variantes']))
+        self.combo.is_published = True
+        self.sin_toallitas()
+        self.env.invalidate_all()   # las existencias ya leídas en esta misma transacción de prueba
+        self.assertTrue(all('combo_sugerido' not in v for v in self.ficha(self.panal)['variantes']))
+
+    def test_la_promo_de_una_sola_presentacion_en_la_ficha_y_en_tallas_de_hoy(self):
+        grupo = self.env['product.combo'].create({
+            'name': 'Toallitas x2',
+            'combo_item_ids': [Command.create({'product_id': self.toallitas.product_variant_id.id})]})
+        promo = self.env['product.template'].create({
+            'name': 'ZZPROMO TOALLITAS', 'default_code': 'ZZ-PROMO', 'type': 'combo', 'sale_ok': True,
+            'is_published': True, 'list_price': 38.0, 'taxes_id': [Command.clear()],
+            'public_categ_ids': [Command.set(self.categoria.ids)], 'combo_ids': [Command.set(grupo.ids)]})
+        esperado = {'nombre': promo._dcasa_nombre_cliente(), 'codigo': promo.dcasa_codigo_publico,
+                    'precio': 38.0, 'precio_texto': '$38.00'}
+        self.assertEqual(self.ficha(self.toallitas)['combo_sugerido'], esperado)
+        (fila,) = [p for p in self.salida('tallas_de_hoy')['productos']
+                   if p['codigo'] == self.toallitas.dcasa_codigo_publico]
+        self.assertEqual(fila['combo_sugerido'], esperado)
+        self.assertEqual(fila['precio_texto'], '$20.00')
+        self.assertNotIn('variantes', fila)

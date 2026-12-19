@@ -31,6 +31,8 @@ export class Escena {
       dia_viernes: true,
       dia_sabado: true,
       pausa_por_defecto_minutos: 120,
+      pausa_al_atender_modo: "minutos",
+      pausa_al_pasar_modo: "igual",
     });
   }
 

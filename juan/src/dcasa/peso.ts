@@ -27,6 +27,11 @@ export interface Peso {
 export interface RangoDePeso {
   min: number;
   max: number;
+  /**
+   * El mismo rango en kilos, tal cual la ficha si los trae («4–9 kg»; si solo trae libras, convertido). Con él, un peso dicho en kilos se
+   * compara en kilos (2026-12-19, auditoría: «9 kg» son 19.84 lb y se quedaba sin la M de cierre, «8–19 lbs / 4–9 kg»).
+   */
+  kg?: { min: number; max: number };
 }
 
 const redondear = (n: number, decimales = 1) => Math.round(n * 10 ** decimales) / 10 ** decimales;
@@ -34,13 +39,16 @@ const numeroDe = (t: string) => Number(t.replace(",", "."));
 
 /** «16 lb (7.3 kg)» o, si lo dijo en kilos, «7 kg (15.4 lb)». */
 export function pesoLegible(p: Peso): string {
-  const lb = `${redondear(p.lb)} lb`;
-  const kg = `${redondear(p.kg)} kg`;
+  // La otra unidad se calcula de la que dijo la clienta (sin redondear dos veces: 76.6 lb son 34.7 kg, no 34.8).
+  const lb = `${redondear(p.unidad === "kg" ? p.kg / KG_POR_LB : p.lb)} lb`;
+  const kg = `${redondear(p.unidad === "kg" ? p.kg : p.lb * KG_POR_LB)} kg`;
   return p.unidad === "kg" ? `${kg} (${lb})` : `${lb} (${kg})`;
 }
 
 const conLibras = (lb: number): Peso => ({ lb, kg: redondear(lb * KG_POR_LB, 2), unidad: "lb" });
 const conKilos = (kg: number): Peso => ({ lb: redondear(kg / KG_POR_LB, 2), kg, unidad: "kg" });
+/** Un peso suelto en libras (lo de antes) o el peso con su unidad. */
+export const comoPeso = (p: number | Peso): Peso => (typeof p === "number" ? conLibras(p) : p);
 
 // Pesos posibles de un bebé que todavía usa pañal: fuera de eso no es un peso (es una cantidad, un precio, un año…).
 const LB_MIN = 3;
@@ -136,23 +144,47 @@ function rangoEn(t: string, u: string, factor: number): RangoDePeso | null {
 
 /**
  * El rango de peso (en libras) que trae la presentación de una talla, tal cual la ficha: «(8–19 lbs / 4–9 kg)», «15 a 39 lb», «+55 lbs»,
- * «más de 33 lb», «hasta ~25 lbs». Primero las libras; si la ficha solo trae kilos, se convierten. Sin rango, null.
+ * «más de 33 lb», «hasta ~25 lbs». Primero las libras; si la ficha solo trae kilos, se convierten. En `kg`, los kilos de la ficha (o las
+ * libras convertidas). Sin rango, null.
  */
 export function rangoDePeso(presentacion: string | null | undefined): RangoDePeso | null {
   if (!presentacion) return null;
   const t = sinAcentos(presentacion);
-  return rangoEn(t, R_LIBRAS, 1) ?? rangoEn(t, R_KILOS, 1 / KG_POR_LB);
+  const enKilos = rangoEn(t, R_KILOS, 1);
+  const lb = rangoEn(t, R_LIBRAS, 1) ?? rangoEn(t, R_KILOS, 1 / KG_POR_LB);
+  if (!lb) return null;
+  const kg = enKilos ?? { min: redondear(lb.min * KG_POR_LB, 2), max: Number.isFinite(lb.max) ? redondear(lb.max * KG_POR_LB, 2) : lb.max };
+  return { min: lb.min, max: lb.max, kg: { min: kg.min, max: kg.max } };
 }
 
-/** «8–19 lb», «más de 55 lb», «hasta 25 lb». */
+function tramoLegible(min: number, max: number, unidad: string): string {
+  if (!Number.isFinite(max)) return `más de ${redondear(min)} ${unidad}`;
+  if (min <= 0) return `hasta ${redondear(max)} ${unidad}`;
+  return `${redondear(min)}–${redondear(max)} ${unidad}`;
+}
+
+/** «8–19 lb / 4–9 kg», «más de 55 lb / más de 25 kg», «hasta 25 lb / hasta 11.3 kg» (sin kilos, solo las libras). */
 export function rangoLegible(r: RangoDePeso): string {
-  if (!Number.isFinite(r.max)) return `más de ${redondear(r.min)} lb`;
-  if (r.min <= 0) return `hasta ${redondear(r.max)} lb`;
-  return `${redondear(r.min)}–${redondear(r.max)} lb`;
+  const lb = tramoLegible(r.min, r.max, "lb");
+  return r.kg ? `${lb} / ${tramoLegible(r.kg.min, r.kg.max, "kg")}` : lb;
 }
 
 const TOLERANCIA_LB = 0.05;
-export const cabeEnElRango = (lb: number, r: RangoDePeso) => lb >= r.min - TOLERANCIA_LB && lb <= r.max + TOLERANCIA_LB;
+const TOLERANCIA_KG = 0.05;
+
+/**
+ * Dónde queda el peso respecto al rango, en la unidad en que lo dijo la clienta (2026-12-19): en kilos contra los kilos de la ficha, en
+ * libras contra sus libras. Un número suelto son libras.
+ */
+export function ladoDelRango(peso: number | Peso, r: RangoDePeso): "debajo" | "dentro" | "encima" {
+  const p = comoPeso(peso);
+  const [valor, min, max, tol] = p.unidad === "kg" && r.kg ? [p.kg, r.kg.min, r.kg.max, TOLERANCIA_KG] : [p.lb, r.min, r.max, TOLERANCIA_LB];
+  if (valor < min - tol) return "debajo";
+  if (valor > max + tol) return "encima";
+  return "dentro";
+}
+
+export const cabeEnElRango = (peso: number | Peso, r: RangoDePeso) => ladoDelRango(peso, r) === "dentro";
 
 export interface TallaParaElPeso {
   producto: ProductoDelCatalogo;
@@ -160,25 +192,25 @@ export interface TallaParaElPeso {
   rango: RangoDePeso;
 }
 
-/** Las tallas (de productos con tallas y con rango de peso en su ficha) en las que cabe ese peso. */
-export function tallasParaElPeso(lb: number, catalogo: CatalogoDelTurno | undefined): TallaParaElPeso[] {
+/** Las tallas (de productos con tallas y con rango de peso en su ficha) en las que cabe ese peso (en la unidad en que lo dijo). */
+export function tallasParaElPeso(peso: number | Peso, catalogo: CatalogoDelTurno | undefined): TallaParaElPeso[] {
   const salida: TallaParaElPeso[] = [];
   for (const producto of catalogo?.productos ?? []) {
     for (const talla of producto.tallas) {
       const rango = rangoDePeso(talla.presentacion);
-      if (rango && cabeEnElRango(lb, rango) && talla.disponibilidad !== "agotado") salida.push({ producto, talla, rango });
+      if (rango && cabeEnElRango(peso, rango) && talla.disponibilidad !== "agotado") salida.push({ producto, talla, rango });
     }
   }
   return salida;
 }
 
 /** Las tallas agotadas en las que cabe ese peso (para decir que se agotó, nunca para ofrecerla). */
-export function agotadasParaElPeso(lb: number, catalogo: CatalogoDelTurno | undefined): TallaParaElPeso[] {
+export function agotadasParaElPeso(peso: number | Peso, catalogo: CatalogoDelTurno | undefined): TallaParaElPeso[] {
   const salida: TallaParaElPeso[] = [];
   for (const producto of catalogo?.productos ?? []) {
     for (const talla of producto.tallas) {
       const rango = rangoDePeso(talla.presentacion);
-      if (rango && cabeEnElRango(lb, rango) && talla.disponibilidad === "agotado") salida.push({ producto, talla, rango });
+      if (rango && cabeEnElRango(peso, rango) && talla.disponibilidad === "agotado") salida.push({ producto, talla, rango });
     }
   }
   return salida;
@@ -198,10 +230,10 @@ const MAX_TALLAS_EN_LA_NOTA = 6;
 export function notaDelPeso(pesos: readonly Peso[], catalogo: CatalogoDelTurno | undefined): string {
   if (pesos.length === 0) return "";
   const partes = pesos.map((p) => {
-    const sirven = tallasParaElPeso(p.lb, catalogo).slice(0, MAX_TALLAS_EN_LA_NOTA);
+    const sirven = tallasParaElPeso(p, catalogo).slice(0, MAX_TALLAS_EN_LA_NOTA);
     const lista = sirven.map((s) => `${s.producto.nombre} talla ${s.talla.opcion} (${rangoLegible(s.rango)})`).join("; ");
     // La que cubre su peso pero está agotada hoy (2026-12-17): se le dice que se agotó, nunca se le ofrece.
-    const agotadas = agotadasParaElPeso(p.lb, catalogo)
+    const agotadas = agotadasParaElPeso(p, catalogo)
       .slice(0, MAX_TALLAS_EN_LA_NOTA)
       .map((s) => `${s.producto.nombre} talla ${s.talla.opcion} (${rangoLegible(s.rango)})`)
       .join("; ");

@@ -28,7 +28,7 @@
 // (una cifra inventada, una promesa) se le devuelve al modelo una vez para que lo redacte bien;
 // si insiste, se quita la oración. Nunca sale al cliente.
 
-import { cabeEnElRango, pesoLegible, rangoDePeso, rangoLegible, tallasParaElPeso, KG_POR_LB, type RangoDePeso } from "./peso";
+import { cabeEnElRango, comoPeso, ladoDelRango, pesoLegible, rangoDePeso, rangoLegible, tallasParaElPeso, type Peso, type RangoDePeso } from "./peso";
 import {
   afirmaDisponible,
   cajaDeLaPresentacion,
@@ -89,8 +89,11 @@ export interface Problema {
 
 /** La talla se escoge solo por el peso del bebé (decisión del dueño, docs/BABY_CALEB.md; conversaciones 402 y 154, 2026-12-17). */
 export interface TallaPorPeso {
-  /** Los pesos (en libras) que dio la clienta en la conversación; vacío = todavía no se sabe. */
-  pesos: readonly number[];
+  /**
+   * Los pesos que dio la clienta en la conversación, con la unidad en que los dijo (un número suelto son libras); vacío = todavía no se
+   * sabe. En kilos se comparan con los kilos de la ficha (2026-12-19).
+   */
+  pesos: readonly (number | Peso)[];
   /** Las tallas que nombró la clienta (claves de `clavesNombradas`): hablar de la que ella pidió no es recomendarle una. */
   delCliente: readonly string[];
   /** Solo en el seguimiento: las tallas que el asistente ya le recomendó; nombrar otra lo contradice. */
@@ -105,6 +108,8 @@ export interface TallaPorPeso {
 export interface ContextoRevision {
   /** Precios de producto que devolvieron las herramientas (llevan «+ ITBMS»). */
   preciosProducto: ReadonlySet<number>;
+  /** Falso si la tienda no cobra ITBMS: el «+ ITBMS» que se le ponga a un precio se quita (si no se dice, se cobra, como D'CASA). */
+  cobraItbms?: boolean;
   /** Números que aparecieron en el texto de las herramientas (plazos, porcentajes de una política): respaldan cifras de política, no dinero. */
   numerosEnTexto?: ReadonlySet<number>;
   /** Cualquier cifra que ya esté respaldada: herramientas de este turno, mensajes del cliente, respuestas anteriores. */
@@ -286,8 +291,11 @@ const ITBMS_SUMADO = /^\s*(?:\(\s*)?(?:\+|más|mas)\s*(?:el\s+)?ITBMS(?:\s*\))?/
  * es el precio de un lugar que cotizó la herramienta en este turno) lleva «+ ITBMS» solo si la herramienta dice que al envío se le suma: si
  * no lo lleva y el modelo se lo puso, se quita; si lo lleva y el modelo no lo puso, se pone (revisión M2). Las otras cifras del envío (lo
  * abonado, el mínimo, el total) no se tocan.
+ *
+ * Una tienda que no cobra ITBMS (`cobra` en falso, Baby Caleb): el «+ ITBMS» que el modelo le pone a un precio es un invento y se quita
+ * (auditoría del 2026-12-19); solo se queda en un envío que, según la herramienta, lo lleva.
  */
-export function asegurarItbms(textoOriginal: string, preciosProducto: ReadonlySet<number>, envio?: RespaldoDeEnvio): string {
+export function asegurarItbms(textoOriginal: string, preciosProducto: ReadonlySet<number>, envio?: RespaldoDeEnvio, cobra = true): string {
   const texto = textoOriginal.normalize("NFC");
   const conLugares = Array.isArray(envio?.lugares) && envio.lugares.length > 0;
   const partes = conLugares ? partirEnClausulas(texto) : null;
@@ -312,6 +320,12 @@ export function asegurarItbms(textoOriginal: string, preciosProducto: ReadonlySe
       } else if (lugares.every((l) => l.llevaItbms) && !lleva) {
         salida = `${salida.slice(0, m.fin)} + ITBMS${salida.slice(m.fin)}`;
       }
+      continue;
+    }
+    if (!cobra) {
+      const sumado = ITBMS_SUMADO.exec(salida.slice(m.fin, m.fin + 24));
+      const deUnEnvioQueLoLleva = (envio?.lugares ?? []).some((l) => l.llevaItbms && [l.normal, l.final, ...l.cargos.map((c) => c.monto)].some((x) => casi(x, m.valor)));
+      if (sumado && !deUnEnvioQueLoLleva) salida = `${salida.slice(0, m.fin)}${salida.slice(m.fin + sumado[0].length)}`;
       continue;
     }
     if (cercano(preciosProducto, m.valor) && !lleva) salida = `${salida.slice(0, m.fin)} + ITBMS${salida.slice(m.fin)}`;
@@ -1329,7 +1343,7 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
     return { limpio, graves };
   }
 
-  limpio = asegurarItbms(limpio, ctx.preciosProducto, ctx.envio);
+  limpio = asegurarItbms(limpio, ctx.preciosProducto, ctx.envio, ctx.cobraItbms ?? true);
 
   const secreto = secretoRepetido(limpio, ctx);
   if (secreto) graves.push({ tipo: "secreto", detalle: "un dato que el cliente dio en confianza" });
@@ -1865,14 +1879,15 @@ function tallasQueNoSonDeSuPeso(
   const conRango = pares
     .map((x) => ({ ...x, rango: rangoDePeso(x.t.presentacion), claves: clavesDeLaOpcion(x.t.opcion) }))
     .filter((x): x is typeof x & { rango: RangoDePeso } => x.rango !== null);
-  const cubre = (x: { rango: RangoDePeso }) => tp.pesos.some((lb) => cabeEnElRango(lb, x.rango));
+  const pesos = tp.pesos.map(comoPeso);
+  const cubre = (x: { rango: RangoDePeso }) => pesos.some((p) => cabeEnElRango(p, x.rango));
   const noCubren = conRango.filter(
     (x) => !cubre(x) && (tramos.length > 0 || !conRango.some((y) => cubre(y) && y.claves.some((c) => x.claves.includes(c)))),
   );
   if (noCubren.length === 0) return [];
-  const peso = tp.pesos.map((lb) => pesoLegible({ lb, kg: lb * KG_POR_LB, unidad: "lb" })).join(" y ");
+  const peso = pesos.map(pesoLegible).join(" y ");
   const productos = [...new Set(conRango.map((x) => x.p))];
-  const sirven = tp.pesos.flatMap((lb) => tallasParaElPeso(lb, { productos, kits: [], cuentas: [] }));
+  const sirven = pesos.flatMap((p) => tallasParaElPeso(p, { productos, kits: [], cuentas: [] }));
   const lista = sirven.slice(0, MAX_HECHOS).map((s) => `la talla ${s.talla.opcion} de ${s.producto.nombre} (${rangoLegible(s.rango)})`);
   const pidio = (x: { claves: readonly string[] }) => x.claves.some((c) => tp.delCliente.includes(c));
   const salida: Problema[] = [];
@@ -1887,8 +1902,7 @@ function tallasQueNoSonDeSuPeso(
   const pedidas = noCubren.filter((x) => pidio(x) && !x.claves.some((c) => tp.yaAvisadas?.includes(c)));
   if (pedidas.length > 0) {
     const x = pedidas[0];
-    const lb = tp.pesos[0];
-    const como = lb > x.rango.max ? "pequeña" : "grande";
+    const como = ladoDelRango(pesos[0], x.rango) === "encima" ? "pequeña" : "grande";
     const cual = lista.length ? ` Por su peso le sirve ${lista.join(" o ")}.` : "";
     salida.push({
       tipo: "talla_pedida_de_otro_peso",

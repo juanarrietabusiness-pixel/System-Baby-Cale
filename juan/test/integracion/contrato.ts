@@ -33,6 +33,8 @@ export function seccionContrato(e: Escena) {
       expect(cfg.seguimiento).toEqual({ primero_horas: 5, segundo_dias: 5, solo_horario_laboral: true, maximo: 2 });
       expect(cfg.presupuesto_ia_mensual_usd).toBe(30);
       expect(cfg.pausa_por_defecto_minutos).toBe(120);
+      // Cuánto calla al atender y al pasarla (2026-12-19): de fábrica, los mismos 120 minutos de siempre.
+      expect([cfg.pausa_al_atender, cfg.pausa_al_pasar]).toEqual([{ modo: "minutos", minutos: 120 }, { modo: "minutos", minutos: 120 }]);
       expect(cfg.palabras_prohibidas).toEqual(["remate", "corre", "¡¡", "!!"]);
       expect(cfg.nombre_asistente).toBe("Caleb"); // el dueño de Baby Caleb, 2026-12-02
       expect(cfg.enlace_pago_yappy).toBe(""); // vacío de fábrica: lo pone Gerencia en producción (cobra una vendedora mientras tanto)

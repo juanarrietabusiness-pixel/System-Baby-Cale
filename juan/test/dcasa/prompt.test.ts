@@ -555,10 +555,10 @@ describe("la ubicación de entrega y las indicaciones para el motorizado (el due
   it("el primer mensaje de un anuncio: corto, del producto del anuncio y UNA pregunta (el peso del bebé o cuántas cajas), sin listas", () => {
     expect(como).toMatch(/Primer mensaje de un anuncio \(casi siempre una plantilla: «Hola\. Estoy interesado en…», «Quiero más información»/);
     expect(como).toMatch(/haz UNA sola pregunta para orientarlo: si son pañales, el peso del bebé \(si te dice la edad, dile con calidez que con el peso le recomiendas la talla\); si son toallitas, cuántas cajas busca\. Nada de listas largas ni de mandarle todo el catálogo/);
-    // 2026-12-15: el precio va por talla (el «desde» del producto no es el de todas): se da el de la talla que se recomienda.
-    expect(bloque("ejemplos_de_tono")).toContain(
-      "[nombre] viene en tallas [las tallas que da la herramienta], cada una con su precio. ¿Cuánto pesa su bebé? Así le recomiendo la talla y le doy el precio de esa talla.",
-    );
+    // 2026-12-19 (auditoría, pedido del dueño): sin el ejemplo «cada una con su precio. ¿Cuánto pesa?»: el modelo lo copiaba tal cual
+    // y no ofrecía la promo ni el combo. Queda la regla de arriba; el precio de cada talla y su combo los pone el sistema desde Odoo.
+    expect(bloque("ejemplos_de_tono")).not.toContain("cada una con su precio");
+    expect(prompt).not.toContain("¿Cuánto pesa su bebé? Así le recomiendo la talla");
   });
 
   it("«¿sabe cuál es mi ubicación?» lo resuelve con cotizar_envio y su zona, sin pasar la conversación (2026-12-02)", () => {

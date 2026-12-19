@@ -4174,6 +4174,29 @@
    ]
   },
   {
+   "id": "juan-pausa-del-asistente",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Cuánto calla el asistente cuando una persona contesta",
+   "logras": "Decides cuánto se queda callado el asistente cuando alguien del equipo le escribe a una clienta (desde el teléfono, el panel o Telegram) o toma la conversación: unos minutos u horas, el resto del día o hasta que se la devuelvan. Aparte, decides lo mismo para cuando el asistente pasa la conversación a una vendedora. Si alguien del equipo escribió ese día, el asistente espera un minuto antes de contestar, por si esa persona ya está respondiendo.",
+   "nota": "En Ajustes de Juan, «Cuando una persona escribe, el asistente calla» y «Cuando el asistente pasa la conversación, calla». De fábrica, los dos quedan como antes: 120 minutos. Lo que escribas desde el panel, Telegram o el MCP sale igual aunque el asistente esté callado. Solo Gerencia y los administradores lo cambian; también se lo puedes pedir a Brian.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
+   },
+   "brian": "¿Cuánto calla Caleb cuando Yuli contesta?",
+   "palabras": [
+    "pausa",
+    "calla",
+    "callado",
+    "pelea",
+    "toma",
+    "devolver",
+    "resto del dia",
+    "minutos",
+    "horas"
+   ]
+  },
+  {
    "id": "juan-noche",
    "categoria": "tienda",
    "grupo": "Conversaciones",

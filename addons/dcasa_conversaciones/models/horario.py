@@ -137,6 +137,14 @@ def texto_hora_amable(hora):
     return f'{h12}:{hora.minute:02d} {sufijo}'
 
 
+def medianoche_siguiente(utc, zona=ZONA_PANAMA):
+    """La próxima medianoche (las 00:00 de mañana, hora local) en UTC ingenuo: hasta cuándo vale «el resto del día»
+    (la pausa del asistente cuando una persona atiende, 2026-12-19)."""
+    local = utc.replace(tzinfo=UTC).astimezone(cargar_zona(zona))
+    manana = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return manana.astimezone(UTC).replace(tzinfo=None)
+
+
 def a_iso(utc):
     """UTC ingenuo → «2026-10-09T14:03:00Z» (el formato del contrato). ``None`` → ``None``."""
     return utc.replace(microsecond=0).isoformat() + 'Z' if utc else None

@@ -2841,3 +2841,22 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Propuesto, sin aplicar (espera el «sí» del dueño):** detector de silencio a cualquier hora dentro del horario en que
   escriben las clientas (reconectar una vez sin QR y, si sigue, avisar); alargar el horario del aviso; y mostrar por
   Brian/MCP los últimos cortes, reconexiones y atrasados sin contestar.
+
+## Lo que enseñó la auditoría de Caleb del 2026-12-19 (parte A, código)
+
+- **Una lista de «solo lectura» que se queda atrás apaga protecciones en silencio.** `kits_vigentes` es de lectura en
+  Odoo pero faltaba en `HERRAMIENTAS_DE_LECTURA`: un turno que miraba los kits no se rehacía cuando la clienta seguía
+  escribiendo (dos respuestas seguidas). Al sumar una herramienta de lectura en Odoo, sumarla también ahí (lo vigila
+  `test/dcasa/rendimiento.test.ts`).
+- **Lo último que se espera antes de enviar es la pregunta a Odoo (`puedeEnviar`).** La revisión de «llegó otro mensaje»
+  va después de esa espera, no antes (conversaciones 489 y 494).
+- **Una promesa del modelo no avisa a nadie.** «Una vendedora le escribirá aquí» salió sin `pasar_a_vendedora` (493). El
+  Worker ahora la pasa de verdad cuando esa respuesta sale (`prometeQueLeEscriben`, `juan/src/dcasa/textos.ts`); una
+  oferta o una condición no cuentan.
+- **Una cifra en dos lugares se contradice.** El precio de los combos vivía en el conocimiento y en Odoo; ahora Odoo
+  manda `combo_sugerido` por talla y el Worker lo pone junto al precio de la caja. El conocimiento solo dice cuándo
+  ofrecerlo.
+- **En pruebas de Odoo, las existencias ya leídas quedan en la memoria de la transacción:** después de mover existencias
+  en una prueba, `self.env.invalidate_all()` antes de volver a leer (si no, el combo sigue «disponible»).
+- **Dos productos de prueba con las mismas palabras distintivas («Nube», «Prueba») son ambiguos para `productoNombrado`:**
+  en pruebas del Worker, nombres que se distingan como en el catálogo real.

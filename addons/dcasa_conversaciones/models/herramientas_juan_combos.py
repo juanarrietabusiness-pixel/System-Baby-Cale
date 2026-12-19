@@ -11,6 +11,10 @@ las opciones que escoge la clienta (``product.combo.item``: las tallas del paña
   dcasa_catalogo, la misma función que la ficha de la tienda).
 * ``ver_producto`` de una parte (el pañal o las toallitas) trae ``combos``: los combos publicados, a la venta y no
   agotados que la llevan, para que Caleb los ofrezca.
+* Cada talla de un producto que es la PRIMERA parte de un combo (la principal: el pañal en «Combo … + Wipes», las
+  toallitas en la «Promo Wipes») trae ``combo_sugerido``: ese combo con su precio con esa talla, de Odoo (auditoría del
+  2026-12-19, pedido del dueño: «precios con un solo dueño»). Un producto de una sola presentación, en su ficha. El
+  Worker lo dice junto al precio de la caja (``juan/src/dcasa/combo-sugerido.ts``); el conocimiento ya no trae cifras.
 * ``cotizar`` acepta el combo con la talla escogida en «opcion» (``_j_combo_para_cotizar``): sin la talla, o con una
   agotada, no se arma nada y se le dice por qué. La cotización lleva la línea del combo y una línea por parte, como la
   arma Odoo (``sale.order._dcasa_agregar_producto`` de dcasa_catalogo, el mismo total que la web).
@@ -146,6 +150,11 @@ class BrianHerramientasJuanCombos(models.AbstractModel):
         ficha = super()._j_ficha_corta(plantilla, base)
         if plantilla.type == 'combo':
             ficha.update(es_combo=True, partes=self._j_partes_para_caleb(plantilla), nota_combo=NOTA_COMBO)
+        elif plantilla.product_variant_count == 1:
+            # Una sola presentación (las toallitas): su combo va en la ficha (con tallas, en cada talla).
+            sugerido = self._j_combo_sugerido(plantilla.product_variant_id, self._j_combos_por_variante())
+            if sugerido:
+                ficha['combo_sugerido'] = sugerido
         return ficha
 
     @api.model
@@ -188,6 +197,55 @@ class BrianHerramientasJuanCombos(models.AbstractModel):
             if len(salida) >= MAX_COMBOS_DE_LA_PARTE:
                 break
         return salida
+
+    # ------------------------------------------------------------------
+    # El combo de cada talla (combo_sugerido)
+    # ------------------------------------------------------------------
+
+    @api.model
+    def _j_combos_por_variante(self):
+        """``{variante.id: (combo, recargo)}``: el combo publicado y a la venta cuya PRIMERA parte (la de menor
+        secuencia) trae esa variante y que, con ella, no está agotado. Si dos combos la traen primero, el de nombre
+        menor (siempre el mismo)."""
+        combos = self.env['product.template'].sudo().search(
+            Domain.AND([self._j_dominio_publicado(), [('type', '=', 'combo')]]))
+        mapa = {}
+        for combo in combos.sorted(lambda c: (c.name or '', c.id)):
+            partes = combo._dcasa_partes_del_combo()
+            if not partes:
+                continue
+            for opcion in partes[0]['opciones']:
+                variante = opcion['variante']
+                if variante.id in mapa or opcion['disponibilidad'] == AGOTADO:
+                    continue
+                if combo._dcasa_disponibilidad_combo(variante) == AGOTADO:
+                    continue
+                mapa[variante.id] = (combo, opcion['extra'])
+        return mapa
+
+    @api.model
+    def _j_combo_sugerido(self, variante, mapa):
+        """``{'nombre', 'codigo', 'precio', 'precio_texto'}`` del combo de esa variante (ver ``_j_combos_por_variante``)
+        con el precio del combo con ella, o ``None``."""
+        par = mapa.get(variante.id)
+        if not par:
+            return None
+        combo, recargo = par
+        precio, _normal, _campana = self._j_precio(combo)
+        con_opcion = round(precio + recargo, 2)
+        return {'nombre': combo._dcasa_nombre_cliente(), 'codigo': combo.dcasa_codigo_publico or '',
+                'precio': con_opcion, 'precio_texto': P.precio_texto(con_opcion, self._j_mas_itbms(combo))}
+
+    @api.model
+    def _j_extra_de_variantes(self, variantes):
+        extra = super()._j_extra_de_variantes(variantes)
+        if not variantes or variantes[0].product_tmpl_id.type == 'combo':
+            return extra
+        mapa = self._j_combos_por_variante()
+        for variante in variantes:
+            if sugerido := self._j_combo_sugerido(variante, mapa):
+                extra.setdefault(variante.id, {})['combo_sugerido'] = sugerido
+        return extra
 
     # ------------------------------------------------------------------
     # Cotizar un combo con la talla escogida

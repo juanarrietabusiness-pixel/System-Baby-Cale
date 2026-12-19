@@ -334,6 +334,15 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
   mensaje (`juan/src/motor/conversacion.ts`). Antes de 10 s (la respuesta automática de WhatsApp Business) o sin un mensaje
   reciente del cliente (la tienda escribiendo para empezar) se guardan en la historia con `toma:false`: el asistente los ve
   y sigue atendiendo. Lo que escribe una vendedora desde el panel de Odoo toma siempre.
+  **Desde el 2026-12-19 (auditoría pedida por el dueño, «Caleb pelea con Yuli»):** la ventana del teléfono es de 24 h
+  (`TOMA_HASTA_MS`), no 30 min. Cuánto calla el asistente lo decide Ajustes de Juan, en dos casos aparte: cuando una persona
+  escribe o toma la conversación (`pausa_al_atender`) y cuando el asistente mismo la pasa (`pausa_al_pasar`), cada uno
+  `{modo: "minutos"|"resto_del_dia"|"hasta_devolver", minutos}` en `/config` (de fábrica, 120 minutos los dos, como antes;
+  `finDePausa` en `juan/src/config.ts`). Por Brian/MCP: `ver_pausa_del_asistente` y `cambiar_pausa_del_asistente`
+  (Gerencia y administradores). **Espera de cortesía:** si alguien del equipo escribió ese mismo día y no se la devolvió
+  al asistente, la ráfaga espera `ESPERA_DE_CORTESIA_MS` (60 s) antes de contestar, una sola vez por mensaje del equipo; si
+  la persona contesta en ese minuto, el asistente calla. Lo que se manda desde el panel, Telegram o el MCP sale aunque el
+  asistente esté callado.
   La ubicación que comparte la clienta (2026-11-25, `docs/UBICACION.md`) llega con `tipo:"texto"`, un texto **sin coordenadas**
   y el punto aparte en `ubicacion?:{lat,lon,nombre?,direccion?}`; la cola de pendientes del puente la cambia por
   `ubicacion_omitida:true` (ahí nunca se guarda un punto). La que comparte la tienda desde el teléfono no viaja.

@@ -122,7 +122,7 @@ class DcasaConversacionNoche(models.Model):
             # También la que sigue «con una persona» con la pausa ya vencida (el mantenimiento de cada 5 minutos todavía
             # no la devolvió al bot): si no, el reparto se la daría a alguien y enseguida volvería al asistente.
             if conv.estado == 'bot' or (conv.pausada_hasta and conv.pausada_hasta <= ahora):
-                conv._poner_en_humano()
+                conv._poner_en_humano(cuando='pasar')
                 # El Worker pregunta el estado antes de contestar; el aviso se manda en el mantenimiento.
                 conv.estado_pendiente_de_avisar = True
                 conv._aviso(self.env._('Abrió la tienda y este cliente espera a una persona desde la noche: vuelve al '

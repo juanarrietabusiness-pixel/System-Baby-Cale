@@ -563,13 +563,14 @@ class DcasaConversacion(models.Model):
             self._programar_seguimiento()
 
     def _valores_de_pausa(self, ajustes, ahora, cambia_a_humano):
-        """Estado y pausa cuando una vendedora escribe: toma la conversación o renueva la pausa."""
-        minutos = ajustes.pausa_por_defecto_minutos
+        """Estado y pausa cuando una vendedora escribe: toma la conversación o renueva la pausa (Ajustes de Juan ›
+        «Cuando una persona escribe, el asistente calla»)."""
+        hasta = ajustes.fin_de_pausa('atender', ahora)
         if cambia_a_humano:
-            return {'estado': 'humano', 'pausada_hasta': ahora + timedelta(minutes=minutos) if minutos else False}
+            return {'estado': 'humano', 'pausada_hasta': hasta}
         if not self.pausada_hasta:
             return {}   # «hasta que la devuelvan»: se queda así
-        return {'pausada_hasta': max(self.pausada_hasta, ahora + timedelta(minutes=minutos)) if minutos else False}
+        return {'pausada_hasta': max(self.pausada_hasta, hasta) if hasta else False}
 
     def _marcar_no_contactar(self, motivo):
         self.ensure_one()
@@ -977,12 +978,17 @@ class DcasaConversacion(models.Model):
     # Botones de la bandeja
     # ------------------------------------------------------------------
 
-    def _poner_en_humano(self, usuario=None, minutos=None):
+    def _poner_en_humano(self, usuario=None, minutos=None, cuando='atender'):
+        """El asistente calla: por ``minutos`` (0 = hasta que la devuelvan) o lo que digan los ajustes para ``cuando``
+        (``'atender'``: una persona la toma; ``'pasar'``: el asistente la pasó; ver ``fin_de_pausa``)."""
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
-        minutos = ajustes.pausa_por_defecto_minutos if minutos is None else minutos
         ahora = fields.Datetime.now()
+        if minutos is None:
+            hasta = ajustes.fin_de_pausa(cuando, ahora)
+        else:
+            hasta = ahora + timedelta(minutes=minutos) if minutos else False
         for conv in self.sudo():
-            valores = {'estado': 'humano', 'pausada_hasta': ahora + timedelta(minutes=minutos) if minutos else False,
+            valores = {'estado': 'humano', 'pausada_hasta': hasta,
                        'seguimiento_proximo': False, 'nota_para_el_bot': False}
             if usuario:
                 # Una persona la toma: es suya (el reparto ya no la mueve, y lo de la noche ya no se avisa).
@@ -1437,7 +1443,7 @@ class DcasaConversacion(models.Model):
         dentro = H.dentro_de_horario(ahora, horario)
         de_noche = not dentro and ajustes.reparto_nadie_de_noche
         urgente = urgencia == 'alta'
-        self._poner_en_humano()
+        self._poner_en_humano(cuando='pasar')
         # Espera a una persona hasta que alguien del equipo le escriba (aunque la pausa venza): sin «¿sigues
         # interesado?».
         self.sudo().write({'traspaso_sin_atender_desde': ahora})

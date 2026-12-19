@@ -32,12 +32,25 @@ class BrianHerramientasJuanTallas(models.AbstractModel):
     @api.model
     def _j_tallas_de_hoy(self):
         """``[{'nombre', 'codigo', 'variantes': [...]}]`` de los productos publicados con tallas (también los combos
-        con tallas que escoger), cada talla con lo suyo, como la ficha de ``buscar_productos``."""
+        con tallas que escoger), cada talla con lo suyo, como la ficha de ``buscar_productos``. También los de una sola
+        presentación que son la parte principal de un combo (las toallitas de la «Promo Wipes»), con su precio y su
+        ``combo_sugerido`` (2026-12-19): así el Worker sabe el combo aunque el modelo no consulte nada."""
         filas = []
+        sugeridos = None
         for plantilla in self._j_plantillas_publicadas():
             if len(filas) >= MAX_PRODUCTOS_CON_TALLAS:
                 break
             if not self._j_con_variantes(plantilla):
+                if plantilla.type == 'combo' or plantilla.product_variant_count != 1:
+                    continue
+                if sugeridos is None:
+                    sugeridos = self._j_combos_por_variante()
+                if plantilla.product_variant_id.id not in sugeridos:
+                    continue
+                ficha = self._j_ficha_corta(plantilla, self._j_base_url())
+                filas.append({clave: ficha[clave] for clave in ('nombre', 'codigo', 'precio', 'precio_texto',
+                                                                'mas_itbms', 'disponibilidad', 'presentacion',
+                                                                'combo_sugerido') if clave in ficha})
                 continue
             ficha = self._j_ficha_corta(plantilla, self._j_base_url())
             if not ficha.get('variantes'):
@@ -57,7 +70,7 @@ class BrianHerramientasJuanTallas(models.AbstractModel):
     )
     def _juan_tallas_de_hoy(self):
         productos = self._j_tallas_de_hoy()
-        agotadas = [f'{p["nombre"]} talla {v["opcion"]}' for p in productos for v in p['variantes']
+        agotadas = [f'{p["nombre"]} talla {v["opcion"]}' for p in productos for v in p.get('variantes', [])
                     if v.get('disponibilidad') == AGOTADO]
         return {'productos': productos, 'agotadas': agotadas, 'nota': COMO_USARLAS}
 

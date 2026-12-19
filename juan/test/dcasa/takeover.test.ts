@@ -8,6 +8,7 @@
  * y la cuarta, que no es una puerta sino un candado: Odoo dice «humano» al re-chequear justo antes de enviar.
  */
 import { describe, expect, it } from "vitest";
+import { ESPERA_DE_CORTESIA_MS } from "../../src/motor/conversacion";
 import { crearMundo } from "../helpers/mundo";
 
 const DOS_HORAS = 120 * 60_000;
@@ -97,6 +98,9 @@ describe("la vendedora escribe desde su teléfono (propio:true)", () => {
     expect(m.canal.textos.at(-1)).not.toContain("Aquí sigo");
     await m.pasar(2 * 60_000);
     await m.conversar("¿hola?");
+    // Ella escribió hoy: el asistente le da un minuto por si contesta ella (`ESPERA_DE_CORTESIA_MS`) y luego contesta.
+    expect(m.canal.textos.at(-1)).not.toContain("Aquí sigo");
+    await m.pasar(ESPERA_DE_CORTESIA_MS);
     expect(m.canal.textos.at(-1)).toContain("Aquí sigo");
   });
 
@@ -107,6 +111,7 @@ describe("la vendedora escribe desde su teléfono (propio:true)", () => {
     await m.escribir("Te atiendo yo.", { propio: true });
     await m.pasar(11 * 60_000);
     await m.conversar("sigo aquí");
+    await m.pasar(ESPERA_DE_CORTESIA_MS);
     expect(m.canal.textos.at(-1)).toBe("Ya estoy de vuelta.");
   });
 });

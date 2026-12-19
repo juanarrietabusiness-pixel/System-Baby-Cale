@@ -599,6 +599,20 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
     La cotización a mano de una vendedora no se bloquea (decide ella). Detalle en `docs/JUAN.md` y
     `docs/CONTEXTO_AGENTICO.md`.
 
+- **2026-12-19: parte A de la auditoría de Caleb (código), aprobada por el dueño. Probada, en la rama de trabajo, SIN
+  producción (espera su «sí»).**
+  - Pausas: «cuando una persona escribe, el asistente calla» y «cuando el asistente pasa la conversación, calla»
+    (minutos u horas, el resto del día o hasta que lo devuelvan), en Ajustes de Juan y por Brian/MCP; el teléfono cuenta
+    24 h; espera de cortesía de 60 s si alguien del equipo escribió ese día.
+  - Se quitó del prompt el ejemplo del saludo («cada una con su precio… ¿cuánto pesa su bebé?»).
+  - Tallas en libras y kilos, y el peso se compara en la unidad que dio la clienta (`peso.ts`).
+  - El combo de la talla junto al precio de la caja, y la promo de las toallitas, con el precio de Odoo
+    (`combo_sugerido`, `juan/src/dcasa/combo-sugerido.ts`). Cuando esté en producción, la otra sesión quita esas cifras
+    de las entradas 11, 33, 53 y 61 del conocimiento.
+  - Arreglos chicos: se quita el «+ ITBMS» inventado (BC no lo cobra); si Caleb promete que una vendedora le escribe, la
+    conversación pasa de verdad (y «el equipo se lo confirma» queda anotado para el equipo); dos huecos de la doble
+    respuesta cerrados (`kits_vigentes` cuenta como lectura; los mensajes nuevos se miran después de preguntarle a Odoo).
+
 ## Pendiente (preguntas abiertas y trabajo por hacer)
 
 ### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-09; mandan sobre lo de abajo)

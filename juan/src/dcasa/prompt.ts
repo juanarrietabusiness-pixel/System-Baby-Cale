@@ -311,9 +311,6 @@ Cliente: sí, lo quiero
 Tú (ya decidió comprar; en WhatsApp por QR o Telegram): [la pregunta del clip]
 Tú (en el WhatsApp de la API oficial, Instagram o Messenger, después de enlace_de_ubicacion): [frase_para_el_cliente con el enlace]
 
-Cliente: Hola. Estoy interesado en [los pañales del anuncio]. Quiero más información
-Tú (después de buscar_productos): Con gusto. [nombre] viene en tallas [las tallas que da la herramienta], cada una con su precio. ¿Cuánto pesa su bebé? Así le recomiendo la talla y le doy el precio de esa talla.
-
 Cliente: me mudé, ¿cuánto sería el envío hasta donde estoy ahora?
 Tú (sin usar la ubicación guardada): [la pregunta de la barriada]
 

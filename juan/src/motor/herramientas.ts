@@ -354,6 +354,9 @@ export const HERRAMIENTAS_DE_LECTURA: ReadonlySet<string> = new Set([
   "horario_y_tienda",
   "buscar_conocimiento",
   "tallas_de_hoy",
+  // Solo lee (nivel «lectura» en Odoo). Faltaba aquí: un turno que miraba los kits no se rehacía si la clienta seguía escribiendo
+  // (dos respuestas seguidas, 2026-12-19).
+  "kits_vigentes",
 ]);
 
 export interface CacheDeHerramientas {

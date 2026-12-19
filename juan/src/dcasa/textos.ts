@@ -2,6 +2,7 @@
 // siempre, breve y sin emojis (son avisos fijos). Si Odoo manda su propio texto (p. ej. el de `pasar_a_vendedora`), ese gana.
 
 import type { Horario } from "../config";
+import { oraciones } from "./texto";
 
 export const TEXTO_TOPE_DIARIO =
   "Gracias por escribirnos tanto. Por hoy ya le acompañé un buen rato; mañana seguimos con gusto. " +
@@ -60,4 +61,31 @@ export function sinRepetirElAvisoDeVendedora(texto: string, recientes: readonly 
 /** El texto sin el aviso de «ya avisé a una vendedora» (cuando NO se avisó: `pasar_a_vendedora` no se hizo en ese turno). */
 export function sinElAvisoDeVendedora(texto: string): string {
   return texto.replace(AVISO_DE_VENDEDORA, "").replace(/[ \t]{2,}/g, " ").trim();
+}
+
+// ── Lo que el modelo promete de una persona (auditoría del 2026-12-19, conversación 493) ──────────────────────────────────────────────
+// «Una vendedora le escribirá aquí con los detalles» sin haber llamado `pasar_a_vendedora`: nadie se enteraba y la clienta esperaba en vano.
+// Solo la promesa dicha como hecho (le escribe, le escribirá, le va a escribir); una oferta («¿quiere que una vendedora le escriba?») o
+// una condición («si prefiere, le atiende una vendedora») no.
+
+const QUIEN = String.raw`(?:una|la|nuestra|un|el|nuestro)\s+(?:vendedora|vendedor|asesora|asesor|persona|agente|ejecutiva|ejecutivo|companera|companero)(?:\s+del\s+equipo)?|alguien\s+del\s+equipo|el\s+equipo|nuestro\s+equipo`;
+const OBJETO = String.raw`(?:se\s+(?:lo|la|los|las)\s+|le\s+|te\s+|lo\s+|la\s+)`;
+const ESCRIBE = String.raw`(?:escribira|escribe|va\s+a\s+escribir|contactara|contacta|va\s+a\s+contactar|atendera|atiende|va\s+a\s+atender|llamara|llama|va\s+a\s+llamar|comunicara|va\s+a\s+comunicar)`;
+const CONFIRMA = String.raw`(?:confirmara|confirma|confirme|va\s+a\s+confirmar|avisara|avisa)`;
+const QUE_ESCRIBE = new RegExp(String.raw`\b(?:(?:${QUIEN})\s+(?:${OBJETO})?(?:${ESCRIBE})|(?:le|te)\s+(?:${ESCRIBE})\s+(?:${QUIEN}))\b`);
+const QUE_CONFIRMA = new RegExp(String.raw`\b(?:(?:${QUIEN})\s+(?:${OBJETO})?(?:${CONFIRMA})|${OBJETO}(?:${CONFIRMA})\s+(?:${QUIEN}))\b`);
+
+const promesas = (texto: string) =>
+  oraciones(texto)
+    .filter((o) => !o.includes("?") && !/(?:^|[\s,¡¿])si\s/i.test(o))
+    .map((o) => o.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " "));
+
+/** El texto promete que una persona del equipo le escribe, la atiende o la llama (hace falta pasarla de verdad). */
+export function prometeQueLeEscriben(texto: string): boolean {
+  return promesas(texto).some((o) => QUE_ESCRIBE.test(o));
+}
+
+/** El texto promete que el equipo (o una vendedora) le confirma algo: el equipo tiene que saberlo para cumplirlo. */
+export function prometeQueLeConfirman(texto: string): boolean {
+  return promesas(texto).some((o) => QUE_CONFIRMA.test(o));
 }

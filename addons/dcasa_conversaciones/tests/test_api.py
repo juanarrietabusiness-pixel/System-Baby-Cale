@@ -411,6 +411,7 @@ class TestEstadoYConfig(ApiCase):
             'presupuesto_ia_mensual_usd', 'proveedor_ia', 'proveedor_respaldo_ia', 'modelo_rapido',
             'modelo_inteligente', 'modelos_por_defecto', 'precios', 'precios_ia', 'lecciones', 'mensaje_bienvenida',
             'texto_privacidad_corto', 'palabras_prohibidas', 'pausa_por_defecto_minutos', 'guardar_foto_perfil',
+            'pausa_al_atender', 'pausa_al_pasar',   # cuánto calla el asistente al atender / al pasarla (2026-12-19)
             'telegram_chats', 'telegram_abierto', 'comentarios',
             'cobra_itbms',    # Baby Caleb (2026-11-24): si el negocio cobra ITBMS (interruptor DCASA_COBRA_ITBMS)
             'enlace_pago_yappy',   # Baby Caleb (2026-12-02): el enlace de cobro de Yappy (vacío: cobra una vendedora)

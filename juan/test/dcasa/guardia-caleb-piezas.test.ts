@@ -176,11 +176,13 @@ describe("el peso del bebé (dcasa/peso.ts)", () => {
   });
 
   it("el rango de peso de la ficha: libras primero, kilos convertidos, «+» y «hasta»", () => {
-    expect(rangoDePeso("caja de 150 (6–13 lbs / 3–6 kg)")).toEqual({ min: 6, max: 13 });
-    expect(rangoDePeso("(7.5 - 13 lb) (3.5 - 6 kg) 150 pañales")).toEqual({ min: 7.5, max: 13 });
-    expect(rangoDePeso("caja de 112 (+55 lbs)")).toEqual({ min: 55, max: Number.POSITIVE_INFINITY });
-    expect(rangoDePeso("hasta 25 lbs")).toEqual({ min: 0, max: 25 });
+    // Con los kilos de la ficha al lado (2026-12-19): un peso en kilos se compara en kilos.
+    expect(rangoDePeso("caja de 150 (6–13 lbs / 3–6 kg)")).toEqual({ min: 6, max: 13, kg: { min: 3, max: 6 } });
+    expect(rangoDePeso("(7.5 - 13 lb) (3.5 - 6 kg) 150 pañales")).toEqual({ min: 7.5, max: 13, kg: { min: 3.5, max: 6 } });
+    expect(rangoDePeso("caja de 112 (+55 lbs)")).toEqual({ min: 55, max: Number.POSITIVE_INFINITY, kg: { min: 24.95, max: Number.POSITIVE_INFINITY } });
+    expect(rangoDePeso("hasta 25 lbs")).toEqual({ min: 0, max: 25, kg: { min: 0, max: 11.34 } });
     expect(rangoDePeso("12 kg - 17kg")!.min).toBeCloseTo(26.46, 1);
+    expect(rangoDePeso("12 kg - 17kg")!.kg).toEqual({ min: 12, max: 17 });
     expect(rangoDePeso("caja de 150")).toBeNull();
   });
 
@@ -189,10 +191,10 @@ describe("el peso del bebé (dcasa/peso.ts)", () => {
     expect(tallasParaElPeso(30, CATALOGO)).toEqual([]); // la XL está agotada
     const nota = notaDelPeso([{ lb: 16, kg: 7.26, unidad: "lb" }], CATALOGO);
     expect(nota).toContain("Peso del bebé que dio la clienta: 16 lb (7.3 kg).");
-    expect(nota).toContain("Pañales Nube de Prueba talla M (12–22 lb)");
+    expect(nota).toContain("Pañales Nube de Prueba talla M (12–22 lb / 5.5–10 kg)");
     expect(nota).toMatch(/Recomienda la talla SOLO por ese peso/);
     // Una sola talla (conversación 429): solo las de su peso, y si pidió otra, se le dice una vez.
-    expect(nota).toContain("le sirven SOLO: Pañales Nube de Prueba talla M (12–22 lb); ninguna otra talla.");
+    expect(nota).toContain("le sirven SOLO: Pañales Nube de Prueba talla M (12–22 lb / 5.5–10 kg); ninguna otra talla.");
     expect(nota).toMatch(/Si la clienta pidió otra talla, dile una vez, con cariño, que por su peso le quedaría pequeña o grande y cuál le sirve; si la quiere igual, se respeta\./);
     expect(notaDelPeso([{ lb: 16, kg: 7.26, unidad: "lb" }], undefined)).toMatch(/consulta el producto y escoge la que cubra ese peso/);
   });
@@ -330,15 +332,15 @@ describe("la guardia con el catálogo (dcasa/salvaguardas.ts)", () => {
     const g = analizar(listo, ctx()).graves;
     expect(g.map((x) => x.tipo)).toContain("talla_pedida_de_otro_peso");
     expect(g.find((x) => x.tipo === "talla_pedida_de_otro_peso")!.hecho).toBe(
-      "Con 76.6 lb (34.7 kg), la talla XL de Pañales Nube de Prueba (26–55 lb) le quedaría pequeña. Por su peso le sirve la talla XXL de Pañales Nube de Prueba (más de 55 lb). ¿Me confirma el peso de su bebé?",
+      "Con 76.6 lb (34.7 kg), la talla XL de Pañales Nube de Prueba (26–55 lb / 12–25 kg) le quedaría pequeña. Por su peso le sirve la talla XXL de Pañales Nube de Prueba (más de 55 lb / más de 25 kg). ¿Me confirma el peso de su bebé?",
     );
     expect(analizar(listo, ctx(["XL"])).graves).toEqual([]);
     // Lo que se le dijo queda anotado como aviso.
-    expect(tallasYaAvisadas(["Con 76.6 lb (34.7 kg), la talla XL de Pañales Nube de Prueba (26–55 lb) le quedaría pequeña.", "Gracias."])).toEqual(["XL"]);
+    expect(tallasYaAvisadas(["Con 76.6 lb (34.7 kg), la talla XL de Pañales Nube de Prueba (26–55 lb / 12–25 kg) le quedaría pequeña.", "Gracias."])).toEqual(["XL"]);
     expect(tallasYaAvisadas(["La talla XL viene en caja de 110."])).toEqual([]);
     // Reparada, la pregunta para escoger entre las dos ya no queda colgando.
     expect(repararConElCatalogo("Para su bebé le sirve la talla XL de Pañales Nube de Prueba o la XXL. ¿Cuál de estas dos le interesa?", ctx())).toBe(
-      "Con 76.6 lb (34.7 kg), la talla XL de Pañales Nube de Prueba (26–55 lb) le quedaría pequeña. Por su peso le sirve la talla XXL de Pañales Nube de Prueba (más de 55 lb). ¿Me confirma el peso de su bebé?",
+      "Con 76.6 lb (34.7 kg), la talla XL de Pañales Nube de Prueba (26–55 lb / 12–25 kg) le quedaría pequeña. Por su peso le sirve la talla XXL de Pañales Nube de Prueba (más de 55 lb / más de 25 kg). ¿Me confirma el peso de su bebé?",
     );
   });
 

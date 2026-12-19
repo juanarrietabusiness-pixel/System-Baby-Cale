@@ -151,7 +151,10 @@
                             </div>
                         </group>
                         <group string="Cuando una vendedora toma la conversación">
-                            <field name="pausa_por_defecto_minutos"/>
+                            <field name="pausa_al_atender_modo"/>
+                            <field name="pausa_por_defecto_minutos" invisible="pausa_al_atender_modo != 'minutos'"/>
+                            <field name="pausa_al_pasar_modo"/>
+                            <field name="pausa_al_pasar_minutos" invisible="pausa_al_pasar_modo != 'minutos'"/>
                             <field name="responsable_id" options="{'no_create': True}"/>
                             <field name="reparto_modo"/>
                             <field name="reparto_nadie_de_noche"/>

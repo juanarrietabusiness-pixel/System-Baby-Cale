@@ -130,7 +130,7 @@ describe("el catálogo de hoy", () => {
     // 28 lb: la L de Pants le serviría pero está agotada; la XL de cierre y la de Pants sí hay.
     const peso = notaDelPeso([{ lb: 28, kg: 12.7, unidad: "lb" }], deHoy());
     expect(peso).toContain("le sirven SOLO: Pañales Cierre de Prueba talla XL");
-    expect(peso).toContain("AGOTADAS hoy: Pañales Pants de Prueba talla L (19–31 lb)");
+    expect(peso).toContain("AGOTADAS hoy: Pañales Pants de Prueba talla L (19–31 lb / 9–14 kg)");
     // 8 lb: la RN está agotada y la S le sirve.
     expect(notaDelPeso([{ lb: 8, kg: 3.6, unidad: "lb" }], deHoy())).toContain("AGOTADAS hoy: Pañales Cierre de Prueba talla RN");
     // 24 lb: solo la L (agotada) le sirve: se le dice que se agotó.

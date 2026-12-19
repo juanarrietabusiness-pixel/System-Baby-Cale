@@ -13,6 +13,7 @@ dice si están puestos, nunca los muestra.
 import logging
 import os
 import re
+from datetime import timedelta
 from urllib.parse import urlsplit
 
 from odoo import api, fields, models
@@ -119,6 +120,15 @@ CANALES_PRENDIDOS = {'whatsapp_qr', 'telegram'}
 
 # Los canales cuyo id externo es un celular (E.164 sin «+»).
 CANALES_CON_CELULAR = {'whatsapp_qr', 'whatsapp_cloud'}
+
+# Cuánto calla el asistente cuando una persona atiende (2026-12-19). «minutos» con 0 = hasta que lo devuelvan (como
+# antes). El tope es el del Worker (14 días).
+MODOS_DE_PAUSA = [
+    ('minutos', 'Unos minutos'),
+    ('resto_del_dia', 'El resto del día'),
+    ('hasta_devolver', 'Hasta que lo devuelvan'),
+]
+MAX_PAUSA_MINUTOS = 60 * 24 * 14
 
 DIAS_CAMPOS = [
     ('dia_domingo', 0), ('dia_lunes', 1), ('dia_martes', 2), ('dia_miercoles', 3),
@@ -460,10 +470,30 @@ class JuanAjustes(models.Model):
         'Lecciones aprendidas', tracking=True,
         help=f'Una por línea, hasta {MAX_LECCIONES}. Lo que el asistente debe recordar siempre, p. ej. «cuando '
              'pregunten por X, haz Y». El Worker las suma a sus instrucciones.')
+    # Cuánto calla el asistente (pedido del dueño, 2026-12-19: «Caleb pelea con Yuli»). Dos casos aparte: cuando una
+    # persona escribe o toma la conversación, y cuando el asistente mismo la pasa (un comprobante, una queja, «quiero
+    # hablar con alguien»). Se lee siempre con ``fin_de_pausa``; también por Brian/MCP (``ver_pausa_del_asistente``).
+    pausa_al_atender_modo = fields.Selection(
+        MODOS_DE_PAUSA, 'Cuando una persona escribe, el asistente calla', default='minutos', required=True,
+        tracking=True,
+        help='Cuando una vendedora le escribe al cliente (desde el panel, el CRM o el teléfono) o toma la '
+             'conversación. «Unos minutos»: los de «Pausa al atender»; cada mensaje suyo la renueva. «El resto del '
+             'día»: hasta la medianoche. «Hasta que lo devuelvan»: no vuelve a hablar en esa conversación hasta que '
+             'alguien toque «Devolver al asistente».')
     pausa_por_defecto_minutos = fields.Integer(
         'Pausa al atender (minutos)', default=120, tracking=True,
-        help='Cuánto calla el asistente cuando una vendedora toma una conversación o la pide. '
+        help='Con «Unos minutos»: cuánto calla el asistente cuando una vendedora escribe o toma la conversación. '
              'Cada mensaje de la vendedora la renueva. 0 = hasta que la devuelvan.')
+    pausa_al_pasar_modo = fields.Selection(
+        [('igual', 'Igual que cuando una persona escribe')] + MODOS_DE_PAUSA,
+        'Cuando el asistente pasa la conversación, calla', default='igual', required=True, tracking=True,
+        help='Cuando el asistente mismo pasa la conversación a una vendedora: un comprobante, una queja o el cliente '
+             'pidió una persona. «Hasta que lo devuelvan»: no vuelve a hablar hasta que una persona la devuelva '
+             '(así no contesta un «¿ya lo vieron?» sin saber si el pago está bien).')
+    pausa_al_pasar_minutos = fields.Integer(
+        'Pausa al pasarla (minutos)', default=120, tracking=True,
+        help='Con «Unos minutos»: cuánto calla el asistente después de pasar la conversación. 0 = hasta que la '
+             'devuelvan.')
 
     # --- Avisos -------------------------------------------------------------------------------------
     responsable_id = fields.Many2one(
@@ -991,15 +1021,19 @@ class JuanAjustes(models.Model):
                 raise ValidationError(self.env._(
                     'Las respuestas privadas por persona van de 1 a %s.', MAX_COMENTARIOS_POR_PERSONA))
 
-    @api.constrains('presupuesto_ia_mensual_usd', 'pausa_por_defecto_minutos', 'aviso_espera_minutos')
+    @api.constrains('presupuesto_ia_mensual_usd', 'pausa_por_defecto_minutos', 'aviso_espera_minutos',
+                    'pausa_al_pasar_minutos')
     def _check_numeros(self):
         for registro in self:
+            for minutos in (registro.pausa_por_defecto_minutos, registro.pausa_al_pasar_minutos):
+                if not 0 <= minutos <= MAX_PAUSA_MINUTOS:
+                    raise ValidationError(self.env._(
+                        'La pausa del asistente va de 0 a %s minutos (14 días); 0 = hasta que la devuelvan.',
+                        MAX_PAUSA_MINUTOS))
             if not 0 <= registro.aviso_espera_minutos <= 1440:
                 raise ValidationError(self.env._('El aviso de espera va de 0 a 1.440 minutos.'))
             if registro.presupuesto_ia_mensual_usd < 0:
                 raise ValidationError(self.env._('El tope de IA no puede ser negativo.'))
-            if registro.pausa_por_defecto_minutos < 0:
-                raise ValidationError(self.env._('La pausa no puede ser negativa.'))
 
     # ------------------------------------------------------------------
     # Lectura (usada por la API y por el resto del módulo)
@@ -1017,6 +1051,35 @@ class JuanAjustes(models.Model):
             inicio=H.float_a_hora(self.horario_inicio), fin=H.float_a_hora(self.horario_fin),
             dias=self._dias(), zona=self.zona_horaria or H.ZONA_PANAMA,
             fin_domingo=H.float_a_hora(self.horario_fin_domingo) if self.horario_fin_domingo else None)
+
+    @api.private
+    def pausa_de(self, cuando):
+        """``(modo, minutos)`` de la pausa del asistente. ``cuando``: ``'atender'`` (una persona escribe o la toma) o
+        ``'pasar'`` (el asistente la pasó). «minutos» con 0 cuenta como «hasta que lo devuelvan»."""
+        self.ensure_one()
+        if cuando == 'pasar' and self.pausa_al_pasar_modo != 'igual':
+            modo, minutos = self.pausa_al_pasar_modo, self.pausa_al_pasar_minutos
+        else:
+            modo, minutos = self.pausa_al_atender_modo, self.pausa_por_defecto_minutos
+        if modo == 'minutos' and minutos <= 0:
+            modo = 'hasta_devolver'
+        return modo, minutos
+
+    @api.private
+    def fin_de_pausa(self, cuando, ahora):
+        """Hasta cuándo calla el asistente (UTC ingenuo), o ``False`` = hasta que lo devuelvan (ver ``pausa_de``)."""
+        modo, minutos = self.pausa_de(cuando)
+        if modo == 'hasta_devolver':
+            return False
+        if modo == 'resto_del_dia':
+            return H.medianoche_siguiente(ahora, self.zona_horaria or H.ZONA_PANAMA)
+        return ahora + timedelta(minutes=minutos)
+
+    @api.private
+    def pausa_para_el_worker(self, cuando):
+        """La pausa como la lee el Worker de Juan: ``{'modo', 'minutos'}`` (el Worker calcula el fin con su reloj)."""
+        modo, minutos = self.pausa_de(cuando)
+        return {'modo': modo, 'minutos': minutos if modo == 'minutos' else 0}
 
     @api.private
     def regla_seguimiento(self):
@@ -1229,6 +1292,9 @@ class JuanAjustes(models.Model):
             'texto_privacidad_corto': self.texto_privacidad_corto or '',
             'palabras_prohibidas': self.lista_palabras_prohibidas(),
             'pausa_por_defecto_minutos': self.pausa_por_defecto_minutos,
+            # 2026-12-19: cuánto calla el asistente cuando una persona escribe y cuando él mismo pasa la conversación.
+            'pausa_al_atender': self.pausa_para_el_worker('atender'),
+            'pausa_al_pasar': self.pausa_para_el_worker('pasar'),
             'guardar_foto_perfil': bool(self.guardar_foto_perfil),
             'telegram_chats': self.telegram_chats(),
             'telegram_abierto': bool(self.telegram_abierto),

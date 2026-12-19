@@ -48,6 +48,7 @@ from . import herramientas_importar_contactos
 from . import recompra, herramientas_recompra
 # Brian/MCP apaga, prende y ajusta los seguimientos a quien no volvió a escribir (2026-12-17).
 from . import herramientas_seguimiento
+from . import herramientas_pausa
 # Brian/MCP lee y mantiene el Conocimiento del bot, como la pantalla (solo Gerencia, 2026-12-04).
 from . import herramientas_conocimiento
 # El historial del sistema anterior en la ficha: Caleb y Brian lo leen; se carga por Brian/MCP (2026-12-07).

@@ -207,7 +207,7 @@ describe("6 · las libras leídas como kilos («16 libras»)", () => {
     await m.conversar("mi bebé pesa 16 libras, qué talla de nube le sirve?");
     expect(String(sistemas(m, 0)[1].content)).toContain("16 lb (7.3 kg)");
     expect(texto(m)).not.toContain("talla XL");
-    expect(texto(m)).toContain("Para 16 lb (7.3 kg) le sirve la talla M de Pañales Nube de Prueba (12–22 lb).");
+    expect(texto(m)).toContain("Para 16 lb (7.3 kg) le sirve la talla M de Pañales Nube de Prueba (12–22 lb / 5.5–10 kg).");
   });
 
   it("la talla que sí es para su peso sale tal cual", async () => {
@@ -223,7 +223,7 @@ describe("6 · las libras leídas como kilos («16 libras»)", () => {
     m.guion([buscarNube, { texto: sinAvisar }, { texto: sinAvisar }]);
     await m.conversar("pesa 16 libras pero quiero la talla XL de nube para después");
     expect(texto(m)).not.toContain("le queda en caja de 110");
-    expect(texto(m)).toContain("la talla XL de Pañales Nube de Prueba (26–55 lb) le quedaría grande. Por su peso le sirve la talla M de Pañales Nube de Prueba (12–22 lb).");
+    expect(texto(m)).toContain("la talla XL de Pañales Nube de Prueba (26–55 lb / 12–25 kg) le quedaría grande. Por su peso le sirve la talla M de Pañales Nube de Prueba (12–22 lb / 5.5–10 kg).");
     // Ya se le dijo: si la quiere igual, se le da su dato.
     m.guion([buscarNube, { texto: sinAvisar }]);
     await m.conversar("sí, pesa 16 libras, la quiero igual para cuando crezca");
@@ -277,8 +277,8 @@ describe("10 · conversación 429: «76.60» libras y la clienta había pedido l
     await m.conversar("76.60");
     const salio = m.canal.textos.at(-1)!;
     expect(salio).not.toContain("¿Cuál de estas dos le interesa?");
-    expect(salio).toContain("la talla XL de Pañales Nube de Prueba (26–55 lb) le quedaría pequeña");
-    expect(salio).toContain("le sirve la talla XXL de Pañales Nube de Prueba (más de 55 lb)");
+    expect(salio).toContain("la talla XL de Pañales Nube de Prueba (26–55 lb / 12–25 kg) le quedaría pequeña");
+    expect(salio).toContain("le sirve la talla XXL de Pañales Nube de Prueba (más de 55 lb / más de 25 kg)");
   });
 
   it("sin haber pedido la XG, ofrecer la XL «en el rango» junto a la XXL tampoco pasa: solo la de su peso", async () => {
@@ -290,7 +290,7 @@ describe("10 · conversación 429: «76.60» libras y la clienta había pedido l
     await m.conversar("76.60");
     const salio = m.canal.textos.at(-1)!;
     expect(salio).not.toContain("rango de la talla XL");
-    expect(salio).toContain("Para 76.6 lb (34.7 kg) le sirve la talla XXL de Pañales Nube de Prueba (más de 55 lb).");
+    expect(salio).toContain("Para 76.6 lb (34.7 kg) le sirve la talla XXL de Pañales Nube de Prueba (más de 55 lb / más de 25 kg).");
   });
 
   it("la que sí es de su peso sale tal cual", async () => {

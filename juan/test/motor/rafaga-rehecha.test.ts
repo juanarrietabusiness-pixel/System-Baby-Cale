@@ -176,3 +176,43 @@ describe("conversación 322: la clienta escribe mientras el bot piensa y recibe 
     expect(respuestasDelBot(m, antes)).toEqual([SOLO_S]);
   });
 });
+
+// Conversaciones 489 y 494 (2026-12-19): otra vez dos respuestas seguidas. Dos huecos: un turno que miraba los kits (solo lectura) no
+// se rehacía, y un mensaje que llegaba mientras se le preguntaba a Odoo si se podía enviar (lo último antes de enviar) no se veía.
+describe("conversaciones 489 y 494: los huecos de la ráfaga rehecha", () => {
+  it("un turno que solo miró los kits también se bota y se contesta junto", async () => {
+    const m = await conversacionEmpezada();
+    m.odoo.defs = [...m.odoo.defs, { nombre: "kits_vigentes", descripcion: "Los kits de la tienda.", parametros: { type: "object", properties: {}, required: [] } }];
+    m.odoo.manejadores.kits_vigentes = () => ({ kits: [] });
+    const antes = m.canal.textos.length;
+    m.guion([
+      { llamadas: [{ nombre: "kits_vigentes", args: {} }], alGenerar: async () => void (await m.escribir("7 libras")) },
+      { texto: SOLO_S },
+      { texto: JUNTAS },
+    ]);
+    await m.escribir("S");
+    await m.pasar(16_000);
+    await m.pasar(16_000);
+    expect(respuestasDelBot(m, antes)).toEqual([JUNTAS]);
+  });
+
+  it("si la clienta escribe mientras se le pregunta a Odoo si se puede enviar, también se contesta todo junto", async () => {
+    const m = await conversacionEmpezada();
+    const antes = m.canal.textos.length;
+    const estado = m.odoo.estado.bind(m.odoo);
+    let armado = false;
+    m.odoo.estado = async (canal, id) => {
+      if (armado) {
+        armado = false;
+        await m.escribir("7 libras");
+      }
+      return estado(canal, id);
+    };
+    m.guion([{ texto: SOLO_S, alGenerar: async () => void (armado = true) }, { texto: JUNTAS }]);
+    await m.escribir("S");
+    await m.pasar(16_000);
+    expect(respuestasDelBot(m, antes)).toEqual([]);
+    await m.pasar(16_000);
+    expect(respuestasDelBot(m, antes)).toEqual([JUNTAS]);
+  });
+});

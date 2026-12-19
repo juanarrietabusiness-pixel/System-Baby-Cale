@@ -15,7 +15,7 @@
 // nada y $33 estaba en un mensaje viejo del asistente (era el de la G). Lo que se vuelve a consultar reemplaza lo guardado.
 
 import { extraerMontos } from "../dcasa/salvaguardas";
-import type { CatalogoDelTurno, Etiqueta, ProductoDelCatalogo, TallaDelCatalogo } from "../dcasa/tallas";
+import type { CatalogoDelTurno, ComboSugerido, Etiqueta, ProductoDelCatalogo, TallaDelCatalogo } from "../dcasa/tallas";
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const numero = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
@@ -44,6 +44,18 @@ export function opcionDelNombre(nombre: string): string {
   return /\(([^()]+)\)\s*$/.exec(nombre)?.[1]?.trim() ?? "";
 }
 
+/** El `combo_sugerido` de Odoo (o el ya guardado en la memoria, con `precioTexto`); sin nombre o sin precio, nada. */
+function comboDe(v: unknown): ComboSugerido | null {
+  if (!esObjeto(v)) return null;
+  const nombre = texto(v.nombre, 160);
+  const precioTexto = texto(v.precio_texto ?? v.precioTexto, 60);
+  if (!nombre || !precioTexto) return null;
+  return { nombre, codigo: texto(v.codigo, 40), precio: numero(v.precio) ?? montos(precioTexto)[0] ?? null, precioTexto };
+}
+/** La clave solo si hay combo (así una ficha sin combo queda igual que antes). */
+const conCombo = <K extends string>(clave: K, c: ComboSugerido | null): Partial<Record<K, ComboSugerido>> => (c ? ({ [clave]: c } as Record<K, ComboSugerido>) : {});
+const preciosDelCombo = (c: ComboSugerido | null | undefined): number[] => (c ? sinRepetir([...(c.precio !== null ? [c.precio] : []), ...montos(c.precioTexto)]) : []);
+
 function tallaDe(v: unknown): TallaDelCatalogo | null {
   if (!esObjeto(v)) return null;
   const opcion = texto(v.opcion, 60) || opcionDelNombre(texto(v.nombre, 200));
@@ -59,6 +71,7 @@ function tallaDe(v: unknown): TallaDelCatalogo | null {
     disponibilidad: ETIQUETAS.includes(v.disponibilidad as Etiqueta) ? (v.disponibilidad as Etiqueta) : null,
     presentacion: texto(v.presentacion, 300) || null,
     precioTexto: texto(v.precio_texto, 60) || null,
+    ...conCombo("combo", comboDe(v.combo_sugerido)),
   };
 }
 
@@ -102,6 +115,9 @@ export class CatalogoVisto {
       const precioDelCombo = numero(c.precio);
       combo.push(...(precioDelCombo !== null ? [precioDelCombo] : []), ...montos(c.precio_texto));
     }
+    // El combo de cada talla (y el de un producto de una sola presentación): su precio también vale dicho junto a este producto.
+    const comboSugerido = comboDe(f.combo_sugerido);
+    for (const c of [comboSugerido, ...tallas.map((t) => t.combo)]) combo.push(...preciosDelCombo(c));
     const clave = claveDelProducto({ nombre, codigo });
     const antes = this.productos.get(clave);
     if (!deHoy) this.soloDeHoy.delete(clave);
@@ -115,6 +131,7 @@ export class CatalogoVisto {
       tallas: tallas.length > 0 ? tallas : (antes?.tallas ?? []),
       // Lo que trae la caja de un producto de una sola presentación (las toallitas).
       presentacion: texto(f.presentacion, 300) || antes?.presentacion || null,
+      ...conCombo("comboSugerido", comboSugerido ?? (tallas.length === 0 ? antes?.comboSugerido : null) ?? null),
     });
   }
 
@@ -187,6 +204,7 @@ function tallaGuardada(v: unknown): TallaDelCatalogo | null {
     disponibilidad: ETIQUETAS.includes(v.disponibilidad as Etiqueta) ? (v.disponibilidad as Etiqueta) : null,
     presentacion: texto(v.presentacion, 300) || null,
     precioTexto: texto(v.precioTexto, 60) || null,
+    ...conCombo("combo", comboDe(v.combo)),
   };
 }
 
@@ -199,6 +217,7 @@ function productoGuardado(v: unknown): ProductoDelCatalogo | null {
     combo: numeros(v.combo),
     tallas: (Array.isArray(v.tallas) ? v.tallas : []).map(tallaGuardada).filter((t): t is TallaDelCatalogo => t !== null),
     presentacion: texto(v.presentacion, 300) || null,
+    ...conCombo("comboSugerido", comboDe(v.comboSugerido)),
   };
 }
 
