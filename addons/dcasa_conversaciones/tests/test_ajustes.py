@@ -51,8 +51,12 @@ class TestAjustesPorDefecto(JuanCase):
             'datos_transferencia',   # Baby Caleb (2026-12-04): los datos para transferencia (vacío: una vendedora)
             'venta_solo_en_linea',   # Lote del jefe (3.1, 2026-12-04): la frase sin tienda física (vacía si la hay)
             'modelo_rapido_respaldo', 'modelo_inteligente_respaldo',   # 2026-12-14: los modelos del respaldo
-            'conocimiento_fijo'})   # 2026-12-17: las entradas «Siempre a la vista» (vacía si no hay ninguna)
+            'conocimiento_fijo',   # 2026-12-17: las entradas «Siempre a la vista» (vacía si no hay ninguna)
+            'pausa_al_atender', 'pausa_al_pasar'})   # 2026-12-19: cuánto calla el asistente al atender / al pasarla
         self.assertEqual(datos['conocimiento_fijo'], [], 'en cero: ninguna entrada marcada')
+        # De fábrica, como antes: 120 minutos en los dos casos.
+        self.assertEqual(datos['pausa_al_atender'], {'modo': 'minutos', 'minutos': 120})
+        self.assertEqual(datos['pausa_al_pasar'], {'modo': 'minutos', 'minutos': 120})
         # El horario de Baby Caleb (2026-11-18): lunes a sábado de 9:00 a 18:00.
         self.assertEqual(datos['horario'], {'inicio': '09:00', 'fin': '18:00', 'dias': [1, 2, 3, 4, 5, 6],
                                             'zona': 'America/Panama'})

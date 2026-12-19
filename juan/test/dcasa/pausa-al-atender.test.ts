@@ -81,6 +81,17 @@ describe("cuánto calla Caleb cuando una persona escribe", () => {
     expect(m.canal.textos.at(-1)).toBe("Aquí estoy.");
   });
 
+  it("con Caleb callado, lo que manda una persona desde el panel, Telegram o el MCP sale igual", async () => {
+    const m = crearMundo({ config: { pausa_al_atender: { modo: "hasta_devolver", minutos: 0 } } });
+    m.guion([{ texto: "Hola." }]);
+    await m.conversar("hola");
+    await m.motor.enviarVendedora({ texto: "Buenas, le escribe Yuli de Prueba." });
+    await m.pasar(HORA);
+    const r = await m.motor.enviarVendedora({ texto: "Le confirmo su pedido de Prueba." });
+    expect(r.ok).toBe(true);
+    expect(m.canal.textos.at(-1)).toBe("Le confirmo su pedido de Prueba.");
+  });
+
   it("el resto del día: calla hasta la medianoche de Panamá", async () => {
     const m = crearMundo({ config: { pausa_al_atender: { modo: "resto_del_dia", minutos: 0 } } });
     const g = m.guion([{ texto: "Hola." }, { texto: "Buenas noches." }]);
