@@ -599,8 +599,13 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
     La cotización a mano de una vendedora no se bloquea (decide ella). Detalle en `docs/JUAN.md` y
     `docs/CONTEXTO_AGENTICO.md`.
 
-- **2026-12-19: parte A de la auditoría de Caleb (código), aprobada por el dueño. Probada, en la rama de trabajo, SIN
-  producción (espera su «sí»).**
+- **2026-12-19: parte A de la auditoría de Caleb (código), aprobada por el dueño. EN PRODUCCIÓN el 2026-12-20 con su
+  «Sí, súbelo»:** Odoo `ba499fec` (CI #140 desde `main` en avance rápido, con respaldo previo; sano a las 04:25 UTC:
+  base al día, humo ok) y Caleb `ba499fec` (Desplegar Juan #16, 04:27 UTC; sigue solo el aviso viejo del precio de
+  `muse-ember-1.1`). WhatsApp QR conectado, sin mensajes apartados. Staging antes: CI #138 (run 50548119299) verde.
+  - **Volver atrás (a `5ab126e2`):** Odoo con Actions › Desplegar e `imagen_id`
+    `sha256:245ee67dd831dacde864d590962867284bfa86757f5280d8b5546884da59fbe5` (CI #133), tras restaurar la base
+    (`docs/OPERACION.md`); Caleb con «Desplegar Juan» (production) desde `5ab126e2`.
   - Pausas: «cuando una persona escribe, el asistente calla» y «cuando el asistente pasa la conversación, calla»
     (minutos u horas, el resto del día o hasta que lo devuelvan), en Ajustes de Juan y por Brian/MCP; el teléfono cuenta
     24 h; espera de cortesía de 60 s si alguien del equipo escribió ese día.
@@ -623,7 +628,8 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 
 ### Prioridades vigentes (puestas el 2026-12-04, al día el 2026-12-09; mandan sobre lo de abajo)
 
--1. **Parte A de la auditoría de Caleb (2026-12-19): probada y en staging, espera el «sí» del dueño para producción.**
+-1. **Parte A de la auditoría de Caleb (2026-12-19): EN PRODUCCIÓN el 2026-12-20 (`ba499fec`).** Falta la parte B
+   (la sesión del canal quita las cifras de los combos del conocimiento) y que el dueño decida si vuelve a 2 seguimientos.
    Siete puntos (los cinco de la auditoría y los errores 19 y 20: seguimiento sin agotados y envío de la vendedora en
    la cotización). Detalle en «Estado» arriba. Con ella en producción, el dueño decide si vuelve a 2 seguimientos. Al subirla, avisar a la sesión del canal para que quite las cifras de los combos de las
    entradas 11, 33, 53 y 61 del conocimiento (parte B). Producción: «CI/CD» con `produccion` desde `main` (avance
