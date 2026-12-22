@@ -76,6 +76,11 @@ class ResCompany(models.Model):
              'frena). Sin marcar (recomendado): se publica igual y su documento electrónico queda «Rechazado» con la '
              'lista de lo que falta, para corregirlo y reenviarlo.')
     l10n_pa_fe_tipo_ruc = fields.Selection(C.TIPOS_RUC, string='Tipo de contribuyente', default='2')
+    l10n_pa_fe_sin_impuesto_exento = fields.Boolean(
+        string='Líneas sin impuesto como exentas (ITBMS 0 %)',
+        help='Para una tienda que no cobra ITBMS (sus ventas van sin impuesto): cada línea sin impuesto se informa a '
+             'la DGI como ITBMS 0 % exento. Sin marcar (de fábrica), una línea sin impuesto deja el documento '
+             '«Rechazado». Lo decide la contadora.')
     l10n_pa_fe_sucursal = fields.Char(string='Código de sucursal (DGI)', size=4, default='0000',
                                       help='4 dígitos; 0000 es la casa matriz (SEGÚN FUENTE SECUNDARIA).')
     l10n_pa_fe_coordenadas = fields.Char(string='Coordenadas del local',
@@ -195,6 +200,8 @@ class ResConfigSettings(models.TransientModel):
     l10n_pa_fe_adaptador = fields.Selection(related='company_id.l10n_pa_fe_adaptador', readonly=False)
     l10n_pa_fe_ambiente = fields.Selection(related='company_id.l10n_pa_fe_ambiente', readonly=False)
     l10n_pa_fe_exigir_datos = fields.Boolean(related='company_id.l10n_pa_fe_exigir_datos', readonly=False)
+    l10n_pa_fe_sin_impuesto_exento = fields.Boolean(related='company_id.l10n_pa_fe_sin_impuesto_exento',
+                                                    readonly=False)
     l10n_pa_fe_contingencia = fields.Boolean(related='company_id.l10n_pa_fe_contingencia', readonly=False)
     l10n_pa_fe_contingencia_motivo = fields.Char(related='company_id.l10n_pa_fe_contingencia_motivo',
                                                  readonly=False)

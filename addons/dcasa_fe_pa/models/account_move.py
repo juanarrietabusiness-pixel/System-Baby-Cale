@@ -44,6 +44,17 @@ class AccountMoveLine(models.Model):
         self.ensure_one()
         return self.display_type == 'product' and self.currency_id.compare_amounts(self.price_subtotal, 0) < 0
 
+    def _l10n_pa_fe_tasa(self):
+        """Código DGI del ITBMS de la línea: el de su único impuesto. Una línea SIN impuesto (Baby Caleb no cobra
+        ITBMS: ``DCASA_COBRA_ITBMS=0``) va como «00» (exento) solo si la empresa lo pidió con
+        ``l10n_pa_fe_sin_impuesto_exento`` (lo decide la contadora); si no, ``None`` y el documento queda rechazado."""
+        self.ensure_one()
+        if len(self.tax_ids) == 1:
+            return self.tax_ids._l10n_pa_fe_codigo_itbms()
+        if not self.tax_ids and self.move_id.company_id.l10n_pa_fe_sin_impuesto_exento:
+            return C.TASA_EXENTO
+        return None
+
 
 class AccountMove(models.Model):
     _inherit = 'account.move'
@@ -178,10 +189,11 @@ class AccountMove(models.Model):
             problemas.append(_('La factura no tiene líneas de producto.'))
         for linea in lineas:
             nombre = linea.product_id.display_name or linea.name or '?'
-            impuestos = linea.tax_ids
-            if len(impuestos) != 1 or not impuestos._l10n_pa_fe_codigo_itbms():
+            if not linea._l10n_pa_fe_tasa():
                 problemas.append(_('«%s» necesita exactamente un impuesto ITBMS (0 %%, 7 %%, 10 %% o 15 %%); '
-                                   'si es exento, ponle el ITBMS 0 %% exento.', nombre))
+                                   'si es exento, ponle el ITBMS 0 %% exento (o, si la tienda no cobra ITBMS y la '
+                                   'contadora lo confirma, marca «Líneas sin impuesto como exentas» en Ajustes).',
+                                   nombre))
             if linea.quantity < 0 and not linea._l10n_pa_fe_es_rebaja():
                 problemas.append(_('«%s» tiene cantidad negativa: usa el descuento %% de la línea.', nombre))
             if gobierno and not linea.product_id.product_tmpl_id.l10n_pa_cpbs and not linea._l10n_pa_fe_es_rebaja():
@@ -200,7 +212,7 @@ class AccountMove(models.Model):
         rebajas = lineas.filtered(lambda line: line._l10n_pa_fe_es_rebaja())
 
         def codigo_de(line):
-            return line.tax_ids[:1]._l10n_pa_fe_codigo_itbms() if line.tax_ids else None
+            return line._l10n_pa_fe_tasa()
 
         for codigo in {codigo_de(line) for line in rebajas} - {None}:
             del_codigo = rebajas.filtered(lambda line, c=codigo: codigo_de(line) == c)
@@ -296,8 +308,10 @@ class AccountMove(models.Model):
             if not linea.quantity:
                 continue
             impuesto = linea.tax_ids[:1]
-            unitario = impuesto.compute_all(linea.price_unit, currency=None, quantity=1.0,
-                                            product=linea.product_id, partner=self.partner_id)['total_excluded']
+            # Sin impuesto (tienda que no cobra ITBMS, ``_l10n_pa_fe_tasa``): el precio ya es el de antes de impuestos.
+            unitario = impuesto.compute_all(
+                linea.price_unit, currency=None, quantity=1.0, product=linea.product_id,
+                partner=self.partner_id)['total_excluded'] if impuesto else linea.price_unit
             items.append({
                 'linea_id': linea.id, 'producto_id': linea.product_id.id,
                 'descripcion': (linea.name or linea.product_id.display_name or '')[:500],
@@ -309,7 +323,7 @@ class AccountMove(models.Model):
                 'descuento_unitario': unitario * (linea.discount or 0.0) / 100.0,
                 'precio_item': linea.price_subtotal,
                 'valor_total': linea.price_total,
-                'tasa': impuesto._l10n_pa_fe_codigo_itbms(),
+                'tasa': linea._l10n_pa_fe_tasa(),
                 'itbms': self.currency_id.round(linea.price_total - linea.price_subtotal),
             })
         if rebajas:
@@ -330,7 +344,7 @@ class AccountMove(models.Model):
             repartidos = [dict(item) for item in items]
             por_id = {item['linea_id']: item for item in repartidos}
             for rebaja in rebajas.sorted('price_subtotal'):
-                codigo = rebaja.tax_ids[:1]._l10n_pa_fe_codigo_itbms()
+                codigo = rebaja._l10n_pa_fe_tasa()
                 pendiente = Decimal(str(-rebaja.price_subtotal))
                 for linea_id in orden.get(rebaja.id, []):
                     item = por_id[linea_id]
@@ -349,7 +363,7 @@ class AccountMove(models.Model):
         """Órdenes en que se prueban los ítems para cada rebaja: el preferido y, después, cada ítem solo."""
         preferido = {}
         for rebaja in rebajas:
-            codigo = rebaja.tax_ids[:1]._l10n_pa_fe_codigo_itbms()
+            codigo = rebaja._l10n_pa_fe_tasa()
             candidatos = sorted((i for i in items if i['tasa'] == codigo),
                                 key=lambda i, r=rebaja: (i['producto_id'] != r.product_id.id, -i['precio_item']))
             preferido[rebaja.id] = [i['linea_id'] for i in candidatos]

@@ -15,6 +15,7 @@
                             <div class="row"><label for="l10n_pa_fe_adaptador" class="col-lg-4 o_light_label"/><field name="l10n_pa_fe_adaptador"/></div>
                             <div class="row"><label for="l10n_pa_fe_ambiente" class="col-lg-4 o_light_label"/><field name="l10n_pa_fe_ambiente"/></div>
                             <div class="row"><label for="l10n_pa_fe_exigir_datos" class="col-lg-4 o_light_label"/><field name="l10n_pa_fe_exigir_datos"/></div>
+                            <div class="row"><label for="l10n_pa_fe_sin_impuesto_exento" class="col-lg-4 o_light_label"/><field name="l10n_pa_fe_sin_impuesto_exento"/></div>
                             <div class="text-muted">Los datos fiscales de la empresa (sucursal, ubicación DGI, CAFE) están en Ajustes → Empresas.</div>
                         </div>
                     </setting>
@@ -44,6 +45,7 @@
                             <field name="l10n_pa_fe_adaptador"/>
                             <field name="l10n_pa_fe_ambiente"/>
                             <field name="l10n_pa_fe_exigir_datos"/>
+                            <field name="l10n_pa_fe_sin_impuesto_exento"/>
                             <field name="l10n_pa_fe_tipo_ruc"/>
                             <field name="l10n_pa_fe_sucursal"/>
                             <field name="l10n_pa_fe_coordenadas"/>

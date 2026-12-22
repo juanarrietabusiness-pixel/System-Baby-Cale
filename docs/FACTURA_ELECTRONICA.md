@@ -54,6 +54,20 @@ que esperan no ocupan lugar en la tanda de su cola: si la DGI tarda, no frenan a
 solo el comprobante de pago por WhatsApp» está apagado, el de «Pago correcto» que esperó se manda con Brian o desde la
 pantalla.
 
+**Baby Caleb vende sin ITBMS** (`DCASA_COBRA_ITBMS=0`: sus líneas no llevan impuesto) y la DGI pide el ITBMS de cada
+línea. Con **«Líneas sin impuesto como exentas (ITBMS 0 %)»** (`res.company.l10n_pa_fe_sin_impuesto_exento`, Ajustes ›
+Facturación y Ajustes › Empresas; MCP `cambiar_factura_electronica`) cada línea sin impuesto va como `00` exento con
+ITBMS 0; sin marcar (de fábrica) el documento queda «Rechazado» con el motivo. **Lo decide la contadora** (2026-12-22).
+Una línea con su impuesto sigue con el suyo (`account.move.line._l10n_pa_fe_tasa`).
+
+**Por MCP (Brian), 2026-12-22 («Todo lleva MCP»):** `ver_factura_electronica` (configuración, si están las
+credenciales —nunca sus valores— y lo que falta), `cambiar_factura_electronica` (sensible: encender o apagar, pruebas o
+producción, persona natural o jurídica, punto de facturación de Odoo, líneas sin impuesto como exentas; encender sin
+PAC deja Factura Fácil), `poner_ubicacion_dgi` (dirección y ubicación DGI del emisor), `poner_forma_de_pago_dgi`
+(código DGI de un diario de cobro), `enviar_a_la_dgi_ahora` (el botón «Enviar a la DGI ahora»; un rechazado ya
+corregido se regenera) y `anular_factura_electronica` (sensible). Pruebas: `tests/test_sin_itbms.py` y
+`tests/test_brian.py`.
+
 **Probado contra el ambiente de pruebas** (2026-12-18, base local con el adaptador real): una factura de consumidor
 final con descuento del 10 % quedó autorizada por la DGI de pruebas (código 0260) con su CUFE, protocolo, QR y CAFE; el
 reintento con el mismo número devolvió el original (mismo CUFE); una nota de crédito 04 referida por CUFE quedó

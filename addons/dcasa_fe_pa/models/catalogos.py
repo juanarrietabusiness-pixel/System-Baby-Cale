@@ -70,6 +70,7 @@ TIPOS_RUC = [('1', 'Persona natural'), ('2', 'Persona jurídica')]
 
 # dTasaITBMS (grupo gITBMSItem del ítem) — tasa del ITBMS. SEGÚN FUENTE SECUNDARIA (coinciden dos implementaciones).
 TASAS_ITBMS = [('00', '0 % (exento)'), ('01', '7 %'), ('02', '10 %'), ('03', '15 %')]
+TASA_EXENTO = '00'
 TASA_POR_PORCENTAJE = {0.0: '00', 7.0: '01', 10.0: '02', 15.0: '03'}
 PORCENTAJE_POR_TASA = {codigo: porcentaje for porcentaje, codigo in TASA_POR_PORCENTAJE.items()}
 

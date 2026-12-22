@@ -603,9 +603,20 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   «Sí, súbelo»:** Odoo `ba499fec` (CI #140 desde `main` en avance rápido, con respaldo previo; sano a las 04:25 UTC:
   base al día, humo ok) y Caleb `ba499fec` (Desplegar Juan #16, 04:27 UTC; sigue solo el aviso viejo del precio de
   `muse-ember-1.1`). WhatsApp QR conectado, sin mensajes apartados. Staging antes: CI #138 (run 50548119299) verde.
-  - **Volver atrás (a `5ab126e2`):** Odoo con Actions › Desplegar e `imagen_id`
-    `sha256:245ee67dd831dacde864d590962867284bfa86757f5280d8b5546884da59fbe5` (CI #133), tras restaurar la base
-    (`docs/OPERACION.md`); Caleb con «Desplegar Juan» (production) desde `5ab126e2`.
+  - **Volver atrás (a `5ab126e2`):** Odoo con Actions › Desplegar e `imagen_digest` (el del registro, no el ID de la
+    imagen) `sha256:1e3e3556ad350f820171995407040a1f7cc2c6fc3d25a8aa4bb11f43d8088bad` (CI #133), tras restaurar la base
+    (`docs/OPERACION.md`); Caleb con «Desplegar Juan» (production) desde `5ab126e2`. La de `ba499fec` (CI #140):
+    `sha256:817083f8cb4bb30cf81da753d936968d66936eb4731f511640dfdabdcbff0da1`.
+
+- **2026-12-22: factura electrónica con Factura Fácil, camino a producción.** El dueño pegó las credenciales de
+  PRUEBAS de Factura Fácil en los secretos del Worker de producción (`sistemabk`) para probar allí («nadie compra con
+  factura fiscal ahora»); cuando funcione de punta a punta, la vendedora le da las de producción y él las reemplaza.
+  Juntado el PR 14 (`claude/project-thread-7p6qiv`: conector, comprobante que espera la autorización, auditoría) con la
+  rama de trabajo, más: líneas sin impuesto como exentas (Baby Caleb no cobra ITBMS; lo decide la contadora) y las
+  herramientas de MCP para configurarla, enviar y anular (`docs/FACTURA_ELECTRONICA.md`). Queda instalada APAGADA.
+  Falta del dueño: la dirección y la ubicación DGI del negocio como en el RUC, el punto de facturación que Factura
+  Fácil le reserva a Odoo, la activación (aviso de operación, cédula, firma y PIN) y lo de la contadora (ITBMS de los
+  pañales y del envío; forma de pago DGI de Yappy y la tarjeta).
   - Pausas: «cuando una persona escribe, el asistente calla» y «cuando el asistente pasa la conversación, calla»
     (minutos u horas, el resto del día o hasta que lo devuelvan), en Ajustes de Juan y por Brian/MCP; el teléfono cuenta
     24 h; espera de cortesía de 60 s si alguien del equipo escribió ese día.
