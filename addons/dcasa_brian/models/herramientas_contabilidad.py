@@ -484,19 +484,84 @@ class BrianHerramientasContabilidad(models.AbstractModel):
 
     @herramienta(
         nombre='agregar_linea_factura',
-        descripcion='Agrega una línea a una factura que está en borrador.',
+        descripcion='Agrega una línea a una factura que está en borrador, con su descuento % si lo lleva.',
         parametros={'factura': PARAM_FACTURA, 'producto': PARAM_PRODUCTO, 'cantidad': PARAM_CANTIDAD,
-                    'precio': PARAM_PRECIO},
+                    'precio': PARAM_PRECIO,
+                    'descuento': {'type': 'number', 'description': 'Descuento de la línea en % (0 a 100).'}},
         requeridos=['factura', 'producto'],
         nivel='construccion', categoria='contabilidad', grupos=FACTURACION,
-        ejemplos=['agrega 2 SIL-010 a la factura #45'],
+        ejemplos=['agrega 2 SIL-010 a la factura #45', 'agrega 1 SIL-010 con 10 % de descuento a la #45'],
     )
-    def _h_agregar_linea_factura(self, factura, producto, cantidad=1, precio=None):
+    def _h_agregar_linea_factura(self, factura, producto, cantidad=1, precio=None, descuento=None):
         movimiento = self._b_factura(factura)
         self._b_exigir_factura_borrador(movimiento)
-        movimiento.write({'invoice_line_ids': [
-            Command.create(self._b_valores_linea(movimiento, producto, cantidad, precio))]})
+        valores = self._b_valores_linea(movimiento, producto, cantidad, precio)
+        if descuento:
+            if not 0 < descuento < 100:
+                raise BrianError('El descuento de la línea es un % mayor que 0 y menor que 100.')
+            valores['discount'] = descuento
+        movimiento.write({'invoice_line_ids': [Command.create(valores)]})
         return {'mensaje': 'Línea agregada.', **self._b_resumen_factura(movimiento)}
+
+    @herramienta(
+        nombre='agregar_descuento_global',
+        descripcion='Agrega un descuento global (un monto en balboas sobre toda la factura) a una factura de venta en '
+                    'borrador: queda como una línea negativa con el impuesto de las demás.',
+        parametros={
+            'factura': PARAM_FACTURA,
+            'monto': {'type': 'number', 'description': 'Monto del descuento en balboas, en positivo.'},
+            'concepto': {'type': 'string', 'description': 'Texto de la línea. Por defecto «Descuento».'},
+        },
+        requeridos=['factura', 'monto'],
+        nivel='construccion', categoria='contabilidad', grupos=FACTURACION,
+        ejemplos=['descuéntale 5 balboas a toda la factura #45 → monto=5'],
+    )
+    def _h_agregar_descuento_global(self, factura, monto, concepto=None):
+        movimiento = self._b_factura(factura, dominio=[('move_type', '=', 'out_invoice')])
+        self._b_exigir_factura_borrador(movimiento)
+        lineas = movimiento.invoice_line_ids.filtered(lambda ln: ln.display_type == 'product' and ln.price_subtotal > 0)
+        if not lineas:
+            raise BrianError('La factura no tiene líneas: agrega los productos antes del descuento.')
+        if not monto or monto <= 0:
+            raise BrianError('El descuento es un monto mayor que cero.')
+        if movimiento.currency_id.compare_amounts(monto, sum(lineas.mapped('price_subtotal'))) >= 0:
+            raise BrianError('El descuento no puede ser igual o mayor que lo vendido.')
+        impuestos = {ln.tax_ids for ln in lineas}
+        if len(impuestos) > 1:
+            raise BrianError('Las líneas llevan impuestos distintos: el descuento global se pone a mano, uno por '
+                             'cada impuesto.')
+        movimiento.write({'invoice_line_ids': [Command.create({
+            'name': ' '.join(str(concepto or '').split()) or 'Descuento', 'quantity': 1, 'price_unit': -monto,
+            'tax_ids': [Command.set(impuestos.pop().ids)]})]})
+        return {'mensaje': 'Descuento global agregado.', **self._b_resumen_factura(movimiento)}
+
+    @herramienta(
+        nombre='crear_nota_de_credito',
+        descripcion='Crea en borrador la nota de crédito por el total de una factura de venta publicada (devolución '
+                    'o rebaja después de facturar). Se ajusta con quitar_linea_factura y se publica con '
+                    'publicar_factura.',
+        parametros={
+            'factura': PARAM_FACTURA,
+            'motivo': {'type': 'string', 'description': 'Por qué se hace (sale en la nota), p. ej. «Devolución».'},
+        },
+        requeridos=['factura', 'motivo'],
+        nivel='construccion', categoria='contabilidad', grupos=FACTURACION,
+        ejemplos=['nota de crédito de la INV/2026/00012 por devolución → motivo=Devolución del producto'],
+    )
+    def _h_crear_nota_de_credito(self, factura, motivo):
+        movimiento = self._b_factura(factura, dominio=[('move_type', '=', 'out_invoice')])
+        if movimiento.state != 'posted':
+            raise BrianError(f'{self._b_numero_factura(movimiento)} no está publicada: la nota de crédito es de una '
+                             'factura publicada (un borrador se corrige o se borra).')
+        motivo = ' '.join(str(motivo or '').split())
+        if len(motivo) < 5:
+            raise BrianError('Dime el motivo de la nota de crédito (al menos 5 letras).')
+        asistente = self.env['account.move.reversal'].with_context(
+            active_model='account.move', active_ids=movimiento.ids).create({
+                'move_ids': [Command.set(movimiento.ids)], 'reason': motivo, 'journal_id': movimiento.journal_id.id})
+        nota = self.env['account.move'].browse(asistente.refund_moves()['res_id'])
+        return {'mensaje': f'Nota de crédito en borrador (#{nota.id}) de {movimiento.name}: revísala y publícala '
+                           'con publicar_factura.', **self._b_resumen_factura(nota)}
 
     @herramienta(
         nombre='quitar_linea_factura',

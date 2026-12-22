@@ -68,6 +68,20 @@ PAC deja Factura Fácil), `poner_ubicacion_dgi` (dirección y ubicación DGI del
 corregido se regenera) y `anular_factura_electronica` (sensible). Pruebas: `tests/test_sin_itbms.py` y
 `tests/test_brian.py`.
 
+**Lo que Factura Fácil pide probar en QA antes de dar las credenciales de producción** (su correo, 2026-12-22), y
+cómo se cubre aquí (por MCP; pruebas en `tests/test_brian.py`, clase `TestBrianEscenariosDelPac`):
+
+| Escenario del PAC | Cómo se arma |
+|---|---|
+| Factura a **consumidor final** | Cliente sin RUC (o con cédula). |
+| Factura a **contribuyente** | `actualizar_cliente` (RUC y DV) + `poner_datos_fiscales_cliente` (contribuyente, natural o jurídica, ubicación DGI). |
+| Factura al **Gobierno** | Igual que contribuyente con `tipo_receptor=gobierno`; cada producto con su CPBS (`poner_codigo_cpbs`). |
+| Factura a **extranjero** | Su pasaporte en el RUC (`actualizar_cliente`) + `poner_datos_fiscales_cliente` (extranjero, país). |
+| **Nota de crédito** | `crear_nota_de_credito` (borrador por el total, referida a la factura autorizada) → `publicar_factura`. |
+| **Descuento de línea** | `agregar_linea_factura` con `descuento` (%). |
+| **Descuento global** | `agregar_descuento_global` (monto): línea negativa; la FE lo reparte como descuento de las líneas. |
+| **CUFE** | Usamos el de Factura Fácil (`_cufe_propio` = False): no hay CUFE propio que revisar. |
+
 **Probado contra el ambiente de pruebas** (2026-12-18, base local con el adaptador real): una factura de consumidor
 final con descuento del 10 % quedó autorizada por la DGI de pruebas (código 0260) con su CUFE, protocolo, QR y CAFE; el
 reintento con el mismo número devolvió el original (mismo CUFE); una nota de crédito 04 referida por CUFE quedó

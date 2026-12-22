@@ -5,6 +5,8 @@
 * ``cambiar_factura_electronica`` (SENSIBLE: la confirma una persona): encenderla o apagarla, pruebas o producción,
   persona natural o jurídica, el punto de facturación de Odoo y las líneas sin impuesto como exentas.
 * ``poner_ubicacion_dgi`` y ``poner_forma_de_pago_dgi`` (construcción): los datos fiscales del emisor y de cada diario.
+* ``poner_datos_fiscales_cliente`` y ``poner_codigo_cpbs`` (construcción): cómo va cada cliente (contribuyente,
+  consumidor final, gobierno o extranjero) y el CPBS de un producto, para los escenarios que pide el PAC.
 * ``enviar_a_la_dgi_ahora`` (construcción): el botón «Enviar a la DGI ahora» de una factura.
 * ``anular_factura_electronica`` (SENSIBLE): anular ante la DGI una factura autorizada (la operación no ocurrió).
 
@@ -24,6 +26,7 @@ MODELO = 'dcasa.fe.documento'
 NO_INSTALADA = 'La factura electrónica (módulo dcasa_fe_pa) no está instalada.'
 AMBIENTES = {'pruebas': '2', 'produccion': '1'}
 TIPOS = {'natural': '1', 'juridica': '2'}
+RECEPTORES = {'contribuyente': '01', 'consumidor_final': '02', 'gobierno': '03', 'extranjero': '04'}
 # Los secretos que lee el adaptador de Factura Fácil (addons/dcasa_fe_pa/models/pac_facturafacil.py).
 SECRETOS_FACTURAFACIL = ('FACTURAFACIL_COMPANY', 'FACTURAFACIL_API_KEY')
 
@@ -258,6 +261,83 @@ class BrianHerramientasFe(models.AbstractModel):
             raise BrianError('Códigos de la DGI: ' + '; '.join(f'{k} {v}' for k, v in formas.items()) + '.')
         diario.write({'l10n_pa_fe_forma_pago': codigo})
         return {'cambiado': True, 'diario': diario.name, 'forma_dgi': formas[codigo]}
+
+    @herramienta(
+        nombre='poner_datos_fiscales_cliente',
+        descripcion='Pone cómo va un cliente en la factura electrónica: contribuyente, consumidor final, gobierno o '
+                    'extranjero; persona natural o jurídica; su ubicación DGI y su país. El RUC y el DV van con '
+                    'actualizar_cliente.',
+        parametros={
+            'cliente': {'type': 'string', 'description': 'Nombre, celular o RUC del cliente.'},
+            'tipo_receptor': {'type': 'string', 'enum': list(RECEPTORES),
+                              'description': '«contribuyente», «consumidor_final», «gobierno» o «extranjero».'},
+            'tipo_contribuyente': {'type': 'string', 'enum': list(TIPOS),
+                                   'description': 'Persona «natural» o «juridica».'},
+            'ubicacion_dgi': {'type': 'string',
+                              'description': '«código, corregimiento, distrito, provincia», p. ej. «8-8-8, Barrio '
+                                             'Colón, La Chorrera, Panamá Oeste».'},
+            'pais': {'type': 'string', 'description': 'Código de 2 letras del país (PA, CO, US…).'},
+        },
+        requeridos=['cliente'],
+        nivel='construccion', categoria='contabilidad', grupos=FACTURACION,
+        ejemplos=['el cliente ZZ Prueba es del gobierno → tipo_receptor=gobierno',
+                  'ZZ Turista es de Colombia → tipo_receptor=extranjero, pais=CO'],
+    )
+    def _h_poner_datos_fiscales_cliente(self, cliente, tipo_receptor=None, tipo_contribuyente=None,
+                                        ubicacion_dgi=None, pais=None):
+        self._b_fe_exigir_instalada()
+        ficha = self._b_contacto(cliente).commercial_partner_id
+        valores = {}
+        if tipo_receptor is not None:
+            if tipo_receptor not in RECEPTORES:
+                raise BrianError('«tipo_receptor» es contribuyente, consumidor_final, gobierno o extranjero.')
+            valores['l10n_pa_tipo_receptor'] = RECEPTORES[tipo_receptor]
+        if tipo_contribuyente is not None:
+            if tipo_contribuyente not in TIPOS:
+                raise BrianError('«tipo_contribuyente» es «natural» o «juridica».')
+            valores['l10n_pa_tipo_ruc'] = TIPOS[tipo_contribuyente]
+        if ubicacion_dgi is not None:
+            partes = [' '.join(p.split()) for p in str(ubicacion_dgi).split(',')]
+            if len(partes) != 4 or not all(partes):
+                raise BrianError('La ubicación DGI son 4 datos separados por coma: código, corregimiento, distrito, '
+                                 'provincia.')
+            valores.update(dict(zip(('l10n_pa_cod_ubicacion', 'l10n_pa_corregimiento', 'l10n_pa_distrito',
+                                     'l10n_pa_provincia'), partes, strict=True)))
+        if pais is not None:
+            codigo = str(pais).strip().upper()
+            pais_rec = self.env['res.country'].search([('code', '=', codigo)], limit=1)
+            if not pais_rec:
+                raise BrianError(f'No conozco el país «{pais}»: usa el código de 2 letras (PA, CO, US…).')
+            valores['country_id'] = pais_rec.id
+        if not valores:
+            raise BrianError('Dime qué poner: tipo_receptor, tipo_contribuyente, ubicacion_dgi o pais.')
+        ficha.write(valores)
+        nombres = dict(ficha._fields['l10n_pa_tipo_receptor'].selection)
+        return {'cambiado': True, 'cliente': ficha.display_name,
+                'va_como': nombres.get(ficha._l10n_pa_fe_tipo_receptor(), ''),
+                'tiene_ruc_y_dv': bool(ficha.vat and ficha.l10n_pa_dv),
+                'ubicacion_dgi': bool(ficha._l10n_pa_fe_ubicacion()), 'pais': ficha.country_id.code or ''}
+
+    @herramienta(
+        nombre='poner_codigo_cpbs',
+        descripcion='Pone el código CPBS (Codificación Panameña de Bienes y Servicios, 4 dígitos) de un producto: '
+                    'la factura electrónica lo exige al facturarle al Gobierno.',
+        parametros={
+            'producto': {'type': 'string', 'description': 'Nombre o código del producto.'},
+            'codigo': {'type': 'string', 'description': 'Código CPBS de 4 dígitos.'},
+        },
+        requeridos=['producto', 'codigo'],
+        nivel='construccion', categoria='contabilidad', grupos=FACTURACION,
+        ejemplos=['el CPBS de los pañales es 5312 → producto=pañales, codigo=5312'],
+    )
+    def _h_poner_codigo_cpbs(self, producto, codigo):
+        self._b_fe_exigir_instalada()
+        producto = self._b_producto(producto)
+        codigo = str(codigo or '').strip()
+        if len(codigo) != 4 or not codigo.isdigit():
+            raise BrianError('El código CPBS son 4 dígitos.')
+        producto.product_tmpl_id.write({'l10n_pa_cpbs': codigo})
+        return {'cambiado': True, 'producto': producto.display_name, 'cpbs': codigo}
 
     # ------------------------------------------------------------------
     # Una factura: enviar ahora y anular

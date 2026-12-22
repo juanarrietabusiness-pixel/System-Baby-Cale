@@ -133,3 +133,88 @@ class TestBrianFeConfiguracion(FeComun):
         datos = self._ejecutar('enviar_a_la_dgi_ahora', {'factura': factura.name})
         self.assertFalse(datos['enviado'])
         self.assertTrue(any('impuesto ITBMS' in falta for falta in datos['falta']))
+
+
+@tagged('post_install', '-at_install')
+class TestBrianEscenariosDelPac(FeComun):
+    """Los escenarios que Factura Fácil pide probar antes de dar las credenciales de producción (correo del PAC,
+    2026-12-22): los cuatro tipos de receptor, la nota de crédito y los descuentos de línea y global, todo por MCP."""
+
+    UBICACION_TEXTO = '8-8-8, Barrio Colón, La Chorrera, Panamá Oeste'
+
+    def setUp(self):
+        super().setUp()
+        if 'brian.herramientas' not in self.env:
+            self.skipTest('dcasa_brian no está instalado')
+        self.Herramientas = self.env['brian.herramientas'].with_user(self.admin)
+        self._activar('autorizar')
+
+    def _ejecutar(self, nombre, argumentos):
+        resultado = self.Herramientas.ejecutar(nombre, argumentos, confirmado=True)
+        self.assertTrue(resultado.get('ok'), resultado)
+        return resultado['datos']
+
+    def _autorizada(self, factura):
+        doc = factura.l10n_pa_fe_documento_ids
+        doc._procesar()
+        self.assertEqual(doc.estado, 'autorizado', doc.error)
+        return doc
+
+    def test_gobierno_con_cpbs(self):
+        gobierno = self.env['res.partner'].create({
+            'name': 'ZZ Ministerio de Prueba', 'is_company': True, 'vat': '155700002-2-2026', 'l10n_pa_dv': '12',
+            'street': 'Calle de prueba', 'country_id': self.env.ref('base.pa').id})
+        datos = self._ejecutar('poner_datos_fiscales_cliente', {
+            'cliente': gobierno.name, 'tipo_receptor': 'gobierno', 'tipo_contribuyente': 'juridica',
+            'ubicacion_dgi': self.UBICACION_TEXTO})
+        self.assertTrue(datos['ubicacion_dgi'])
+        self.assertEqual(gobierno.l10n_pa_cod_ubicacion, '8-8-8')
+        factura = self._factura(gobierno, publicar=False)
+        factura.action_post()
+        self.assertTrue(any('CPBS' in p for p in factura._l10n_pa_fe_problemas()), 'Sin CPBS no sale al Gobierno')
+        self._ejecutar('poner_codigo_cpbs', {'producto': self.cama.default_code, 'codigo': '5612'})
+        self.assertEqual(self.cama.l10n_pa_cpbs, '5612')
+        self.assertEqual(factura._l10n_pa_fe_problemas(), [])
+        factura.l10n_pa_fe_documento_ids.action_reintentar()
+        doc = self._autorizada(factura)
+        self.assertIn('<iTipoRec>03</iTipoRec>', doc.payload)
+
+    def test_extranjero(self):
+        turista = self.env['res.partner'].create({'name': 'ZZ Turista de Prueba', 'vat': 'P1234567'})
+        datos = self._ejecutar('poner_datos_fiscales_cliente', {
+            'cliente': turista.name, 'tipo_receptor': 'extranjero', 'pais': 'co'})
+        self.assertEqual(datos['pais'], 'CO')
+        doc = self._autorizada(self._factura(turista))
+        self.assertIn('<iTipoRec>04</iTipoRec>', doc.payload)
+
+    def test_descuento_de_linea_y_global(self):
+        # Publicar por Brian pide celular y correo del cliente (dcasa_invoice): el contribuyente de prueba los tiene.
+        factura = self._factura(self.contribuyente, publicar=False)
+        self._ejecutar('agregar_linea_factura', {
+            'factura': f'#{factura.id}', 'producto': self.cama.default_code, 'precio': 100, 'descuento': 10})
+        self.assertEqual(factura.invoice_line_ids[-1:].discount, 10)
+        self._ejecutar('agregar_descuento_global', {'factura': f'#{factura.id}', 'monto': 5})
+        rebaja = factura.invoice_line_ids.filtered(lambda ln: ln.price_unit < 0)
+        self.assertEqual((rebaja.price_unit, rebaja.name), (-5, 'Descuento'))
+        self.assertEqual(rebaja.tax_ids, self.cama.taxes_id, 'Con el impuesto de las demás líneas')
+        self._ejecutar('publicar_factura', {'factura': f'#{factura.id}'})
+        self._autorizada(factura)
+        for argumentos, texto in (({'monto': 0}, 'mayor que cero'), ({'monto': 100000}, 'mayor que lo vendido')):
+            borrador = self._factura(self.consumidor, publicar=False)
+            resultado = self.Herramientas.ejecutar(
+                'agregar_descuento_global', {'factura': f'#{borrador.id}', **argumentos}, confirmado=True)
+            self.assertIn(texto, resultado.get('error', ''), argumentos)
+
+    def test_nota_de_credito_referida_a_la_factura(self):
+        factura = self._factura(self.contribuyente)
+        original = self._autorizada(factura)
+        datos = self._ejecutar('crear_nota_de_credito', {'factura': factura.name, 'motivo': 'Devolución de prueba'})
+        nota = self.env['account.move'].search([('reversed_entry_id', '=', factura.id)])
+        self.assertEqual((nota.move_type, nota.state), ('out_refund', 'draft'))
+        self.assertIn(f'#{nota.id}', datos['mensaje'])
+        self._ejecutar('publicar_factura', {'factura': f'#{nota.id}'})
+        doc = self._autorizada(nota)
+        self.assertEqual((doc.tipo_documento, doc.referencia_id), ('04', original))
+        corto = self.Herramientas.ejecutar('crear_nota_de_credito', {'factura': factura.name, 'motivo': 'x'},
+                                           confirmado=True)
+        self.assertIn('motivo', corto.get('error', ''))
