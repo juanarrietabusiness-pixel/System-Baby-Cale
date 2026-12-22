@@ -1,5 +1,6 @@
 from odoo import fields
 from odoo.addons.dcasa_fe_pa.models import pac as P
+from odoo.addons.dcasa_fe_pa.models.fe_documento import PARAM_GRACIA_SIN_PAGO
 from odoo.tests import TransactionCase
 
 UBICACION = {'l10n_pa_cod_ubicacion': '8-8-8', 'l10n_pa_corregimiento': 'Barrio Colón',
@@ -35,6 +36,8 @@ class FeComun(TransactionCase):
     def _activar(self, modo='autorizar', **extra):
         self.company.write({'l10n_pa_fe_activo': True, 'l10n_pa_fe_adaptador': 'simulado', **extra})
         self._modo(modo)
+        # Las facturas de prueba no llevan pago: que la cola no espere el cobro (TestColaRobusta lo prueba aparte).
+        self.env['ir.config_parameter'].sudo().set_param(PARAM_GRACIA_SIN_PAGO, '0')
 
     def _modo(self, modo):
         self.env['ir.config_parameter'].sudo().set_param(P.PARAM_MODO_SIMULADO, modo)

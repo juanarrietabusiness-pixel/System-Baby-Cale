@@ -113,6 +113,16 @@ export interface Env {
    * (`routes: []`): ahí va la dirección `workers.dev` del Worker de staging. En producción Odoo la ignora.
    */
   YAPPY_URL_BASE?: string;
+  // Factura Fácil, el PAC de la factura electrónica de la DGI (addons/dcasa_fe_pa, docs/FACTURA_ELECTRONICA.md).
+  // Opcionales: se pegan en el panel de Cloudflare de cada Worker, nunca en el repositorio ni en GitHub.
+  /** Secreto: el UUID de la empresa en Factura Fácil (cabecera X-FF-Company). */
+  FACTURAFACIL_COMPANY?: string;
+  /** Secreto: la API Key de Factura Fácil (cabecera X-FF-API-Key). */
+  FACTURAFACIL_API_KEY?: string;
+  /** Opcional: el UUID de la sucursal (cabecera X-FF-Branch). */
+  FACTURAFACIL_BRANCH?: string;
+  /** Variable (no secreta, opcional): otra dirección de la API; por defecto, la del ambiente elegido en Odoo. */
+  FACTURAFACIL_URL?: string;
   /** Ids de los chats de Telegram a los que Brian atiende (coma); sin ella atiende a cualquier chat vinculado. */
   BRIAN_TELEGRAM_CHATS?: string;
   // Juan, el asistente de clientes (addons/dcasa_conversaciones, docs/JUAN_ODOO.md). Opcionales: se cargan en

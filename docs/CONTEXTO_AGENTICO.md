@@ -53,6 +53,18 @@ Armado el 2026-10-16 a partir de `docs/`, los commits y los registros de GitHub 
 
 ---
 
+- **Factura Fácil (2026-12-18):** un HTTP 201 de su API no es «autorizado»: se mira `rejected`. Con número fiscal
+  propio, reintentar es seguro (`duplicated` trae el original); con `fd_number: 0` un reintento tras un corte emite dos
+  veces. El dominio `backend-qa-api` del correo de credenciales está deprecado (`qa-api`). Las credenciales llegan en un
+  correo con una fuente donde `1` y `l` se parecen: si da 401, probar esa letra.
+- **Auditoría de la factura electrónica (2026-12-18):** nada de la FE puede lanzar un error dentro de `_post`: por ahí
+  pasan «Pago correcto», el pago en línea y Brian, y un `UserError` ahí frena el cobro. Un recordset vacío con
+  `.mapped(lambda ...)` SÍ llama a la función una vez (con el vacío): usar comprensiones. `fields.Datetime.now()` corta
+  los microsegundos y `create_date` no: comparar «ya pasó el plazo» con 0 minutos falla en pruebas rápidas. Una cola
+  que filtra en Python lo que «espera» tiene que sacarlo ANTES de cortar la tanda, o lo que espera tapa a los demás.
+- **Correr las pruebas de Odoo en un contenedor nuevo:** Python 3.12 (como el CI), no 3.13; `python-ldap` y `psycopg2`
+  no compilan sin las cabeceras del sistema: para probar en local basta quitar `python-ldap` y usar `psycopg2-binary`.
+
 ## Incidentes de producción
 
 ### 1. 2026-10-16 · Etapas 1 y 2: «Error de servidor» en el Inicio y en Conversaciones (el despliegue dijo «sano»)

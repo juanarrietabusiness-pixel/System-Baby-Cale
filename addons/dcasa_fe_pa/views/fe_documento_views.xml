@@ -65,6 +65,8 @@
                             <field name="cufe" readonly="1"/>
                             <field name="protocolo" readonly="1"/>
                             <field name="fecha_autorizacion" readonly="1"/>
+                            <field name="pac_id" readonly="1" invisible="not pac_id"/>
+                            <field name="cafe_url" readonly="1" widget="url" invisible="not cafe_url"/>
                             <field name="qr" readonly="1" widget="url" invisible="not qr"/>
                             <field name="validacion_xsd" readonly="1"/>
                             <field name="intentos" readonly="1"/>

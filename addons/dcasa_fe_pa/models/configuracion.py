@@ -1,8 +1,9 @@
 """Datos fiscales para la factura electrónica: empresa, cliente, producto, impuesto y diario.
 
 Todo es opcional mientras la facturación electrónica esté apagada (por defecto): estos
-campos no cambian nada del flujo actual. Al encenderla, ``account.move`` los valida antes
-de publicar y dice en español qué falta.
+campos no cambian nada del flujo actual. Al encenderla, ``account.move`` los revisa al
+publicar y, si falta algo, el documento electrónico queda «Rechazado» diciendo en español
+qué falta (o, con ``l10n_pa_fe_exigir_datos``, la factura no se publica).
 """
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
@@ -69,6 +70,11 @@ class ResCompany(models.Model):
         [('simulado', 'Simulado (pruebas y staging, no envía nada)')], string='Proveedor (PAC)',
         help='El adaptador del Proveedor Autorizado Calificado. Sin PAC no se envía nada.')
     l10n_pa_fe_ambiente = fields.Selection(C.AMBIENTES, string='Ambiente DGI', default='2', required=True)
+    l10n_pa_fe_exigir_datos = fields.Boolean(
+        string='Exigir los datos fiscales antes de publicar',
+        help='Marcado: una factura a la que le faltan datos fiscales no se publica (y el cobro que la publica se '
+             'frena). Sin marcar (recomendado): se publica igual y su documento electrónico queda «Rechazado» con la '
+             'lista de lo que falta, para corregirlo y reenviarlo.')
     l10n_pa_fe_tipo_ruc = fields.Selection(C.TIPOS_RUC, string='Tipo de contribuyente', default='2')
     l10n_pa_fe_sucursal = fields.Char(string='Código de sucursal (DGI)', size=4, default='0000',
                                       help='4 dígitos; 0000 es la casa matriz (SEGÚN FUENTE SECUNDARIA).')
@@ -188,6 +194,7 @@ class ResConfigSettings(models.TransientModel):
     l10n_pa_fe_activo = fields.Boolean(related='company_id.l10n_pa_fe_activo', readonly=False)
     l10n_pa_fe_adaptador = fields.Selection(related='company_id.l10n_pa_fe_adaptador', readonly=False)
     l10n_pa_fe_ambiente = fields.Selection(related='company_id.l10n_pa_fe_ambiente', readonly=False)
+    l10n_pa_fe_exigir_datos = fields.Boolean(related='company_id.l10n_pa_fe_exigir_datos', readonly=False)
     l10n_pa_fe_contingencia = fields.Boolean(related='company_id.l10n_pa_fe_contingencia', readonly=False)
     l10n_pa_fe_contingencia_motivo = fields.Char(related='company_id.l10n_pa_fe_contingencia_motivo',
                                                  readonly=False)
