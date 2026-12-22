@@ -2883,3 +2883,20 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Lo que el equipo dice en el chat no llega solo a Odoo.** La vendedora dio el envío por WhatsApp y la cotización de
   Caleb salió sin él (241, 497). Odoo lee el último mensaje del equipo sobre el envío y lo suma solo si lo dice claro (un
   monto en la oración del envío, sin «gratis», «desde» ni promoción); al partir oraciones, «B/. 9» no es un punto final.
+
+## Lo que enseñó la auditoría de la factura electrónica del 2026-12-22 (cada documento lo cobra el PAC)
+
+- **La llamada al PAC nunca va en la transacción que tomó el número DGI.** La secuencia es sin huecos: si la
+  transacción se deshace después de que el PAC emitió, el número vuelve a la secuencia y otra factura lo recibe (dos
+  documentos cobrados con el mismo número, uno rechazado). Tomar el número, confirmar y dejar que la cola mande.
+- **Dos procesos pueden mandar el mismo documento** (cola y botón, o una pantalla abierta dos veces con mala señal).
+  Antes de llamar a un servicio que cobra, bloquear la fila con `SELECT … FOR UPDATE NOWAIT` dentro de un savepoint;
+  si está tomada, no se llama (`_tomar_turno`).
+- **Probar en el servidor de producción con credenciales de pruebas manda las ventas reales a pruebas.** Mientras
+  `DCASA_ENTORNO=produccion` y el ambiente sea pruebas, solo van los clientes «ZZ». Y lo hecho en pruebas no debe salir
+  con las credenciales reales al cambiar: cada documento recuerda su ambiente.
+- **Lo que se decide al nacer puede estar mal si nace antes de tiempo.** Una nota de crédito hecha mientras la
+  original esperaba quedaba «genérica» para siempre; mientras no tenga número DGI, regenerar recalcula su tipo.
+- **Un PAC guarda los nombres a su manera** (mayúsculas, sin tildes, sin puntos): comparar nombres normalizados, o un
+  reintento legítimo se rechaza como «duplicado de otro».
+

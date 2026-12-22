@@ -117,6 +117,16 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-22: factura electrónica lista para probar en producción con las credenciales de pruebas. EN PRODUCCIÓN (`ccaa6ebd`, Desplegar 25)
+
+Tres entregas el mismo día, cada una probada y subida: `10b77c4e` (líneas sin impuesto como exentas y las herramientas
+de MCP para configurarla, enviar y anular), `f036f65` (las herramientas para los escenarios que Factura Fácil pide en
+QA: receptor gobierno y extranjero, CPBS, descuento de línea y global, nota de crédito) y `ccaa6ebd` (la auditoría
+«con lupa» de los peores casos que pidió el dueño, porque Factura Fácil cobra cada documento). Detalle y paso a
+producción en [FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md), «Auditoría de peores casos (2026-12-22)»; pruebas en
+`dcasa_fe_pa/tests/test_peores_casos.py`. Sigue APAGADA hasta que el dueño la encienda para probar. Mientras el servidor
+de producción use el ambiente de pruebas, solo van a la DGI las facturas de clientes cuyo nombre empieza por «ZZ».
+
 ### 2026-12-18 (noche): auditoría de la factura electrónica. En `claude/project-thread-7p6qiv`, SIN desplegar
 
 El dueño pidió auditar todo lo de la factura electrónica buscando los peores casos y cuellos de botella. Corregido,

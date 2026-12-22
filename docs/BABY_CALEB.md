@@ -617,6 +617,13 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
   Falta del dueño: la dirección y la ubicación DGI del negocio como en el RUC, el punto de facturación que Factura
   Fácil le reserva a Odoo, la activación (aviso de operación, cédula, firma y PIN) y lo de la contadora (ITBMS de los
   pañales y del envío; forma de pago DGI de Yappy y la tarjeta).
+  - **En producción el mismo día** (`10b77c4e`, Desplegar 24; luego `ccaa6ebd`, Desplegar 25), tras las herramientas de
+    los escenarios de QA que pidió Factura Fácil y la auditoría de peores casos (candado contra envíos dobles, la
+    llamada al PAC nunca en la transacción que toma el número, solo clientes «ZZ» mientras el servidor de producción
+    use el ambiente de pruebas, lo de pruebas no sale con las credenciales reales, nota de crédito que espera a la
+    original). Volver atrás a `10b77c4e`: imagen_digest
+    `sha256:bf047b3d709d404d49d36b01a4f39a5662d4e0f6ccb632d4d168987e29054cdb`; la de `ccaa6ebd` (CI #154):
+    `sha256:ee55c4bc772ba1199452b29c1effbcc7053c8dd0d843e6e61d19d27421271abd`.
   - Pausas: «cuando una persona escribe, el asistente calla» y «cuando el asistente pasa la conversación, calla»
     (minutos u horas, el resto del día o hasta que lo devuelvan), en Ajustes de Juan y por Brian/MCP; el teléfono cuenta
     24 h; espera de cortesía de 60 s si alguien del equipo escribió ese día.
