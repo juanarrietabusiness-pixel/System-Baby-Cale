@@ -68,6 +68,41 @@ PAC deja Factura Fácil), `poner_ubicacion_dgi` (dirección y ubicación DGI del
 corregido se regenera) y `anular_factura_electronica` (sensible). Pruebas: `tests/test_sin_itbms.py` y
 `tests/test_brian.py`.
 
+**Auditoría de peores casos (2026-12-22, pedido del dueño: «cada documento emitido lo cobran»).** Fuente del
+comportamiento del PAC: su repositorio público de ejemplos (`detailed/CONTEXT.md` y `detailed/respuestas/`). La
+respuesta es síncrona (201 autorizado, rechazado o duplicado; 400 validación; 401/403 credenciales; 429/503 «caja
+ocupada, NO se emitió»). Con número fiscal propio, reenviar el mismo número devuelve `duplicated` con el original: los
+reintentos no emiten dos veces. Pruebas: `tests/test_peores_casos.py`.
+
+| Peor caso | Qué pasa ahora |
+|---|---|
+| Mala señal o el PAC tarda (> 60 s) después de emitir | Queda «por enviar»; el reintento con el mismo número recibe «duplicado» y se adopta el original (mismo total, cliente y fecha). El nombre se compara sin tildes, signos ni mayúsculas. |
+| Botón «Enviar a la DGI ahora» y la cola a la vez (o la pantalla abierta dos veces) | `_tomar_turno` bloquea la fila (`FOR UPDATE NOWAIT`): el segundo no llama al PAC y dice «ya se está enviando». |
+| Se toma el número y la transacción se deshace después de emitir | Regla: la llamada al PAC nunca va en la transacción que tomó el número (secuencia sin huecos: el número volvería a la secuencia con la factura ya emitida). `enviar_a_la_dgi_ahora` regenera y deja que la cola mande tras confirmar. |
+| Probar en el servidor de producción con credenciales de pruebas | Solo van a la DGI de pruebas las facturas de clientes cuyo nombre empieza por «ZZ» (`_l10n_pa_fe_solo_clientes_prueba`). Ninguna clienta recibe un CUFE de pruebas. |
+| Cambiar de pruebas a producción con documentos de prueba pendientes o rechazados | No salen con las credenciales nuevas (`_de_otro_ambiente`): la cola no los toca, el botón lo explica, una prueba rechazada no se regenera y `estado_factura_electronica` los marca. |
+| Nota de crédito de una factura que aún no se autoriza | Espera (nace rechazada con el motivo); al regenerar, pasa de «genérica» a «referida» a la original. |
+| Un agente repite «haz la nota de crédito» | La segunda se niega: ya tiene nota. |
+| Anular sin respuesta clara | Avisa que pudo quedar anulada y que se revise en el panel de Factura Fácil antes de repetir. |
+| Documento por enviar o enviado más de 1 hora | Aparece en «piden atención». |
+| 429/503 caja ocupada | Un reintento corto en línea; si no, la cola con espera creciente (5, 10, 20… min; a los 6 fallos, contingencia cada 60 min). |
+
+**Lo que queda por confirmar con Factura Fácil (no lo dicen sus fuentes):** si cobran un «duplicado» (reintento); si un
+número rechazado por la DGI queda usado (se prueba en QA: un documento que la DGI rechace, corregido y reenviado con
+el mismo número); qué contesta anular dos veces y el plazo para anular; si notas de crédito y anulaciones se cobran.
+
+**Paso a producción (cuando lleguen las credenciales reales), en este orden y a una hora tranquila:**
+1. `estado_factura_electronica`: ningún documento de prueba por enviar, enviado o en contingencia; las facturas ZZ
+   rechazadas, canceladas.
+2. `cambiar_factura_electronica encendida=false`.
+3. El dueño reemplaza en el Worker `sistemabk` los secretos `FACTURAFACIL_COMPANY`, `FACTURAFACIL_API_KEY` y
+   `FACTURAFACIL_BRANCH` por los de producción (nunca en el chat).
+4. Volver a desplegar la misma imagen (Actions › Desplegar, con respaldo): el contenedor lee los secretos al arrancar.
+5. `cambiar_factura_electronica ambiente=produccion punto_de_facturacion=<el real>`: con un punto distinto del de las
+   pruebas, la numeración de producción empieza en 0000000001.
+6. `cambiar_factura_electronica encendida=true` y vigilar la primera venta con `estado_factura_electronica`.
+**Desde ahí TODA factura de venta (también consumidor final) va a la DGI y Factura Fácil la cobra.**
+
 **Lo que Factura Fácil pide probar en QA antes de dar las credenciales de producción** (su correo, 2026-12-22), y
 cómo se cubre aquí (por MCP; pruebas en `tests/test_brian.py`, clase `TestBrianEscenariosDelPac`):
 

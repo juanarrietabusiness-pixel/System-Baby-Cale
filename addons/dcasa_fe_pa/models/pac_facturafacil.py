@@ -27,6 +27,7 @@ import json
 import logging
 import os
 import time
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -76,6 +77,14 @@ def texto(valor):
     if valor == valor.quantize(DOS):
         return str(valor.quantize(DOS))
     return format(valor.normalize(), 'f')
+
+
+def nombre_comparable(valor):
+    """«Ana  Gómez, S.A.» y «ANA GOMEZ SA» son el mismo cliente: sin tildes, signos ni mayúsculas. (Un reintento tras
+    un corte de red no se debe tomar por «otro cliente» porque el PAC guardó el nombre en mayúsculas o sin tildes.)"""
+    sin_tildes = unicodedata.normalize('NFKD', str(valor or '')).encode('ascii', 'ignore').decode()
+    sin_puntos = sin_tildes.replace('.', '').replace("'", '')   # «S.A.» = «SA»
+    return ' '.join(''.join(c if c.isalnum() else ' ' for c in sin_puntos).split()).casefold()
 
 
 def a_utc(iso):
@@ -389,9 +398,11 @@ class DcasaFePacFacturaFacil(models.AbstractModel):
         ruc_original, ruc = str(original.get('customer_ruc') or '').strip(), str(receptor.get('ruc') or '').strip()
         if ruc_original and ruc and ruc_original != ruc:
             diferencias.append(_('cliente %(o)s, no %(e)s', o=ruc_original, e=ruc))
-        nombre_original = ' '.join(str(original.get('customer_name') or '').split()).casefold()
-        nombre = ' '.join(str(receptor.get('name') or '').split()).casefold()
-        if nombre_original and nombre and nombre_original != nombre:
+        nombre_original = nombre_comparable(original.get('customer_name'))
+        nombre = nombre_comparable(receptor.get('name'))
+        # El PAC puede guardar el nombre cortado: basta con que uno empiece por el otro.
+        parecidos = nombre.startswith(nombre_original) or nombre_original.startswith(nombre)
+        if nombre_original and nombre and not parecidos:
             diferencias.append(_('a nombre de %s', original.get('customer_name')))
         emitido = a_utc(original.get('process_date'))
         if emitido and documento.create_date and emitido < documento.create_date - timedelta(days=1):

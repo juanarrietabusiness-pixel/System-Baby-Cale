@@ -133,6 +133,12 @@ class BrianHerramientasFe(models.AbstractModel):
             'forma_de_pago_por_defecto': formas.get(company.l10n_pa_fe_forma_pago, ''),
             'impuestos_de_venta': [{'impuesto': t.name, 'codigo_dgi': t._l10n_pa_fe_codigo_itbms() or ''}
                                    for t in impuestos],
+            # Servidor de producción con el ambiente de pruebas: solo van las facturas de clientes «ZZ…».
+            'solo_clientes_de_prueba': company._l10n_pa_fe_solo_clientes_prueba(),
+            'pendientes_de_otro_ambiente': self.env[MODELO].sudo().search_count([
+                ('company_id', '=', company.id), ('ambiente', '!=', False),
+                ('ambiente', '!=', company.l10n_pa_fe_ambiente),
+                ('estado', 'in', ('por_enviar', 'enviado', 'contingencia', 'rechazado'))]),
             'falta': self._b_fe_faltantes(company),
         }
 
@@ -383,10 +389,15 @@ class BrianHerramientasFe(models.AbstractModel):
             if problemas:
                 return {'enviado': False, 'motivo': 'Falta corregir antes de reenviar.', 'falta': problemas,
                         **self._b_fe_detalle(doc)}
+            # Regenerar puede tomar el número DGI: la llamada al PAC NO va en esta misma transacción
+            # (``dcasa.fe.documento._procesar``). La cola lo manda en segundos, en cuanto esto se confirme.
             doc.action_reintentar()
+            return {'enviado': False, 'regenerado': True,
+                    'motivo': 'Regenerado con los datos corregidos: la cola lo manda a la DGI en unos segundos. '
+                              'Vuelve a consultar con esta misma herramienta.', **self._b_fe_detalle(doc)}
         if doc.estado in ('por_enviar', 'enviado', 'contingencia'):
             doc.action_procesar()
-        return {'enviado': True, **self._b_fe_detalle(doc)}
+        return {'enviado': doc.estado not in ('por_enviar', 'contingencia'), **self._b_fe_detalle(doc)}
 
     @herramienta(
         nombre='anular_factura_electronica',

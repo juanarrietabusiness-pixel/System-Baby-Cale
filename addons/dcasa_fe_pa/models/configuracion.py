@@ -5,6 +5,8 @@ campos no cambian nada del flujo actual. Al encenderla, ``account.move`` los rev
 publicar y, si falta algo, el documento electrónico queda «Rechazado» diciendo en español
 qué falta (o, con ``l10n_pa_fe_exigir_datos``, la factura no se publica).
 """
+import os
+
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 
@@ -126,6 +128,13 @@ class ResCompany(models.Model):
         """True solo si está activa Y tiene PAC: sin las dos cosas no cambia nada."""
         self.ensure_one()
         return bool(self.l10n_pa_fe_activo and self.l10n_pa_fe_adaptador)
+
+    def _l10n_pa_fe_solo_clientes_prueba(self):
+        """True en el servidor de PRODUCCIÓN (``DCASA_ENTORNO=produccion``) con el ambiente DGI de PRUEBAS: ahí solo
+        van a la FE las facturas de clientes de prueba (``account.move._l10n_pa_fe_cliente_admitido``)."""
+        self.ensure_one()
+        produccion = (os.environ.get('DCASA_ENTORNO') or '').strip().lower() == 'produccion'
+        return produccion and self.l10n_pa_fe_ambiente == '2'
 
 
 class ProductTemplate(models.Model):

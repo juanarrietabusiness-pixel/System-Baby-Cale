@@ -28,6 +28,10 @@ VIVOS = ('por_enviar', 'enviado', 'autorizado', 'contingencia')
 # Cuánto espera el comprobante a la clienta la autorización de la DGI antes de salir sin el bloque fiscal.
 PARAM_ESPERA_COMPROBANTE = 'dcasa_fe_pa.minutos_espera_comprobante'
 ESPERA_COMPROBANTE = 30
+# Probar en PRODUCCIÓN con las credenciales de PRUEBAS de Factura Fácil (decisión del dueño, 2026-12-22): ahí solo van
+# a la DGI de pruebas las facturas de clientes de prueba (nombre que empieza así). Las ventas de verdad siguen como si
+# la FE estuviera apagada, para que ninguna clienta reciba un comprobante con un CUFE de pruebas.
+PREFIJO_CLIENTE_PRUEBA = 'ZZ'
 
 
 def fecha_dgi(momento):
@@ -71,7 +75,16 @@ class AccountMove(models.Model):
         self.ensure_one()
         # Lo cargado del sistema anterior es historia: ya se declaró allá, nunca se reenvía a la DGI.
         return (self.move_type in TIPOS_FE and self.journal_id.type == 'sale' and not self.dcasa_historica
-                and self.company_id._l10n_pa_fe_operando())
+                and self.company_id._l10n_pa_fe_operando() and self._l10n_pa_fe_cliente_admitido())
+
+    def _l10n_pa_fe_cliente_admitido(self):
+        """En el servidor de producción con el ambiente de PRUEBAS, solo los clientes de prueba
+        (``PREFIJO_CLIENTE_PRUEBA``). En staging, en las pruebas automáticas y en el ambiente de producción, todos."""
+        company = self.company_id
+        if not company._l10n_pa_fe_solo_clientes_prueba():
+            return True
+        nombre = (self.partner_id.commercial_partner_id.name or '').strip().upper()
+        return nombre.startswith(PREFIJO_CLIENTE_PRUEBA)
 
     def _post(self, soft=True):
         aplicables = self.filtered(lambda m: m._l10n_pa_fe_aplica())
@@ -135,7 +148,21 @@ class AccountMove(models.Model):
         """Lista de lo que falta para emitir; vacía si se puede."""
         self.ensure_one()
         return (self._l10n_pa_fe_problemas_emisor() + self._l10n_pa_fe_problemas_receptor()
-                + self._l10n_pa_fe_problemas_lineas())
+                + self._l10n_pa_fe_problemas_lineas() + self._l10n_pa_fe_problemas_nota())
+
+    def _l10n_pa_fe_problemas_nota(self):
+        """Una nota de crédito de una factura cuya FE todavía no está autorizada (va camino: por enviar, enviada o en
+        contingencia) espera: si saliera ya, iría como nota «genérica» sin referencia y la original se autorizaría
+        después sin corregir. Nace rechazada con el motivo y se regenera cuando la original esté autorizada."""
+        if self.move_type != 'out_refund' or not self.reversed_entry_id:
+            return []
+        pendientes = self.reversed_entry_id.sudo().l10n_pa_fe_documento_ids.filtered(
+            lambda d: d.estado in ('por_enviar', 'enviado', 'contingencia'))
+        if not pendientes:
+            return []
+        return [self.env._('La factura %s todavía no está autorizada por la DGI: la nota de crédito sale cuando lo '
+                           'esté (usa «Enviar a la DGI ahora» en la original y luego regenera esta).',
+                           self.reversed_entry_id.name)]
 
     def _l10n_pa_fe_problemas_emisor(self):
         company, problemas = self.company_id, []

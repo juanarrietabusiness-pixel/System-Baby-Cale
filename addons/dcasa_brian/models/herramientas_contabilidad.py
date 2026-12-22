@@ -556,6 +556,12 @@ class BrianHerramientasContabilidad(models.AbstractModel):
         motivo = ' '.join(str(motivo or '').split())
         if len(motivo) < 5:
             raise BrianError('Dime el motivo de la nota de crédito (al menos 5 letras).')
+        # Un reintento (mala señal, el agente repite la orden) no debe dejar dos notas por el total: cada una sería un
+        # documento fiscal más, cobrado por el PAC.
+        previas = movimiento.reversal_move_ids.filtered(lambda m: m.state != 'cancel')
+        if previas:
+            numeros = ', '.join(self._b_numero_factura(m) for m in previas)
+            raise BrianError(f'{movimiento.name} ya tiene nota de crédito: {numeros}. Revisa esa antes de hacer otra.')
         asistente = self.env['account.move.reversal'].with_context(
             active_model='account.move', active_ids=movimiento.ids).create({
                 'move_ids': [Command.set(movimiento.ids)], 'reason': motivo, 'journal_id': movimiento.journal_id.id})

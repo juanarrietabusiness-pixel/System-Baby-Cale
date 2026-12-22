@@ -196,6 +196,13 @@ class TestFacturaFacil(FeComun):
         _factura, doc = self._emitir(Respuesta(201, {'rejected': True, 'duplicated': True, 'original': original}))
         self.assertEqual((doc.estado, doc.cufe), ('autorizado', CUFE))
 
+    def test_duplicado_con_el_nombre_como_lo_guardo_el_pac_se_adopta(self):
+        """Reintento tras un corte de red: el PAC contesta «duplicado» con el nombre en mayúsculas y sin tildes."""
+        self.assertEqual(FF.nombre_comparable('Ana  Gómez, S.A.'), FF.nombre_comparable('ANA GOMEZ SA'))
+        original = self._original(customer_name='ANA GOMEZ')
+        _factura, doc = self._emitir(Respuesta(201, {'rejected': True, 'duplicated': True, 'original': original}))
+        self.assertEqual(doc.estado, 'autorizado')
+
     def test_duplicado_de_otro_documento_no_se_adopta(self):
         original = autorizado()
         original.update(total='5.35')

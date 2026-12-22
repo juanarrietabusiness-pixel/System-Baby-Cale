@@ -16,10 +16,12 @@ import logging
 import secrets
 from datetime import timedelta
 
+import psycopg2.errors
 from markupsafe import escape
 
 from odoo import api, fields, models, modules
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import mute_logger
 
 from . import catalogos as C
 from . import generador
@@ -38,6 +40,9 @@ PENDIENTES = ('por_enviar', 'contingencia')
 GRUPO_FACTURACION = 'account.group_account_invoice'
 # Campos que identifican el documento ante la DGI: una vez puestos no cambian.
 INMUTABLES = ('move_id', 'company_id', 'tipo_documento', 'punto', 'numero')
+# Antes de tomar número DGI el documento nunca existió ante la DGI: su tipo y su punto todavía se corrigen al regenerar
+# (una nota de crédito nacida mientras la original no estaba autorizada pasa de «genérica» a «referida»).
+INMUTABLES_SIN_NUMERO = ('move_id', 'company_id')
 # Lo único que se escribe en un documento autorizado: su anulación.
 EDITABLES_AUTORIZADO = {'estado', 'fecha_anulacion', 'motivo_anulacion', 'error'}
 ESPERA_MAXIMA_MIN = 120
@@ -49,6 +54,10 @@ PARAM_GRACIA_SIN_PAGO = 'dcasa_fe_pa.minutos_gracia_sin_pago'
 # La cola deja de tomar documentos cuando a su vuelta le quedan menos de estos segundos (una llamada al PAC tarda
 # hasta 70): lo que falte sigue en la siguiente, que se pide enseguida.
 MARGEN_CRON_S = 90
+# Un documento que lleva más que esto por enviar o enviado sin autorizarse pide que alguien lo mire.
+HORAS_ATASCADO = 1
+# Lo que devuelve ``_procesar``.
+HECHO, OCUPADO, OTRO_AMBIENTE, NADA = 'hecho', 'ocupado', 'otro_ambiente', 'nada'
 
 _logger = logging.getLogger(__name__)
 
@@ -121,7 +130,8 @@ class DcasaFeDocumento(models.Model):
 
     def write(self, vals):
         for doc in self:
-            if any(campo in vals and doc._valor(campo) and doc._valor(campo) != vals[campo] for campo in INMUTABLES):
+            inmutables = INMUTABLES if doc.numero else INMUTABLES_SIN_NUMERO
+            if any(campo in vals and doc._valor(campo) and doc._valor(campo) != vals[campo] for campo in inmutables):
                 raise UserError(self.env._('El número, punto, tipo y factura de un documento electrónico no cambian.'))
             if doc.estado == 'anulado':
                 raise UserError(self.env._('Un documento electrónico anulado ya no se modifica.'))
@@ -150,7 +160,13 @@ class DcasaFeDocumento(models.Model):
         """Botón «Enviar / consultar ahora»."""
         self._exigir_facturacion()
         for doc in self.sudo():
-            doc._procesar()
+            resultado = doc._procesar()
+            if resultado == OCUPADO and len(self) == 1:
+                raise UserError(self.env._('Este documento ya se está enviando a la DGI en este momento: vuelve a '
+                                           'mirarlo en un minuto (no se manda dos veces).'))
+            if resultado == OTRO_AMBIENTE and len(self) == 1:
+                raise UserError(self.env._('Este documento es del ambiente de PRUEBAS y la empresa ya está en otro '
+                                           'ambiente: no se manda. Si era una prueba, cancela su factura.'))
         return True
 
     def action_reintentar(self):
@@ -202,6 +218,11 @@ class DcasaFeDocumento(models.Model):
         lo deja rechazado con el motivo, sin gastar número. Un rechazado nunca existió ante la DGI: se emite con la
         fecha de ahora, no con la del primer intento."""
         self.ensure_one()
+        if self._de_otro_ambiente():
+            # Una factura de PRUEBA rechazada no se vuelve una factura de verdad (cobrada) al cambiar a producción.
+            return self._rechazar('generar', self.env._(
+                'Este documento se hizo en el ambiente de PRUEBAS y la empresa ya está en otro ambiente: no se '
+                'regenera. Si era una prueba, cancela su factura.'))
         problemas = self.move_id._l10n_pa_fe_problemas()
         if problemas:
             return self._rechazar('generar', self.env._(
@@ -209,6 +230,9 @@ class DcasaFeDocumento(models.Model):
         try:
             with self.env.cr.savepoint():
                 if not self.numero:
+                    tipo, referencia = self.move_id._l10n_pa_fe_tipo_documento()
+                    self.write({'tipo_documento': tipo, 'referencia_id': referencia.id,
+                                'punto': self.move_id.journal_id.l10n_pa_fe_punto})
                     self.numero = self.move_id.journal_id._l10n_pa_fe_siguiente_numero(self.tipo_documento)
                 if self.estado in ('rechazado', 'borrador') and self.tipo_emision != C.EMISION_CONTINGENCIA:
                     self.fecha_emision = False
@@ -282,13 +306,46 @@ class DcasaFeDocumento(models.Model):
             raise UserError(self.env._('No hay PAC configurado.'))
         return self.env[f'dcasa.fe.pac.{nombre}'].sudo()
 
-    def _procesar(self):
-        """Un paso de la cola: envía lo pendiente o consulta lo que está en proceso."""
+    def _de_otro_ambiente(self):
+        """¿Se hizo en un ambiente DGI distinto del que tiene hoy la empresa? (Pruebas → producción: las credenciales
+        ya son las otras y ese documento nunca debe salir con ellas.)"""
         self.ensure_one()
+        return bool(self.ambiente and self.ambiente != self.company_id.l10n_pa_fe_ambiente)
+
+    def _tomar_turno(self):
+        """Bloquea la fila del documento (``FOR UPDATE NOWAIT``) para que la cola y el botón «Enviar a la DGI ahora» (o
+        una pantalla abierta dos veces, o un reintento por mala señal) no llamen al PAC dos veces a la vez. False si
+        otro proceso lo tiene o lo acaba de cambiar: ese proceso se encarga."""
+        self.ensure_one()
+        try:
+            with mute_logger('odoo.sql_db'), self.env.cr.savepoint():
+                self.env.cr.execute('SELECT estado FROM dcasa_fe_documento WHERE id = %s FOR UPDATE NOWAIT',
+                                    [self.id])
+                fila = self.env.cr.fetchone()
+        except (psycopg2.errors.LockNotAvailable, psycopg2.errors.SerializationFailure):
+            return False
+        self.invalidate_recordset(['estado'])
+        return bool(fila)
+
+    def _procesar(self):
+        """Un paso de la cola: envía lo pendiente o consulta lo que está en proceso. Nunca dos a la vez
+        (``_tomar_turno``) ni con las credenciales de otro ambiente (``_de_otro_ambiente``).
+
+        Regla: la llamada al PAC va en una transacción DISTINTA de la que tomó el número DGI (el número se confirma al
+        publicar; la cola manda después). Si fueran juntas y la transacción se deshiciera, el número volvería a la
+        secuencia con la factura ya emitida en el PAC y otra factura lo recibiría."""
+        self.ensure_one()
+        if self.estado not in PENDIENTES + ('enviado',):
+            return NADA
+        if self._de_otro_ambiente():
+            return OTRO_AMBIENTE
+        if not self._tomar_turno():
+            return OCUPADO
         if self.estado in PENDIENTES:
             self._aplicar('enviar', self._llamar(lambda pac: pac._enviar(self)))
         elif self.estado == 'enviado':
             self._aplicar('consultar', self._llamar(lambda pac: pac._consultar(self)))
+        return HECHO
 
     def _llamar(self, operacion):
         """Llama al PAC; cualquier excepción del adaptador se trata como falla de comunicación."""
@@ -346,9 +403,17 @@ class DcasaFeDocumento(models.Model):
         self.ensure_one()
         if self.estado != 'autorizado':
             raise UserError(self.env._('Solo se anula un documento autorizado por la DGI.'))
+        if not self._tomar_turno():
+            raise UserError(self.env._('Este documento se está enviando o anulando en este momento: vuelve a '
+                                       'intentarlo en un minuto.'))
         respuesta = self._llamar(lambda pac: pac._anular(self, motivo))
         self._registrar('anular', respuesta.get('resultado'), respuesta.get('mensaje') or '',
                         respuesta.get('respuesta'))
+        if respuesta.get('resultado') == P.ERROR_COMUNICACION:
+            # Mala señal o el PAC tardó: la anulación pudo quedar registrada aunque no llegó la respuesta.
+            raise UserError(self.env._(
+                'No llegó una respuesta clara de Factura Fácil (%s). Puede que la anulación SÍ haya quedado: revísala '
+                'en el panel de Factura Fácil antes de intentarla otra vez.', respuesta.get('mensaje') or ''))
         if respuesta.get('resultado') != P.ANULADO:
             raise UserError(self.env._('El PAC no registró la anulación: %s', respuesta.get('mensaje') or ''))
         self.write({'estado': 'anulado', 'motivo_anulacion': motivo,
@@ -375,7 +440,7 @@ class DcasaFeDocumento(models.Model):
         en_prueba = modules.module.current_test
         Cron = self.env['ir.cron']
         for doc in docs:
-            if doc._esperar_el_pago(ahora):
+            if doc._de_otro_ambiente() or doc._esperar_el_pago(ahora):
                 continue
             try:
                 with self.env.cr.savepoint():
@@ -415,7 +480,10 @@ class DcasaFeDocumento(models.Model):
         conteo = dict.fromkeys((codigo for codigo, _etiqueta in ESTADOS), 0)
         for doc in docs:
             conteo[doc.estado] += 1
-        atencion = docs.filtered(lambda d: d.estado == 'rechazado' or d.contingencia_vencida)
+        atascado = fields.Datetime.now() - timedelta(hours=HORAS_ATASCADO)
+        atencion = docs.filtered(lambda d: d.estado == 'rechazado' or d.contingencia_vencida or (
+            d.estado in ('por_enviar', 'enviado') and d.create_date < atascado) or (
+            d.estado in PENDIENTES + ('enviado',) and d._de_otro_ambiente()))
         return {'conteo': conteo, 'atencion': atencion}
 
 

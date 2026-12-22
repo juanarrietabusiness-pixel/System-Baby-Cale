@@ -218,3 +218,19 @@ class TestBrianEscenariosDelPac(FeComun):
         corto = self.Herramientas.ejecutar('crear_nota_de_credito', {'factura': factura.name, 'motivo': 'x'},
                                            confirmado=True)
         self.assertIn('motivo', corto.get('error', ''))
+        otra = self.Herramientas.ejecutar('crear_nota_de_credito', {'factura': factura.name, 'motivo': 'Repetida'},
+                                          confirmado=True)
+        self.assertIn('ya tiene nota de crédito', otra.get('error', ''), 'Un reintento no deja dos notas')
+
+    def test_enviar_un_rechazado_corregido_no_lo_manda_en_la_misma_llamada(self):
+        factura = self._factura(self.contribuyente, publicar=False)
+        factura.invoice_line_ids.tax_ids = [(5, 0, 0)]
+        factura.action_post()
+        doc = factura.l10n_pa_fe_documento_ids
+        self.assertEqual(doc.estado, 'rechazado')
+        self.company.l10n_pa_fe_sin_impuesto_exento = True
+        datos = self._ejecutar('enviar_a_la_dgi_ahora', {'factura': factura.name})
+        self.assertTrue(datos['regenerado'])
+        self.assertEqual(doc.estado, 'por_enviar', 'La cola lo manda tras confirmar: no en la misma transacción')
+        datos = self._ejecutar('enviar_a_la_dgi_ahora', {'factura': factura.name})
+        self.assertEqual((datos['enviado'], doc.estado), (True, 'autorizado'))
