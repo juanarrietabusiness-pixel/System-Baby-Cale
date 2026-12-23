@@ -7,11 +7,13 @@
 //   · `saludoDeLaHora` y `conElSaludoDeLaHora`: el saludo lo pone el código según la hora de Panamá, no el modelo.
 //   · `tallasSinRespaldo`: una talla que no está en el inventario de HOY (agotada, archivada o nunca consultada) no se nombra.
 //   · `productosAgotadosNombrados`: tampoco un producto que hoy no hay (sin existencias, sin publicar o con todas sus tallas agotadas).
+//   · `prometeFechaOEntrega` y `repiteUnMensajeDelBot` (2026-12-23, conversaciones 525 y 151): ni un despacho ni un día que no es hoy, y
+//     nada que el asistente ya haya dicho antes en la conversación (no solo en su último mensaje).
 
 import type { Rol } from "../motor/almacen";
 import { textoParaElModelo } from "./sensibles";
 import { clavesDeLaOpcion, clavesNombradas, productoNombrado, tallasNombradas, type CatalogoDelTurno } from "./tallas";
-import { oraciones } from "./texto";
+import { oraciones, sinAcentos } from "./texto";
 
 export type Saludo = "Buenos días" | "Buenas tardes" | "Buenas noches";
 
@@ -145,4 +147,47 @@ export function productosAgotadosNombrados(texto: string, catalogo: CatalogoDelT
   const agotados = catalogo.productos.filter((p) => p.agotado || (p.tallas.length > 0 && p.tallas.every((t) => t.disponibilidad === "agotado")));
   const malos = agotados.filter((p) => oraciones(texto).some((o) => productoNombrado(o, { productos: [p], kits: [], cuentas: [] }, marca).unico));
   return [...new Set(malos.map((p) => `${p.nombre} (hoy no hay)`))];
+}
+
+const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"] as const;
+
+function diaDeLaSemana(zona: string, ms: number): number {
+  const formato = (z: string) => new Intl.DateTimeFormat("en-US", { timeZone: z, weekday: "short" }).format(new Date(ms));
+  let d: string;
+  try {
+    d = formato(zona);
+  } catch {
+    d = formato("America/Panama");
+  }
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(d);
+}
+
+/**
+ * ¿El borrador del seguimiento promete un despacho o una llegada, o nombra un día de la semana que no es hoy? El prompt ya lo prohíbe
+ * («NO menciones… entregas ni promesas»), pero el modelo copió de lo que había escrito el equipo días antes (conversación 525,
+ * 2026-12-21: «listo para despacharse hoy martes sin falta» un lunes). Devuelve el motivo, o null.
+ */
+export function prometeFechaOEntrega(texto: string, zona: string, ms: number): string | null {
+  const t = sinAcentos(texto).toLowerCase();
+  if (/(?<![\p{L}])(?:despach\p{L}*|sin falta|sale(?:n)? (?:hoy|ma[nñ]ana)|llega(?:n|ra|ran|ria|rian)? (?:hoy|ma[nñ]ana))(?![\p{L}])/u.test(t)) {
+    return "prometía un despacho o una llegada";
+  }
+  const hoy = diaDeLaSemana(zona, ms);
+  const otro = DIAS.find((d, i) => i !== hoy && new RegExp(`(?<![\\p{L}])${d}(?![\\p{L}])`, "u").test(t));
+  return otro ? `nombraba el ${otro} y hoy es ${DIAS[hoy] ?? "otro día"}` : null;
+}
+
+const SALUDO_DELANTE = /^\s*¡?\s*(?:buen[oa]s?\s+(?:dias|tardes|noches)|hola)\b[\s,.!]*/u;
+const comparable = (t: string) => sinAcentos(t).toLowerCase().replace(/\s+/g, " ").trim().replace(SALUDO_DELANTE, "").replace(/[\s.!?¿¡]+$/u, "");
+
+/**
+ * ¿Alguna burbuja del borrador ya la dijo el asistente antes en la conversación, aunque no fuera su último mensaje y con otro saludo?
+ * Conversación 151 (2026-12-17): el seguimiento de las 2:44 p. m. era palabra por palabra el de las 9:29 a. m.
+ */
+export function repiteUnMensajeDelBot(burbujas: readonly string[], filas: readonly { rol: Rol; texto: string }[]): boolean {
+  const dichas = new Set(filas.filter((f) => f.rol === "bot").map((f) => comparable(f.texto)).filter((t) => t.length >= 25));
+  return burbujas.some((b) => {
+    const c = comparable(b);
+    return c.length >= 25 && dichas.has(c);
+  });
 }

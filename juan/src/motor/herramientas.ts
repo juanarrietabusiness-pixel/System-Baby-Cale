@@ -590,7 +590,9 @@ export interface OpcionesHerramientas {
  * conversación (`anotar_conversacion`) o abren el interés en el CRM (`crear_oportunidad`, que en Odoo reusa la oportunidad abierta y no
  * repite una nota igual). Con el turno rehecho, la llamada idéntica se contesta con la respuesta guardada (`escriturasPrevias`).
  */
-export const SE_PUEDEN_REPETIR: ReadonlySet<string> = new Set(["anotar_conversacion", "crear_oportunidad"]);
+// `registrar_pregunta_sin_respuesta`: Odoo junta la misma pregunta en un solo registro (suma `veces`); faltaba y un turno que la anotaba
+// siempre salía (dos respuestas seguidas, 2026-12-23).
+export const SE_PUEDEN_REPETIR: ReadonlySet<string> = new Set(["anotar_conversacion", "crear_oportunidad", "registrar_pregunta_sin_respuesta"]);
 
 /** Las herramientas cuya respuesta sale con un archivo (foto, video o PDF): no se ofrecen cuando la respuesta solo puede ser texto. */
 export const HERRAMIENTAS_CON_ARCHIVO: ReadonlySet<string> = new Set(["enviar_foto_producto", "enviar_video_producto", "cotizar", "agregar_envio"]);

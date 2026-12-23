@@ -24,7 +24,7 @@ import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, rep
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
 import { clavesNombradas, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
-import { conElSaludoDeLaHora, conversacionDelSeguimiento, productosAgotadosNombrados, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
+import { conElSaludoDeLaHora, conversacionDelSeguimiento, productosAgotadosNombrados, prometeFechaOEntrega, repiteUnMensajeDelBot, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
 import { prometeQueLeConfirman, prometeQueLeEscriben, sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
 import { aMilisegundosOdoo, OdooError, type AdjuntoOdoo, type CuerpoComentario, type CuerpoMensaje, type DefHerramienta, type EstadoOdoo, type MotivoSinLeer, type OdooApi, type ParteOdoo, type RespuestaMensaje, type ResultadoUbicacion } from "../odoo/cliente";
@@ -310,7 +310,9 @@ export const TOPE_DE_RAFAGA_VECES = 3;
  * oportunidad; el turno rehecho reusa lo que ya contestó Odoo, 2026-12-17). Un turno que escribió otra cosa en Odoo (cotización, envío,
  * pasar a una vendedora…) siempre se envía.
  */
-const NO_CAMBIAN_NADA: ReadonlySet<string> = new Set([...HERRAMIENTAS_DE_LECTURA, "enviar_foto_producto", "enviar_video_producto", ...SE_PUEDEN_REPETIR]);
+// `cotizar_envio` solo lee (nivel «lectura» en Odoo) pero no va con las de lectura porque no se guarda 60 s: su respuesta depende de la
+// ubicación que la clienta acaba de dar. Faltaba aquí: un turno que cotizaba el envío siempre salía (dos respuestas seguidas, 2026-12-23).
+const NO_CAMBIAN_NADA: ReadonlySet<string> = new Set([...HERRAMIENTAS_DE_LECTURA, "cotizar_envio", "enviar_foto_producto", "enviar_video_producto", ...SE_PUEDEN_REPETIR]);
 /** Lo que se guarda de las escrituras de un turno botado para que el rehecho no las repita en Odoo (tope de tamaño del JSON). */
 const MAX_ESCRITURAS_REHECHAS = 8;
 const MAX_LARGO_ESCRITURAS_REHECHAS = 20_000;
@@ -2639,6 +2641,10 @@ export class MotorConversacion {
     // ── Última puerta: ¿alguien tomó la conversación mientras el bot pensaba? ──
     if (!(await this.puedeEnviar(epoca0, registro.pasoAVendedora))) {
       this.log("info", "una persona tomó la conversación mientras el bot pensaba: no se envía");
+      // El turno rehecho terminó aquí: la marca no puede quedar puesta, o el turno siguiente no se rehace aunque la clienta siga
+      // escribiendo (dos respuestas seguidas, 2026-12-23).
+      this.kv.poner("turno_rehecho", null);
+      this.kv.poner("escrituras_rehechas", null);
       return;
     }
 
@@ -3345,6 +3351,11 @@ export class MotorConversacion {
       this.log("info", "seguimiento descartado: talla o producto sin respaldo en el inventario de hoy", sinRespaldo.join("; "));
       return cierra("descartado", "nombraba una talla o un producto que hoy no hay (agotado o fuera del inventario)");
     }
+    const inventado = prometeFechaOEntrega(a.limpio, cfg.horario.zona, ahora);
+    if (inventado) {
+      this.log("info", "seguimiento descartado: prometía una fecha o una entrega", inventado);
+      return cierra("descartado", `el mensaje ${inventado}`.slice(0, 200));
+    }
     const texto = conElSaludoDeLaHora(a.limpio, saludo);
     if (!texto) return { ok: false, error: "el borrador del seguimiento salió vacío" };
 
@@ -3362,6 +3373,7 @@ export class MotorConversacion {
     if (repiteLoUltimoDelBot(burbujasDelSeguimiento, ultimasDelBot) || repiteLoUltimoDelBot(partirEnBurbujas(a.limpio, { maxBurbujas: 2 }), ultimasDelBot)) {
       return cierra("descartado", "repetía lo último que le dijo el asistente");
     }
+    if (repiteUnMensajeDelBot(burbujasDelSeguimiento, ultimasDelBot)) return cierra("descartado", "repetía algo que el asistente ya le había dicho");
 
     try {
       await this.emitir({ burbujas: burbujasDelSeguimiento, medios: [], autor: "bot", registrar: true, modelo });

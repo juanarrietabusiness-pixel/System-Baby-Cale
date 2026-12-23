@@ -74,7 +74,8 @@ describe("conversación 322: la clienta escribe mientras el bot piensa y recibe 
     const antes = m.canal.textos.length;
     m.guion([
       {
-        llamadas: [{ nombre: "registrar_pregunta_sin_respuesta", args: { pregunta: "¿Tienen talla S en otra marca?" } }],
+        // Sumar el envío a la cotización: una escritura que no se puede repetir sin riesgo (la pregunta sin respuesta sí: 2026-12-23).
+        llamadas: [{ nombre: "agregar_envio", args: { lugar_id: 77 } }],
         alGenerar: async () => {
           await m.escribir("7 libras");
         },
@@ -215,4 +216,31 @@ describe("conversaciones 489 y 494: los huecos de la ráfaga rehecha", () => {
     await m.pasar(16_000);
     expect(respuestasDelBot(m, antes)).toEqual([JUNTAS]);
   });
+});
+
+// 2026-12-23 (conversaciones 512, 519, 527, 562): dos respuestas seguidas otra vez. Un turno que cotizaba el envío (solo lee) o que
+// anotaba una pregunta sin respuesta (Odoo la junta) siempre salía.
+describe("2026-12-23: cotizar el envío y anotar una pregunta también se rehacen", () => {
+  for (const [nombre, args, resultado] of [
+    ["cotizar_envio", { lugar: "Zona de Prueba" }, { estado: "cotizado" }],
+    ["registrar_pregunta_sin_respuesta", { pregunta: "¿traen regalo?" }, { registrada: true, veces: 1 }],
+  ] as const) {
+    it(`un turno que solo llamó ${nombre} se bota y se contesta junto`, async () => {
+      const m = await conversacionEmpezada();
+      m.odoo.manejadores[nombre] = () => resultado;
+      const antes = m.canal.textos.length;
+      m.guion([
+        { llamadas: [{ nombre, args }], alGenerar: async () => void (await m.escribir("7 libras")) },
+        { texto: SOLO_S },
+        { llamadas: [{ nombre, args }] },
+        { texto: JUNTAS },
+      ]);
+      await m.escribir("S");
+      await m.pasar(16_000);
+      await m.pasar(16_000);
+      expect(respuestasDelBot(m, antes)).toEqual([JUNTAS]);
+      // La pregunta anotada no se manda dos veces: el turno rehecho reusa la respuesta guardada.
+      if (nombre === "registrar_pregunta_sin_respuesta") expect(m.odoo.de(nombre)).toHaveLength(1);
+    });
+  }
 });

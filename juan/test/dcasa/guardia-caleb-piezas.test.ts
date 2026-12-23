@@ -400,7 +400,7 @@ describe("lo que escribe una persona del equipo y las marcas entre corchetes (co
 
 describe("el turno rehecho y el seguimiento", () => {
   it("solo se rehacen sin riesgo las escrituras que anotan la conversación o abren la oportunidad", () => {
-    expect([...SE_PUEDEN_REPETIR].sort()).toEqual(["anotar_conversacion", "crear_oportunidad"]);
+    expect([...SE_PUEDEN_REPETIR].sort()).toEqual(["anotar_conversacion", "crear_oportunidad", "registrar_pregunta_sin_respuesta"]);
   });
 
   it("el prompt del seguimiento lleva el catálogo visto, el peso y el conocimiento fijo, y sigue sin precios", () => {

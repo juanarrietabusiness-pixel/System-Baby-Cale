@@ -10,12 +10,12 @@ import { crearMundo } from "../helpers/mundo";
 
 describe("el cliente escribe MIENTRAS el bot piensa", () => {
   it("el historial del siguiente turno termina con el cliente y la respuesta anterior queda antes de su segunda pregunta", async () => {
-    // El primer turno escribe en Odoo (deja anotada una pregunta), así que su respuesta sale aunque el cliente escribió en medio: un
-    // turno que no cambia nada (o solo anota la conversación) se bota y se contesta todo junto (test/motor/rafaga-rehecha.test.ts).
+    // El primer turno escribe en Odoo (suma el envío a la cotización), así que su respuesta sale aunque el cliente escribió en medio: un
+    // turno que no cambia nada (o solo anota la conversación o una pregunta) se bota y se contesta todo junto (test/motor/rafaga-rehecha.test.ts).
     const m = crearMundo();
     const g = m.guion([
       {
-        llamadas: [{ nombre: "registrar_pregunta_sin_respuesta", args: { pregunta: "¿Abren los domingos?" } }],
+        llamadas: [{ nombre: "agregar_envio", args: { lugar_id: 77 } }],
         alGenerar: async () => {
           await m.escribir("¿tienen camas queen?"); // llega mientras el modelo piensa
         },
