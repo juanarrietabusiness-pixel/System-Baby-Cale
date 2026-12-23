@@ -262,15 +262,13 @@ describe("la voz de la marca", () => {
   it("no repite precio y disponibilidad, contesta directo la primera pregunta y cierra corto si el cliente se va", () => {
     expect(voz).toMatch(/No repitas en cada mensaje el precio y la disponibilidad/);
     expect(voz).toMatch(/contéstalo directo: no le pidas que te cuente qué busca/);
-    expect(voz).toMatch(/se despide sin dar ninguna razón ni duda, agradécele en una línea cálida y ya: sin preguntas ni ofertas/);
+    expect(voz).toMatch(/agradécele en una línea y ya: sin preguntas ni ofertas/);
   });
 
-  it("una duda no es una despedida: primero la persona, aclara con cariño y no da la razón a una idea equivocada (conversación 587)", () => {
-    expect(voz).toMatch(/Primero la persona, después la venta/);
-    expect(voz).toMatch(/Una duda NO es una despedida/);
-    expect(voz).toMatch(/NUNCA le des la razón a una idea equivocada sobre un producto/);
-    expect(voz).toMatch(/si vuelve a decir que no, lo respetas/);
-    expect(bloque("ultimo_recordatorio")).toMatch(/no le des la razón ni lo despidas/);
+  it("una duda no es una despedida, y un producto, un combo y una promoción no se confunden (conversación 587)", () => {
+    expect(voz).toMatch(/Una duda no es una despedida/);
+    expect(voz).toMatch(/ni le des la razón a una idea equivocada/);
+    expect(prompt).toMatch(/Un producto solo, un combo y una promoción son tres cosas distintas/);
   });
 
   it("no promete lo que no puede hacer: avisar de novedades, reservar, apartar o escribir después", () => {

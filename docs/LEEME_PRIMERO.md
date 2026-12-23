@@ -122,9 +122,9 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 El dueño pidió averiguar por qué Caleb inventa precios y suena tosco. Conversación 587: dio el «por separado» de un combo
 como precio de la caja y despidió a una clienta que creía que debía esperar a que el bebé caminara. Cambios, solo en
 `juan/`: la guardia ya no deja que un monto del conocimiento sea el precio de una talla con precio en Odoo
-(`cifrasDelConocimiento`), las instrucciones distinguen una duda de una despedida, las dudas van al modelo inteligente
-(`hayDudaUObjecion`) y el aviso del tope del día es más amable. Esperan el «sí» del dueño: desplegar Juan y cambiar las
-fichas 61, 54, 11 y 46 del conocimiento. El tono se probó en las reglas, no con el modelo real: revisar conversaciones
+(`cifrasDelConocimiento`), las instrucciones distinguen una duda de una despedida y un producto de un combo o una promoción, y las dudas van al modelo inteligente
+(`hayDudaUObjecion`). El dueño pidió tocar el código solo para lo que es entender: cómo se vende va en una ficha del
+conocimiento. Esperan su «sí»: desplegar Juan, cambiar las fichas 61, 54, 11 y 46 y crear «Cómo atender y vender». El tono se probó en las reglas, no con el modelo real: revisar conversaciones
 después de desplegar.
 
 ### 2026-12-23: errores frecuentes de Caleb (tallas con peso en el nombre, respuestas dobles, seguimientos). Solo Caleb

@@ -5,8 +5,8 @@ import type { Horario } from "../config";
 import { oraciones } from "./texto";
 
 export const TEXTO_TOPE_DIARIO =
-  "Gracias por escribirnos, para nosotros es un gusto atenderle. Para seguir ayudándole hoy mismo, " +
-  "escríbame *persona* y una vendedora continúa con usted por aquí.";
+  "Gracias por escribirnos tanto. Por hoy ya le acompañé un buen rato; mañana seguimos con gusto. " +
+  "Si prefiere, escríbame *persona* y le atiende una vendedora.";
 
 export const TEXTO_FALLO_TECNICO = "Ahorita no puedo responderle yo, pero ya avisé: una vendedora le atiende por aquí en cuanto pueda.";
 
