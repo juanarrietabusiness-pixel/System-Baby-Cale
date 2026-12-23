@@ -10,6 +10,7 @@ from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
 from odoo.exceptions import ValidationError
 
 from . import horario as H
+from .conversacion_otro_dia import MAX_DIAS_OTRO_DIA
 
 GERENCIA_O_ADMIN = (('sales_team.group_sale_manager', 'base.group_system'),)
 MAX_HORAS_PRIMERO = 24 * 30
@@ -20,7 +21,8 @@ REGLAS = ('El primero sale a las horas de «primero_horas» desde el último men
           'recibe como mucho: 0 los apaga, 1 manda solo el primero, 2 los dos. Nunca a quien pidió que no lo '
           'contacten, a quien atiende una persona ni a quien ya volvió a escribir. Lo que se atrasa más de '
           '«atraso_maximo_horas» ya no sale tarde. El mensaje lo escribe el asistente con la conversación completa; '
-          'si no pasa su revisión, no sale.')
+          'si no pasa su revisión, no sale. A quien dice que compra otro día se le escribe ese día, una sola vez; si '
+          'dice «luego» o «más adelante» sin decir cuál, a los días de «mas_adelante_dias» (0 = no se le escribe).')
 
 
 class BrianHerramientasSeguimiento(models.AbstractModel):
@@ -35,11 +37,15 @@ class BrianHerramientasSeguimiento(models.AbstractModel):
             'maximo': ajustes.seguimiento_maximo,
             'primero_horas': ajustes.seguimiento_primero_horas,
             'segundo_dias': ajustes.seguimiento_segundo_dias,
+            'mas_adelante_dias': ajustes.seguimiento_mas_adelante_dias,
             'solo_horario_laboral': ajustes.seguimiento_solo_horario_laboral,
             'atraso_maximo_horas': ajustes.seguimiento_atraso_maximo_horas,
             'en_horario_ahora': H.dentro_de_horario(ahora, ajustes.horario()),
             'programados': Conversacion.search_count([('seguimiento_proximo', '!=', False)]),
             'vencidos_ahora': Conversacion.search_count([('seguimiento_proximo', '<=', ahora)]),
+            'con_un_dia_anotado': [
+                {'conversacion': conv.id, 'escribirle_el': conv.escribirle_el.isoformat()}
+                for conv in Conversacion.search([('escribirle_el', '!=', False)], order='escribirle_el, id', limit=30)],
             'reglas': REGLAS,
         }
         menu = self.env.ref('dcasa_conversaciones.menu_dcasa_juan_ajustes', raise_if_not_found=False)
@@ -70,16 +76,21 @@ class BrianHerramientasSeguimiento(models.AbstractModel):
                                              f'(0 a {MAX_HORAS_PRIMERO}).'},
             'segundo_dias': {'type': 'number',
                              'description': f'Días después del primero para el segundo (0 a {MAX_DIAS_SEGUNDO}).'},
+            'mas_adelante_dias': {'type': 'integer',
+                                  'description': 'A quien dice «luego» o «más adelante» sin decir el día, a los '
+                                                 f'cuántos días se le escribe una vez (0 a {MAX_DIAS_OTRO_DIA}; '
+                                                 '0 = no se le escribe).'},
             'solo_horario_laboral': {'type': 'boolean', 'description': 'true: solo en horario laboral.'},
             'atraso_maximo_horas': {'type': 'integer',
                                     'description': 'No mandar uno atrasado más de estas horas '
                                                    f'(0 a {MAX_ATRASO_HORAS}; 0 = mandarlo igual).'},
         },
         nivel='construccion', categoria='ventas', grupos=GERENCIA_O_ADMIN,
-        ejemplos=['apaga los seguimientos', 'prende los seguimientos', 'que el primer seguimiento salga a las 3 horas'],
+        ejemplos=['apaga los seguimientos', 'prende los seguimientos', 'que el primer seguimiento salga a las 3 horas',
+                  'a quien diga «más adelante», escríbele a los 10 días → mas_adelante_dias=10'],
     )
     def _h_cambiar_seguimientos(self, maximo=None, primero_horas=None, segundo_dias=None, solo_horario_laboral=None,
-                                atraso_maximo_horas=None):
+                                atraso_maximo_horas=None, mas_adelante_dias=None):
         valores = {}
         if maximo is not None:
             if isinstance(maximo, bool) or not isinstance(maximo, int) or not 0 <= maximo <= 2:
@@ -97,14 +108,16 @@ class BrianHerramientasSeguimiento(models.AbstractModel):
             if not isinstance(solo_horario_laboral, bool):
                 raise BrianError('«solo_horario_laboral» es true o false.')
             valores['seguimiento_solo_horario_laboral'] = solo_horario_laboral
-        if atraso_maximo_horas is not None:
-            if isinstance(atraso_maximo_horas, bool) or not isinstance(atraso_maximo_horas, int) \
-                    or not 0 <= atraso_maximo_horas <= MAX_ATRASO_HORAS:
-                raise BrianError(f'«atraso_maximo_horas» es un número entero de 0 a {MAX_ATRASO_HORAS}.')
-            valores['seguimiento_atraso_maximo_horas'] = atraso_maximo_horas
+        for nombre, valor, tope in (('atraso_maximo_horas', atraso_maximo_horas, MAX_ATRASO_HORAS),
+                                    ('mas_adelante_dias', mas_adelante_dias, MAX_DIAS_OTRO_DIA)):
+            if valor is None:
+                continue
+            if isinstance(valor, bool) or not isinstance(valor, int) or not 0 <= valor <= tope:
+                raise BrianError(f'«{nombre}» es un número entero de 0 a {tope}.')
+            valores[f'seguimiento_{nombre}'] = valor
         if not valores:
             raise BrianError('Dime qué cambiar: «maximo» (0 apaga, 1 o 2), «primero_horas», «segundo_dias», '
-                             '«solo_horario_laboral» o «atraso_maximo_horas».')
+                             '«mas_adelante_dias», «solo_horario_laboral» o «atraso_maximo_horas».')
         try:
             # Con sudo, como quien llama (el historial de Ajustes de Juan dice quién lo cambió): la herramienta ya es
             # solo de Gerencia y administradores.

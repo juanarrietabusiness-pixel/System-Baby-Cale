@@ -290,7 +290,7 @@ describe("el prompt: cerrar con «sí» o «dale», contra entrega y la quincena
   });
 
   it("la quincena: pagar ya o ese día, se anota la fecha y nunca se pide un abono", () => {
-    expect(p).toContain("ofrécele pagar ya o ese día");
+    expect(p).toContain("ofrécele hacerlo ya o ese día");
     expect(p).toContain("llama a anotar_fecha_de_pago");
     expect(p).toContain("No hay apartado ni abono: nunca le pidas un abono.");
   });

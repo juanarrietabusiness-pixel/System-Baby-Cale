@@ -143,6 +143,7 @@
                                 <group>
                                     <field name="seguimientos_enviados"/>
                                     <field name="ultimo_seguimiento_en"/>
+                                    <field name="escribirle_el"/>
                                     <field name="seguimiento_proximo"/>
                                 </group>
                                 <group>

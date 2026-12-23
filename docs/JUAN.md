@@ -119,7 +119,8 @@ Meta). El par es único.
    **No existen** herramientas que escriban puntos, precios, stock, facturas, pagos ni lean datos
    de otros clientes (lista negra en `docs/auditoria/ronda7/crm-whatsapp.md` §3.1).
 6. `POST /dcasa/juan/v1/seguimiento/hecho` — el Worker confirma que envió (o descartó) un
-   seguimiento: `{conversacion_id, numero:1|2, resultado:"enviado|descartado", motivo?}`.
+   seguimiento: `{conversacion_id, numero:1|2, resultado:"enviado|descartado", motivo?, otro_dia?}`. `otro_dia` (con
+   «descartado»): dijo que compra otro día, `AAAA-MM-DD` o vacío si no dijo cuál; Odoo lo anota y ese día vuelve a pedirlo.
 7. `POST /dcasa/juan/v1/escribiendo` — el asistente empezó (`activo:true`) o terminó (`activo:false`) de preparar una
    respuesta: `{canal, id_externo, activo}`. Odoo solo lo reparte por el bus a las pantallas abiertas (ids, nunca texto) y no
    escribe nada. El Worker manda una señal al empezar el turno y otra al terminar, sin reintentos y sin que su fallo frene
@@ -142,7 +143,8 @@ Meta). El par es único.
    `{canal,id_externo,estado:"humano|bot",pausada_hasta?}`. El Worker cancela cualquier respuesta
    del bot en curso al pasar a `humano`.
 3. `POST /odoo/seguimiento` — Odoo pide enviar el seguimiento n.º 1 o 2 a una conversación:
-   `{conversacion_id,canal,id_externo,numero,contexto:{interes,ultimo_mensaje_ts}}`. El Worker
+   `{conversacion_id,canal,id_externo,numero,contexto:{interes,ultimo_mensaje_ts,otro_dia?}}`
+   (`otro_dia: true` = es el del día que dijo la clienta). El Worker
    redacta (con el motor, en la voz de la marca, corto, sin presión) y envía; luego llama a
    `seguimiento/hecho`.
 4. `GET /odoo/salud` — `{ok, version, canales:{...}, gasto_ia_mes_usd, tope_usd}`.
@@ -416,7 +418,16 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
 8. Tope de IA del mes: al llegar, baja al modelo barato; nunca se queda sin contestar por dinero.
 9. Anti-spam: mensaje repetido → descanso 1 h; tope diario por persona; ráfaga de 7 s (antes 15; decisión del dueño, 2026-12-02). Lo que el anti-spam o el tope frenan
    no se transcribe ni se lee con IA; notas de voz transcritas: 20 por persona al día.
-10. **Seguimiento (decisión de la dueña):** solo a quien **mostró intención de compra y nunca
+10. **«Compro otro día» (pedido del dueño, 2026-12-23; `conversacion_otro_dia.py`):** si dice el día («el viernes», «la
+    quincena» = el próximo 15 o 30, o el último del mes si no tiene 30), se anota en `escribirle_el` y ese día, al abrir, se
+    le escribe **una sola vez**; si dice «luego», «más adelante» o «por ahora no», a los días de Ajustes de Juan (7;
+    `mas_adelante_dias` por MCP; 0 = no). Lo anota `anotar_fecha_de_pago` (sin cotización) o el Worker (`OTRO_DIA`) cuando le
+    tocaba el seguimiento. Mientras tanto no salen los de siempre. No sale si compró o pagó después de decirlo, si pidió que no
+    la contacten, si la atiende una persona o si su cotización ya tiene fecha de pago. En Instagram, Messenger y el WhatsApp
+    oficial no se puede escribir pasadas 24 h de su último mensaje: ahí no se le promete.
+    **Venta cerrada desde el teléfono:** «ya quedó, se lo enviamos mañana» del equipo frena el seguimiento aunque no tome la
+    conversación (`avisa_que_se_envia`); con una condición («si paga hoy…») la venta sigue pendiente.
+    **Seguimiento (decisión de la dueña):** solo a quien **mostró intención de compra y nunca
     compró**. Intención de compra = hay una oportunidad de CRM viva (ni ganada ni perdida) ligada a
     la conversación: el asistente la crea con `crear_oportunidad` cuando el cliente muestra interés
     concreto, y una vendedora puede crearla con un botón. Como máximo 2 mensajes a quien no volvió a

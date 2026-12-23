@@ -44,8 +44,17 @@ export function pideUnaPersona(texto: string): boolean {
  * vuelve a escribir (regla 10). Conservador a propósito: un seguimiento de menos no molesta.
  */
 export function noQuiereSeguimiento(texto: string): boolean {
+  if (dejaParaOtroDia(texto) && !pideQueNoLeEscriban(texto)) return false;
   const t = sinAcentos(texto);
-  return /\b(no (me )?interes|ya no (me )?interes|no estoy interesad|sin interes|no,? gracias|no me (escriba|escriban|escribas|contacte|contacten|contactes|moleste|molesten|molestes|llame|llamen)|dej(e|en|a) de (escribir|mandar|molestar)|no (me )?(vuelva|vuelvan|vuelvas) a (escribir|contactar)|no quiero (nada|mas|recibir)|ya (lo |la |los |las )?compre en otr[oa] (lado|parte|sitio|lugar|tienda)|ya (lo )?consegui|ya no (lo |los |las )?necesito|no necesito nada|borr(e|en|a) mi numero|no me escribas|gracias (de|por) todas (maneras|formas)|gracias de todos modos|gracias igual(mente)? de todos modos|no me (funciona|sirve|conviene) asi|lo voy a dejar (asi|por ahora|para despues))/.test(t);
+  return /\b(no (me )?interes|ya no (me )?interes|no estoy interesad|sin interes|no,? gracias|no me (escriba|escriban|escribas|contacte|contacten|contactes|moleste|molesten|molestes|llame|llamen)|dej(e|en|a) de (escribir|mandar|molestar)|no (me )?(vuelva|vuelvan|vuelvas) a (escribir|contactar)|no quiero (nada|mas|recibir)|ya (lo |la |los |las )?compre en otr[oa] (lado|parte|sitio|lugar|tienda)|ya (lo )?consegui|ya no (lo |los |las )?necesito|no necesito nada|borr(e|en|a) mi numero|no me escribas|gracias (de|por) todas (maneras|formas)|gracias de todos modos|gracias igual(mente)? de todos modos|no me (funciona|sirve|conviene) asi|lo voy a dejar asi)/.test(t);
+}
+
+/**
+ * «Por ahora no», «compro otro día», «más adelante»: no es un no. Odoo anota el día y ese día se le escribe una vez (pedido del dueño,
+ * 2026-12-23); qué día es lo decide quien lee la conversación (`OTRO_DIA`), no esta expresión.
+ */
+export function dejaParaOtroDia(texto: string): boolean {
+  return /\b(por ahora|por el momento|otro dia|mas adelante|para despues|(en|para) la quincena)\b/.test(sinAcentos(texto).toLowerCase()) && !/\b(compre|consegui)\b/.test(sinAcentos(texto).toLowerCase());
 }
 
 /**

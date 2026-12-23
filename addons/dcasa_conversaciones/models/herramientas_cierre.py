@@ -21,7 +21,8 @@ from odoo.addons.dcasa_envios.motor.texto import dinero
 from odoo.exceptions import ValidationError
 
 from .ajustes import MAX_DIAS_TRAS_FECHA_PAGO
-from .cierre_cotizacion import MAX_DIAS_FECHA_DE_PAGO, fecha_legible, leer_fecha
+from .cierre_cotizacion import MAX_DIAS_FECHA_DE_PAGO, fecha_legible, leer_fecha, proxima_quincena
+from .conversacion import CANALES_CON_VENTANA
 from .herramientas_juan import GRUPOS, PREFIJO
 from .herramientas_juan_envios import MAX_COTIZACIONES
 from .sale_origen import hoy_en_panama
@@ -44,12 +45,12 @@ class BrianHerramientasCierre(models.AbstractModel):
 
     @herramienta(
         nombre=PREFIJO + 'anotar_fecha_de_pago',
-        descripcion='Si el cliente quiere pagar más adelante (la quincena, el día 30…): anota esa fecha en su '
-                    'cotización. Ese día se le escribe con el total y el enlace de pago, y no se cancela antes. '
-                    'Ofrécele antes pagar ya o ese día.',
+        descripcion='Si el cliente quiere pagar o comprar otro día (el viernes, la quincena, el día 30…): anota esa '
+                    'fecha, tenga o no cotización, y ese día se le escribe (con el total y el enlace de pago si hay '
+                    'cotización, que no se cancela antes). Ofrécele antes hacerlo ya o ese día.',
         parametros={
             'fecha': {'type': 'string', 'description': 'El día que dijo, como AAAA-MM-DD (mira la fecha de hoy). '
-                                                       'Si solo dijo «la quincena», pregúntale qué día.'},
+                                                       'Si solo dijo «la quincena», pon «quincena».'},
             'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número de '
                                                             'la que va a pagar (p. ej. S00042).'},
         },
@@ -58,10 +59,10 @@ class BrianHerramientasCierre(models.AbstractModel):
     )
     def _juan_anotar_fecha_de_pago(self, fecha, cotizacion=None):
         conv = self._j_conversacion()
-        dia = leer_fecha(fecha)
+        hoy = hoy_en_panama()
+        dia = proxima_quincena(hoy) if 'quincena' in str(fecha or '').lower() else leer_fecha(fecha)
         if not dia:
             raise BrianError('«fecha» es el día que dijo el cliente, como AAAA-MM-DD (p. ej. 2026-12-15).')
-        hoy = hoy_en_panama()
         if dia <= hoy:
             return {'estado': 'no_es_futura', 'instruccion': 'Esa fecha es hoy o ya pasó: no anoté nada. Si quiere '
                                                              'pagar hoy, llama a enlace_de_pago.'}
@@ -71,9 +72,7 @@ class BrianHerramientasCierre(models.AbstractModel):
                                                           'si le queda bien una fecha más cercana.'}
         abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1)
         if not abiertas:
-            return {'estado': 'sin_cotizacion', 'instruccion': 'Todavía no hay una cotización abierta en esta '
-                                                               'conversación: confirma su pedido, ármalo con cotizar y '
-                                                               'después anota la fecha.'}
+            return self._j_anotar_otro_dia(conv, dia)
         orden, no = self._j_pago_cotizacion_elegida(abiertas, cotizacion, herramienta='anotar_fecha_de_pago',
                                                     que='compromiso de fecha')
         if no:
@@ -112,6 +111,23 @@ class BrianHerramientasCierre(models.AbstractModel):
             'instruccion': 'Dile la frase (puedes acortarla, sin cambiar la fecha ni el total) y no le insistas: ese '
                            'día el sistema le escribe solo. Si dice que prefiere pagar ya, llama a enlace_de_pago.',
         }
+
+    @api.model
+    def _j_anotar_otro_dia(self, conv, dia):
+        """Todavía sin cotización: ese día el asistente le escribe una vez (``conversacion_otro_dia.py``)."""
+        conv._anotar_otro_dia(dia)
+        cuando = fecha_legible(dia)
+        datos = {'estado': 'anotada_sin_cotizacion', 'fecha': dia.isoformat(), 'fecha_texto': cuando}
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        if conv.canal in CANALES_CON_VENTANA or ajustes.seguimiento_maximo <= 0:
+            # Por ese canal no se le puede escribir pasadas 24 horas de su último mensaje: no se le promete.
+            return {**datos, 'instruccion': f'Quedó anotado, pero no le prometas que le escribirás: dile con cariño '
+                                            f'que con gusto y que nos escriba por aquí el {cuando} para dejarle listo '
+                                            'su pedido.'}
+        return {**datos, 'frase_para_el_cliente': f'Con gusto, le escribo el {cuando} para ayudarle con su pedido. Si '
+                                                  'lo quiere antes, solo me avisa por aquí.',
+                'instruccion': 'Dile la frase (puedes acortarla, sin cambiar la fecha) y no le insistas: ese día el '
+                               'sistema le escribe solo, una vez.'}
 
     # ------------------------------------------------------------------
     # Brian y MCP
