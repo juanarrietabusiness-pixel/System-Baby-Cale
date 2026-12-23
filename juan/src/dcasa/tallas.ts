@@ -333,7 +333,8 @@ export function cantidadesDeUnidades(texto: string): Cantidad[] {
 export function cifrasDeLaPresentacion(presentacion: string): number[] {
   // Las libras y los kilos del rango de peso («26–55 lbs / 12–25 kg») no son lo que trae la caja: «25 pañales» no vale por ese 25.
   const sinPesos = sinAcentos(presentacion).replace(PESO_EN_LA_FICHA, " ");
-  const todas = [...sinPesos.matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => numeroDe(m[0].replace(",", ".")));
+  // «1,040» con su separador de miles es 1040 (antes quedaba en 1.04).
+  const todas = [...sinPesos.matchAll(new RegExp(String.raw`${NUM}(?:[.,]\d+)?`, "g"))].map((m) => (/^\d{1,3}(?:[.,]\d{3})+$/.test(m[0]) ? numeroDe(m[0]) : Number(m[0].replace(",", "."))));
   const porCaja = Math.max(0, ...cantidadesDeUnidades(presentacion).map((c) => c.valor));
   const multiplos = porCaja > 0 ? Array.from({ length: 9 }, (_, i) => porCaja * (i + 2)) : [];
   return [...new Set([...todas, ...multiplos])];

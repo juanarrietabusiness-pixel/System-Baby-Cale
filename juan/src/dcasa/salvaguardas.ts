@@ -1707,7 +1707,11 @@ function respaldadoPorElCatalogo(v: number, catalogo: CatalogoDelTurno): boolean
 /** ¿Alguna presentación del catálogo (de una talla o de un producto de una sola presentación) trae esa cantidad? */
 function cantidadDelCatalogo(v: number, catalogo: CatalogoDelTurno): boolean {
   return catalogo.productos.some(
-    (p) => (p.presentacion ? cifrasDeLaPresentacion(p.presentacion).some((x) => casi(x, v)) : false) || p.tallas.some((t) => !!t.presentacion && cifrasDeLaPresentacion(t.presentacion).some((x) => casi(x, v))),
+    (p) =>
+      (p.presentacion ? cifrasDeLaPresentacion(p.presentacion).some((x) => casi(x, v)) : false) ||
+      p.tallas.some((t) => !!t.presentacion && cifrasDeLaPresentacion(t.presentacion).some((x) => casi(x, v))) ||
+      // La cantidad que nombra su combo o su promo, tal cual Odoo («PROMO WIPES NATEEN 1,040»: 1,040 toallitas; conversación 565).
+      [p.comboSugerido, ...p.tallas.map((t) => t.combo)].some((c) => !!c && cifrasDeLaPresentacion(c.nombre).some((x) => casi(x, v))),
   );
 }
 

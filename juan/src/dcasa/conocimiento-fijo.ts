@@ -6,7 +6,7 @@
 // lo que el asistente diga de ellas (como si las hubiera traído buscar_conocimiento en el turno).
 
 import type { EntradaDeConocimiento } from "../config";
-import { extraerMontos } from "./salvaguardas";
+import { extraerMontos, parseMonto } from "./salvaguardas";
 import { porcentajesDeTexto } from "./texto";
 
 export const ETIQUETA_DEL_CONOCIMIENTO = "conocimiento_de_la_tienda";
@@ -43,7 +43,9 @@ export interface CifrasDelConocimiento {
 
 export function cifrasDelConocimiento(entradas: readonly EntradaDeConocimiento[]): CifrasDelConocimiento {
   const texto = textoDelConocimiento(entradas);
-  const numeros = [...texto.matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace(",", "."))).filter((n) => Number.isFinite(n));
+  // «1,040 toallitas» es mil cuarenta, no 1.04 (conversaciones 561 y 565, 2026-12-22): los miles se leen como en `cifrasDeTexto` de las
+  // herramientas, si no la guardia borraba la promo de las toallitas.
+  const numeros = [...texto.matchAll(/\d+(?:[.,]\d+)*/g)].map((m) => parseMonto(m[0])).filter((n) => Number.isFinite(n));
   return {
     montos: extraerMontos(texto).map((m) => m.valor),
     numeros: [...new Set(numeros)],
