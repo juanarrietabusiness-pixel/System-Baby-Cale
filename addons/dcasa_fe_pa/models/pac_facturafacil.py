@@ -344,9 +344,13 @@ class DcasaFePacFacturaFacil(models.AbstractModel):
         crudo = json.dumps({'http': estado, **{k: v for k, v in datos.items() if k not in CLAVES_PESADAS}},
                            ensure_ascii=False, default=str)[:20000]
         if estado in (401, 403):
+            # Factura Fácil contesta 403 por cinco motivos distintos (falta una cabecera, la empresa no es un UUID, la
+            # clave tiene otro largo, la clave no es de este ambiente...), cada uno con su ``detail``: se muestra tal
+            # cual, porque es lo que dice qué corregir. El Worker solo pasa los secretos al contenedor al arrancar.
             return {'resultado': P.ERROR_COMUNICACION, 'respuesta': crudo, 'mensaje': self.env._(
-                'Factura Fácil no aceptó las credenciales (HTTP %s): revisa los secretos FACTURAFACIL_* del Worker.',
-                estado)}
+                'Factura Fácil no aceptó las credenciales (HTTP %(s)s): «%(d)s». Revisa los secretos FACTURAFACIL_* '
+                'del Worker (las de pruebas van con el ambiente de pruebas) y reinicia el contenedor para que los lea.',
+                s=estado, d=self._ff_mensajes(datos) or self.env._('sin detalle'))}
         if estado == 400:
             return {'resultado': P.RECHAZADO, 'respuesta': crudo,
                     'mensaje': self._ff_mensajes(datos) or self.env._('Factura Fácil rechazó el documento (HTTP 400).')}
