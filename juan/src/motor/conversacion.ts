@@ -18,7 +18,7 @@ import { VIDA_DE_UN_COMENTARIO_MS } from "../canales/metaComentarios";
 import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sinNegritas } from "../canales/tipos";
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
-import { noQuiereSeguimiento, pideUnaPersona } from "../dcasa/intencion";
+import { noQuiereSeguimiento, pideUnaPersona, soloCortesia } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
@@ -913,6 +913,11 @@ export class MotorConversacion {
         this.log("warn", "mensaje repetido: la conversación descansa 1 hora");
         return { ok: true, accion: "descanso" };
       case "tope":
+        // A un «gracias» o «ya llegó, gracias» no se le contesta con el aviso del tope (conversación 544): descansa igual, en silencio.
+        if (lista.length === 0 && dicho.length > 0 && dicho.every(soloCortesia)) {
+          this.log("info", "tope diario con un mensaje de cortesía: descansa sin el aviso");
+          return { ok: true, accion: "tope_diario" };
+        }
         await this.emitir({ burbujas: [TEXTO_TOPE_DIARIO], medios: [], autor: "bot", registrar: true }).catch((err) => this.log("error", "despedida del tope diario", String(err)));
         await this.programar();
         return { ok: true, accion: "tope_diario" };

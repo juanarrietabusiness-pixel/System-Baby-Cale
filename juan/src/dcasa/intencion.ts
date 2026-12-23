@@ -48,6 +48,25 @@ export function noQuiereSeguimiento(texto: string): boolean {
   return /\b(no (me )?interes|ya no (me )?interes|no estoy interesad|sin interes|no,? gracias|no me (escriba|escriban|escribas|contacte|contacten|contactes|moleste|molesten|molestes|llame|llamen)|dej(e|en|a) de (escribir|mandar|molestar)|no (me )?(vuelva|vuelvan|vuelvas) a (escribir|contactar)|no quiero (nada|mas|recibir)|ya (lo |la |los |las )?compre en otr[oa] (lado|parte|sitio|lugar|tienda)|ya (lo )?consegui|ya no (lo |los |las )?necesito|no necesito nada|borr(e|en|a) mi numero|no me escribas)/.test(t);
 }
 
+const CORTESIA =
+  /(?<![\p{L}])(?:gracias|grax|bendicione?s|dios (?:le|te|los) bendiga|ok(?:ey|ay|i)?|okis|listo|perfecto|dale|vale|genial|excelente|de nada|claro que si|igualmente|feliz (?:dia|tarde|noche|navidad|ano)|chao|adios|hasta (?:luego|manana)|recibido|me llego|ya llego)(?![\p{L}])/u;
+const PIDE_ALGO =
+  /\?|(?<![\p{L}])(?:quiero|quisiera|necesito|cuanto|cuanta|cuando|precio|talla|tienen|hay|puede|pueden|manda|mandan|envia|envian|otra|otro|pero|falta|falto|mal|equivocad\p{L}*|reclamo|problema)(?![\p{L}])/u;
+
+/**
+ * El mensaje es solo cortesía: «gracias», «ok», «ya llegó el pedido, gracias», «bendiciones 🙏». No pide nada ni pregunta (conversación
+ * 544, 2026-12-22: al «Ya llegó el pedido gracias» le salió el aviso del tope del día).
+ */
+export function soloCortesia(texto: string): boolean {
+  const t = sinAcentos(texto)
+    .toLowerCase()
+    .replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!t || PIDE_ALGO.test(t) || t.split(" ").length > 10) return false;
+  return CORTESIA.test(t);
+}
+
 /** Molestia o reclamo: sube al modelo inteligente. */
 export function hayFrustracion(texto: string): boolean {
   const t = sinAcentos(texto);

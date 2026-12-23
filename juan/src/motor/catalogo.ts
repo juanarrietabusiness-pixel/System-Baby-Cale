@@ -15,7 +15,7 @@
 // nada y $33 estaba en un mensaje viejo del asistente (era el de la G). Lo que se vuelve a consultar reemplaza lo guardado.
 
 import { extraerMontos } from "../dcasa/salvaguardas";
-import type { CatalogoDelTurno, ComboSugerido, Etiqueta, ProductoDelCatalogo, TallaDelCatalogo } from "../dcasa/tallas";
+import { tallaDeLaOpcion, type CatalogoDelTurno, type ComboSugerido, type Etiqueta, type ProductoDelCatalogo, type TallaDelCatalogo } from "../dcasa/tallas";
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const numero = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
@@ -58,7 +58,8 @@ const preciosDelCombo = (c: ComboSugerido | null | undefined): number[] => (c ? 
 
 function tallaDe(v: unknown): TallaDelCatalogo | null {
   if (!esObjeto(v)) return null;
-  const opcion = texto(v.opcion, 60) || opcionDelNombre(texto(v.nombre, 200));
+  // «L · 9–14 kg · 160 pañales» → «L» (la caja y el peso ya vienen en `presentacion`).
+  const opcion = tallaDeLaOpcion(texto(v.opcion, 60) || opcionDelNombre(texto(v.nombre, 200)));
   if (!opcion) return null;
   const promo = esObjeto(v.promocion) ? v.promocion : null;
   const par = promo ? (numero(promo.precio_par) ?? montos(promo.precio_par_texto)[0] ?? null) : null;
@@ -199,7 +200,7 @@ const instante = (v: unknown): number | null => (typeof v === "number" && Number
 function tallaGuardada(v: unknown): TallaDelCatalogo | null {
   if (!esObjeto(v) || typeof v.opcion !== "string" || !v.opcion.trim()) return null;
   return {
-    opcion: texto(v.opcion, 60),
+    opcion: tallaDeLaOpcion(texto(v.opcion, 60)),
     precio: numero(v.precio),
     otros: numeros(v.otros),
     par: numero(v.par),

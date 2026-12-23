@@ -57,7 +57,8 @@ const LB_MAX = 90;
 const NUM = String.raw`(\d{1,3}(?:[.,]\d{1,2})?)`;
 const MEDIA = String.raw`(?:\s*y\s+medi[oa]|\s*½|\s+1\/2)`;
 const LIBRAS = String.raw`(?:lbs?\.?|libras?|lib\.?)`;
-const KILOS = String.raw`(?:kgs?\.?|kilos?|kilogramos?)`;
+// «6kh» es «6kg» mal tecleado (la h está junto a la g; conversación 581, 2026-12-22).
+const KILOS = String.raw`(?:kgs?\.?|kh|kilos?|kilogramos?)`;
 // «16 libras», «7 libras y media», «7 y media libras», «16lb», «7,5 kg».
 const PESO_CON_UNIDAD = new RegExp(String.raw`(?<![\d.,$])${NUM}(${MEDIA})?\s*(${LIBRAS}|${KILOS})(?![\p{L}])(${MEDIA})?`, "gu");
 // Gemelos con la unidad una sola vez: «8 y 10 libras», «7,5 o 9 kg». El primero lleva la unidad del segundo.
@@ -71,7 +72,7 @@ const SOLO_EL_NUMERO = new RegExp(
   "u",
 );
 // «pesa 16», «está pesando 16 y medio» dentro de una frase más larga.
-const PESA_NUMERO = new RegExp(String.raw`\bpesa(?:ndo)?\s+(?:como\s+|unas?\s+|unos\s+|casi\s+|mas\s+o\s+menos\s+|aprox\w*\s+)?${NUM}(${MEDIA})?`, "gu");
+const PESA_NUMERO = new RegExp(String.raw`\bpesa(?:ba|ndo)?\s+(?:como\s+|unas?\s+|unos\s+|casi\s+|mas\s+o\s+menos\s+|aprox\w*\s+)?${NUM}(${MEDIA})?`, "gu");
 
 function pesoValido(p: Peso): boolean {
   return p.lb >= LB_MIN && p.lb <= LB_MAX;
@@ -88,10 +89,10 @@ export function pesosDelTexto(texto: string, contestaAlPeso = false): Peso[] {
   const agregar = (p: Peso) => {
     if (pesoValido(p) && !salida.some((x) => Math.abs(x.lb - p.lb) < 0.05)) salida.push(p);
   };
-  for (const m of t.matchAll(PAR_CON_UNIDAD)) agregar(/^(?:kg|kilo)/.test(m[2]) ? conKilos(numeroDe(m[1])) : conLibras(numeroDe(m[1])));
+  for (const m of t.matchAll(PAR_CON_UNIDAD)) agregar(/^(?:kg|kh|kilo)/.test(m[2]) ? conKilos(numeroDe(m[1])) : conLibras(numeroDe(m[1])));
   for (const m of t.matchAll(PESO_CON_UNIDAD)) {
     const base = numeroDe(m[1]) + (m[2] || m[4] ? 0.5 : 0);
-    agregar(/^(?:kg|kilo)/.test(m[3]) ? conKilos(base) : conLibras(base));
+    agregar(/^(?:kg|kh|kilo)/.test(m[3]) ? conKilos(base) : conLibras(base));
   }
   if (salida.length === 0) {
     for (const m of t.matchAll(PESA_NUMERO)) {

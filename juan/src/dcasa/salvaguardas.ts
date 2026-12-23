@@ -41,6 +41,8 @@ import {
   hablaDeOtroProducto,
   nombraTalla,
   productoNombrado,
+  productosNombrados,
+  tallaDeLaOpcion,
   tallasNombradas,
   tramosPorOracion,
   type CatalogoDelTurno,
@@ -73,6 +75,7 @@ export type TipoProblema =
   | "talla_por_edad"
   | "talla_de_otro_peso"
   | "talla_pedida_de_otro_peso"
+  | "talla_que_no_tiene"
   | "contradice_talla"
   | "marca_ajena";
 
@@ -1495,6 +1498,9 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     talla_por_edad: "escoger la talla por la edad del bebé (la talla va SOLO por el peso, nunca por la edad: pregúntale cuánto pesa su bebé)",
     talla_de_otro_peso:
       "una talla que no es para el peso del bebé (ofrece SOLO la que cubre ese peso en su presentacion; ninguna otra, ni como segunda opción)",
+    talla_que_no_tiene:
+      "una talla en la que ese producto no viene (cada producto viene solo en las tallas de sus variantes: nombra solo esas; si la clienta " +
+      "pide otra, dile en cuáles viene ese producto y cuál otro sí la trae, sin inventarla)",
     talla_pedida_de_otro_peso:
       "darle la talla que pidió la clienta sin decirle que no es para el peso de su bebé (díselo una vez, con cariño: por su peso le " +
       "quedaría pequeña o grande, cuál le sirve, y pregúntale si confirma el peso; si la quiere igual, se respeta)",
@@ -1962,6 +1968,41 @@ function marcasAjenasEn(o: string, marcas: readonly string[] | undefined): Probl
   return marcas.filter((m) => bajo.includes(` ${normalizar(m)} `)).map((m): Problema => ({ tipo: "marca_ajena", detalle: m }));
 }
 
+/** «ambos», «los dos», «las dos»: lo que sigue vale para cada producto nombrado. */
+const PARA_CADA_UNO = /(?<![\p{L}\d])(?:ambos|ambas|los dos|las dos|los 2|las 2)(?![\p{L}\d])/u;
+/** «no viene en M», «solo en L y XL», «desde la L»: la oración ya dice en cuáles no viene. */
+const DICE_EN_CUALES_NO = /(?<![\p{L}])(?:no|ni|solo|solamente|unicamente|desde|empiezan?|tampoco)(?![\p{L}])/u;
+
+/**
+ * Una talla en la que el producto nombrado no viene (conversación 581, 2026-12-22: «Nateen de cierre y Pants, ambos en talla M», y los
+ * Pants no vienen en M). Solo cuando la oración nombra UN producto, o varios con «ambos»/«los dos»; y no si dice en cuáles no viene.
+ */
+function tallaQueNoTiene(o: string, catalogo: CatalogoDelTurno, marca?: string): Problema[] {
+  const nombrados = productosNombrados(o, catalogo, marca).filter((p) => p.tallas.length > 0);
+  if (nombrados.length === 0) return [];
+  const bajo = sinAcentos(o).toLowerCase();
+  if (DICE_EN_CUALES_NO.test(bajo) || hablaDeOtroProducto(o)) return [];
+  if (nombrados.length > 1 && !PARA_CADA_UNO.test(bajo)) return [];
+  const claves = clavesNombradas(o, false);
+  if (claves.length === 0) return [];
+  const salida: Problema[] = [];
+  for (const p of nombrados) {
+    const suyas = new Set(p.tallas.flatMap((t) => clavesDeLaOpcion(t.opcion)));
+    // Tallas que no son de ropa (colores, números): no se revisan.
+    if (suyas.size === 0) continue;
+    const faltan = claves.filter((k) => !suyas.has(k));
+    if (faltan.length === 0) continue;
+    const vienen = p.tallas.map((t) => tallaDeLaOpcion(t.opcion));
+    const lista = vienen.length > 1 ? `${vienen.slice(0, -1).join(", ")} y ${vienen[vienen.length - 1]}` : vienen[0];
+    salida.push({
+      tipo: "talla_que_no_tiene",
+      detalle: `${p.nombre} no viene en talla ${faltan.join(", ")}`,
+      hecho: `${p.nombre.replace(/[.!?]+$/, "")} viene en ${vienen.length > 1 ? "las tallas" : "la talla"} ${lista}.`,
+    });
+  }
+  return salida;
+}
+
 /**
  * Por cada oración de `oraciones(texto)`, lo que dice de un producto y no es cierto según el catálogo de la conversación:
  *   · de una talla, lo que es de otra: el precio (`precio_de_otra_talla`: «Nateen de cierre talla XL a $50» cuando la XL cuesta $45 y $50
@@ -1985,6 +2026,7 @@ export function revisarTallasPorOracion(texto: string, ctx: ContextoRevision): P
     const ya = [...deTramos, ...sueltas];
     return [
       ...ya,
+      ...(conTallas ? tallaQueNoTiene(o, catalogo, ctx.marca) : []),
       ...(ctx.cifrasDeProducto ? sinRespaldoDelCatalogo(o, tramos[i] ?? [], catalogo, cuentas, ctx, ya) : []),
       ...(ctx.tallaPorPeso ? problemasDelPeso(o, tramos[i] ?? [], catalogo, ctx) : []),
       ...marcasAjenasEn(o, ctx.marcasAjenas),

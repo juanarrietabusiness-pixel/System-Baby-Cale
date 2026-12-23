@@ -120,6 +120,14 @@ function nombra(texto: string, producto: ProductoDelCatalogo, sinMarca: string):
  * la empresa no cuenta («Baby Caleb» no nombra un producto que lleve «Baby»).
  */
 export function productoNombrado(texto: string, catalogo: CatalogoDelTurno, marca?: string): { unico: ProductoDelCatalogo | null; ambiguo: boolean } {
+  const distintos = productosNombrados(texto, catalogo, marca);
+  if (distintos.length === 0) return { unico: null, ambiguo: false };
+  if (distintos.length > 1) return { unico: null, ambiguo: true };
+  return { unico: distintos[0], ambiguo: false };
+}
+
+/** Todos los productos que nombra el texto (los de `productoNombrado`, sin decidir si es uno solo). */
+export function productosNombrados(texto: string, catalogo: CatalogoDelTurno, marca?: string): ProductoDelCatalogo[] {
   let sinMarca = ` ${normalizar(texto)} `;
   const m = marca ? normalizar(marca) : "";
   if (m) sinMarca = sinMarca.split(` ${m} `).join(" ");
@@ -131,10 +139,7 @@ export function productoNombrado(texto: string, catalogo: CatalogoDelTurno, marc
   const contenido = (a: string[], b: string[]) => a.length < b.length && a.every((x) => b.includes(x));
   const quedan = hallados.filter((h) => !hallados.some((o) => o !== h && contenido(h.dichas, o.dichas)));
   // El mismo producto dos veces (por su código y por su nombre) es uno.
-  const distintos = [...new Map(quedan.map((h) => [`${h.p.codigo}|${h.p.nombre}`, h.p])).values()];
-  if (distintos.length === 0) return { unico: null, ambiguo: false };
-  if (distintos.length > 1) return { unico: null, ambiguo: true };
-  return { unico: distintos[0], ambiguo: false };
+  return [...new Map(quedan.map((h) => [`${h.p.codigo}|${h.p.nombre}`, h.p])).values()];
 }
 
 // ── La talla ─────────────────────────────────────────────────────────────────
@@ -156,9 +161,19 @@ const GRUPOS_DE_TALLA: readonly { clave: string; abreviaturas: readonly string[]
   { clave: "XXL", abreviaturas: ["xxl", "xxg", "2xl"], palabras: ["extra extra grande"], sueltas: [] },
 ];
 
+/**
+ * «L · 9–14 kg · 160 pañales» → «L». En Odoo la talla lleva su peso y lo que trae la caja en el mismo nombre (así la ve la clienta en la
+ * web); para reconocerla en un mensaje cuenta solo lo de antes del «·». Sin «·», tal cual. Sin esto ninguna talla de Baby Caleb se
+ * reconocía: ni el combo junto al precio, ni la talla de otro peso, ni la que no existe (conversaciones 568, 577 y 581, 2026-12-22).
+ */
+export function tallaDeLaOpcion(opcion: string): string {
+  const primera = opcion.split(/\s*[·|]\s*/)[0]?.trim();
+  return primera || opcion.trim();
+}
+
 /** Las claves de talla de una opción del catálogo: «XL» → XL, «G» → L, «P (S)» → S, «Talla XL» → XL; un color o un número, ninguna. */
 export function clavesDeLaOpcion(opcion: string): string[] {
-  const v = normalizar(opcion).replace(/^tallas?\s+/, "");
+  const v = normalizar(tallaDeLaOpcion(opcion)).replace(/^tallas?\s+/, "");
   if (!v) return [];
   const claves = new Set<string>();
   for (const g of GRUPOS_DE_TALLA) {
@@ -201,7 +216,8 @@ export function clavesNombradas(texto: string, conApodos = true): string[] {
  * «talla m»), nunca dentro de una palabra, de «XL» ni de «P.M.»; de número (1, 2, 3) solo con «talla» delante, para no confundirla con
  * «caja de 112», «6x100» o «8–19 lbs».
  */
-export function nombraTalla(texto: string, opcion: string, conApodos = true): boolean {
+export function nombraTalla(texto: string, opcionCompleta: string, conApodos = true): boolean {
+  const opcion = tallaDeLaOpcion(opcionCompleta);
   const v = normalizar(opcion).replace(/^tallas?\s+/, "");
   if (!v) return false;
   const bajo = ` ${normalizar(texto)} `;
@@ -218,7 +234,7 @@ export function nombraTalla(texto: string, opcion: string, conApodos = true): bo
 
 /** Las tallas del producto que nombra el texto. Un producto que se distingue por dos cosas («Rosado, M») no se revisa. */
 export function tallasNombradas(texto: string, producto: ProductoDelCatalogo): TallaDelCatalogo[] {
-  if (producto.tallas.some((t) => t.opcion.includes(","))) return [];
+  if (producto.tallas.some((t) => tallaDeLaOpcion(t.opcion).includes(","))) return [];
   return producto.tallas.filter((t) => nombraTalla(texto, t.opcion));
 }
 
@@ -231,7 +247,7 @@ const SOLO_VINETA = /^\s*(?:[-•*·▪◦–—►✓✔]|\d{1,2}[.)])\s*$/u;
 function deLista(oracion: string, producto: ProductoDelCatalogo): boolean {
   if (VINETA.test(oracion)) return true;
   const primera = palabras(oracion)[0] ?? "";
-  return primera === "talla" || primera === "tallas" || producto.tallas.some((t) => normalizar(t.opcion).replace(/^tallas?\s+/, "") === primera);
+  return primera === "talla" || primera === "tallas" || producto.tallas.some((t) => normalizar(tallaDeLaOpcion(t.opcion)).replace(/^tallas?\s+/, "") === primera);
 }
 
 /** «otra marca», «otro modelo», «otra opción»: la oración ya no habla del producto de antes. */

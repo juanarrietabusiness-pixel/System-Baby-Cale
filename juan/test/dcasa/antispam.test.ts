@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { esRepetido, superaTopeDiario } from "../../src/motor/antispam";
+import { soloCortesia } from "../../src/dcasa/intencion";
 import { TEXTO_TOPE_DIARIO } from "../../src/dcasa/textos";
 import { crearMundo } from "../helpers/mundo";
 
@@ -91,6 +92,21 @@ describe("tope diario de turnos por persona", () => {
     await m.conversar("siete");
     expect(m.canal.textos.filter((t) => t === TEXTO_TOPE_DIARIO)).toHaveLength(1);
     expect(m.canal.textos).toHaveLength(1);
+  });
+
+  it("a un «gracias» no le sale el aviso: descansa igual, en silencio (conversación 544)", async () => {
+    const m = crearMundo({ topeDiario: 4 });
+    m.guion([{ texto: "Respuesta." }]);
+    for (const t of ["uno", "dos", "tres", "cuatro"]) await m.escribir(t);
+    expect((await m.escribir("Ya llegó el pedido gracias 🙏")).accion).toBe("tope_diario");
+    expect(m.canal.textos).toEqual([]);
+    await m.conversar("seis");
+    expect(m.canal.textos).toEqual([]);
+  });
+
+  it("qué es solo cortesía y qué no", () => {
+    for (const t of ["gracias", "Muchas gracias!!", "ok", "Ya llegó el pedido gracias", "Bendiciones 🙏", "listo, perfecto"]) expect(soloCortesia(t), t).toBe(true);
+    for (const t of ["gracias, ¿y la talla M?", "quiero otra caja gracias", "hola", "gracias pero me falta una caja", "🙏"]) expect(soloCortesia(t), t).toBe(false);
   });
 
   it("la despedida respeta la voz: de usted, sin emojis (es un aviso fijo), ofrece una persona", () => {
