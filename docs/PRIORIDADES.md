@@ -10,6 +10,12 @@ la producción. Apruébalo y punto.»); la revisión adversarial no se salta (re
 **Excepción desde el 2026-11-20: todo cambio de diseño se le muestra en capturas antes/después y espera su «sí»** («antes de cualquier cosa o
 cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
+## Estado al 2026-12-23
+
+- **Caleb: las 13 correcciones de la auditoría.** Aprobadas por el dueño (PR #21, ver la bitácora). Después de desplegar:
+  cambiar las fichas del conocimiento y leer las conversaciones de los primeros días. Queda por preguntarle al dueño si se
+  puede retirar en persona (mientras, la ficha dice que no).
+
 ## Estado al 2026-11-22
 
 - **Nuevo (pedido del jefe, 2026-11-22): «Rotación» del inventario.** Qué productos no se mueven (30, 60, 90, 180 días o más sin vender), cuánto capital hay parado,

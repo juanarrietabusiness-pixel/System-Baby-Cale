@@ -252,6 +252,8 @@ class TestCotizarEnvio(EnviosJuanCase):
                       .lower())
 
     def test_lo_que_se_cotiza_aparte_pasa_a_una_vendedora(self):
+        # Con la agencia encendida, lo que queda lejos va primero por ella (``test_envio_regiones.py``, 2026-12-23).
+        self.ajustes.envio_agencia_monto = 0
         for nombre, por_que in (('Pueblo Lejano', 'más de 300 km'), ('Monte Sin Camino', 'sin carretera')):
             with self.subTest(nombre=nombre):
                 datos = self.envio(lugar=nombre)
@@ -456,8 +458,8 @@ class TestAgregarEnvio(EnviosJuanCase):
         self.envio_a(barato, conv=otra)
         self.assertEqual(self.agregar(barato)['motivo'], 'sin_cotizar_envio')
         # Uno que se cotizó pero no tuvo precio (se cotiza aparte) tampoco.
-        lejano = self.env['dcasa.envio.lugar'].search([('name', '=', 'Pueblo Lejano')])
-        self.assertEqual(self.sumar(lejano)['motivo'], 'aparte')
+        sin_carretera = self.env['dcasa.envio.lugar'].search([('name', '=', 'Monte Sin Camino')])
+        self.assertEqual(self.sumar(sin_carretera)['motivo'], 'aparte')
         self.assertFalse(orden.order_line.filtered('is_delivery'))
         self.assertTrue(self.sumar(barato)['sumado'], 'después de darle el precio, sí')
         self.assertEqual(orden.order_line.filtered('dcasa_envio_lugar_id').dcasa_envio_lugar_id, barato)

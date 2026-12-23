@@ -57,6 +57,14 @@ describe("rápido por defecto, inteligente cuando hace falta", () => {
       expect(elegirNivel({ ...base, textoDelCliente: t }), t).toBe("inteligente");
     }
   });
+  it("una duda u objeción también; una consulta o un pedido normal, no", () => {
+    for (const t of ["No, gracias, esperaremos a q camine bien", "está muy caro", "todavía está muy pequeña", "el precio no coincide", "lo voy a pensar"]) {
+      expect(elegirNivel({ ...base, textoDelCliente: t }), t).toBe("inteligente");
+    }
+    for (const t of ["Combos con toallitas", "19 libras.", "quiero una caja talla M", "gracias", "¿hacen envíos?", "la espero en la entrada"]) {
+      expect(elegirNivel({ ...base, textoDelCliente: t }), t).toBe("rapido");
+    }
+  });
   it("muchas herramientas en los dos turnos anteriores suben al inteligente", () => {
     expect(elegirNivel({ ...base, llamadasRecientes: 6 })).toBe("inteligente");
     expect(elegirNivel({ ...base, llamadasRecientes: 5 })).toBe("rapido");

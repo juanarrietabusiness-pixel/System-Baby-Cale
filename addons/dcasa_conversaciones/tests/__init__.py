@@ -89,6 +89,7 @@ from . import test_preguntas_equipo
 from . import test_cierre_envio
 from . import test_envio_regiones
 from . import test_envio_elegir_lugar
+from . import test_envio_corregimiento
 from . import test_venta_en_linea
 from . import test_telegram_menu
 from . import test_telegram_envio_aparte

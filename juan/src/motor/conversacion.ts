@@ -18,8 +18,8 @@ import { VIDA_DE_UN_COMENTARIO_MS } from "../canales/metaComentarios";
 import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sinNegritas } from "../canales/tipos";
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
-import { noQuiereSeguimiento, pideUnaPersona, soloCortesia } from "../dcasa/intencion";
-import { contextoDelChat, historialParaElModelo, marcaDe, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
+import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
+import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
@@ -318,7 +318,7 @@ const MAX_ESCRITURAS_REHECHAS = 8;
 const MAX_LARGO_ESCRITURAS_REHECHAS = 20_000;
 const CATALOGO_VACIO: CatalogoDelTurno = { productos: [], kits: [], cuentas: [] };
 /** Cuántos mensajes ve el modelo del seguimiento (los de la clienta, el asistente y el equipo, con su fecha). */
-const FILAS_DEL_SEGUIMIENTO = 14;
+const FILAS_DEL_SEGUIMIENTO = 20;
 /** De qué productos se habló, para el seguimiento: hasta estos días (el n.º 2 sale a los 5); lo de hoy se le vuelve a pedir a Odoo. */
 const MEMORIA_PARA_EL_SEGUIMIENTO_MS = 30 * 24 * 3600_000;
 /** Cuántos productos se le vuelven a consultar a Odoo antes de escribir el seguimiento (los más recientes). */
@@ -880,9 +880,16 @@ export class MotorConversacion {
       ahora,
     );
 
-    if (dicho.some(noQuiereSeguimiento) && !this.kv.bandera("sin_seguimiento")) {
-      this.kv.poner("sin_seguimiento", true);
-      this.cola.agregar("herramienta", { nombre: "anotar_conversacion", argumentos: { nota: "El cliente pidió que no lo contacten más o dijo que ya no le interesa. No enviar seguimientos." } }, ahora);
+    if (dicho.some(pideQueNoLeEscriban)) this.kv.poner("no_escribir", true);
+    if (dicho.some(noQuiereSeguimiento) || dicho.some(pideQueNoLeEscriban)) {
+      if (!this.kv.bandera("sin_seguimiento")) {
+        this.kv.poner("sin_seguimiento", true);
+        this.cola.agregar("herramienta", { nombre: "anotar_conversacion", argumentos: { nota: "El cliente pidió que no lo contacten más o dijo que ya no le interesa. No enviar seguimientos." } }, ahora);
+      }
+    } else if (this.kv.bandera("sin_seguimiento") && !this.kv.bandera("no_escribir") && dicho.some(vuelveConInteres)) {
+      // Dijo que no y volvió por su cuenta con interés: se le atiende como a cualquiera (pedido del dueño, 2026-12-23). Quien pidió que no
+      // le escriban sigue sin seguimientos, aquí y en Odoo (`dcasa_no_contactar`).
+      this.kv.poner("sin_seguimiento", null);
     }
 
     // Todo archivo queda anotado para una vendedora (puede ser un comprobante o un documento de identidad).
@@ -1120,7 +1127,13 @@ export class MotorConversacion {
           try {
             // Vacía o sin entenderse (caso real, la conversación 22): no se le pasa al modelo como si la clienta lo hubiera dicho; el
             // modelo recibe la nota de «pídele que lo escriba» (`notaDeAdjuntosParaElModelo`).
-            const t = transcripcionLegible(await this.deps.transcribir(a.bytes, mime));
+            let t = transcripcionLegible(await this.deps.transcribir(a.bytes, mime));
+            // Una nota mal oída sale a veces como una frase suelta en inglés: con quien viene hablando español no cambia el idioma, se le
+            // pide que la escriba (conversación 596, 2026-12-23). Quien escribe en inglés sigue en inglés.
+            if (t && pareceIngles(t)) {
+              const antes = this.mensajes.textosDelCliente(6).filter((x) => x.trim() && x !== "(archivo)");
+              if (antes.length > 0 && !antes.some(pareceIngles)) t = null;
+            }
             if (t) transcripciones.push(t);
             else this.log("info", "nota de voz sin transcripción legible: se le pide que lo escriba");
           } catch (err) {
@@ -2548,6 +2561,8 @@ export class MotorConversacion {
       numerosEnTexto: new Set<number>([...registro.numerosEnTexto, ...delConocimiento.numeros]),
       porcentajes: new Set<number>([...registro.porcentajes, ...delConocimiento.porcentajes]),
       cifrasDeProducto: new Set<number>([...registro.cifras, ...historicasDelEquipo, ...delConocimiento.montos]),
+      // Un monto del conocimiento no es el precio de una talla (conversación 587), salvo que lo haya dicho una persona del equipo.
+      cifrasDelConocimiento: new Set<number>([...delConocimiento.montos, ...registro.montosDelConocimiento].filter((v) => !historicasDelEquipo.has(v))),
       tallaPorPeso: { pesos: delPeso.pesos, delCliente: tallasDelCliente, yaAvisadas: tallasAvisadas },
       palabrasProhibidas: cfg.palabras_prohibidas,
       nombresHerramientas: nombresDeHerramientas,
@@ -3228,6 +3243,11 @@ export class MotorConversacion {
     }
   }
 
+  /** «no lo contacten» marca la ficha en Odoo para siempre: solo con quien lo pidió, no con un «no, gracias». */
+  private porQueSinSeguimiento(): string {
+    return this.kv.bandera("no_escribir") ? "el cliente pidió que no lo contacten" : "dijo que por ahora no le interesa";
+  }
+
   private async seguimientoReclamado(s: SolicitudSeguimiento): Promise<ResultadoSeguimiento> {
     const numero = s.numero === 1 || s.numero === 2 ? s.numero : null;
     if (numero === null) return { ok: false, error: "numero debe ser 1 o 2" };
@@ -3246,7 +3266,7 @@ export class MotorConversacion {
     if (this.deps.sql.uno("SELECT 1 AS x FROM seguimientos WHERE clave = ?", clave)) {
       return { ok: true, resultado: "descartado", motivo: "ya se envió este seguimiento" };
     }
-    if (this.kv.bandera("sin_seguimiento")) return cierra("descartado", "el cliente pidió que no lo contacten");
+    if (this.kv.bandera("sin_seguimiento")) return cierra("descartado", this.porQueSinSeguimiento());
 
     const visto = s.contexto?.ultimo_mensaje_ts !== undefined ? aMsDeContexto(s.contexto.ultimo_mensaje_ts) : null;
     const ultimoCliente = this.kv.numero("ultimo_cliente_ts");
@@ -3277,8 +3297,10 @@ export class MotorConversacion {
     // ── Redactar (sin herramientas: no puede traer precios ni existencias) ──
     const epoca0 = this.epoca();
     const mes = mesDelNegocio(cfg.horario.zona, ahora);
-    // El seguimiento siempre es del nivel económico: redactar dos líneas no necesita más (y respeta el tope).
-    const plan = planDeIntentos(cfg, "rapido", this.deps.proveedoresDisponibles());
+    // Del nivel inteligente (pedido del dueño, 2026-12-23): decide si toca escribir y retoma el producto exacto; el económico confundía lo
+    // hablado. Son dos por persona como mucho. En el tope mensual baja al económico, como todo.
+    const { nivel } = aplicarTope("inteligente", await this.gastoSeguro(mes), cfg.presupuesto_ia_mensual_usd);
+    const plan = planDeIntentos(cfg, nivel, this.deps.proveedoresDisponibles());
     if (plan.length === 0) return { ok: false, error: "ningún proveedor de IA tiene clave" };
     // La conversación ENTERA, con fechas (2026-12-17, conversaciones 158, 161, 179 y 180): cortada en el último mensaje de la clienta y sin
     // fechas, el modelo le contestaba ese mensaje viejo como si fuera nuevo. Ahora ve también lo que ya le dijo el asistente y el
@@ -3311,6 +3333,10 @@ export class MotorConversacion {
     }
     const modelo = r.usado.modelo;
     await this.anotarGasto(mes, modelo, r.salida.uso, cfg);
+
+    // La conversación muestra que ya compró, que dijo que no o que espera al equipo: no se le escribe. El motivo no puede sonar a «no lo
+    // contacten»: Odoo marcaría la ficha para siempre (`MOTIVOS_DE_BAJA`).
+    if (new RegExp(NO_ESCRIBIR.replace("_", "[ _]?"), "i").test(r.salida.texto)) return cierra("descartado", "por lo que dice la conversación, no toca escribirle");
 
     // Un seguimiento no lleva cifras de dinero: cualquiera es una invención. Lo que trae una caja, solo del catálogo visto; la talla, la del
     // peso y la ya recomendada; ninguna marca que la tienda no venda (2026-12-17).
@@ -3363,7 +3389,7 @@ export class MotorConversacion {
     // Otra vez, justo antes de enviar (issue #24): mientras la IA redactaba, el cliente pudo escribir o pedir que no le escriban.
     const ultimoAhora = this.kv.numero("ultimo_cliente_ts");
     if (ultimoAhora !== null && ultimoAhora > Math.max(visto ?? 0, ultimoCliente ?? 0) + 1000) return cierra("descartado", "el cliente ya volvió a escribir");
-    if (this.kv.bandera("sin_seguimiento")) return cierra("descartado", "el cliente pidió que no lo contacten");
+    if (this.kv.bandera("sin_seguimiento")) return cierra("descartado", this.porQueSinSeguimiento());
     // Si la redacción tardó más que el reclamo, otro pedido pudo enviarlo mientras tanto.
     if (this.deps.sql.uno("SELECT 1 AS x FROM seguimientos WHERE clave = ?", clave)) return { ok: true, resultado: "descartado", motivo: "ya se envió este seguimiento" };
     // Candado (3.4): el mismo texto que el bot acaba de mandar no sale otra vez.

@@ -38,7 +38,7 @@ describe("el seguimiento se redacta con el motor y se envía", () => {
     expect(g.doGenerateCalls.length).toBe(1);
   });
 
-  it("se redacta SIN herramientas (no puede traer precios ni existencias) y con el modelo barato", async () => {
+  it("se redacta SIN herramientas (no puede traer precios ni existencias) y con el modelo inteligente (el dueño, 2026-12-23)", async () => {
     const m = crearMundo();
     const ultimo = await conversacionInteresada(m);
     await m.pasar(5 * 3600_000);
@@ -46,7 +46,7 @@ describe("el seguimiento se redacta con el motor y se envía", () => {
     m.idsDeModelo.length = 0;
     await pedir(m, ultimo);
     expect(g.doGenerateCalls[0].tools ?? []).toHaveLength(0);
-    expect(m.idsDeModelo).toEqual(["claude-haiku-4-5"]);
+    expect(m.idsDeModelo).toEqual(["claude-sonnet-5-5"]);
   });
 
   it("el modelo recibe el interés como dato, la regla de no presionar y el trato de usted", async () => {
@@ -130,6 +130,56 @@ describe("cuándo NO se envía (y qué se le dice a Odoo)", () => {
     const r = await pedir(m, ultimo);
     expect(r).toMatchObject({ ok: true, resultado: "descartado", motivo: expect.stringMatching(/no lo contacten/) });
     expect(m.odoo.de("anotar_conversacion").some((l) => String(l.args.nota).includes("No enviar seguimientos"))).toBe(true);
+  });
+
+  it("la conversación muestra que ya compró: el modelo contesta NO_ESCRIBIR, no sale nada y no se reintenta (conversación 525)", async () => {
+    const m = crearMundo();
+    const ultimo = await conversacionInteresada(m);
+    await m.pasar(5 * 3600_000);
+    const antes = m.canal.textos.length;
+    const g = m.guion([{ texto: "NO_ESCRIBIR" }]);
+    const r = await pedir(m, ultimo);
+    expect(g.prompts()[0]).toMatch(/PRIMERO decide si toca escribir/);
+    expect(r).toMatchObject({ ok: true, resultado: "descartado", motivo: expect.stringMatching(/no toca escribirle/) });
+    expect(m.canal.textos).toHaveLength(antes);
+    expect(m.odoo.hechos).toEqual([expect.objectContaining({ numero: 1, resultado: "descartado" })]);
+  });
+
+  it("un «no, gracias» no se le dice a Odoo como «no lo contacten» (marcaría la ficha para siempre)", async () => {
+    const m = crearMundo();
+    m.guion([{ texto: "Con gusto, aquí estamos." }]);
+    await m.conversar("no, gracias");
+    const ultimo = m.ahora();
+    await m.pasar(5 * 3600_000);
+    const r = await pedir(m, ultimo);
+    expect(r).toMatchObject({ resultado: "descartado", motivo: expect.stringMatching(/por ahora no le interesa/) });
+  });
+
+  it("dijo que no y volvió preguntando → se le vuelve a dar seguimiento; con un «gracias» no", async () => {
+    const m = crearMundo();
+    m.guion([{ texto: "Con gusto, aquí estamos." }]);
+    await m.conversar("no, gracias");
+    m.guion([{ texto: "A la orden." }]);
+    await m.conversar("gracias");
+    await m.pasar(5 * 3600_000);
+    expect(await pedir(m, m.ahora())).toMatchObject({ resultado: "descartado" });
+    m.guion([{ texto: "Claro que sí." }]);
+    await m.conversar("¿todavía tienen la cama queen?");
+    const ultimo = m.ahora();
+    await m.pasar(5 * 3600_000);
+    m.guion([{ texto: SEGUIMIENTO_1 }]);
+    expect(await m.motor.seguimiento({ conversacion_id: 12, numero: 2, contexto: { interes: "cama", ultimo_mensaje_ts: new Date(ultimo).toISOString() } })).toMatchObject({ resultado: "enviado" });
+  });
+
+  it("quien pidió que no le escriban sigue sin seguimientos aunque vuelva a preguntar", async () => {
+    const m = crearMundo();
+    m.guion([{ texto: "Entendido." }]);
+    await m.conversar("no me escriban más");
+    m.guion([{ texto: "Claro que sí." }]);
+    await m.conversar("¿tienen camas queen?");
+    const ultimo = m.ahora();
+    await m.pasar(5 * 3600_000);
+    expect(await pedir(m, ultimo)).toMatchObject({ resultado: "descartado", motivo: expect.stringMatching(/no lo contacten/) });
   });
 
   it("una vendedora tiene la conversación → descartado", async () => {

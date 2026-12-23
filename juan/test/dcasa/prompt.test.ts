@@ -265,6 +265,12 @@ describe("la voz de la marca", () => {
     expect(voz).toMatch(/agradécele en una línea y ya: sin preguntas ni ofertas/);
   });
 
+  it("una duda no es una despedida, y un producto, un combo y una promoción no se confunden (conversación 587)", () => {
+    expect(voz).toMatch(/Una duda no es una despedida/);
+    expect(voz).toMatch(/ni le des la razón a una idea equivocada/);
+    expect(prompt).toMatch(/Un producto solo, un combo y una promoción son tres cosas distintas/);
+  });
+
   it("no promete lo que no puede hacer: avisar de novedades, reservar, apartar o escribir después", () => {
     expect(voz).toMatch(/No prometas avisar de novedades, reservar, apartar ni escribirle después/);
   });
@@ -552,9 +558,11 @@ describe("la ubicación de entrega y las indicaciones para el motorizado (el due
     expect(bloque("ejemplos_de_tono")).toContain("Cliente: me mudé, ¿cuánto sería el envío hasta donde estoy ahora?\nTú (sin usar la ubicación guardada): [la pregunta de la barriada]");
   });
 
-  it("el primer mensaje de un anuncio: corto, del producto del anuncio y UNA pregunta (el peso del bebé o cuántas cajas), sin listas", () => {
+  it("el primer mensaje de un anuncio: sin producto, nombra lo que se vende y pregunta cuál le interesa, sin talla ni peso; con producto, la lista completa de tallas (el dueño, 2026-12-23)", () => {
     expect(como).toMatch(/Primer mensaje de un anuncio \(casi siempre una plantilla: «Hola\. Estoy interesado en…», «Quiero más información»/);
-    expect(como).toMatch(/haz UNA sola pregunta para orientarlo: si son pañales, el peso del bebé \(si te dice la edad, dile con calidez que con el peso le recomiendas la talla\); si son toallitas, cuántas cajas busca\. Nada de listas largas ni de mandarle todo el catálogo/);
+    expect(como).toMatch(/Si no nombra ninguno, no le preguntes a secas qué busca: nómbrale en un mensaje corto lo que se vende \(lo que diga <conocimiento_de_la_tienda>[^)]*\) y pregúntale cuál le interesa, sin pedirle talla ni peso en ese mensaje/);
+    expect(como).toMatch(/Cuando diga cuál producto le interesa y no haya dicho talla ni peso, mándale de una vez las tallas que hay hoy de ese producto, una por línea: talla, para qué peso es, cuánto trae y precio/);
+    expect(como).toMatch(/Después de la lista, UNA sola pregunta: qué talla usa o, si no sabe, cuánto pesa su bebé/);
     // 2026-12-19 (auditoría, pedido del dueño): sin el ejemplo «cada una con su precio. ¿Cuánto pesa?»: el modelo lo copiaba tal cual
     // y no ofrecía la promo ni el combo. Queda la regla de arriba; el precio de cada talla y su combo los pone el sistema desde Odoo.
     expect(bloque("ejemplos_de_tono")).not.toContain("cada una con su precio");

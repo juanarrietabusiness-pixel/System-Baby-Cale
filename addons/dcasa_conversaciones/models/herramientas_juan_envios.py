@@ -418,6 +418,10 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             return grupos[0]
         buscado = list(dict.fromkeys(buscador.tokens(texto)))
         iguales = [g for g in grupos if buscado and list(dict.fromkeys(buscador.tokens(g[0]['nombre']))) == buscado]
+        if not iguales and buscado:               # el nombre con su zona, como lo muestra la lista
+            iguales = [g for g in grupos if buscado in (
+                list(dict.fromkeys(buscador.tokens(f"{g[0]['nombre']} {zona}")))
+                for zona in (g[0].get('corr'), f"{g[0].get('corr')} {g[0].get('dist')}"))]
         return iguales[0] if len(iguales) == 1 else (None, None)
 
     @herramienta(
@@ -593,7 +597,22 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             sin_precio = self._j_envio_sin_precio_para_el_cliente(tarjeta, destino=destino)
             if sin_precio and sin_precio.get('motivo') == 'aparte':
                 return self._j_envio_por_la_agencia(conv, nombre, 'sin_motorizado', agencia)
+        if cual is None and self._j_envio_queda_lejos(tarjeta):
+            # Más lejos de lo que cubre la tabla (pedido del dueño, 2026-12-23): primero la agencia, no una vendedora.
+            agencia = self.env['dcasa.juan.ajustes'].obtener()._envio_agencia()
+            sin_precio = self._j_envio_sin_precio_para_el_cliente(tarjeta, destino=destino) if agencia else None
+            if sin_precio and sin_precio.get('motivo') == 'aparte':
+                datos = self._j_envio_por_la_agencia(conv, nombre, 'lejos', agencia)
+                datos['instruccion'] += (f' Ofrécele primero {agencia[0]}. Solo si insiste en que se lo lleven a la '
+                                         'puerta: ' + A_VENDEDORA_SEGUIDO)
+                return datos
         return None
+
+    @staticmethod
+    def _j_envio_queda_lejos(tarjeta):
+        """¿No tiene precio porque pasa del máximo de km de la tarifa? (no por no tener carretera o medida)."""
+        return not tarjeta['con_precio'] and any(
+            c['clase'] == 'aparte' and c['texto'].startswith('más de ') for c in tarjeta['chips'])
 
     @staticmethod
     def _j_envio_no_enviamos(lugar):
@@ -610,8 +629,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
     def _j_envio_por_la_agencia(self, conv, destino, motivo, agencia):
         """Estado ``agencia``: el envío va por la agencia de Ajustes de Juan (el Ferguson) con su monto (lo que cobra el
         motorizado por llevarlo a la agencia). ``motivo``: ``interior``, ``sin_motorizado`` (Panamá Oeste, sin precio
-        del motorizado) o ``eligio`` (lo escogió en ``elegir_via``). No escribe nada (``cotizar_envio`` es de
-        lectura): lo pone ``envio_por_agencia`` o, sin cotización todavía, ``cotizar`` lo suma solo."""
+        del motorizado), ``lejos`` (pasa del máximo de km de la tarifa) o ``eligio`` (lo escogió en ``elegir_via``). No
+        escribe nada (``cotizar_envio`` es de lectura): lo pone ``envio_por_agencia`` o, sin cotización todavía,
+        ``cotizar`` lo suma solo."""
         nombre, monto = agencia
         destino = ' '.join(str(destino or '').split())[:MAX_LUGAR]
         abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1) if conv \
@@ -745,6 +765,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
     def _j_cotizar_envio_eligiendo(self, conv, lugar, lugar_id, lugar_confirmado, no_es_ninguno):
         memoria = self._j_envio_memoria(conv)
         if no_es_ninguno:
+            por_su_corregimiento = self._j_envio_ninguno_pero_dijo_su_corregimiento(conv, memoria)
+            if por_su_corregimiento:              # ya había dicho su corregimiento: ese precio, sin otra pregunta
+                return por_su_corregimiento
             # No es ninguno de la lista, o no es el lugar que se le preguntó: no se adivina otro.
             self._j_envio_recordar(conv, opciones=None, pendiente=None)
             return self._j_envio_pedir_ubicacion(conv)
@@ -759,15 +782,10 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         if candidato:
             tarjeta = self._j_envio_tarjeta(self._j_envio_lugar(candidato['lugar_id']))
         else:
-            por_region = self._j_envio_por_region_del_texto(conv, texto)
-            if por_region:                        # el interior (por la agencia) o a donde no se envía
-                self._j_envio_recordar(conv, opciones=None, pendiente=None)
-                return por_region
             # Lo que escribió no es de lo mostrado: una búsqueda nueva, que reemplaza la lista.
-            tarjeta = self._j_envio_buscar(texto)
-            if 'estado' in tarjeta:
-                return self._j_envio_recordar_busqueda(conv, tarjeta)
-            self._j_envio_recordar(conv, opciones=None, pendiente=None)
+            tarjeta, respuesta = self._j_envio_busqueda_nueva(conv, memoria, texto)
+            if respuesta:
+                return respuesta
             memoria = self._j_envio_memoria(conv)
         # Por la región del lugar (el interior, Panamá Oeste sin motorizado o a donde no se envía): sin «¿El envío es
         # para …?», porque el monto de la agencia no depende del lugar exacto.
@@ -788,6 +806,28 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         if datos.get('estado') in ('precio', 'elegir_via'):
             self._j_envio_recordar(conv, opciones=None, pendiente=None, confirmado=elegido)
         return datos
+
+    @api.model
+    def _j_envio_busqueda_nueva(self, conv, memoria, texto):
+        """``(tarjeta, None)`` con el lugar claro, o ``(None, respuesta)``: va por la agencia, no se envía, es el precio
+        de su corregimiento (``herramientas_envio_corregimiento.py``), hay que preguntar cuál o no está en la tabla."""
+        por_region = self._j_envio_por_region_del_texto(conv, texto)
+        if por_region:                            # el interior (por la agencia) o a donde no se envía
+            self._j_envio_recordar(conv, opciones=None, pendiente=None)
+            return None, por_region
+        por_su_corregimiento = self._j_envio_por_su_corregimiento(conv, memoria, texto)
+        if por_su_corregimiento:                  # nombró su corregimiento y su edificio no está en la tabla
+            return None, por_su_corregimiento
+        tarjeta = self._j_envio_buscar(texto)
+        if tarjeta.get('estado') == 'varios':
+            todos_iguales = self._j_envio_todos_en_un_corregimiento(conv, memoria, texto)
+            if todos_iguales:                     # todos en su corregimiento y al mismo precio: nada que escoger
+                return None, todos_iguales
+        self._j_envio_recordar(conv, buscado=texto)
+        if 'estado' in tarjeta:
+            return None, self._j_envio_recordar_busqueda(conv, tarjeta)
+        self._j_envio_recordar(conv, opciones=None, pendiente=None)
+        return tarjeta, None
 
     @api.model
     def _j_envio_resolver(self, memoria, texto, lugar_id):
@@ -830,7 +870,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
     @api.model
     def _j_envio_memoria(self, conv):
         """Lo que la conversación recuerda de lo mostrado, sin lo vencido: ``opciones`` (la lista de «varios», en
-        orden), ``pendiente`` (el lugar de «¿El envío es para …?») y ``confirmado`` (el que dijo que sí)."""
+        orden), ``pendiente`` (el lugar de «¿El envío es para …?»), ``confirmado`` (el que dijo que sí) y ``buscado``
+        (lo último que escribió para buscar, por si nombró su corregimiento)."""
         guardado = conv.sudo().envio_eleccion
         guardado = guardado if isinstance(guardado, dict) else {}
         ahora = self._j_envio_ahora()
@@ -854,10 +895,13 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             valor = guardado.get(clave)
             if valido(valor) and vigente(valor.get('el'), vigencia):
                 memoria[clave] = valor
+        if isinstance(guardado.get('buscado'), str) and vigente(guardado.get('buscado_el'), VIGENCIA_OPCIONES):
+            memoria.update(buscado=guardado['buscado'], buscado_el=guardado['buscado_el'])
         return memoria
 
     @api.model
-    def _j_envio_recordar(self, conv, opciones=SIN_CAMBIO, pendiente=SIN_CAMBIO, confirmado=SIN_CAMBIO):
+    def _j_envio_recordar(self, conv, opciones=SIN_CAMBIO, pendiente=SIN_CAMBIO, confirmado=SIN_CAMBIO,
+                          buscado=SIN_CAMBIO):
         """Guarda en la conversación lo mostrado (``None`` lo olvida; lo que no se pasa, se queda como estaba)."""
         memoria = self._j_envio_memoria(conv)
         cuando = fields.Datetime.to_string(self._j_envio_ahora())
@@ -871,6 +915,11 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
                 memoria.pop(clave, None)
                 if valor:
                     memoria[clave] = dict(valor, el=cuando)
+        if buscado is not SIN_CAMBIO:
+            memoria.pop('buscado', None)
+            memoria.pop('buscado_el', None)
+            if buscado:
+                memoria.update(buscado=buscado, buscado_el=cuando)
         conv.sudo().write({'envio_eleccion': memoria or False})
 
     @classmethod

@@ -16,6 +16,7 @@ from . import comentario
 from . import pagos_ia
 # Herramientas de Juan en el registro de Brian.
 from . import brian_juan, herramientas_juan, herramientas_juan_cotizacion, herramientas_juan_envios, herramientas_crm
+from . import herramientas_envio_corregimiento
 # Los kits armables para Juan (dcasa_catalogo, models/kit.py; 2026-12-14).
 from . import herramientas_juan_kits
 from . import herramientas_juan_tallas

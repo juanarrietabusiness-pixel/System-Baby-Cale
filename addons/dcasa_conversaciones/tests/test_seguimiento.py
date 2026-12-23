@@ -58,6 +58,18 @@ class TestProgramarSeguimiento(SeguimientoCase):
         self.assertFalse(conv.seguimiento_proximo)
         self.assertEqual(conv.seguimientos_enviados, 0)
 
+    def test_un_ok_no_empieza_la_cuenta_otra_vez(self):
+        conv = self.pregunta_y_bot_contesta()
+        conv.write({'seguimientos_enviados': 1, 'ultimo_seguimiento_en': panama(2026, 10, 9, 14, 10)})
+        self.registrar('Ok, gracias', ts=panama(2026, 10, 9, 15, 0))
+        self.assertEqual(conv.seguimientos_enviados, 1)
+        self.assertTrue(conv.ultimo_seguimiento_en)
+        self.assertFalse(conv.seguimiento_proximo)
+        self.registrar('A la orden.', autor='bot', ts=panama(2026, 10, 9, 15, 1))
+        self.assertEqual(conv.seguimiento_proximo, panama(2026, 10, 14, 14, 10), 'el segundo, a los 5 días del primero')
+        self.registrar('¿Todavía hay de dos plazas?', ts=panama(2026, 10, 10, 9, 0))
+        self.assertEqual(conv.seguimientos_enviados, 0, 'una pregunta de verdad sí')
+
     def test_si_la_atiende_una_vendedora_no_hay_seguimiento(self):
         conv = self.pregunta_y_bot_contesta()
         self.registrar('Hola, soy Marta', autor='vendedora', ts=panama(2026, 10, 9, 9, 20))
@@ -188,6 +200,29 @@ class TestMotivosParaNoSeguir(SeguimientoCase, SociosCommon):
         factura = self.factura(self.cliente)   # factura pagada de OTRO cliente
         self.assertTrue(factura.payment_state in ('paid', 'in_payment'))
         self.assertIsNone(self.motivo())
+
+    def test_una_venta_confirmada_cuenta_aunque_no_haya_factura(self):
+        orden = self.env['sale.order'].create({
+            'partner_id': self.cliente_chat.id,
+            'order_line': [(0, 0, {'product_id': self.producto.id, 'product_uom_qty': 1, 'price_unit': 100.0})]})
+        self.assertIsNone(self.motivo(), 'una cotización no es una compra')
+        orden.action_confirm()
+        self.assertEqual(self.motivo(), 'ya compró o ya mandó el pago')
+
+    def test_un_comprobante_recibido_cuenta_salvo_que_el_pago_no_llegara(self):
+        validacion, _nueva = self.env['dcasa.pago.validacion'].sudo()._abrir(self.conv)
+        self.assertEqual(self.motivo(), 'ya compró o ya mandó el pago')
+        validacion.estado = 'no_llego'
+        self.assertIsNone(self.motivo())
+
+    def test_la_etiqueta_de_comprobante_tambien_cuenta(self):
+        self.conv.sudo().etiqueta_ids = self.env.ref('dcasa_conversaciones.etiqueta_comprobante')
+        self.assertEqual(self.motivo(), 'ya compró o ya mandó el pago')
+
+    def test_el_equipo_escribio_entregado(self):
+        self.registrar('Entregado ✅', autor='vendedora', ts=panama(2026, 10, 9, 9, 20))
+        self.conv.sudo().write({'estado': 'bot', 'pausada_hasta': False, 'ultimo_mensaje_autor': 'bot'})
+        self.assertEqual(self.motivo(), 'ya compró o ya mandó el pago')
 
     def test_pidio_que_no_lo_contacten(self):
         self.cliente_chat.dcasa_no_contactar = True

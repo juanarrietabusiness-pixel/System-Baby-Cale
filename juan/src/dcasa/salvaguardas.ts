@@ -195,6 +195,12 @@ export interface ContextoRevision {
    * de aquí: un mensaje viejo del asistente ya no lo respalda. Sin él (undefined), como antes.
    */
   cifrasDeProducto?: ReadonlySet<number>;
+  /**
+   * Los montos que salen del CONOCIMIENTO (el fijo y lo que trajo buscar_conocimiento), sin los que dijo una persona del equipo. Un monto
+   * de estos no respalda el precio de una talla que tiene el suyo en Odoo (conversación 587, 2026-12-23: el «por separado $95» de un combo
+   * salió como el precio de la caja de $50). Sin él, como antes.
+   */
+  cifrasDelConocimiento?: ReadonlySet<number>;
   /** El peso del bebé y las tallas que pidió la clienta: la talla, solo por el peso (`TallaPorPeso`). Sin él, no se revisa. */
   tallaPorPeso?: TallaPorPeso;
   /** Seguimiento: las marcas que nombró la clienta y la tienda no vende (`marcasQueNoVendemos`): no salen. */
@@ -1562,6 +1568,38 @@ function valeParaLaTalla(v: number, talla: TallaDelCatalogo, producto: ProductoD
   );
 }
 
+/** «por separado $95», «en lugar de $100», «se ahorra $10»: el monto se compara, no es el precio de la caja. */
+function esUnaComparacion(tramo: string, m: Monto): boolean {
+  const antes = sinAcentos(tramo.slice(Math.max(0, m.inicio - 32), m.inicio));
+  const despues = sinAcentos(tramo.slice(m.fin, m.fin + 24));
+  return (
+    /\b(?:por separado|separados?|sueltos?|en (?:lugar|vez) de|ahorr\w*|antes|normal(?:mente)?|regular)\b[^$]*$/.test(antes) ||
+    /^[\s,(]*(?:por separado|separados?|sueltos?|de ahorro|menos)\b/.test(despues)
+  );
+}
+
+/** El monto acompaña al envío, a las toallitas, al combo o a la promo que nombra la misma oración, no a la caja de la talla. */
+function esDeOtraCosa(tramo: string, m: Monto): boolean {
+  const antes = sinAcentos(tramo.slice(Math.max(0, m.inicio - 40), m.inicio));
+  const despues = sinAcentos(tramo.slice(m.fin, m.fin + 24));
+  return (
+    /\b(?:toallit\w*|wipes|panitos|promo\w*|combos?|motorizado|ferguson|agencia|envio|delivery)\b[^$]*$/.test(antes) ||
+    /^\s*(?:de|del|por|para|al|el|la)\s+(?:el |la )?(?:envio|delivery|motorizado|ferguson|agencia)\b/.test(despues)
+  );
+}
+
+/**
+ * ¿Ese monto sale solo del conocimiento y se está dando como el precio de una talla que en Odoo cuesta otra cosa? (conversación 587,
+ * 2026-12-23). No lo es si coincide con un precio del catálogo tal cual, o con la suma de las tallas nombradas («la M y la XL, $95»). Los
+ * múltiplos no cuentan aquí: «Pants L: $100» pasaba por ser dos cajas de $50 de otro producto.
+ */
+function esPrecioDelConocimiento(tramo: string, m: Monto, tallas: readonly TallaDelCatalogo[], catalogo: CatalogoDelTurno, conocimiento?: ReadonlySet<number>): boolean {
+  if (!conocimiento || !cercano(conocimiento, m.valor) || !tallas.some((t) => t.precio !== null)) return false;
+  if (esUnaComparacion(tramo, m) || esDeOtraCosa(tramo, m)) return false;
+  if (tallas.length > 1 && casi(tallas.reduce((s, t) => s + (t.precio ?? 0), 0), m.valor)) return false;
+  return !catalogo.productos.some((p) => [...p.precios, ...p.combo, ...p.tallas.flatMap((t) => [t.precio, t.par, ...t.otros])].some((x) => x !== null && casi(x, m.valor)));
+}
+
 // ── El dato correcto, del catálogo (2026-12-17) ─────────────────────────────
 
 /** «La talla XL de Pañales Nateen De Cierre: caja de 112, a $45.00.» Solo con lo que trae el catálogo; sin nada que decir, null. */
@@ -1599,18 +1637,18 @@ function hechoParaLaOracion(o: string, ctx: ContextoRevision): string | undefine
 
 const PREGUNTA_DEL_PESO = "Para recomendarle la talla correcta, ¿cuánto pesa su bebé?";
 
-function problemasDelTramo(tramo: TramoDeTalla, catalogo: CatalogoDelTurno, cuentas: ReadonlySet<number>): Problema[] {
+function problemasDelTramo(tramo: TramoDeTalla, catalogo: CatalogoDelTurno, cuentas: ReadonlySet<number>, conocimiento?: ReadonlySet<number>): Problema[] {
   const salida: Problema[] = [];
   const { producto, tallas } = tramo;
   const cuales = tallas.map((t) => t.opcion).join(", ");
   const hecho = juntarHechos(tallas.map((t) => ({ p: producto, t })));
   // 1) El precio de OTRA talla (o el general) dicho de esta. Una cifra que no es de este producto no se mira aquí: la revisa la regla de
-  // siempre (que salga de una herramienta).
+  // siempre (que salga de una herramienta), salvo que solo salga del conocimiento (`esPrecioDelConocimiento`).
   const desde = Math.min(...producto.tallas.map((t) => t.precio ?? Number.POSITIVE_INFINITY));
   for (const m of extraerMontos(tramo.texto)) {
     if (cercano(cuentas, m.valor) || esUnTotal(tramo.texto, m) || (esUnDesde(tramo.texto, m) && casi(desde, m.valor))) continue;
     if (tallas.some((t) => valeParaLaTalla(m.valor, t, producto, catalogo))) continue;
-    if (!producto.precios.some((x) => casi(x, m.valor))) continue;
+    if (!producto.precios.some((x) => casi(x, m.valor)) && !esPrecioDelConocimiento(tramo.texto, m, tallas, catalogo, conocimiento)) continue;
     const correctos = tallas.filter((t) => t.precio !== null).map((t) => `la ${t.opcion} está a ${dinero(t.precio!)}`);
     salida.push({ tipo: "precio_de_otra_talla", detalle: `${m.texto} con la talla ${cuales} de ${producto.nombre}${correctos.length ? `: ${correctos.join(", ")}` : ""}`, hecho });
   }
@@ -1649,7 +1687,7 @@ function hechoDeAgotadas(nombre: string, opciones: readonly string[]): string {
  * talla en uno o más productos (conversaciones 420 y 423, 2026-12-17). Vale si es de esa talla en ALGUNO de ellos; frena solo un precio
  * que sí es de esos productos pero de otra talla, o una cantidad que no trae la caja de esa talla en ninguno.
  */
-function problemasDeTallaSuelta(o: string, catalogo: CatalogoDelTurno, cuentas: ReadonlySet<number>, marca?: string): Problema[] {
+function problemasDeTallaSuelta(o: string, catalogo: CatalogoDelTurno, cuentas: ReadonlySet<number>, marca?: string, conocimiento?: ReadonlySet<number>): Problema[] {
   const n = productoNombrado(o, catalogo, marca);
   if (n.unico || n.ambiguo || hablaDeOtroProducto(o)) return [];
   const claves = clavesNombradas(o);
@@ -1672,7 +1710,7 @@ function problemasDeTallaSuelta(o: string, catalogo: CatalogoDelTurno, cuentas: 
   for (const m of extraerMontos(o)) {
     if (cercano(cuentas, m.valor) || esUnTotal(o, m) || esUnDesde(o, m)) continue;
     if (pares.some(({ p, t }) => valeParaLaTalla(m.valor, t, p, catalogo))) continue;
-    if (!pares.some(({ p }) => p.precios.some((x) => casi(x, m.valor)))) continue;
+    if (!pares.some(({ p }) => p.precios.some((x) => casi(x, m.valor))) && !esPrecioDelConocimiento(o, m, pares.map(({ t }) => t), catalogo, conocimiento)) continue;
     const correctos = pares.filter(({ t }) => t.precio !== null).map(({ p, t }) => `la ${t.opcion} de ${p.nombre} está a ${dinero(t.precio!)}`);
     salida.push({ tipo: "precio_de_otra_talla", detalle: `${m.texto} con la talla ${cuales}${correctos.length ? `: ${correctos.join(", ")}` : ""}`, hecho });
   }
@@ -2021,8 +2059,8 @@ export function revisarTallasPorOracion(texto: string, ctx: ContextoRevision): P
   const cuentas = new Set<number>([...catalogo.cuentas, ...cifrasDelEnvio(ctx.envio)]);
   const tramos = conTallas ? tramosPorOracion(texto, catalogo, ctx.marca) : lista.map(() => []);
   return lista.map((o, i) => {
-    const deTramos = (tramos[i] ?? []).flatMap((t) => problemasDelTramo(t, catalogo, cuentas));
-    const sueltas = conTallas && (tramos[i] ?? []).length === 0 ? problemasDeTallaSuelta(o, catalogo, cuentas, ctx.marca) : [];
+    const deTramos = (tramos[i] ?? []).flatMap((t) => problemasDelTramo(t, catalogo, cuentas, ctx.cifrasDelConocimiento));
+    const sueltas = conTallas && (tramos[i] ?? []).length === 0 ? problemasDeTallaSuelta(o, catalogo, cuentas, ctx.marca, ctx.cifrasDelConocimiento) : [];
     const ya = [...deTramos, ...sueltas];
     return [
       ...ya,
