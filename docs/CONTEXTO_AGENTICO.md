@@ -2917,3 +2917,17 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   vera…») es la única descripción de Nateen en cada prompt, y el modelo se la atribuye a los pañales. Lo que es de un
   producto debe nombrar ese producto, no la marca.
 
+## Lo que enseñó el 403 de Factura Fácil del 2026-12-23
+
+- **Otra vez: «Desplegar» con la misma imagen no reinicia el contenedor** («no changes sistemabk-odoocontainer» en el
+  log), así que un secreto nuevo del Worker no llega a Odoo. Se perdieron dos redespliegues y una hora. Para cargar un
+  secreto hace falta una imagen nueva: commit en main y CI «Run workflow» con `desplegar_en = produccion` (~60 min de
+  pruebas más ~15 de corte). Mirar el log del despliegue antes de dar por hecho un reinicio.
+- **Factura Fácil contesta 403 por cinco motivos**, cada uno con su `detail` (falta cabecera, Company no es UUID,
+  largo de la llave, llave de otro ambiente o revocada). Desde el PR #19 el aviso del documento lo muestra.
+- **El ambiente de pruebas de Factura Fácil recuerda los números ya usados.** Probar el conector en QA gasta números
+  del punto; luego el sistema real choca con ellos y el número DGI no se puede cambiar. Probar el conector con un punto
+  propio (p. ej. 099) y dejar el punto real limpio.
+- La ejecución manual de CI queda en fila detrás del push a main del mismo merge (mismo `concurrency`); el push solo
+  corre pruebas y se puede cancelar.
+
