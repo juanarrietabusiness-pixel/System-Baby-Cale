@@ -72,6 +72,8 @@ MOTIVOS_DE_BAJA = ('no_contactar', 'no contactar', 'no lo contacten', 'baja', 'o
 # Quien espera a una persona deja de «esperar» a la semana (la misma que usa Sofía para «Contéstale»): si alguien lo
 # atendió por otro lado (una llamada, en la tienda) y no lo marcó, el seguimiento no queda frenado para siempre.
 DIAS_ESPERA_A_UNA_PERSONA = 7
+# Cuántos mensajes del equipo se miran (los más recientes) para saber si su pedido ya salió o ya se entregó.
+MENSAJES_DEL_EQUIPO = 20
 # Lo que se avisa al abrir de lo que llegó de noche (con «De noche nadie recibe clientes»): de lo más a lo menos
 # importante. Ver ``conversacion_noche.py``.
 ARCHIVOS_DE_NOCHE = [('comprobante', 'Un comprobante de pago'), ('identidad', 'Un documento de identidad'),
@@ -540,10 +542,12 @@ class DcasaConversacion(models.Model):
                             'ultimo_mensaje_autor': mensaje.autor})
         if mensaje.autor == 'cliente':
             valores.update({
-                'ultimo_mensaje_cliente': mensaje.ts,
-                'seguimientos_enviados': 0, 'ultimo_seguimiento_en': False, 'seguimiento_proximo': False,
+                'ultimo_mensaje_cliente': mensaje.ts, 'seguimiento_proximo': False,
                 'seguimiento_pedido_en': False, 'seguimiento_numero_pedido': 0, 'seguimiento_reintentos': 0,
             })
+            if not H.es_solo_cortesia(mensaje.texto):
+                # Un «Ok» o un «gracias» no empieza la cuenta otra vez: le salían cuatro seguimientos (2026-12-23).
+                valores.update({'seguimientos_enviados': 0, 'ultimo_seguimiento_en': False})
             valores['ultimo_cliente_msg_id'] = max(self.ultimo_cliente_msg_id, mensaje.id)
             if self.estado == 'cerrada':
                 valores['estado'] = 'bot'
@@ -589,6 +593,26 @@ class DcasaConversacion(models.Model):
         self.ensure_one()
         return bool(self.partner_id) and self.partner_id._dcasa_conv_ya_compro()
 
+    def _compra_en_marcha(self):
+        """¿Ya compró o ya pagó, aunque la factura todavía no lo diga? (pedido del dueño, 2026-12-23: seguimientos a
+        quien ya había comprado). Una venta confirmada, un comprobante recibido (``pago_validacion.py``) o el aviso del
+        equipo de que su pedido ya salió o ya se entregó."""
+        self.ensure_one()
+        cliente = self.partner_id.sudo().commercial_partner_id
+        if cliente and self.env['sale.order'].sudo().search_count(
+                [('partner_id', 'child_of', cliente.id), ('state', '=', 'sale')], limit=1):
+            return True
+        del_equipo = self.env['dcasa.mensaje'].sudo().search(
+            [('conversacion_id', '=', self.id), ('autor', '=', 'vendedora')], order='ts desc, id desc',
+            limit=MENSAJES_DEL_EQUIPO)
+        return any(H.avisa_que_se_entrego(m.texto) for m in del_equipo)
+
+    def _motivo_por_compra(self):
+        self.ensure_one()
+        if self._ya_compro():
+            return 'ya es cliente: ya compró'
+        return 'ya compró o ya mandó el pago' if self._compra_en_marcha() else None
+
     def _con_intencion_de_compra(self):
         """¿Mostró intención de compra? Hay una oportunidad de CRM viva (ni ganada ni perdida) ligada a la conversación.
 
@@ -626,8 +650,9 @@ class DcasaConversacion(models.Model):
         por_persona = self._motivo_por_persona(ajustes)
         if por_persona:
             return por_persona
-        if self._ya_compro():
-            return 'ya es cliente: ya compró'
+        por_compra = self._motivo_por_compra()
+        if por_compra:
+            return por_compra
         if not self._con_intencion_de_compra():
             return 'no mostró intención de compra'
         return None

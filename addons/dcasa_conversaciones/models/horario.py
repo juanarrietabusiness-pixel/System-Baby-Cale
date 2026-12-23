@@ -276,3 +276,37 @@ def pide_no_contactar(texto):
     """
     limpio = _sin_acentos(texto)
     return bool(_PIDE_NO_CONTACTAR.search(limpio) or _SOLO_STOP.fullmatch(limpio))
+
+
+# ---------------------------------------------------------------------------
+# Texto del cliente: ¿solo cortesía? Texto del equipo: ¿avisa que el pedido salió o se entregó?
+# ---------------------------------------------------------------------------
+
+# Sin «sí», «dale» ni «listo»: contestan una pregunta de venta. Aquí solo lo que no pide ni acepta nada.
+_CORTESIA = (
+    r'(?:ok(?:ey|ay|i|is)?|(?:muchas\s+|mil\s+)?gracias|igualmente|bendiciones|dios\s+(?:le|te|los)\s+bendiga'
+    r'|(?:muy\s+)?amable|buen(?:as|os)?\s+(?:dias?|tardes?|noches?)|feliz\s+(?:dia|tarde|noche|navidad|ano(?:\s+nuevo)?)'
+    r'|a\s+usted(?:es)?|hasta\s+luego|entendido|perfecto)')
+_SOLO_CORTESIA = re.compile(rf'{_CORTESIA}(?:\s+(?:y\s+)?{_CORTESIA})*')
+_SE_ENTREGO = re.compile(
+    r'(?:su\s+(?:pedido|orden)\s+)?(?:ya\s+)?(?:fue\s+|esta\s+|quedo\s+)?(?:entregad|enviad|despachad)[oa]s?\b'
+    r'(?!.*\b(?:cotizacion|enlace|link|fotos?|factura|correo|informacion|datos|catalogo|ubicacion|imagen|precios?)\b)')
+
+
+def _solo_letras(texto):
+    return ' '.join(re.sub(r'[^a-z0-9?]+', ' ', _sin_acentos(texto)).split())
+
+
+def es_solo_cortesia(texto):
+    """True si el mensaje entero es una cortesía («Ok», «Muchas gracias», «👍»): no pregunta ni pide nada."""
+    if not (texto or '').strip():
+        return False                     # una foto o una nota de voz sin texto no es una cortesía
+    limpio = _solo_letras(texto)
+    return not limpio or bool(_SOLO_CORTESIA.fullmatch(limpio))
+
+
+def avisa_que_se_entrego(texto):
+    """True si el mensaje del equipo EMPIEZA avisando que el pedido salió o se entregó («Entregado», «✅ Ya fue
+    enviado»). En medio de una frase («será enviado mañana») o si lo enviado es otra cosa (la cotización), no cuenta."""
+    limpio = _solo_letras(texto)
+    return '?' not in limpio and bool(_SE_ENTREGO.match(limpio))

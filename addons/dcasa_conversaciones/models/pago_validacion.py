@@ -743,6 +743,17 @@ class DcasaConversacionPago(models.Model):
         return self.env['dcasa.pago.validacion'].sudo().search(
             [('conversacion_id', '=', self.id), ('estado', '=', 'pendiente')], limit=1)
 
+    def _compra_en_marcha(self):
+        """Con un comprobante recibido no toca seguimiento, salvo que el equipo haya dicho que ese pago no llegó."""
+        if super()._compra_en_marcha():
+            return True
+        ultima = self.env['dcasa.pago.validacion'].sudo().search(
+            [('conversacion_id', '=', self.id)], order='id desc', limit=1)
+        if ultima:
+            return ultima.estado != 'no_llego'
+        etiqueta = self.env.ref('dcasa_conversaciones.etiqueta_comprobante', raise_if_not_found=False)
+        return bool(etiqueta) and etiqueta in self.sudo().etiqueta_ids
+
     def _ultimo_mensaje_con_archivo(self):
         """El mensaje de la clienta que trajo el comprobante (el último con archivos, de este rato)."""
         self.ensure_one()

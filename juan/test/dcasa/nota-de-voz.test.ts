@@ -130,3 +130,23 @@ describe("transcribir y leer imágenes, después del anti-spam y del tope diario
     expect(lecturas).toBe(11);
   });
 });
+
+describe("una nota mal oída que sale en inglés (conversación 596, 2026-12-23)", () => {
+  it("con quien viene escribiendo en español: se le pide que la escriba, el modelo no ve la frase en inglés", async () => {
+    const { m } = conTranscripcion("Thank you for watching, this is the end of the video");
+    m.guion([{ texto: "Con gusto le ayudo." }]);
+    await m.conversar("hola, quiero información de los pañales");
+    const g = m.guion([{ texto: "No le escuché bien la nota, ¿me lo escribe?" }]);
+    await m.conversar("", AUDIO);
+    expect(g.prompts().join("\n")).not.toContain("this is the end of the video");
+  });
+
+  it("quien escribe en inglés sigue en inglés", async () => {
+    const { m } = conTranscripcion("What is the price of the big box for my baby?");
+    m.guion([{ texto: "Sure." }]);
+    await m.conversar("hello, do you have diapers for my baby?");
+    const g = m.guion([{ texto: "Sure." }]);
+    await m.conversar("", AUDIO);
+    expect(g.prompts().join("\n")).toContain("the price of the big box");
+  });
+});

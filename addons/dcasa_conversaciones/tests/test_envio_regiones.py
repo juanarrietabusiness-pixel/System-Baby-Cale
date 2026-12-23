@@ -263,6 +263,18 @@ class TestEnvioPorRegion(CierreEnvioCase):
         datos = self.envio(lugar='Pueblo Lejano')            # más de 300 km: el motorizado se cotiza aparte
         self.assertEqual((datos['estado'], datos['motivo']), ('agencia', 'sin_motorizado'))
 
+    def test_mas_lejos_de_lo_que_cubre_la_tabla_primero_la_agencia(self):
+        """Pedido del dueño, 2026-12-23: fuera de las listas y del máximo de km, primero el Ferguson."""
+        datos = self.envio(lugar='Pueblo Lejano')
+        self.assertEqual((datos['estado'], datos['motivo']), ('agencia', 'lejos'))
+        self.assertIn(AGENCIA, datos['frase_para_el_cliente'])
+        self.assertIn('Solo si insiste', datos['instruccion'])
+        self.assertIn('pasar_a_vendedora', datos['instruccion'])
+        # Sin carretera no es «lejos»: eso lo ve una vendedora.
+        self.assertEqual(self.envio(lugar='Monte Sin Camino')['estado'], 'aparte')
+        self.ajustes.envio_agencia_monto = 0
+        self.assertEqual(self.envio(lugar='Pueblo Lejano')['estado'], 'aparte', 'sin agencia, como antes')
+
     def test_la_ciudad_sigue_solo_con_el_motorizado(self):
         datos = self.envio_a(self.costa)
         self.assertEqual(datos['estado'], 'precio')

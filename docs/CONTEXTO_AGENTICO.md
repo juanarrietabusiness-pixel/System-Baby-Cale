@@ -2929,3 +2929,9 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   conversación. Mirar el aviso de `ver_conocimiento` después de cada edición.
 - **Una regla corta de despedida se come las objeciones**: «si dice que no va a comprar, agradécele y ya» hizo que Caleb le
   diera la razón a una idea equivocada. Duda y despedida son dos casos distintos en el prompt.
+- **«¿Ya compró?» no es solo la factura pagada.** Las ventas cerradas a mano y los comprobantes por validar no tienen
+  factura pagada, y les llegaban seguimientos. Se mira también la venta confirmada, el comprobante y el aviso del equipo.
+- **El motivo con que el Worker descarta un seguimiento marca la ficha.** «No lo contacten» está en `MOTIVOS_DE_BAJA` y pone
+  `dcasa_no_contactar` para siempre: un «no, gracias» lo mandaba. Solo se usa con quien pidió que no le escriban.
+- **Un corregimiento escrito aparte es un dato; pegado a otra palabra puede ser el nombre de una barriada.** «PH tal, Juan
+  Ejemplo» da el precio de una vez; «Villa Juan Ejemplo» se pregunta. Nunca se escoge un edificio por la clienta.

@@ -12,8 +12,9 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
 ## Estado al 2026-12-23
 
-- **Caleb: precios y trato (auditoría).** Corrección programada y probada en la rama; falta el «sí» del dueño para desplegar Juan
-  y para cambiar las fichas 61, 54, 11 y 46 del conocimiento. Después: leer las conversaciones de los primeros días.
+- **Caleb: las 13 correcciones de la auditoría.** Aprobadas por el dueño (PR #21, ver la bitácora). Después de desplegar:
+  cambiar las fichas del conocimiento y leer las conversaciones de los primeros días. Queda por preguntarle al dueño si se
+  puede retirar en persona (mientras, la ficha dice que no).
 
 ## Estado al 2026-11-22
 

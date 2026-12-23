@@ -218,3 +218,26 @@ class TestPideNoContactar(BaseCase):
                       'Bus stop de La Chorrera', 'Quiero dejarlo en paz y silencio'):
             with self.subTest(texto=texto):
                 self.assertFalse(H.pide_no_contactar(texto))
+
+
+@tagged('post_install', '-at_install')
+class TestCortesiaYEntrega(BaseCase):
+
+    def test_solo_cortesia(self):
+        for texto in ('Ok', 'ok 👍', 'Muchas gracias!', 'Ok, gracias', 'Gracias, bendiciones', '👍🏻', 'Buenas noches'):
+            with self.subTest(texto=texto):
+                self.assertTrue(H.es_solo_cortesia(texto))
+        for texto in ('', None, 'Sí', 'dale', 'listo', 'ok, ¿y el envío?', 'Gracias, ¿tienen talla M?',
+                      'Quiero la M', '2'):
+            with self.subTest(texto=texto):
+                self.assertFalse(H.es_solo_cortesia(texto))
+
+    def test_el_equipo_avisa_que_se_entrego(self):
+        for texto in ('Entregado', 'ENTREGADO ✅', '✅ Ya fue enviado', 'Su pedido ya fue entregado, gracias',
+                      'Enviado'):
+            with self.subTest(texto=texto):
+                self.assertTrue(H.avisa_que_se_entrego(texto))
+        for texto in ('Será enviado mañana', '¿Entregado?', 'Enviada la cotización',
+                      'Puede ser entregado en su casa', None):
+            with self.subTest(texto=texto):
+                self.assertFalse(H.avisa_que_se_entrego(texto))

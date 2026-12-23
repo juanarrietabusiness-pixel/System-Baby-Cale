@@ -48,6 +48,32 @@ export function noQuiereSeguimiento(texto: string): boolean {
   return /\b(no (me )?interes|ya no (me )?interes|no estoy interesad|sin interes|no,? gracias|no me (escriba|escriban|escribas|contacte|contacten|contactes|moleste|molesten|molestes|llame|llamen)|dej(e|en|a) de (escribir|mandar|molestar)|no (me )?(vuelva|vuelvan|vuelvas) a (escribir|contactar)|no quiero (nada|mas|recibir)|ya (lo |la |los |las )?compre en otr[oa] (lado|parte|sitio|lugar|tienda)|ya (lo )?consegui|ya no (lo |los |las )?necesito|no necesito nada|borr(e|en|a) mi numero|no me escribas|gracias (de|por) todas (maneras|formas)|gracias de todos modos|gracias igual(mente)? de todos modos|no me (funciona|sirve|conviene) asi|lo voy a dejar (asi|por ahora|para despues))/.test(t);
 }
 
+/**
+ * ¿Pidió, sin rodeos, que no le escriban más? Eso vale para siempre. Un «no, gracias» o «ya no me interesa» apaga los seguimientos solo
+ * hasta que la persona vuelva por su cuenta con interés (`vuelveConInteres`; pedido del dueño, 2026-12-23).
+ */
+export function pideQueNoLeEscriban(texto: string): boolean {
+  const t = sinAcentos(texto);
+  return /\b(no me (escriba|contacte|moleste)[ns]?|dej(e|en|a) de (escribir|mandar|molestar)(me)?|no (me )?(vuelva|vuelvan|vuelvas) a (escribir|contactar)|no quiero (mas mensajes|que me (escriban|escribas|contacten|contactes))|borr(e|en|a) mi numero)\b/.test(t);
+}
+
+/** Quien había dicho que no vuelve a preguntar o a pedir algo (no un «gracias», otro «no» ni un reclamo). */
+export function vuelveConInteres(texto: string): boolean {
+  if (noQuiereSeguimiento(texto) || soloCortesia(texto) || hayFrustracion(texto)) return false;
+  return /\?|(?<![\p{L}])(?:quiero|quisiera|necesito|me interesa|cuant[oa]s?|precios?|tallas?|tienen|venden|envi[oa]n?|pedido|comprar|cotiz\p{L}*|paquetes?|cajas?|combos?|promo\p{L}*)(?![\p{L}])/u.test(sinAcentos(texto).toLowerCase());
+}
+
+const INGLES = /(?<![\p{L}])(?:the|you|your|is|are|was|were|this|that|with|have|has|and|for|what|how|much|want|need|of|to|in|my|it|we|they|will|can|do|don't|not|i'm|i)(?![\p{L}])/giu;
+const ESPANOL = /(?<![\p{L}])(?:el|la|los|las|un|una|de|que|y|en|para|por|con|me|mi|su|es|son|esta|cuanto|quiero|tiene|tienen|si|pero|hola|bebe|buenas|buenos|del|al|lo|se|le)(?![\p{L}])/giu;
+
+/** ¿El texto está en inglés? (tres palabras o más, y las inglesas de siempre le ganan a las españolas). */
+export function pareceIngles(texto: string): boolean {
+  const t = sinAcentos(texto).replace(/[’`]/g, "'");
+  if ((t.match(/[\p{L}']+/gu) ?? []).length < 3) return false;
+  const ingles = (t.match(INGLES) ?? []).length;
+  return ingles >= 2 && ingles > (t.match(ESPANOL) ?? []).length;
+}
+
 const CORTESIA =
   /(?<![\p{L}])(?:gracias|grax|bendicione?s|dios (?:le|te|los) bendiga|ok(?:ey|ay|i)?|okis|listo|perfecto|dale|vale|genial|excelente|de nada|claro que si|igualmente|feliz (?:dia|tarde|noche|navidad|ano)|chao|adios|hasta (?:luego|manana)|recibido|me llego|ya llego)(?![\p{L}])/u;
 const PIDE_ALGO =
