@@ -2900,3 +2900,20 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Un PAC guarda los nombres a su manera** (mayúsculas, sin tildes, sin puntos): comparar nombres normalizados, o un
   reintento legítimo se rechaza como «duplicado de otro».
 
+## Lo que enseñaron los errores frecuentes de Caleb del 2026-12-23 (rondas desde `ba499fe`)
+
+- **El nombre de la talla en Odoo trae el peso y la caja** («L · 9–14 kg · 160 pañales», «G · 9–12,5 kg · 126 pañales»).
+  El Worker comparaba el nombre entero con «Pants L» y no reconocía ninguna talla: por eso casi nunca salía el combo
+  junto al precio de la caja (577), la guardia no veía una talla de otro peso (568, 520) y la coma de «12,5 kg»
+  apagaba toda la revisión de Velvee. Ahora el Worker usa solo lo de antes del «·» (`tallaDeLaOpcion`, `juan/src/dcasa/tallas.ts`).
+  Lección: los fixtures de prueba deben copiar el formato REAL de Odoo (pedirlo por MCP antes de escribirlos), no uno corto inventado.
+- **Una herramienta «de lectura» de Odoo tiene que estar en `NO_CAMBIAN_NADA`** (`juan/src/motor/conversacion.ts`), o
+  cada turno que la usa sale aunque la clienta siga escribiendo: dos respuestas seguidas. Ya pasó con `kits_vigentes`
+  (2026-12-19) y ahora con `cotizar_envio`. Lo mismo para las escrituras que Odoo junta (`registrar_pregunta_sin_respuesta`
+  en `SE_PUEDEN_REPETIR`). Al sumar una herramienta, mirar su `nivel` en Odoo y ponerla en la lista que toca.
+- **El modelo del seguimiento copia fechas de mensajes viejos** del equipo («hoy martes» un lunes). Prohibirlo en el
+  prompt no basta: el código descarta el borrador (`prometeFechaOEntrega`, `juan/src/dcasa/seguimiento.ts`).
+- **El conocimiento siempre visible manda sobre el resto**: la ficha de las toallitas («Nateen es línea premium: aloe
+  vera…») es la única descripción de Nateen en cada prompt, y el modelo se la atribuye a los pañales. Lo que es de un
+  producto debe nombrar ese producto, no la marca.
+

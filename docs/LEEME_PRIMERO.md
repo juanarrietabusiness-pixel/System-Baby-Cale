@@ -117,6 +117,17 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-23: errores frecuentes de Caleb (tallas con peso en el nombre, respuestas dobles, seguimientos). Solo Caleb
+
+Commits `89ce276` (la guardia ya no borra la promo de las toallitas 1,040 por $40, de otra sesión), `a614728` (tallas
+«L · 9–14 kg · 160 pañales»: combo junto al precio, talla de otro peso, talla que el producto no tiene, «6kh», sin aviso
+del tope a un «gracias») y `5de3f49` (respuestas dobles por `cotizar_envio` y preguntas sin respuesta; seguimientos que
+prometen despacho, nombran otro día o repiten un mensaje; «gracias de todas maneras» apaga seguimientos). Sin cambios en
+Odoo. Quedan para el «sí» del dueño (datos y código de Odoo): Dany Baby (producto sin publicar con 1 unidad y precios de
+2 cajas; la nota de Odoo manda a pasar a vendedora), el aloe en las fichas 10 y 11 del conocimiento, la ficha 62 que no
+cabe en lo siempre visible, y en `dcasa_conversaciones` no dar seguimiento a quien mandó comprobante, no reiniciar el
+contador con un «ok» y que un mensaje del equipo desde el teléfono cancele el seguimiento.
+
 ### 2026-12-22: factura electrónica lista para probar en producción con las credenciales de pruebas. EN PRODUCCIÓN (`ccaa6ebd`, Desplegar 25)
 
 Tres entregas el mismo día, cada una probada y subida: `10b77c4e` (líneas sin impuesto como exentas y las herramientas
