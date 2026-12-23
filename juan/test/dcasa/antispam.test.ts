@@ -113,7 +113,7 @@ describe("tope diario de turnos por persona", () => {
     expect(TEXTO_TOPE_DIARIO).toContain("*persona*");
     expect(TEXTO_TOPE_DIARIO).not.toMatch(/\p{Extended_Pictographic}/u);
     expect(TEXTO_TOPE_DIARIO).toBe(
-      "Gracias por escribirnos tanto. Por hoy ya le acompañé un buen rato; mañana seguimos con gusto. Si prefiere, escríbame *persona* y le atiende una vendedora.",
+      "Gracias por escribirnos, para nosotros es un gusto atenderle. Para seguir ayudándole hoy mismo, escríbame *persona* y una vendedora continúa con usted por aquí.",
     );
     expect(TEXTO_TOPE_DIARIO).not.toMatch(/\b(?:te|tu|ti|tú|prefieres|escríbeme)\b/i);
   });

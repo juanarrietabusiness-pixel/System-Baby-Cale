@@ -117,6 +117,16 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-23: auditoría de Caleb (precios inventados y trato seco). En la rama, SIN desplegar
+
+El dueño pidió averiguar por qué Caleb inventa precios y suena tosco. Conversación 587: dio el «por separado» de un combo
+como precio de la caja y despidió a una clienta que creía que debía esperar a que el bebé caminara. Cambios, solo en
+`juan/`: la guardia ya no deja que un monto del conocimiento sea el precio de una talla con precio en Odoo
+(`cifrasDelConocimiento`), las instrucciones distinguen una duda de una despedida, las dudas van al modelo inteligente
+(`hayDudaUObjecion`) y el aviso del tope del día es más amable. Esperan el «sí» del dueño: desplegar Juan y cambiar las
+fichas 61, 54, 11 y 46 del conocimiento. El tono se probó en las reglas, no con el modelo real: revisar conversaciones
+después de desplegar.
+
 ### 2026-12-23: errores frecuentes de Caleb (tallas con peso en el nombre, respuestas dobles, seguimientos). Solo Caleb
 
 Commits `89ce276` (la guardia ya no borra la promo de las toallitas 1,040 por $40, de otra sesión), `a614728` (tallas

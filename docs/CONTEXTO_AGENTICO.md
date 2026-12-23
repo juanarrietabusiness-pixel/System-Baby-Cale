@@ -2917,3 +2917,15 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   vera…») es la única descripción de Nateen en cada prompt, y el modelo se la atribuye a los pañales. Lo que es de un
   producto debe nombrar ese producto, no la marca.
 
+## Lo que enseñó la auditoría de Caleb del 2026-12-23 (conversación 587)
+
+- **Un monto en el conocimiento es un precio que el modelo puede decir de cualquier cosa.** La ficha de los combos traía
+  «(por separado $X)» y ese total salió como el precio de la caja, casi el doble. La guardia lo aceptaba porque respaldaba
+  cualquier monto del conocimiento para cualquier producto. Ahora, si la talla tiene precio en Odoo, manda Odoo. Lección:
+  en el conocimiento, reglas; los precios de producto, solo en Odoo.
+- **Aceptar múltiplos de cualquier producto esconde errores**: dos cajas de un producto cuestan lo mismo que el precio
+  falso de otro. Para un monto que solo sale del conocimiento no se aceptan múltiplos de otro producto.
+- **«Lo siempre visible» se corta por letras y en orden de ficha**: la que no cabe queda fuera sin que nadie lo note en la
+  conversación. Mirar el aviso de `ver_conocimiento` después de cada edición.
+- **Una regla corta de despedida se come las objeciones**: «si dice que no va a comprar, agradécele y ya» hizo que Caleb le
+  diera la razón a una idea equivocada. Duda y despedida son dos casos distintos en el prompt.

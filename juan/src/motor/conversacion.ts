@@ -2548,6 +2548,8 @@ export class MotorConversacion {
       numerosEnTexto: new Set<number>([...registro.numerosEnTexto, ...delConocimiento.numeros]),
       porcentajes: new Set<number>([...registro.porcentajes, ...delConocimiento.porcentajes]),
       cifrasDeProducto: new Set<number>([...registro.cifras, ...historicasDelEquipo, ...delConocimiento.montos]),
+      // Un monto del conocimiento no es el precio de una talla (conversación 587), salvo que lo haya dicho una persona del equipo.
+      cifrasDelConocimiento: new Set<number>([...delConocimiento.montos, ...registro.montosDelConocimiento].filter((v) => !historicasDelEquipo.has(v))),
       tallaPorPeso: { pesos: delPeso.pesos, delCliente: tallasDelCliente, yaAvisadas: tallasAvisadas },
       palabrasProhibidas: cfg.palabras_prohibidas,
       nombresHerramientas: nombresDeHerramientas,

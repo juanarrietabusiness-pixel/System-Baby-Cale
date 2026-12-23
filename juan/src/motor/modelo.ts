@@ -1,13 +1,13 @@
 // Qué modelo contesta, y cómo se corre un turno (el bucle de IA con herramientas, hasta 6 pasos).
 //
-//   · rápido (barato) por defecto; inteligente si el cliente está molesto, la consulta es larga o enredada, el turno anterior usó
+//   · rápido (barato) por defecto; inteligente si el cliente está molesto o tiene una duda u objeción, la consulta es larga o enredada, el turno anterior usó
 //     muchas herramientas o la búsqueda en la base de conocimiento salió floja;
 //   · con Claude el prompt estable se cachea (bloque `ephemeral`); Meta y OpenAI cachean solos por prefijo, así que el prompt
 //     estable va PRIMERO y lo que cambia en cada turno al final;
 //   · al llegar al tope mensual SIEMPRE se baja al rápido (motor/precios.ts → aplicarTope).
 
 import { generateText, stepCountIs, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
-import { hayFrustracion } from "../dcasa/intencion";
+import { hayDudaUObjecion, hayFrustracion } from "../dcasa/intencion";
 import type { ProveedorIa } from "../config";
 import { topeDeSalida } from "./proveedores";
 import { usoDelSdk, type Nivel, type Uso } from "./precios";
@@ -22,7 +22,7 @@ export interface SenalesDelTurno {
 
 /** Barato por defecto, listo cuando hace falta (el CRM de Baby Caleb hacía lo mismo con su `selectModel`). */
 export function elegirNivel(s: SenalesDelTurno): Nivel {
-  if (hayFrustracion(s.textoDelCliente)) return "inteligente";
+  if (hayFrustracion(s.textoDelCliente) || hayDudaUObjecion(s.textoDelCliente)) return "inteligente";
   if (s.llamadasRecientes > 5) return "inteligente";
   if (s.busquedaFloja) return "inteligente";
   const preguntas = (s.textoDelCliente.match(/[?¿]/g) ?? []).length;

@@ -74,6 +74,15 @@ export function hayFrustracion(texto: string): boolean {
 }
 
 /**
+ * Una duda, una objeción o una idea equivocada antes de comprar («está caro», «esperaremos a que camine», «todavía está muy pequeña», «el
+ * precio no coincide», «no, gracias»): ahí se gana o se pierde a la clienta, y la atiende el modelo inteligente (conversación 587, 2026-12-23).
+ */
+export function hayDudaUObjecion(texto: string): boolean {
+  const t = sinAcentos(texto).toLowerCase();
+  return /\b(muy car[oa]s?|esta(n)? car[oa]s?|carisim[oa]s?|no me alcanza|mas barat[oa]s?|no coinciden?|no,? gracias|por ahora no|por el momento no|(lo|la) (voy a pensar|pienso|consulto)|dejeme (pensar|ver)|esperar(e|emos)|(mejor|voy a|vamos a) espera[rmos]*|(todavia|aun) (no (camina|gatea|se sienta|le (queda|sirve|toca))|(es|esta) (muy )?(peque[nñ]|chiquit|bebe)\w*)|(es|esta) muy (peque[nñ]|chiquit)\w*|cuando (ya )?(camine|gatee|crezca|este mas grande)|no (creo|confio|estoy segur[oa])|me da (miedo|desconfianza)|no se si (le|me))/.test(t);
+}
+
+/**
  * ¿Dice que NO está en la ubicación que teníamos guardada? «me mudé», «ya no vivo ahí», «no estoy allá», «envíelo a mi ubicación actual»,
  * «hasta donde estoy». Incidente del 2026-12-02: con eso, Juan cotizó (y pasó a una vendedora) con la dirección de una compra de antes.
  * Entonces nunca se usa la guardada: se le pide la de ahora (`motor/herramientas.ts`).

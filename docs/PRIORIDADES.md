@@ -10,6 +10,11 @@ la producción. Apruébalo y punto.»); la revisión adversarial no se salta (re
 **Excepción desde el 2026-11-20: todo cambio de diseño se le muestra en capturas antes/después y espera su «sí»** («antes de cualquier cosa o
 cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
+## Estado al 2026-12-23
+
+- **Caleb: precios y trato (auditoría).** Corrección programada y probada en la rama; falta el «sí» del dueño para desplegar Juan
+  y para cambiar las fichas 61, 54, 11 y 46 del conocimiento. Después: leer las conversaciones de los primeros días.
+
 ## Estado al 2026-11-22
 
 - **Nuevo (pedido del jefe, 2026-11-22): «Rotación» del inventario.** Qué productos no se mueven (30, 60, 90, 180 días o más sin vender), cuánto capital hay parado,

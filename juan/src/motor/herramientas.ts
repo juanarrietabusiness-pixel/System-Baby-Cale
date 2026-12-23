@@ -50,6 +50,8 @@ export class RegistroDelTurno {
   readonly preciosProducto = new Set<number>();
   /** Toda cifra respaldada por una herramienta. */
   readonly cifras = new Set<number>();
+  /** Los montos que trajo buscar_conocimiento: no respaldan el precio de una talla que tiene el suyo en Odoo (conversación 587). */
+  readonly montosDelConocimiento = new Set<number>();
   /** Números que aparecen escritos dentro del texto de un resultado («cambios dentro de 8 días»): respaldan plazos y porcentajes. */
   readonly numerosEnTexto = new Set<number>();
   /** Los porcentajes escritos en el texto de un resultado («5% de descuento por 3 cajas»): respaldan ese porcentaje dicho tal cual. */
@@ -687,6 +689,7 @@ function anotarConsulta(nombre: string, resultado: unknown, reg: RegistroDelTurn
   // Odoo dijo que se pase a una vendedora (se cotiza aparte, las cotizaciones las hace una vendedora, envíos apagados…): eso vale aunque
   // una persona acabe de devolver la conversación.
   if (nombre !== "pasar_a_vendedora" && (JSON.stringify(resultado) ?? "").includes("pasar_a_vendedora")) reg.herramientaPideVendedora = true;
+  if (nombre === "buscar_conocimiento") for (const m of extraerMontos(JSON.stringify(resultado) ?? "")) reg.montosDelConocimiento.add(m.valor);
   if (nombre === "buscar_conocimiento" && /mismo d[ií]a/i.test(JSON.stringify(resultado) ?? "")) reg.mismoDia = true;
   if (nombre === "buscar_productos" && esObjeto(resultado) && (resultado.estado === "parecidos" || (Array.isArray(resultado.sinonimos) && resultado.sinonimos.length > 0))) reg.hayParecidos = true;
   if (nombre === "buscar_conocimiento" && busquedaFlojaDe(resultado)) {
