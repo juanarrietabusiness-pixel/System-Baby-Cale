@@ -238,6 +238,14 @@ class TestFacturaFacil(FeComun):
         self.assertEqual(doc.estado, 'por_enviar')
         self.assertIn('credenciales', doc.error)
 
+    def test_el_403_dice_el_motivo_de_factura_facil(self):
+        """Factura Fácil manda el motivo en ``detail`` (verificado en QA el 2026-12-23): el aviso lo muestra."""
+        detalle = 'La llave de API no es válida para el ambiente de desarrollo'
+        _factura, doc = self._emitir(Respuesta(403, {'detail': detalle}))
+        self.assertEqual(doc.estado, 'por_enviar')
+        self.assertIn(detalle, doc.error)
+        self.assertNotIn('clave-de-prueba', doc.error)
+
     def test_produccion_va_a_la_api_de_produccion(self):
         self.company.l10n_pa_fe_ambiente = '1'
         _factura, _doc = self._emitir(Respuesta(201, autorizado()))
