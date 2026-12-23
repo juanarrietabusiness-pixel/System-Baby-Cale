@@ -382,7 +382,7 @@ Lo que no es programación. Absorbe lo que seguía vigente de la lista vieja
 
 ### Trámites
 
-- **Factura electrónica de la DGI:** PAC **Factura Fácil**. En producción desde el 2026-12-22 (`ccaa6ebd`), APAGADA,
+- **Factura electrónica de la DGI:** PAC **Factura Fácil**. 2026-12-23: ENCENDIDA en pruebas (punto 002), claves de pruebas aceptadas y primera factura autorizada (INV/2026/00085); faltan los escenarios de QA restantes y pedir las claves de producción. En producción desde el 2026-12-22 (`ccaa6ebd`),
   con las credenciales de PRUEBAS en el Worker `sistemabk`: al encenderla, solo las facturas de clientes «ZZ» van a la
   DGI de pruebas. Sigue: el dueño (u otro Claude con el MCP) corre los escenarios de QA de Factura Fácil en un punto de
   facturación solo para pruebas; preguntarles qué cobran (duplicados, notas de crédito, anulaciones) y si un número

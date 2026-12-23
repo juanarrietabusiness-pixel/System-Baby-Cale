@@ -117,6 +117,17 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-23 (tarde): primera factura electrónica autorizada por Factura Fácil en pruebas. EN PRODUCCIÓN (`2144c43`, PR #19)
+
+Las facturas de prueba daban 403. Causa doble: las claves de pruebas que había en el Worker no servían, y las nuevas
+que pegó el dueño no llegaban a Odoo porque **dos «Desplegar» con la misma imagen no reiniciaron el contenedor**
+(«no changes»). Se unió el PR #19 (el aviso del 401/403 muestra el `detail` de Factura Fácil) y se subió con CI
+«Run workflow» → produccion: claves aceptadas. INV/2026/00082 y 00083 quedaron «Rechazado» para siempre: tomaron los
+números 001-0000000001 y 002 que ya habían usado en QA las pruebas del conector del 2026-12-18. El diario Ventas pasó
+al punto **002** y INV/2026/00085 (ZZ, $20 exento) quedó **autorizada**. Siguen los escenarios de QA de Factura Fácil
+(contribuyente, gobierno, extranjero, nota de crédito, descuento de línea y global) y luego pedir las claves de
+producción.
+
 ### 2026-12-23: errores frecuentes de Caleb (tallas con peso en el nombre, respuestas dobles, seguimientos). Solo Caleb
 
 Commits `89ce276` (la guardia ya no borra la promo de las toallitas 1,040 por $40, de otra sesión), `a614728` (tallas
