@@ -58,7 +58,12 @@ function comboDeLaOracion(o: string, tramos: ReturnType<typeof tramosPorOracion>
  * en un renglón), o la misma respuesta si no toca. `recientesDelBot`: lo último que dijo el asistente (si ya nombró ese combo, no se repite).
  */
 export function conElComboDeLaTalla(texto: string, catalogo: CatalogoDelTurno | undefined, recientesDelBot: readonly string[], marca?: string): string {
-  if (!catalogo || !texto.trim() || HABLA_DE_COMBO.test(sinAcentos(texto).toLowerCase())) return texto;
+  if (!catalogo || !texto.trim()) return texto;
+  // «¿Le preparo la promoción?» sin la promo dicha no cuenta como hablar de ella (conversación 565, 2026-12-22): solo se deja de sumar si
+  // la respuesta ya habla de un combo o una promo Y trae un monto de combo del catálogo (su precio ya está dicho).
+  const hablaDeCombo = HABLA_DE_COMBO.test(sinAcentos(texto).toLowerCase());
+  const preciosDeCombos = catalogo.productos.flatMap((p) => p.combo);
+  if (hablaDeCombo && extraerMontos(texto).some((m) => preciosDeCombos.some((x) => mismoMonto(x, m.valor)))) return texto;
   const lista = oraciones(texto);
   const tramos = tramosPorOracion(texto, catalogo, marca);
   let cursor = 0;
