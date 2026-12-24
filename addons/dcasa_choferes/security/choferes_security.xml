@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Quién ve las entregas de los choferes en el panel (el chofer mismo no es usuario de Odoo: entra por /choferes y
+        solo ve lo que le devuelve controllers/main.py).
+
+        * Las entregas y su libro: solo lectura para quien trabaja con Inventario (Bodega, también la Vendedora, que lo
+          implica): nadie escribe estado ni chofer por RPC; los cambios van por los métodos del modelo.
+        * Con «Cada vendedora ve solo sus documentos» encendido, la Vendedora ve solo las entregas de SUS ventas (y las
+          que no tienen vendedora), igual que sus pedidos. Caja, Gerencia, quien reparte y la jefatura de
+          Inventario ven todas. Las reglas de grupos distintos se SUMAN; quien no es de ventas no tiene esta restricción.
+        * Los choferes (su celular, su PIN) solo los ven Gerencia, los administradores y, para leer, quien reparte.
+    -->
+    <record id="regla_chofer_entrega_empresa" model="ir.rule">
+        <field name="name">Entregas de los choferes: de las empresas del usuario</field>
+        <field name="model_id" ref="model_dcasa_chofer_entrega"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="regla_chofer_entrega_vendedora" model="ir.rule">
+        <field name="name">Entregas de los choferes: la vendedora ve las de sus ventas</field>
+        <field name="model_id" ref="model_dcasa_chofer_entrega"/>
+        <field name="domain_force">['|', ('order_id.user_id', '=', user.id), ('order_id.user_id', '=', False)]</field>
+        <field name="groups" eval="[(4, ref('sales_team.group_sale_salesman'))]"/>
+    </record>
+    <record id="regla_chofer_entrega_todas" model="ir.rule">
+        <field name="name">Entregas de los choferes: todas (Caja, Gerencia, quien reparte, la jefatura de Inventario)</field>
+        <field name="model_id" ref="model_dcasa_chofer_entrega"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('sales_team.group_sale_salesman_all_leads')),
+                                    (4, ref('dcasa_choferes.group_reparte')),
+                                    (4, ref('stock.group_stock_manager'))]"/>
+    </record>
+
+    <record id="regla_chofer_evento_empresa" model="ir.rule">
+        <field name="name">Libro de las entregas de los choferes: de las empresas del usuario</field>
+        <field name="model_id" ref="model_dcasa_chofer_evento"/>
+        <field name="domain_force">[('entrega_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="regla_chofer_evento_vendedora" model="ir.rule">
+        <field name="name">Libro de las entregas de los choferes: la vendedora ve el de sus ventas</field>
+        <field name="model_id" ref="model_dcasa_chofer_evento"/>
+        <field name="domain_force">['|', ('entrega_id.order_id.user_id', '=', user.id), ('entrega_id.order_id.user_id', '=', False)]</field>
+        <field name="groups" eval="[(4, ref('sales_team.group_sale_salesman'))]"/>
+    </record>
+    <record id="regla_chofer_evento_todas" model="ir.rule">
+        <field name="name">Libro de las entregas de los choferes: todo (Caja, Gerencia, quien reparte, la jefatura de Inventario)</field>
+        <field name="model_id" ref="model_dcasa_chofer_evento"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+        <field name="groups" eval="[(4, ref('sales_team.group_sale_salesman_all_leads')),
+                                    (4, ref('dcasa_choferes.group_reparte')),
+                                    (4, ref('stock.group_stock_manager'))]"/>
+    </record>
+
+    <!-- El tablero de entregas (una foto de cómo van): de las empresas del usuario. Solo lo leen Gerencia, los
+         administradores, quien reparte y la jefatura de Inventario (ACL); nadie lo escribe por RPC. -->
+    <record id="regla_chofer_tablero_empresa" model="ir.rule">
+        <field name="name">Tablero de entregas: de las empresas del usuario</field>
+        <field name="model_id" ref="model_dcasa_chofer_tablero"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="dcasa_choferes.TableroView" t-inherit="web.KanbanView" t-inherit-mode="primary">
+        <xpath expr="//t[@t-component='props.Renderer']" position="before">
+            <DcasaTableroResumen t-if="model.isReady and model.root.isGrouped" list="model.root" abrirHistorial="() => this.abrirHistorial()"/>
+        </xpath>
+    </t>
+
+    <t t-name="dcasa_choferes.TableroResumen">
+        <div t-if="choferes.fichas.length" class="o_dcasa_choferes_hoy" aria-label="Choferes hoy">
+            <span class="o_dcasa_choferes_titulo">Choferes hoy</span>
+            <span t-if="choferes.alerta" class="o_dcasa_chofer_ficha o_dcasa_chofer_nadie">
+                Nadie disponible · <t t-esc="choferes.alerta.esperan"/> <t t-if="choferes.alerta.esperan == 1">espera</t><t t-else="">esperan</t>
+                <t t-if="choferes.puede_asignar"> · <a href="#" class="o_dcasa_asignar_a_mano" t-on-click.prevent="() => this.asignarAMano()">Asignar a mano</a></t>
+            </span>
+            <span t-foreach="choferes.fichas" t-as="ficha" t-key="ficha.id"
+                  t-attf-class="o_dcasa_chofer_ficha o_dcasa_chofer_{{ ficha.estado }}"
+                  t-att-title="ficha.ultima ? 'Abrió la aplicación ' + ficha.ultima : ''">
+                <span class="o_dcasa_chofer_punto" aria-hidden="true"/><t t-esc="ficha.nombre"/> · <t t-esc="ficha.texto"/>
+            </span>
+        </div>
+        <div class="o_dcasa_resumen" role="list" aria-label="Cuántos pedidos hay en cada columna">
+            <t t-foreach="columnas" t-as="columna" t-key="columna.id">
+                <button type="button" role="listitem"
+                        t-attf-class="o_dcasa_cuenta o_dcasa_cuenta_{{ columna.clave }} {{ columna.cuantos ? '' : 'o_dcasa_cuenta_cero' }} {{ columna.rojos ? 'o_dcasa_cuenta_alerta' : '' }}"
+                        t-att-title="'Ir a «' + columna.nombre + '»'"
+                        t-on-click="() => this.ir(columna)">
+                    <span class="o_dcasa_cuenta_numero" t-esc="columna.cuantos"/>
+                    <span class="o_dcasa_cuenta_nombre" t-esc="columna.nombre"/>
+                    <span t-if="columna.rojos" class="o_dcasa_cuenta_rojos">
+                        <t t-esc="columna.rojos"/> en rojo
+                    </span>
+                </button>
+            </t>
+            <button type="button" class="o_dcasa_cuenta o_dcasa_historial" title="Lo que ya salió del tablero, con su libro"
+                    t-on-click="() => this.props.abrirHistorial()">
+                <span class="o_dcasa_cuenta_numero"><i class="fa fa-history" aria-hidden="true"/></span>
+                <span class="o_dcasa_cuenta_nombre">Historial</span>
+            </button>
+        </div>
+    </t>
+
+    <!-- «Mover a…» de cada tarjeta (Gerencia y administradores). -->
+    <t t-name="dcasa_choferes.MoverA">
+        <div t-if="opciones.length" class="o_dcasa_mover dropdown">
+            <Dropdown position="'bottom-start'" menuClass="'o_dcasa_mover_menu'">
+                <button type="button" class="btn btn-sm btn-secondary o_dcasa_mover_boton"
+                        title="Mover este pedido a otra columna">
+                    <i class="fa fa-arrows me-1" aria-hidden="true"/>Mover a…
+                </button>
+                <t t-set-slot="content">
+                    <DropdownItem t-foreach="opciones" t-as="op" t-key="op.clave"
+                                  class="'o_dcasa_mover_op o_dcasa_mover_op_' + op.clave + (op.movida.accion ? '' : ' o_dcasa_mover_op_no')"
+                                  onSelected="() => this.mover(op)">
+                        <span class="o_dcasa_mover_columna" t-esc="op.nombre"/>
+                        <small t-if="op.movida.accion" class="o_dcasa_mover_texto" t-esc="op.movida.texto"/>
+                        <small t-else="" class="o_dcasa_mover_texto o_dcasa_mover_motivo" t-esc="op.movida.motivo"/>
+                    </DropdownItem>
+                </t>
+            </Dropdown>
+        </div>
+    </t>
+
+</templates>

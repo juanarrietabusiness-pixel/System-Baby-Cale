@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="dcasa_interfaz.PagosPorValidar">
+        <section class="o_dcasa_panel o_dcasa_lista o_dcasa_pagos" aria-label="Pagos por validar"
+                 t-att-class="{ o_dcasa_pagos_arrastrando: state.arrastrando }">
+            <div class="o_dcasa_lista_cabeza">
+                <h2><i class="fa fa-check-square-o" aria-hidden="true"/>Pagos por validar</h2>
+                <!-- Lista o columnas (solo en la computadora: en el celular, la lista de siempre). -->
+                <div t-if="!ui.isSmall" class="o_dcasa_pagos_vista" role="group" aria-label="Cómo ver los pagos">
+                    <button type="button" class="o_dcasa_pagos_ver_lista"
+                            t-att-aria-pressed="enColumnas ? 'false' : 'true'" t-on-click="() => this.ver('lista')">
+                        <i class="fa fa-list" aria-hidden="true"/>Lista</button>
+                    <button type="button" class="o_dcasa_pagos_ver_columnas"
+                            title="En columnas se puede arrastrar un pago a «Validados» o a «Rechazados»"
+                            t-att-aria-pressed="enColumnas ? 'true' : 'false'" t-on-click="() => this.ver('columnas')">
+                        <i class="fa fa-columns" aria-hidden="true"/>Columnas</button>
+                </div>
+                <span class="o_dcasa_lista_cuenta">
+                    <span class="o_dcasa_lista_numero" t-out="state.datos.cantidad"/>
+                    <span>por validar</span>
+                </span>
+            </div>
+
+            <!-- En columnas: arrastrar una tarjeta que espera a «Validados» es «Sí entró»; a «Rechazados», «No entró». -->
+            <div t-if="enColumnas" class="o_dcasa_pagos_columnas">
+                <div t-foreach="columnas" t-as="columna" t-key="columna.clave" t-att-data-columna="columna.clave"
+                     class="o_dcasa_pagos_columna"
+                     t-att-class="{ o_dcasa_pagos_destino: columna.pista,
+                                    o_dcasa_pagos_sobre: state.sobre === columna.clave }"
+                     t-on-dragover="(ev) => this.alPasar(columna, ev)"
+                     t-on-dragleave="(ev) => this.alSalir(columna, ev)" t-on-drop="(ev) => this.alSoltar(columna, ev)">
+                    <div class="o_dcasa_pagos_columna_cabeza">
+                        <h3><t t-out="columna.nombre"/><small t-if="columna.pista"> de hoy</small></h3>
+                        <span class="o_dcasa_pagos_columna_cuenta" t-out="columna.cantidad"/>
+                    </div>
+                    <p t-if="columna.pista" class="o_dcasa_pagos_pista" aria-hidden="true" t-out="columna.pista"/>
+                    <div t-if="columna.soltada" class="o_dcasa_pago o_dcasa_pago_tarjeta o_dcasa_pago_soltada"
+                         t-att-data-id="columna.soltada.id">
+                        <t t-set="fila" t-value="columna.soltada"/>
+                        <t t-call="dcasa_interfaz.PagoQueEspera"/>
+                    </div>
+                    <t t-if="columna.clave === 'pendiente'">
+                        <div t-foreach="columna.filas" t-as="fila" t-key="fila.id" t-att-data-id="fila.id"
+                             class="o_dcasa_pago o_dcasa_pago_tarjeta"
+                             t-att-class="{ o_dcasa_pago_se_arrastra: fila.arrastra,
+                                            o_dcasa_pago_en_el_aire: state.arrastrando === fila.id }"
+                             t-att-draggable="fila.arrastra and state.abierto !== fila.id ? 'true' : 'false'"
+                             t-on-dragstart="(ev) => this.alTomar(fila, ev)" t-on-dragend="alTerminar">
+                            <t t-call="dcasa_interfaz.PagoQueEspera"/>
+                        </div>
+                        <p t-if="!columna.filas.length and !state.soltado" class="o_dcasa_vacio">No hay pagos por
+                            validar.</p>
+                    </t>
+                    <t t-else="">
+                        <button t-foreach="columna.filas" t-as="fila" t-key="fila.id" type="button"
+                                class="o_dcasa_pago_resuelto" t-att-data-id="fila.id"
+                                t-on-click="() => this.abrirEnSuLugar(fila)"
+                                t-att-aria-label="'Abrir la conversación de ' + fila.cliente">
+                            <strong class="o_dcasa_pago_cliente" t-out="fila.cliente"/>
+                            <strong class="o_dcasa_pago_monto" t-out="props.dinero(fila.monto)"/>
+                            <span t-if="fila.orden">Pedido <t t-out="fila.orden"/></span>
+                            <small><t t-out="fila.hora"/><t t-if="fila.quien"> · <t t-out="fila.quien"/></t></small>
+                        </button>
+                        <p t-if="!columna.filas.length and !columna.soltada" class="o_dcasa_vacio">Hoy, ninguno.</p>
+                        <p t-if="columna.cantidad > columna.filas.length" class="o_dcasa_pagos_nota">
+                            Hoy hay <t t-out="columna.cantidad - columna.filas.length"/> más.</p>
+                        <p class="o_dcasa_pagos_nota"><i class="fa fa-lock" aria-hidden="true"/>
+                            <t t-out="columna.nota"/></p>
+                    </t>
+                </div>
+            </div>
+
+            <ul t-elif="state.datos.filas.length" class="list-unstyled mb-0">
+                <li t-foreach="state.datos.filas" t-as="fila" t-key="fila.id" class="o_dcasa_pago"
+                    t-att-data-id="fila.id">
+                    <t t-call="dcasa_interfaz.PagoQueEspera"/>
+                </li>
+            </ul>
+            <p t-else="" class="o_dcasa_vacio">No hay pagos por validar.</p>
+        </section>
+    </t>
+
+    <!-- Un pago que espera, con sus botones (igual en la lista y en las columnas). -->
+    <t t-name="dcasa_interfaz.PagoQueEspera">
+            <button type="button" class="o_dcasa_pago_foto" t-on-click="() => this.abrirEnSuLugar(fila)"
+                    t-att-aria-label="'Abrir la conversación de ' + fila.cliente">
+                <img t-if="fila.imagen" loading="lazy" alt="" draggable="false" t-att-src="fila.imagen"/>
+                <i t-else="" class="fa fa-file-o" aria-hidden="true"/>
+            </button>
+            <div class="o_dcasa_pago_datos">
+                <strong class="o_dcasa_pago_cliente" t-out="fila.cliente"/>
+                <strong t-if="fila.orden" class="o_dcasa_pago_monto" t-out="props.dinero(fila.monto)"/>
+                <span t-if="fila.orden">Pedido <t t-out="fila.orden"/><t t-if="fila.comprobantes > 1"> · <t t-out="fila.comprobantes"/> comprobantes</t></span>
+                <small t-attf-class="{{fila.espera_larga ? 'o_dcasa_pago_larga' : ''}}" t-out="fila.espera"/>
+                <p t-if="fila.freno" class="o_dcasa_pago_freno">No se valida desde aquí: <t t-out="fila.freno"/></p>
+            </div>
+            <div t-if="fila.freno" class="o_dcasa_pago_acciones">
+                <button type="button" class="btn btn-outline-primary o_dcasa_pago_abrir"
+                        t-on-click="() => this.abrirEnSuLugar(fila)">Abrir</button>
+            </div>
+            <div t-elif="state.abierto !== fila.id" class="o_dcasa_pago_acciones">
+                <button type="button" class="btn btn-outline-primary o_dcasa_pago_no"
+                        t-on-click="() => this.abrir(fila, 'no')">No entró</button>
+                <button type="button" class="btn btn-primary o_dcasa_pago_si"
+                        t-on-click="() => this.abrir(fila, 'si')">Sí entró</button>
+            </div>
+            <div t-elif="state.que === 'si'" class="o_dcasa_pago_respuesta">
+                <p>Se factura y se registra el pago completo de <strong t-out="props.dinero(fila.monto)"/>, y a la
+                    clienta le llega su comprobante. Si entró otro monto, toque «Volver» y ábralo en la conversación.</p>
+                <div class="o_dcasa_pago_acciones">
+                    <button type="button" class="btn btn-outline-primary" t-att-disabled="state.ocupado"
+                            t-on-click="volver">Volver</button>
+                    <button type="button" class="btn btn-primary o_dcasa_pago_registrar" t-att-disabled="state.ocupado"
+                            t-on-click="() => this.siEntro(fila)">Registrar pago</button>
+                </div>
+            </div>
+            <div t-else="" class="o_dcasa_pago_respuesta">
+                <p>No se factura nada. A la clienta se le escribe que todavía no vemos el pago y se le pide revisarlo o
+                    mandar otra vez el comprobante.</p>
+                <div class="o_dcasa_pago_acciones">
+                    <button type="button" class="btn btn-outline-primary" t-att-disabled="state.ocupado"
+                            t-on-click="volver">Volver</button>
+                    <button type="button" class="btn btn-primary o_dcasa_pago_rechazar" t-att-disabled="state.ocupado"
+                            t-on-click="() => this.noEntro(fila)">Avisarle que no llegó</button>
+                </div>
+            </div>
+            <p t-if="state.error and state.abierto === fila.id" class="o_dcasa_error" role="alert" t-out="state.error"/>
+    </t>
+</templates>

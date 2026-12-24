@@ -250,6 +250,7 @@ class DcasaTablero(models.AbstractModel):
         }
         datos['atajos'] = self._atajos(datos['permisos'])
         datos['meta'] = self._meta_del_mes(hoy)
+        datos['pagos_por_validar'] = self._pagos_por_validar()
         if self._puede('sale.order'):
             self._cifras_de_ventas(datos, hoy, propio)
             if not propio:
@@ -279,6 +280,11 @@ class DcasaTablero(models.AbstractModel):
         if not propio:
             self._atencion(datos, hoy)
         return datos
+
+    def _pagos_por_validar(self):
+        """«Pagos por validar»: los comprobantes que esperan a quien puede cobrar, o ``None``. Los pone
+        ``dcasa_conversaciones`` (``pago_inicio.py``): sin ese módulo, no sale."""
+        return None
 
     def _meta_del_mes(self, hoy):
         """«Tu meta del mes» de quien mira, si participa en el bono por meta de ventas (departamento de Ventas).

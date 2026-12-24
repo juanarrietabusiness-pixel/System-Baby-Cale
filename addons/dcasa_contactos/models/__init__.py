@@ -8,3 +8,4 @@ from . import account_move
 from . import parecidas
 from . import coincidencias
 from . import datos_del_cliente
+from . import compra_sin_cuenta

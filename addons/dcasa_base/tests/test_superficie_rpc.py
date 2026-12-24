@@ -35,6 +35,8 @@ PANEL_GERENCIA = ('API de la pantalla de Juan solo para Gerencia: exige sales_te
 PANEL_VENTAS = ('API de la pantalla de conversaciones: exige sales_team.group_sale_salesman en el servidor '
                 '(_exigir_vendedora) ANTES de leer o escribir con sudo; valida cada argumento.')
 
+ZONA = ('Exige el grupo de ventas en el servidor; la vendedora solo alcanza lo suyo y lo de nadie, Gerencia todo, '
+        'y el caso se bloquea antes de cambiarlo.')
 SOFIA = ('API de la pantalla de Sofía: exige sales_team.group_sale_salesman en el servidor (_exigir_vendedora); la '
          'propuesta se lee como el usuario (regla de registro: la vendedora solo las suyas, repartir solo Gerencia) y '
          'se bloquea antes de resolverla; valida cada argumento.')
@@ -83,6 +85,14 @@ AGENTES_IA = ('Pantalla «Agentes de IA» (Brian): exige Gerencia o administraci
               'AccessError) en el servidor ANTES de tocar nada; el sudo solo escribe el usuario técnico del agente, su '
               'llave de alcance «brian» y el libro de movimientos (que nadie edita ni borra); la llave se muestra una '
               'sola vez y no se guarda en ningún campo, mensaje ni registro.')
+
+CHOFERES_GERENCIA = ('Ficha del chofer (no es un usuario de Odoo): exige Gerencia o administrador en el servidor '
+                     '(exigir_gerencia) ANTES de cualquier sudo(); el PIN temporal se muestra una sola vez y nunca se '
+                     'guarda en claro (ni en el rastro de la ficha); el sudo solo escribe el PIN, su candado y el '
+                     'estado.')
+CHOFERES_ASIGNA = ('Entrega del chofer: exige Gerencia, administrador o la persona de Reparto en el servidor '
+                   '(exigir_asignador) ANTES del sudo; el estado solo cambia por _transicion (un UPDATE que compara el '
+                   'estado de antes, con su fila en el libro que nadie edita); nunca toca inventario ni dinero.')
 
 # (módulo, modelo, método): motivo por el que puede llamarse por RPC.
 LISTA_BLANCA = {
@@ -1024,6 +1034,115 @@ LISTA_BLANCA = {
         ASISTENTE + ' ' + AGENTES_IA + ' Crea el usuario y UNA llave de alcance «brian».',
     ('dcasa_brian', 'brian.agente.ia.renovar', 'action_renovar'):
         ASISTENTE + ' ' + AGENTES_IA + ' Crea la llave nueva y quita las anteriores.',
+    # --- dcasa_choferes («Mis entregas», la pantalla de los choferes, 2026-12-24) -------------------------------
+    ('dcasa_choferes', 'dcasa.chofer', 'create'):
+        OVERRIDE + ' Normaliza el celular y el nombre y NIEGA escribir a mano el PIN, el candado y el estado (solo el '
+                   'sistema, con sudo); el ACL solo deja crear a Gerencia y administradores; sin sudo().',
+    ('dcasa_choferes', 'dcasa.chofer', 'write'):
+        OVERRIDE + ' Normaliza el celular y el nombre y NIEGA escribir a mano el PIN, el candado y el estado (solo el '
+                   'sistema, con sudo); el ACL solo deja escribir a Gerencia y administradores; sin sudo().',
+    ('dcasa_choferes', 'dcasa.chofer', 'choferes_hoy'):
+        'La línea «Choferes hoy» del tablero: exige ver los envíos (ve_envios: Gerencia, Reparto, administradores y '
+        'jefatura de Inventario; a los demás les devuelve vacío) y solo LEE, en sudo, el nombre de cada chofer, si '
+        'está disponible, cuántos pedidos lleva y hace cuánto abrió la aplicación; sin celular, PIN ni clientes.',
+    ('dcasa_choferes', 'dcasa.chofer', 'action_reiniciar_pin'): CHOFERES_GERENCIA,
+    ('dcasa_choferes', 'dcasa.chofer', 'action_desbloquear'): CHOFERES_GERENCIA,
+    ('dcasa_choferes', 'dcasa.chofer', 'action_suspender'):
+        CHOFERES_GERENCIA + ' Los pedidos que llevaba vuelven a estar disponibles (con su fila en el libro).',
+    ('dcasa_choferes', 'dcasa.chofer', 'action_activar'): CHOFERES_GERENCIA,
+    ('dcasa_choferes', 'dcasa.chofer', 'action_ver_entregas'):
+        'Botón: solo devuelve la acción de ventana de las entregas de ESE chofer; la ficha ya exige su ACL (Gerencia, '
+        'administradores y la persona de Reparto leen) y las entregas, sus reglas de registro; no lee ni escribe.',
+    ('dcasa_choferes', 'dcasa.chofer.entrega', 'action_asignar'):
+        CHOFERES_ASIGNA + ' Solo abre la ventana de escoger chofer: no cambia nada.',
+    ('dcasa_choferes', 'dcasa.chofer.entrega', 'action_liberar'): CHOFERES_ASIGNA + ' Suelta la entrega.',
+    ('dcasa_choferes', 'dcasa.chofer.entrega', 'action_reofrecer'):
+        CHOFERES_ASIGNA + ' Vuelve a ofrecer una entrega que quedó en «no estuvo en casa» (otro intento).',
+    ('dcasa_choferes', 'dcasa.chofer.entrega', 'action_actualizar'):
+        'Botón «Actualizar» de la lista: exige poder leer las entregas (check_access) y solo pone al día qué salidas '
+        'están listas y pagadas completas (el mismo cálculo para cualquiera; nunca falla); no devuelve datos.',
+    ('dcasa_choferes', 'dcasa.chofer.evento', 'write'):
+        'Bloquea: el libro de la entrega del chofer no se edita (ni con sudo); el ACL ni siquiera da escritura.',
+    ('dcasa_choferes', 'dcasa.chofer.evento', 'unlink'):
+        'Bloquea: el libro de la entrega del chofer no se borra (ni con sudo); el ACL ni siquiera da borrado.',
+    ('dcasa_choferes', 'dcasa.chofer.asignar', 'action_asignar'):
+        ASISTENTE + ' ' + CHOFERES_ASIGNA + ' Asigna la entrega al chofer escogido (activo).',
+    ('dcasa_choferes', 'dcasa.chofer.entrega', 'action_avisar_whatsapp'):
+        CHOFERES_ASIGNA + ' Solo devuelve el enlace de WhatsApp con un texto fijo (número de la entrega y zona): no '
+                          'envía ni escribe nada.',
+    ('dcasa_choferes', 'sale.order', 'action_dcasa_mandar_al_chofer'):
+        CHOFERES_ASIGNA + ' Manda al chofer lo que está listo y pagado completo de ESA venta (idempotente, en un '
+                          'savepoint); nunca toca pagos, facturas ni inventario.',
+    ('dcasa_choferes', 'dcasa.chofer.entrega', 'action_reprogramar'):
+        CHOFERES_ASIGNA + ' Solo abre la ventana del día acordado con el cliente: no cambia nada.',
+    ('dcasa_choferes', 'dcasa.chofer.entrega', 'action_mandar_de_nuevo'):
+        CHOFERES_ASIGNA + ' Manda al chofer UNA entrega que espera (la reprogramada): exige lo mismo que «Mandar al '
+                          'chofer» si la salida no ha salido; devuelve el mensaje y los enlaces de WhatsApp (no envía '
+                          'nada).',
+    ('dcasa_choferes', 'dcasa.chofer.entrega', 'action_recibido_en_bodega'):
+        'Botón: exige Gerencia, administrador o la jefatura de Inventario en el servidor (exigir_recibidor) y leer ESA '
+        'entrega ANTES del sudo; solo marca quién y cuándo recibió lo devuelto con un UPDATE que compara (estado '
+        '«devuelta», sin marcar) y su fila en el libro; no mueve inventario ni dinero.',
+    ('dcasa_choferes', 'dcasa.chofer.reprogramar', 'action_reprogramar'):
+        ASISTENTE + ' ' + CHOFERES_ASIGNA + ' Anota el día acordado y vuelve la entrega a «esperando» (tipo '
+                                            '«reprograma», el único que abre ese paso); si un chofer la llevaba, '
+                                            'la suelta sin ofrecerla.',
+    ('dcasa_choferes', 'dcasa.chofer.reprogramar', 'default_get'):
+        OVERRIDE + ' Solo propone el día ya acordado (si lo hay) leyendo la entrega como el usuario; no escribe nada.',
+    ('dcasa_choferes', 'dcasa.chofer.tablero', 'action_actualizar'):
+        'Botón «Actualizar» del tablero: exige poder leer el tablero (check_access: Gerencia, administradores, Reparto '
+        'y la jefatura de Inventario) y solo pone al día qué está listo y la foto del tablero; no devuelve datos.',
+    ('dcasa_choferes', 'dcasa.chofer.tablero', 'action_abrir'):
+        'Tocar la tarjeta: exige leer ESA fila (check_access) y solo devuelve la acción de ventana de su entrega, su '
+        'venta (si quien mira puede leerla) o su salida; no lee ni escribe más.',
+    ('dcasa_choferes', 'dcasa.chofer.tablero', 'action_mandar'):
+        CHOFERES_ASIGNA + ' Desde la tarjeta: lo mismo que «Mandar al chofer» de la venta (o, si la entrega espera, '
+                          'el de la entrega); exige leer ESA fila.',
+    ('dcasa_choferes', 'dcasa.chofer.tablero', 'action_reprogramar'):
+        CHOFERES_ASIGNA + ' Desde la tarjeta: solo abre la ventana del día acordado; exige leer ESA fila.',
+    ('dcasa_choferes', 'dcasa.chofer.tablero', 'action_recibido_en_bodega'):
+        'Desde la tarjeta: exige Gerencia, administrador o la jefatura de Inventario (exigir_recibidor) y leer ESA '
+        'fila; llama al botón de la entrega (marca quién y cuándo, con su fila en el libro); no mueve inventario ni '
+        'dinero.',
+    ('dcasa_choferes', 'res.config.settings', 'get_values'):
+        OVERRIDE + ' Solo lee «Las vendedoras de tienda ven y organizan envíos» de la ficha de los choferes.',
+    ('dcasa_choferes', 'res.config.settings', 'set_values'):
+        OVERRIDE + ' res.config.settings es solo de administradores; además exige Gerencia o administrador antes de '
+                   'escribir «Las vendedoras de tienda ven y organizan envíos» (con sudo en la ficha de ajustes).',
+    ('dcasa_choferes', 'dcasa.chofer.tablero', 'panel_logistica'):
+        'El mini tablero de «Entregas pendientes»: exige ve_envios (Reparto, Gerencia, administradores, la jefatura de '
+        'Inventario o una vendedora con su ajuste encendido) en el servidor y solo LEE la foto del tablero (pedido, '
+        'nombre de pila, zona, chofer de pila, tiempo); sin dinero, dirección ni teléfono.',
+    ('dcasa_choferes', 'dcasa.chofer.tablero', 'panel_abrir'):
+        'Tocar una fila del mini tablero: exige ve_envios y valida el id; devuelve la acción de ventana de la entrega, '
+        'la venta o la salida SOLO si quien mira puede leerla (has_access); no escribe nada.',
+    ('dcasa_choferes', 'dcasa.chofer.tablero', 'mover_opciones'):
+        'Exige leer el tablero (check_access) y solo devuelve la tabla fija de qué columna lleva a cuál '
+        '(motor/tablero.MOVIDAS) si quien llama es Gerencia o administrador (puede_mover); a los demás, nada. No '
+        'lee ni escribe datos.',
+    ('dcasa_choferes', 'dcasa.chofer.tablero', 'mover'):
+        'Exige Gerencia o administrador en el servidor (exigir_mover) ANTES de nada, valida la columna y leer ESA '
+        'fila; lee el estado REAL de la entrega y solo hace una de las acciones que ya existían (mandar, _asignar, '
+        '_soltar, _reofrecer, «Entregado» a mano, quitar de la lista de los choferes o deshacer «Entregado» con '
+        'nota) por _transicion, con su fila en el libro (origen Gerencia y quién); lo que pide algo solo devuelve la '
+        'ventana. Nunca toca inventario, facturas ni pagos.',
+    ('dcasa_choferes', 'dcasa.chofer.tablero', 'action_historial'):
+        'Exige leer el tablero (check_access) y solo devuelve la acción de ventana de Envíos › Entregas de los '
+        'choferes con el filtro «Historial: cerradas»; no lee ni escribe más.',
+    ('dcasa_choferes', 'dcasa.chofer.mover', 'action_mover'):
+        ASISTENTE + ' Exige Gerencia o administrador (exigir_mover; el ACL de la ventana es solo de ellos) y leer '
+                    'la fila (o la entrega, para «Deshacer entregado»); hace la movida con el chofer escogido o la '
+                    'nota, igual que «mover».',
+    ('dcasa_choferes', 'dcasa.chofer.entrega', 'action_deshacer_entregado'):
+        'Exige Gerencia o administrador en el servidor (exigir_mover) y leer ESA entrega; si está «Entregada» y nada '
+        'lo impide (envío ya pagado al chofer, más de 7 días para Gerencia) solo devuelve la ventana '
+        'dcasa.chofer.mover (adónde vuelve y la nota obligatoria). No escribe nada.',
+    ('dcasa_choferes', 'sale.order', 'action_dcasa_entregado_a_mano'):
+        CHOFERES_ASIGNA + ' Solo abre la ventana «Marcar entregado a mano» (nota opcional) tras leer ESA venta.',
+    ('dcasa_choferes', 'dcasa.chofer.entregado.mano', 'action_marcar'):
+        ASISTENTE + ' ' + CHOFERES_ASIGNA + ' Marca «Entregado» a mano (tipo «entrega_mano», el único que abre ese '
+                                            'paso) solo con la salida ya validada (nota opcional); queda en el '
+                                            'libro con quién; no mueve inventario ni dinero.',
     # --- dcasa_conversaciones (Juan, el asistente de clientes) ---------------------------------
     # Todo lo que escribe con sudo() (registrar mensajes, estado, seguimiento, tokens) es privado (_ o @api.private)
     # y solo lo llama la API /dcasa/juan/v1 (con token) o el propio módulo. Lo público de abajo:
@@ -1036,6 +1155,45 @@ LISTA_BLANCA = {
     ('dcasa_conversaciones', 'sale.order', 'action_draft'):
         OVERRIDE + ' Reabrir («Establecer como cotización») corre como el usuario; luego solo renueva el «válida '
                    'hasta» de las del chatbot y de la web.',
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_pagos'):
+        'API de «Pagos por validar» del Inicio: exige poder facturar y cobrar en el servidor (_para_inicio) ANTES de '
+        'leer con sudo.',
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_si_entro'):
+        'Igual que inicio_pagos; además compara el monto que vio la persona y pasa por «Pago correcto», que se bloquea '
+        'antes de resolverse.',
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_no_entro'):
+        'Igual que inicio_pagos; pasa por «No llegó», que se bloquea antes de resolverse.',
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_abrir'):
+        'Igual que inicio_pagos; solo devuelve la acción que abre la conversación.',
+    ('dcasa_contactos', 'res.partner', 'action_dcasa_es_la_misma_persona'):
+        'Botón «Es la misma persona» (compra web sin cuenta): exige sales_team.group_sale_salesman en el servidor '
+        'antes del sudo(); solo quita la marca de un contacto que la tiene y deja nota en las dos fichas.',
+    ('dcasa_contactos', 'res.partner', 'address_get'):
+        OVERRIDE + ' El mismo recorrido de base sin sudo(); solo no sube ni baja entre una ficha y el contacto de una '
+                   'compra web sin cuenta (devuelve ids que quien llama ya podía leer).',
+    # --- dcasa_zona_ataque (ventas a medias, 2026-12-24) ------------------------------------------------------------
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'panel'): ZONA + ' Solo lee.',
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'revisar'):
+        ZONA + ' Hace lo mismo que el cron: mete y saca casos (una pasada a la vez); no le escribe a nadie.',
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'tomar'): ZONA,
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'soltar'): ZONA,
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'abrir_chat'):
+        ZONA + ' El chat se busca sin sudo (sus reglas de registro) y solo se devuelve la acción que lo abre.',
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'ya_le_escribi'): ZONA,
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'anotar_nota'): ZONA,
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'volver_a_escribir'): ZONA,
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'no_va_a_comprar'):
+        ZONA + ' Motivo de una lista cerrada; archiva la oportunidad del caso, que se deshace.',
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'deshacer'): ZONA + ' Solo lo marcado «No va a comprar».',
+    ('dcasa_zona_ataque', 'dcasa.za.evento', 'write'): 'La historia no se cambia: siempre se niega.',
+    ('dcasa_zona_ataque', 'sale.order', 'action_confirm'):
+        OVERRIDE + ' Después de confirmar saca a la clienta de la Zona, en un savepoint.',
+    ('dcasa_enlace_pago', 'dcasa.conversacion', 'iniciar_panel'): OVERRIDE + ' Solo agrega si el botón se ve.',
+    ('dcasa_enlace_pago', 'payment.link.wizard', 'default_get'):
+        OVERRIDE + ' Solo arranca el reloj de la venta desde la que se abre el asistente, que hay que poder leer.',
+    ('dcasa_enlace_pago', 'dcasa.conversacion', 'ordenes_para_enlace'): PANEL_VENTAS,
+    ('dcasa_enlace_pago', 'dcasa.conversacion', 'enlace_de_pago'):
+        PANEL_VENTAS + ' La venta tiene que ser de la clienta del chat y poder leerla quien llama.',
     ('dcasa_conversaciones', 'dcasa.conversacion', 'write'):
         OVERRIDE + ' Bloquea cambiar canal e id externo (salvo superusuario); sin sudo.',
     ('dcasa_conversaciones', 'dcasa.conversacion', 'unlink'):

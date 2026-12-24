@@ -81,7 +81,7 @@ COTIZACION = ('draft', 'sent')
 ESTADOS = [('pendiente', 'Por validar'), ('pagado', 'Pago correcto'), ('no_llego', 'No llegó')]
 CORREO = [('enviado', 'Se manda por correo'), ('falta', 'La ficha no tiene correo'),
           ('apagado', 'Correo a clientes apagado'), ('fallo', 'No se pudo mandar'), ('no_aplica', 'No aplica')]
-ORIGENES = [('telegram', 'Telegram'), ('panel', 'Conversaciones'), ('brian', 'Brian o MCP')]
+ORIGENES = [('telegram', 'Telegram'), ('panel', 'Conversaciones'), ('inicio', 'Inicio'), ('brian', 'Brian o MCP')]
 MAX_TELEGRAM = 4000
 # El comprobante que trae el traspaso: el último archivo de la clienta de este rato (no una foto de hace días).
 RECIENTE = timedelta(hours=2)

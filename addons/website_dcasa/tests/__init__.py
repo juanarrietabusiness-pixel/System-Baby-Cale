@@ -34,3 +34,4 @@ from . import test_pago_celular
 from . import test_pago_contraste
 from . import test_legibilidad
 from . import test_reels
+from . import test_compra_sin_cuenta

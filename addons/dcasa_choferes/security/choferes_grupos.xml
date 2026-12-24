@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Quien reparte: le manda los pedidos a los choferes, los asigna y los suelta, sin ser Gerencia. Se pone en la ficha
+         del usuario (Ajustes › Usuarios). Gerencia y los administradores pueden lo mismo sin tenerlo. -->
+    <record id="group_reparte" model="res.groups">
+        <field name="name">Reparte los pedidos a los choferes</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user')), (4, ref('stock.group_stock_user')), (4, ref('sales_team.group_sale_salesman_all_leads'))]"/>
+    </record>
+</odoo>

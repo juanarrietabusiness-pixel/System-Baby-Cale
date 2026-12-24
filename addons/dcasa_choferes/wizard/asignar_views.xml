@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="vista_chofer_asignar_form" model="ir.ui.view">
+        <field name="name">dcasa.chofer.asignar.form</field>
+        <field name="model">dcasa.chofer.asignar</field>
+        <field name="arch" type="xml">
+            <form string="Asignar la entrega a un chofer">
+                <group>
+                    <field name="entrega_id"/>
+                    <field name="chofer_id" options="{'no_create': True, 'no_open': True}"/>
+                    <field name="nota" placeholder="Por qué, si hace falta"/>
+                </group>
+                <p class="text-muted">
+                    El chofer ve este pedido en «Mis entregas» con su dirección y su teléfono. Si ya lo llevaba otro, deja de
+                    verlo. Queda anotado en el libro de la entrega: quién lo asignó y cuándo.
+                </p>
+                <footer>
+                    <button name="action_asignar" type="object" string="Asignar" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

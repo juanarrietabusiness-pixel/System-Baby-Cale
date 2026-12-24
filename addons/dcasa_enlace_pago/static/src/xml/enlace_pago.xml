@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="dcasa_enlace_pago.Dialogo">
+        <div class="o_dcj_capa" t-on-click.self="cerrar">
+            <div class="o_dcj_hoja o_dcj_enlace_pago" t-ref="panel" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="o_dcj_enlace_pago_titulo">
+                <header class="o_dcj_hoja_cabecera">
+                    <h2 id="o_dcj_enlace_pago_titulo">Enlace de pago</h2>
+                    <button type="button" class="o_dcj_icono_boton" aria-label="Cerrar (Esc)" title="Cerrar (Esc)" t-on-click="cerrar">
+                        <i class="fa fa-times" aria-hidden="true"/>
+                    </button>
+                </header>
+                <div class="o_dcj_hoja_cuerpo">
+                    <p t-if="local.cargando" class="o_dcj_cargando" role="status"><i class="fa fa-circle-o-notch fa-spin" aria-hidden="true"/> Buscando lo que tiene por pagar…</p>
+                    <p t-elif="!orden and !local.error" class="o_dcj_vacio_chico">
+                        <t t-if="local.cliente">Esta clienta no tiene una cotización por pagar. Ármela primero con «Cotización».</t>
+                        <t t-else="">Esta conversación todavía no tiene un cliente en Odoo.</t>
+                    </p>
+                    <t t-elif="orden">
+                        <ul t-if="local.ordenes.length > 1" class="o_dcj_cotizaciones" aria-label="Qué va a pagar">
+                            <li t-foreach="local.ordenes" t-as="o" t-key="o.id">
+                                <button type="button" class="o_dcj_cotizacion_opcion" t-att-class="{ o_activa: o.id === local.elegida }"
+                                        t-att-aria-pressed="o.id === local.elegida ? 'true' : 'false'" t-on-click="() => this.elegir(o.id)">
+                                    <strong t-out="o.nombre"/>
+                                    <span class="o_dcj_secundario"><t t-out="o.estado"/> · <t t-out="dolares(o.total)"/></span>
+                                </button>
+                            </li>
+                        </ul>
+                        <p t-if="orden.modo === 'en_linea'">La clienta paga <strong t-out="dolares(orden.total)"/> de <t t-out="orden.nombre"/> en línea, sin crear cuenta. Al pagar, la venta se confirma sola.</p>
+                        <p t-else="">La clienta abre el enlace de Yappy de la tienda, pone <strong t-out="dolares(orden.total)"/> por <t t-out="orden.nombre"/> y manda la captura. El pago se revisa en «Pagos por validar».</p>
+                        <p t-foreach="orden.avisos" t-as="aviso" t-key="aviso_index" class="o_dcj_error"><i class="fa fa-exclamation-triangle" aria-hidden="true"/> <t t-out="aviso"/></p>
+                        <textarea t-if="local.texto" class="o_dcj_input" rows="5" readonly="readonly" aria-label="Mensaje con el enlace de pago"
+                                  t-att-value="local.texto" t-on-focus="(ev) => ev.target.select()"/>
+                    </t>
+                    <p t-if="local.error" class="o_dcj_error" role="alert" t-out="local.error"/>
+                </div>
+                <footer t-if="orden" class="o_dcj_hoja_pie">
+                    <button type="button" class="btn btn-secondary o_dcj_boton o_dcj_enlace_copiar" t-att-disabled="local.ocupado" t-on-click="copiar">
+                        <i class="fa fa-clone" aria-hidden="true"/> Copiar</button>
+                    <span class="o_dcj_espaciador"/>
+                    <button type="button" class="btn btn-primary o_dcj_boton o_dcj_enlace_mandar" t-att-disabled="local.ocupado" t-on-click="mandar">
+                        <i class="fa fa-paper-plane" aria-hidden="true"/> Mandárselo</button>
+                </footer>
+            </div>
+        </div>
+    </t>
+
+    <t t-inherit="dcasa_conversaciones.Caja" t-inherit-mode="extension">
+        <xpath expr="//button[@t-on-click='abrirCotizacion']" position="after">
+            <button t-if="almacen.bot?.enlace_pago" type="button" class="o_dcj_herramienta o_dcj_herramienta_pago"
+                    title="Enlace de pago: se copia o se le manda a la clienta, con el total de su cotización" aria-label="Enlace de pago"
+                    t-att-disabled="esNota" t-on-click="abrirEnlaceDePago">
+                <i class="fa fa-link" aria-hidden="true"/><span class="o_dcj_solo_lector">Enlace de pago</span>
+            </button>
+        </xpath>
+    </t>
+
+    <t t-inherit="dcasa_conversaciones.Conversaciones" t-inherit-mode="extension">
+        <xpath expr="//DialogoCotizacion" position="after">
+            <DialogoEnlacePago t-if="almacen.panel === 'enlace_pago'" almacen="almacen"/>
+        </xpath>
+    </t>
+</templates>

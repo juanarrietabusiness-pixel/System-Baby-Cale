@@ -4664,3 +4664,18 @@ html.o_dcasa_navegando::before {
         }
     }
 }
+
+// «¿Ya compraste con nosotros?» en el checkout de quien compra sin cuenta (tienda_templates.xml, checkout_ya_compraste).
+.o_dcasa_ya_compraste {
+    background: $bc-surface;
+    border: 1px solid $bc-line;
+    border-radius: $bc-r-md;
+    color: $bc-fg;
+    font-family: $bc-letra;
+    padding: 1rem 1rem 1.125rem;
+
+    .o_dcasa_ya_compraste_titulo { font-weight: 700; font-size: 1.125rem; margin: 0 0 .375rem; }
+    .o_dcasa_ya_compraste_texto { color: $bc-muted; margin: 0 0 .875rem; }
+    .o_dcasa_ya_compraste_botones { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .btn { flex: 1 1 12rem; min-height: 44px; font-weight: 600; }
+}

@@ -7,6 +7,11 @@
 > `docs/BABY_CALEB.md`: qué se cambió, qué decidió el dueño y qué está pendiente. Donde este archivo hable de D'CASA y
 > `docs/BABY_CALEB.md` diga otra cosa, manda `docs/BABY_CALEB.md`.
 
+> **Varias sesiones trabajan a la vez (regla del dueño, 2026-12-23).** Antes de cambiar Caleb (`juan/`) u Odoo
+> (`addons/`), revisar qué otras ramas `claude/*` cambiaron esos archivos en los últimos días
+> (`git fetch origin` y `git log origin/main..origin/<rama> -- juan addons`). Si otra sesión ya lo hizo o lo está
+> haciendo, no repetirlo: partir de su rama o avisarle al dueño. Una sola sesión toca la misma parte a la vez.
+
 ## Proyecto
 
 ERP + sitio web de **D'CASA Panamá** (retail de muebles, La Chorrera) sobre

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Ventas › Configuración › Correos a clientes (enviados): un filtro más para los avisos «su pedido va en camino» (el
+         tipo «Pedido en camino» ya sale en la lista y en «Agrupar por tipo»). -->
+    <record id="view_dcasa_correo_envio_search_en_camino" model="ir.ui.view">
+        <field name="name">dcasa.correo.envio.search.en.camino</field>
+        <field name="model">dcasa.correo.envio</field>
+        <field name="inherit_id" ref="dcasa_correo.view_dcasa_correo_envio_search"/>
+        <field name="arch" type="xml">
+            <filter name="tipo_recordatorio" position="after">
+                <filter name="tipo_camino" string="Pedidos en camino" domain="[('tipo', '=', 'camino')]"/>
+            </filter>
+        </field>
+    </record>
+</odoo>

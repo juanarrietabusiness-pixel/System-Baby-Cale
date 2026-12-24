@@ -1,5 +1,5 @@
 """Las reglas puras, portadas de pruebas/*.test.ts de DCasa-Referidos."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from odoo.tests import BaseCase, tagged
 
@@ -172,6 +172,19 @@ class TestPersonas(BaseCase):
         self.assertEqual(R.factura_normal('F000123'), 'F123')
         self.assertEqual(R.factura_normal('F1000'), 'F1000')
         self.assertNotEqual(R.factura_normal('F-1234'), R.factura_normal('F-1235'))
+
+    def test_la_cuenta_de_fallos_se_borra_sola_con_el_tiempo(self):
+        ahora = datetime(2026, 12, 24, 9, 0)
+        dia = timedelta(hours=R.HORAS_DE_DESCANSO_DEL_CANDADO)
+        self.assertEqual(R.fallos_que_cuentan(5, ahora - timedelta(hours=1), None, ahora), 5)
+        self.assertEqual(R.fallos_que_cuentan(5, ahora - dia, None, ahora), 0, 'Un día sin fallar: se borra')
+        self.assertEqual(R.fallos_que_cuentan(5, ahora - dia + timedelta(minutes=1), None, ahora), 5)
+        # Con el bloqueo de 24 horas, el día de descanso corre desde que el bloqueo TERMINA.
+        self.assertEqual(R.fallos_que_cuentan(10, ahora - dia, ahora - timedelta(hours=1), ahora), 10)
+        self.assertEqual(R.fallos_que_cuentan(10, ahora - 3 * dia, ahora - dia, ahora), 0)
+        self.assertEqual(R.fallos_que_cuentan(0, None, None, ahora), 0)
+        self.assertEqual(R.fallos_que_cuentan(7, None, None, ahora), 7, 'Sin fechas (fichas de antes) no se borra nada')
+        self.assertEqual(R.fallos_que_cuentan(7, None, ahora - 2 * dia, ahora), 0)
 
     def test_candado_en_dos_escalones(self):
         ahora = datetime(2026, 9, 29, 12, 0)

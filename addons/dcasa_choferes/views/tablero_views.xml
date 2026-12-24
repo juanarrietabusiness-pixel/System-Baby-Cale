@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Envíos › Tablero de entregas (así en el origen, 2026-12-15): cada pedido a domicilio en una columna, con la cuenta
+         grande de cada columna arriba. Tocar una tarjeta abre la entrega con su libro. La foto es de solo lectura: lo que cambia una
+         entrega son sus botones (Mandar al chofer, Reprogramar, Recibido en bodega) y, para Gerencia, arrastrar la
+         tarjeta a otra columna o «Mover a…» (20 dic 2026, models/tablero_mover.py); todo pasa por el libro. -->
+
+    <record id="vista_tablero_kanban" model="ir.ui.view">
+        <field name="name">dcasa.chofer.tablero.kanban</field>
+        <field name="model">dcasa.chofer.tablero</field>
+        <field name="arch" type="xml">
+            <kanban js_class="dcasa_tablero_entregas" class="o_dcasa_entregas_tablero" default_group_by="etapa"
+                    create="false" edit="false" delete="false" group_create="false" group_delete="false"
+                    group_edit="false" quick_create="false" records_draggable="false" groups_draggable="false"
+                    archivable="false" action="action_abrir" type="object" sample="0">
+                <field name="etapa"/>
+                <field name="estado"/>
+                <field name="entrega_id"/>
+                <field name="alerta"/>
+                <field name="web"/>
+                <field name="avisada"/>
+                <field name="intento"/>
+                <field name="currency_id"/>
+                <templates>
+                    <t t-name="card">
+                        <div t-attf-class="o_dcasa_tarjeta o_dcasa_etapa_{{ record.etapa.raw_value }} {{ record.alerta.raw_value ? 'o_dcasa_en_rojo' : '' }}">
+                            <div class="o_dcasa_tarjeta_arriba">
+                                <field name="pedido" class="o_dcasa_tarjeta_pedido"/>
+                                <span class="o_dcasa_chip o_dcasa_chip_web" invisible="not web">Web</span>
+                                <span class="o_dcasa_chip o_dcasa_chip_tienda" invisible="web">Equipo</span>
+                            </div>
+                            <div class="o_dcasa_tarjeta_cliente">
+                                <field name="cliente"/>
+                                <span invisible="not zona"> · </span>
+                                <field name="zona" class="o_dcasa_tarjeta_zona"/>
+                            </div>
+                            <div class="o_dcasa_tarjeta_linea" invisible="not metodo">
+                                <i class="fa fa-truck me-1" title="Método de entrega"/>
+                                <field name="metodo"/>
+                            </div>
+                            <div class="o_dcasa_tarjeta_linea" invisible="not chofer">
+                                <i class="fa fa-user me-1" title="Chofer"/>
+                                <field name="chofer"/>
+                            </div>
+                            <div class="o_dcasa_para" invisible="not para_txt">
+                                <i class="fa fa-calendar me-1" title="Día acordado"/>
+                                <field name="para_txt"/>
+                            </div>
+                            <div class="o_dcasa_falta" invisible="not falta">
+                                <field name="falta"/>
+                            </div>
+                            <div class="o_dcasa_tarjeta_abajo">
+                                <span class="o_dcasa_tiempo">
+                                    <i class="fa fa-clock-o me-1" title="Tiempo en esta columna"/>
+                                    <field name="tiempo_txt"/>
+                                </span>
+                                <span class="o_dcasa_aviso" invisible="not avisada or etapa != 'sin_tomar'">Se avisó a Bodega</span>
+                                <span class="o_dcasa_intento" invisible="intento &lt; 2">Intento <field name="intento"/></span>
+                                <field name="monto" widget="monetary" options="{'currency_field': 'currency_id'}"
+                                       class="o_dcasa_monto"/>
+                            </div>
+                            <div class="o_dcasa_tarjeta_botones">
+                                <!-- «Mover a…» (Gerencia y administradores; a los demás no les sale): las mismas
+                                     opciones que arrastrar la tarjeta a otra columna (models/tablero_mover.py). -->
+                                <widget name="dcasa_mover_a"/>
+                                <button name="action_mandar" type="object" class="btn btn-sm btn-primary"
+                                        string="Mandar al chofer" invisible="etapa != 'por_mandar'"
+                                        groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte"/>
+                                <button name="action_reprogramar" type="object" class="btn btn-sm btn-secondary"
+                                        string="Reprogramar"
+                                        invisible="etapa not in ('por_mandar', 'sin_tomar', 'en_camino', 'reprogramar')"
+                                        groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte"/>
+                                <button name="action_recibido_en_bodega" type="object" class="btn btn-sm btn-primary"
+                                        string="Recibido en bodega" invisible="etapa != 'devuelta'"
+                                        confirm="Confirma que la mercancía ya está en bodega. Esto no mueve inventario ni dinero: lo que haga falta se corrige a mano."
+                                        groups="dcasa_base.group_gerencia,base.group_system,stock.group_stock_manager"/>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="vista_tablero_buscar" model="ir.ui.view">
+        <field name="name">dcasa.chofer.tablero.buscar</field>
+        <field name="model">dcasa.chofer.tablero</field>
+        <field name="arch" type="xml">
+            <search string="Tablero de entregas">
+                <field name="pedido"/>
+                <field name="cliente"/>
+                <field name="chofer" string="Chofer"/>
+                <field name="zona"/>
+                <filter name="hoy" string="Hoy" domain="[('dia', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="semana" string="Esta semana"
+                        domain="[('dia', '&gt;=', (context_today() + relativedelta(weeks=-1, days=1, weekday=0)).strftime('%Y-%m-%d')), ('dia', '&lt;=', (context_today() + relativedelta(weekday=6)).strftime('%Y-%m-%d'))]"/>
+                <separator/>
+                <filter name="solo_web" string="Solo web" domain="[('web', '=', True)]"/>
+                <filter name="solo_tienda" string="Solo del equipo" domain="[('web', '=', False)]"/>
+                <separator/>
+                <filter name="con_chofer" string="Con chofer" domain="[('chofer_id', '!=', False)]"/>
+                <filter name="en_rojo_sin_tomar" string="Nadie lo toma (se avisó a Bodega)" domain="[('avisada', '=', True)]"/>
+                <separator/>
+                <filter name="por_etapa" string="Columna" context="{'group_by': 'etapa'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="accion_tablero_entregas" model="ir.actions.act_window">
+        <field name="name">Tablero de entregas</field>
+        <field name="res_model">dcasa.chofer.tablero</field>
+        <field name="view_mode">kanban</field>
+        <field name="view_id" ref="vista_tablero_kanban"/>
+        <field name="search_view_id" ref="vista_tablero_buscar"/>
+        <field name="context">{'group_by': 'etapa'}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No hay entregas a domicilio por seguir</p>
+            <p>Aquí sale cada pedido pagado a domicilio, desde que falta mandarlo al chofer hasta que se entrega.</p>
+        </field>
+    </record>
+
+    <!-- El menú abre esto: pone al día la foto (a lo más una vez por minuto) y abre el tablero. -->
+    <record id="accion_abrir_tablero_entregas" model="ir.actions.server">
+        <field name="name">Tablero de entregas</field>
+        <field name="model_id" ref="model_dcasa_chofer_tablero"/>
+        <field name="state">code</field>
+        <field name="code">action = model._accion_tablero()</field>
+        <field name="group_ids" eval="[(4, ref('dcasa_base.group_gerencia')), (4, ref('base.group_system')),
+                                       (4, ref('dcasa_choferes.group_reparte')),
+                                       (4, ref('stock.group_stock_manager'))]"/>
+    </record>
+
+    <!-- Mover una tarjeta (Gerencia): lo que pide antes de hacerlo. Escoger el chofer, escribir por qué se devolvió,
+         confirmar «Entregado» o decir por qué se deshace un «Entregado» (también desde la ficha de la entrega y el
+         «Historial»: entonces se escoge adónde vuelve). -->
+    <record id="vista_chofer_mover_form" model="ir.ui.view">
+        <field name="name">dcasa.chofer.mover.form</field>
+        <field name="model">dcasa.chofer.mover</field>
+        <field name="arch" type="xml">
+            <form string="Mover el pedido">
+                <field name="pide" invisible="1"/>
+                <field name="deshace" invisible="1"/>
+                <field name="fila_id" invisible="1"/>
+                <field name="entrega_id" invisible="1"/>
+                <div class="o_dcasa_mover_que">
+                    <field name="pedido" readonly="1" class="fw-bold"/>
+                    <span invisible="not fila_id"> → <field name="destino" readonly="1"/></span>
+                    <div class="text-muted"><field name="que" readonly="1"/></div>
+                </div>
+                <group>
+                    <field name="chofer_ahora" readonly="1" invisible="not chofer_ahora"/>
+                    <field name="deshacer_a" widget="radio" invisible="not entrega_id" required="entrega_id"/>
+                    <field name="chofer_id" invisible="pide != 'chofer'" required="pide == 'chofer'"
+                           options="{'no_create': True, 'no_open': True}"/>
+                    <field name="nota" invisible="pide not in ('nota', 'confirmar')" required="pide == 'nota'"
+                           placeholder="Qué pasó, en una frase"/>
+                </group>
+                <div class="alert alert-warning" role="status" invisible="pide != 'confirmar'">
+                    Marca «Entregado» solo si la mercancía ya llegó a la clienta. Si fue un error, Gerencia lo puede deshacer
+                    (con nota).
+                </div>
+                <div class="alert alert-warning" role="status" invisible="pide != 'nota' or deshace">
+                    Escribe por qué se devolvió: se avisa a Bodega y a Gerencia para que lo reciban.
+                </div>
+                <div class="alert alert-danger o_dcasa_quita_aviso" role="alert" invisible="not aviso_quita">
+                    <field name="aviso_quita" readonly="1" nolabel="1"/>
+                </div>
+                <div class="alert alert-warning o_dcasa_deshacer_aviso" role="status" invisible="not deshace">
+                    Deja de contar como entregado: sale de «Entregado hoy», la escalera de la venta y de Mi cuenta vuelve
+                    atrás y la etiqueta «Ya tiene su pedido» o «Completado» que puso el sistema vuelve a «Espera envío». La
+                    fila «Entregada» del libro se queda; se suma «Se deshizo la entrega» con tu nombre y tu nota.
+                </div>
+                <p class="text-muted">
+                    Queda en el libro de la entrega: quién lo movió, cuándo y la nota. No mueve inventario, facturas ni
+                    pagos.
+                </p>
+                <footer>
+                    <button name="action_mover" type="object" string="Mover" class="btn-primary" invisible="deshace"/>
+                    <button name="action_mover" type="object" string="Deshacer entregado" class="btn-primary"
+                            invisible="not deshace"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- «Historial»: lo que ya salió del tablero (sigue con su libro en Envíos › Entregas de los choferes). -->
+    <record id="accion_historial_entregas" model="ir.actions.server">
+        <field name="name">Historial de entregas</field>
+        <field name="model_id" ref="model_dcasa_chofer_tablero"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_historial()</field>
+        <field name="group_ids" eval="[(4, ref('dcasa_base.group_gerencia')), (4, ref('base.group_system')),
+                                       (4, ref('dcasa_choferes.group_reparte')),
+                                       (4, ref('stock.group_stock_manager'))]"/>
+    </record>
+
+    <!-- «Reprogramar»: el día acordado con la clienta. -->
+    <record id="vista_chofer_reprogramar_form" model="ir.ui.view">
+        <field name="name">dcasa.chofer.reprogramar.form</field>
+        <field name="model">dcasa.chofer.reprogramar</field>
+        <field name="arch" type="xml">
+            <form string="Reprogramar la entrega">
+                <field name="estado" invisible="1"/>
+                <group>
+                    <field name="entrega_id" invisible="not entrega_id"/>
+                    <field name="picking_id" invisible="entrega_id"/>
+                    <field name="motivo" widget="radio"/>
+                    <field name="fecha"/>
+                    <field name="franja" placeholder="Por ejemplo: de 2 a 5 de la tarde"/>
+                    <field name="nota" placeholder="Lo que dijo la clienta, si hace falta" required="motivo == 'otro'"/>
+                </group>
+                <div class="alert alert-warning" role="status" invisible="estado != 'tomada'">
+                    <field name="chofer_id" readonly="1" class="fw-bold"/> lo lleva ahora: deja de verlo en su lista (como
+                    con «Soltar») y no se les ofrece a los demás choferes. Avísale con el enlace de WhatsApp que sale al
+                    guardar.
+                </div>
+                <p class="text-muted">
+                    El pedido no se ofrece a los choferes antes de ese día. Ese día vuelve a «Por mandar al chofer» del
+                    Tablero de entregas. Queda anotado en el libro de la entrega (quién, cuándo y por qué). No mueve
+                    inventario ni dinero.
+                </p>
+                <footer>
+                    <button name="action_reprogramar" type="object" string="Reprogramar" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- La ficha de la entrega: los botones nuevos y lo que se acordó. -->
+    <record id="vista_chofer_entrega_form_tablero" model="ir.ui.view">
+        <field name="name">dcasa.chofer.entrega.form.tablero</field>
+        <field name="model">dcasa.chofer.entrega</field>
+        <field name="inherit_id" ref="vista_chofer_entrega_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='estado']" position="before">
+                <button name="action_mandar_de_nuevo" type="object" string="Mandar al chofer" class="btn-primary"
+                        invisible="estado != 'pendiente'"
+                        groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte"/>
+                <button name="action_reprogramar" type="object" string="Reprogramar"
+                        invisible="estado not in ('pendiente', 'disponible', 'tomada', 'no_estuvo')"
+                        groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte"/>
+                <button name="action_recibido_en_bodega" type="object" string="Recibido en bodega" class="btn-primary"
+                        invisible="estado != 'devuelta' or recibida_en_bodega_el"
+                        confirm="Confirma que la mercancía ya está en bodega. Esto no mueve inventario ni dinero: lo que haga falta se corrige a mano."
+                        groups="dcasa_base.group_gerencia,base.group_system,stock.group_stock_manager"/>
+            </xpath>
+            <xpath expr="//field[@name='intento']" position="after">
+                <field name="reprogramada_para" invisible="not reprogramada_para"/>
+                <field name="reprogramada_franja" invisible="not reprogramada_franja"/>
+                <field name="reprogramada_motivo" invisible="not reprogramada_motivo"/>
+            </xpath>
+            <xpath expr="//field[@name='cerrada_el']" position="after">
+                <field name="recibida_en_bodega_el" invisible="not recibida_en_bodega_el"/>
+                <field name="recibida_por_id" invisible="not recibida_por_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <menuitem id="menu_envios_tablero_entregas" name="Tablero de entregas"
+              parent="dcasa_contabilidad.menu_envios_root" action="accion_abrir_tablero_entregas" sequence="7"
+              groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte,stock.group_stock_manager"/>
+</odoo>

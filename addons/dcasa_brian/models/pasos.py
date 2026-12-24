@@ -41,6 +41,12 @@ TITULOS = {
     'saldo_puntos': 'Consultando el saldo de puntos',
     'pendientes_de_hoy': 'Armando los pendientes de hoy',
     'entregas_por_despachar': 'Revisando las entregas por despachar',
+    'entregas_de_choferes': 'Revisando las entregas de los choferes',
+    'ver_entrega_de_pedido': 'Revisando la entrega de un pedido',
+    'resumen_de_choferes': 'Contando lo que entregó cada chofer',
+    # dcasa_zona_ataque
+    'cola_de_ataque': 'Mirando la Zona de Ataque',
+    'anotar_en_zona_de_ataque': 'Anotando en la Zona de Ataque',
     'productos_incompletos': 'Buscando productos incompletos',
     'consumo_de_brian': 'Calculando mi consumo de IA',
     # dcasa_marketing
@@ -54,7 +60,7 @@ TITULOS = {
 
 # Argumentos que identifican lo que se está tocando (el primero que aparezca va en el título).
 ARGUMENTOS_CLAVE = ('texto', 'codigo', 'nombre', 'celular', 'referencia', 'cliente', 'producto',
-                    'proveedor', 'usuario', 'numero', 'pedido', 'factura', 'importacion_id', 'adjunto')
+                    'proveedor', 'usuario', 'numero', 'pedido', 'factura', 'importacion_id', 'adjunto', 'chofer')
 
 
 def gerundio(verbo):

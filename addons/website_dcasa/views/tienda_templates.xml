@@ -119,4 +119,26 @@
             <span class="align-middle">¿Ya tienes cuenta?</span>
         </xpath>
     </template>
+
+    <!-- Compra web sin cuenta (2026-12-19): si el celular o el correo que escribió ya era de un cliente, la compra sigue
+         igual (dcasa_contactos, compra_sin_cuenta.py) y arriba sale una nota que no frena nada: nunca dice de quién es
+         el número. «Seguir con mi compra» (lo de siempre) solo la cierra; «Entrar a mi cuenta» lleva a Mi cuenta y
+         vuelve aquí. -->
+    <template id="checkout_ya_compraste" inherit_id="website_sale.checkout" name="D'CASA: ¿ya compraste con nosotros?">
+        <xpath expr="//div[@id='shop_checkout']" position="before">
+            <div t-if="request.env.user._is_public() and order.partner_id.dcasa_compra_sin_cuenta"
+                 id="o_dcasa_ya_compraste" class="alert alert-dismissible fade show o_dcasa_ya_compraste mb-4"
+                 role="region" aria-labelledby="o_dcasa_ya_compraste_titulo">
+                <p id="o_dcasa_ya_compraste_titulo" class="o_dcasa_ya_compraste_titulo">¿Ya compraste con nosotros?</p>
+                <p class="o_dcasa_ya_compraste_texto">Entra para ver tus compras. Si prefieres, sigue con tu
+                    compra: no hace falta.</p>
+                <div class="o_dcasa_ya_compraste_botones">
+                    <button type="button" class="btn btn-primary o_dcasa_ya_compraste_seguir" data-bs-dismiss="alert">
+                        Seguir con mi compra</button>
+                    <a class="btn btn-outline-primary o_dcasa_ya_compraste_cuenta"
+                       href="/mi-cuenta?redirect=/shop/checkout">Entrar a mi cuenta</a>
+                </div>
+            </div>
+        </xpath>
+    </template>
 </odoo>

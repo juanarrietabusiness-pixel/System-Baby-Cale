@@ -153,7 +153,11 @@ class DcasaMiCuenta(models.AbstractModel):
 
     @staticmethod
     def _mc_dominio(ficha):
-        return [('partner_id', 'child_of', ficha.commercial_partner_id.id)]
+        """Lo que cuelga de la ficha y es de ella: sin una compra web sin cuenta hecha con su celular o su correo
+        (dcasa_contactos, compra_sin_cuenta.py), que es su propia ficha comercial hasta que el equipo confirme que es la
+        misma persona (un celular mal escrito le enseñaría a esta persona la compra de otra)."""
+        comercial = ficha.commercial_partner_id
+        return [('partner_id', 'child_of', comercial.id), ('partner_id.commercial_partner_id', '=', comercial.id)]
 
     @staticmethod
     def _mc_cancelada_visible(pedido):

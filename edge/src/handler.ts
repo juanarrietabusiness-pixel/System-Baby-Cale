@@ -512,6 +512,10 @@ export const VARIABLES_DEL_CONTENEDOR = [
   "ADMIN_PASSWORD",
   "ODOO_MASTER_PASSWORD",
   "DCASA_PIN_PEPPER",
+  // Avisos push de los choferes (addons/dcasa_choferes, docs/CHOFERES.md). Opcionales: sin ellas quedan apagados.
+  "DCASA_VAPID_PUBLIC",
+  "DCASA_VAPID_PRIVATE",
+  "DCASA_VAPID_SUBJECT",
   "APP_VERSION",
   "CANONICAL_HOST",
   "DCASA_ENTORNO",

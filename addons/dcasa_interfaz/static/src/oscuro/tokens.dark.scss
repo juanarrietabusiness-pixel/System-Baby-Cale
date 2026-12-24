@@ -71,6 +71,8 @@
     // el naranja de la marca, con letra navy. Los archivos de esta carpeta pasan cada relleno a estos nombres.
     --dc-relleno: #EE924A;
     --dc-relleno-2: #F1A86E;        // el mismo, al pasar el puntero
+    --dc-fuerte: #EE924A;           // el mismo relleno para hojas de día que lo piden con respaldo: var(--dc-fuerte, #1B3246)
+    --dc-fuerte-2: #F1A86E;
     --dc-en-relleno: #1B3246;
     --dc-en-relleno-2: #1B3246;     // texto de apoyo sobre el relleno
     // Las cabezas de los paneles pasan a la superficie levantada.

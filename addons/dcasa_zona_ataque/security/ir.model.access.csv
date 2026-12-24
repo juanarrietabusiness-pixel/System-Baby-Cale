@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_za_caso_vendedora,dcasa.za.caso vendedora,model_dcasa_za_caso,sales_team.group_sale_salesman,1,0,0,0
+access_za_evento_vendedora,dcasa.za.evento vendedora,model_dcasa_za_evento,sales_team.group_sale_salesman,1,0,0,0

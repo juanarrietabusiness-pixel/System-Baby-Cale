@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="dcasa_zona_ataque.Panel">
+        <div class="o_action o_dcasa_zona">
+            <header class="o_zona_cabeza">
+                <div>
+                    <h1>Zona de Ataque</h1>
+                    <p>Ventas que se quedaron a medias. Empieza por arriba.</p>
+                </div>
+                <button type="button" class="btn o_zona_principal o_zona_revisar" t-on-click="() => this.pedir('revisar')"
+                        t-att-disabled="state.ocupado">
+                    <i class="fa fa-refresh me-1" aria-hidden="true"/>Revisar ahora
+                </button>
+                <ul t-if="d" class="o_zona_resumen" aria-label="Este mes">
+                    <li><strong t-esc="d.resumen.escritas"/><span>escritas este mes</span></li>
+                    <li><strong t-esc="d.resumen.recuperadas"/><span>ventas recuperadas</span></li>
+                    <li><strong t-esc="d.resumen.monto"/><span>recuperado</span></li>
+                </ul>
+            </header>
+
+            <div class="o_zona_cuerpo">
+                <div t-if="state.error" class="alert alert-danger" role="alert" t-esc="state.error"/>
+                <p t-elif="!d" class="o_zona_vacio" role="status">Cargando…</p>
+                <t t-else="">
+                    <p t-if="!d.activa" class="alert alert-warning" role="status">
+                        La Zona de Ataque está apagada: no entra nadie nuevo. Gerencia la enciende en «Ajustes de Juan».
+                    </p>
+                    <div class="o_zona_filtros" role="group" aria-label="Qué mirar">
+                        <button t-foreach="filtros" t-as="f" t-key="f.clave" type="button" t-att-data-filtro="f.clave"
+                                t-attf-class="o_zona_filtro {{ state.filtro === f.clave ? 'o_activo' : '' }}"
+                                t-att-aria-pressed="state.filtro === f.clave ? 'true' : 'false'"
+                                t-on-click="() => this.filtrar(f.clave)">
+                            <span t-esc="f.nombre"/><b t-esc="f.cuantas"/>
+                        </button>
+                    </div>
+
+                    <div t-if="!grupos.length" class="o_zona_vacio" role="status">
+                        <h2>Todo al día</h2>
+                        <p>No hay nadie esperando aquí. La lista se revisa sola cada media hora.</p>
+                    </div>
+
+                    <section t-foreach="grupos" t-as="g" t-key="g.clave" t-attf-class="o_zona_grupo o_zona_{{ g.clave }}">
+                        <h2><span t-esc="g.nombre"/><b t-esc="g.casos.length"/></h2>
+                        <div class="o_zona_lista">
+                            <article t-foreach="g.casos" t-as="caso" t-key="caso.id" class="o_zona_caso">
+                                <t t-call="dcasa_zona_ataque.Caso"/>
+                            </article>
+                        </div>
+                    </section>
+                    <p t-if="d.no_caben and state.filtro !== 'programadas'" class="o_zona_nota">
+                        Hay <t t-esc="d.no_caben"/> más; salen cuando atiendas estas.
+                    </p>
+                </t>
+            </div>
+        </div>
+    </t>
+
+    <t t-name="dcasa_zona_ataque.Caso">
+        <div class="o_zona_datos">
+            <h3 t-esc="caso.clienta"/>
+            <strong t-if="caso.monto" class="o_zona_monto" t-esc="caso.monto"/>
+        </div>
+        <p class="o_zona_porque">
+            <span class="o_zona_etiqueta" t-esc="caso.motivo_nombre"/>
+            <span t-if="caso.contesto" class="o_zona_etiqueta o_fuerte">Contestó</span>
+            <span t-elif="caso.toca_volver and g.clave !== 'programadas'" class="o_zona_etiqueta o_fuerte">Quedamos en escribirle</span>
+            <span t-esc="caso.desde"/>
+            <span t-if="caso.canal" t-esc="caso.canal"/>
+        </p>
+        <p t-if="caso.interes" class="o_zona_interes" t-esc="caso.interes"/>
+        <ul class="o_zona_detalles">
+            <li t-if="caso.orden">
+                <button type="button" class="btn btn-link p-0" t-on-click="() => this.abrirCotizacion(caso)" t-esc="caso.orden"/>
+                <t t-if="caso.vence"> · vence el <t t-esc="fechaCorta(caso.vence)"/></t>
+            </li>
+            <li t-if="caso.contactos">Le escribimos <t t-esc="caso.ultimo_contacto"/>
+                (<t t-esc="caso.contactos"/> <t t-esc="caso.contactos === 1 ? 'vez' : 'veces'"/>)</li>
+            <li t-if="g.clave === 'programadas'">Escribirle el <t t-esc="fechaCorta(caso.volver_el)"/></li>
+            <li>
+                <t t-if="caso.persona_id">La lleva <t t-esc="caso.persona_id === d.yo ? 'tú' : caso.persona"/></t>
+                <t t-else="">Nadie la lleva</t>
+            </li>
+            <li t-if="caso.nota" class="o_zona_ultima_nota" t-esc="caso.nota"/>
+        </ul>
+
+        <div class="o_zona_botones">
+            <button t-if="caso.conversacion_id" type="button" class="btn o_zona_principal" t-att-disabled="state.ocupado"
+                    t-on-click="() => this.abrirChat(caso)">
+                <i class="fa fa-comments me-1" aria-hidden="true"/>Abrir el chat
+            </button>
+            <a t-elif="caso.celular" class="btn o_zona_principal" target="_blank" rel="noopener noreferrer"
+               t-att-href="enlaceWhatsApp(caso)">
+                <i class="fa fa-whatsapp me-1" aria-hidden="true"/>Escribirle por WhatsApp
+            </a>
+            <button t-if="!caso.conversacion_id" type="button" class="btn btn-secondary" t-att-disabled="state.ocupado"
+                    t-on-click="() => this.pedir('ya_le_escribi', [caso.id])">Ya le escribí</button>
+            <button type="button" class="btn btn-secondary" t-on-click="() => this.abrirCaja(caso, 'volver')">Otro día</button>
+            <button type="button" class="btn btn-secondary" t-on-click="() => this.abrirCaja(caso, 'perdida')">No va a comprar</button>
+            <button type="button" class="btn btn-secondary" t-on-click="() => this.abrirCaja(caso, 'nota')">Nota</button>
+            <button t-if="!caso.persona_id" type="button" class="btn btn-secondary" t-att-disabled="state.ocupado"
+                    t-on-click="() => this.pedir('tomar', [caso.id])">La llevo yo</button>
+            <button t-elif="caso.persona_id === d.yo or d.es_gerencia" type="button" class="btn btn-secondary"
+                    t-att-disabled="state.ocupado" t-on-click="() => this.pedir('soltar', [caso.id])">Soltar</button>
+        </div>
+
+        <form t-if="caja(caso)" class="o_zona_caja" t-on-submit.prevent="() => this.guardarCaja(caso)">
+            <label t-if="state.abierto.tipo === 'volver'">¿Qué día le escribimos?
+                <input type="date" class="form-control" required="required" t-model="state.abierto.dia"/>
+            </label>
+            <label t-if="state.abierto.tipo === 'perdida'">¿Por qué no va a comprar?
+                <select class="form-select" required="required" t-model="state.abierto.motivo">
+                    <option value="">Elige…</option>
+                    <option t-foreach="d.perdidas" t-as="p" t-key="p.clave" t-att-value="p.clave" t-esc="p.nombre"/>
+                </select>
+            </label>
+            <label><t t-esc="state.abierto.tipo === 'nota' ? 'Nota' : 'Nota (opcional)'"/>
+                <input type="text" class="form-control" maxlength="1000" t-att-required="state.abierto.tipo === 'nota'"
+                       t-model="state.abierto.nota"/>
+            </label>
+            <button type="submit" class="btn o_zona_principal" t-att-disabled="state.ocupado">Guardar</button>
+        </form>
+    </t>
+</templates>
