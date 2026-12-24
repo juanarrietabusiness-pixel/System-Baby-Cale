@@ -57,7 +57,7 @@ class DcasaConversacionEnlacePago(models.Model):
         conv._exigir_confirmacion_para_tomar(self.env.user, tomar_de)
         orden = self.env['sale.order'].browse(_entero(orden_id, 'orden_id', minimo=1)).exists()
         cliente = conv.partner_id.sudo().commercial_partner_id
-        if not orden or not cliente or orden.sudo().partner_id.commercial_partner_id != cliente:
+        if not orden or not cliente or orden.sudo().partner_id._dcasa_titular() != cliente:
             raise UserError(self.env._('Esa venta no es de la clienta de esta conversación.'))
         try:
             orden.check_access('read')

@@ -121,7 +121,7 @@ class SaleOrderLogistica(models.Model):
     dcasa_logistica_visible = fields.Boolean(compute='_compute_dcasa_logistica')
     dcasa_logistica_paso = fields.Selection(traza.PASOS, 'Dónde va el envío', compute='_compute_dcasa_logistica')
     dcasa_logistica_texto = fields.Char('Envío', compute='_compute_dcasa_logistica')
-    dcasa_logistica_html = fields.Html('Dónde va el envío', compute='_compute_dcasa_logistica', sanitize=False)
+    dcasa_logistica_html = fields.Html('Dibujo del envío', compute='_compute_dcasa_logistica', sanitize=False)
     dcasa_puede_mandar = fields.Boolean(compute='_compute_dcasa_logistica')
     dcasa_puede_marcar_a_mano = fields.Boolean(compute='_compute_dcasa_logistica')
 

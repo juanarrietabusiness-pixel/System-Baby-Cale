@@ -27,7 +27,7 @@ a Odoo para que haya un solo sistema:
   con reverso automático si el pedido se cancela, y cuenta unificada: el usuario de la
   tienda ve sus puntos en /my y /socios reconoce su sesión (misma ficha, llave celular).
 """,
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.1.0',
     'category': 'Sales/Sales',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',

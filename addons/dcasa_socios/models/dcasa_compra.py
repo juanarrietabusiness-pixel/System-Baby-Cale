@@ -161,7 +161,9 @@ class DcasaCompra(models.Model):
         if monto <= 0:
             return self.browse()
         vendedor = move.invoice_user_id or self.env.user
-        return self._registrar(move.commercial_partner_id, move.name, monto, vendedor,
+        # La titular: una compra web sin cuenta hecha con el celular de una ficha suma a esa ficha (llave = celular),
+        # aunque su factura salga con los datos que se escribieron en la tienda (dcasa_contactos, compra_sin_cuenta.py).
+        return self._registrar(move.commercial_partner_id._dcasa_titular(), move.name, monto, vendedor,
                                autor=vendedor.login, move=move)
 
     def _pagar_referido(self, reglas, autor):

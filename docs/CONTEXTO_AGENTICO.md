@@ -2954,3 +2954,9 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   respaldo, el tablero salía ilegible en modo oscuro. Se pasan a `--dc-*` y se mira la pantalla en los dos modos.
 - **Las pruebas `post_install` solo corren para los módulos instalados o actualizados en esa corrida:** pedir
   `/dcasa_base:TestSuperficieRpc` sin `-u dcasa_base` da «0 fallas» sin haber probado nada. Mirar el número de pruebas.
+- **Una prueba no compara un diccionario que otros módulos amplían.** `iniciar_panel()['bot'] == {...}` pasaba con el módulo
+  solo y falló en la revisión completa al sumarse `enlace_pago` (1 de 8,764, y casi dos horas perdidas). Se comparan solo las
+  llaves propias. Quien hereda un método que devuelve un diccionario busca antes las pruebas que lo comparan entero.
+- **`min(100%, 360px)` en SCSS rompe TODO el CSS del panel** (libsass no mezcla unidades): se escribe `#{"min(100%, 360px)"}` y
+  el módulo lleva una prueba que compila la hoja.
+- **Con la compra web sin cuenta, `commercial_partner_id` ya no es siempre la clienta:** se usa `_dcasa_titular()`.

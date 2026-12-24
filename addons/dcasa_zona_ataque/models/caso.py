@@ -72,7 +72,7 @@ class ZonaCaso(models.Model):
     @api.private
     @api.model
     def _vivo_de(self, partner):
-        cliente = partner.sudo().commercial_partner_id
+        cliente = partner.sudo()._dcasa_titular() if partner else partner
         return self.sudo().search([('partner_id', '=', cliente.id), ('estado', 'in', R.VIVOS)], limit=1) \
             if cliente else self.sudo().browse()
 

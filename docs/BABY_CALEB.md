@@ -101,6 +101,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-24 | Enlace de pago | El botón de Conversaciones saca el enlace de la página del pedido (con Yappy directo o Tilopay encendidos) o, mientras no haya pasarela, el enlace fijo de Yappy con el total exacto. Vence a las 8 horas y no cobra lo que ya no alcanza: de fábrica como en D'CASA; se cambia en *Ajustes de Juan* |
 | 2026-12-24 | Choferes | La pantalla de los choferes y el tablero de entregas, sin la Zona. Hasta registrar el primer chofer nada cambia. El correo «su pedido va en camino» viene **apagado** (mensaje a clientas: lo enciende el dueño) y el pago sigue siendo el automático al motorizado; la cuenta por chofer de D'CASA no se trajo |
 | 2026-12-24 | Zona de Ataque | Versión propia, no la de D'CASA: la lista de ventas a medias en CRM. Nada se le manda solo a la clienta y, mientras a Caleb le toca escribirle, ella no entra. Sin envío masivo, sin segundo número y sin comisiones |
+| 2026-12-24 | Comprar en la web sin cuenta | Quien ya escribió por WhatsApp y compra sin cuenta ya no se topa con «Ese celular ya está registrado»: sigue comprando. No ve nada de la ficha; el equipo confirma con «Es la misma persona». Encendido de fábrica, se apaga en Ajustes › Sitio web |
 
 ## Estado
 

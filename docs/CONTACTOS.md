@@ -26,10 +26,14 @@ igual.
   ficha: un dato escrito en la tienda no prueba quién es la persona. Antes (hasta el 2026-10-17) su dirección se colgaba
   de esa ficha por la ruta del pago exprés, y Odoo le enseñaba en el checkout las direcciones, teléfonos y correos de
   esa persona, le dejaba editarlas y le ponía la compra en su «Mi cuenta» (revisión independiente; pruebas en
-  `website_dcasa/tests/test_privacidad_checkout.py`). El formulario normal de Odoo 19 nunca pasó por ese atajo: le
-  responde «Ese celular ya está registrado… escríbenos por WhatsApp» (sin decir de quién) y la compra no sigue.
-  **Pendiente de la dueña:** cómo compra en la web quien ya es cliente de la tienda (entrar con su cuenta, o una ficha
-  aparte que el equipo une después).
+  `website_dcasa/tests/test_privacidad_checkout.py`). Hasta el 2026-12-24 la tienda le respondía «Ese celular ya está
+  registrado» y la compra no seguía: casi toda clienta que había escrito por WhatsApp se topaba con eso. **Ahora sigue
+  comprando:** lo que escribe queda en un contacto «Compra web sin cuenta» dentro de esa ficha
+  (`dcasa_contactos/models/compra_sin_cuenta.py`), que es su propia ficha comercial. No ve ni cambia nada de la ficha, no
+  usa sus puntos, y el pedido lleva una nota para el equipo. Cuando el equipo comprueba que es la misma persona, toca
+  «Es la misma persona» en ese contacto y el pedido pasa a verse en su «Mi cuenta». El código que necesite a la clienta de
+  verdad usa `partner._dcasa_titular()`, no `commercial_partner_id`. Se apaga en Ajustes › Sitio web › «Clientes que ya
+  conocemos, sin cuenta» (vuelve lo de antes).
 
 ## Al cotizar (etapa 3, 2026-10-16)
 

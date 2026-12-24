@@ -118,7 +118,7 @@ class ZonaBarrido(models.Model):
     def _candidata(self, ctx, partner, desde, conv=None, sin_compras_desde=None):
         """La ficha con la que entra, o ``None``: del equipo, no quiere que le escriban, ya está en la lista, ya compró
         o mandó el pago, o alguien ya cerró su caso y no ha pasado nada nuevo."""
-        cliente = partner.sudo().commercial_partner_id
+        cliente = partner.sudo()._dcasa_titular() if partner else partner   # también si compró en la web sin cuenta
         if not cliente or cliente.id in ctx['vistas'] or {partner.id, cliente.id} & ctx['equipo']:
             return None
         if cliente.dcasa_no_contactar or partner.dcasa_no_contactar:
@@ -194,7 +194,7 @@ class ZonaBarrido(models.Model):
                 order='date_order desc, id desc', limit=MAX_POR_PASADA):
             if orden.dcasa_fecha_pago_acordada and orden.dcasa_fecha_pago_acordada >= hoy:
                 continue
-            conv = self._chat_de(orden.partner_id.commercial_partner_id)
+            conv = self._chat_de(orden.partner_id._dcasa_titular())
             if self._le_toca_al_asistente(conv) or conv and conv.ultima_actividad and \
                     conv.ultima_actividad > ctx['hasta']:
                 continue   # siguen conversando

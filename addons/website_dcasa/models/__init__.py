@@ -16,3 +16,4 @@ from . import horario_tienda
 from . import resena
 from . import portada
 from . import reels
+from . import compra_sin_cuenta

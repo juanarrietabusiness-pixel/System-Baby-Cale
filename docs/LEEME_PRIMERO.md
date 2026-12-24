@@ -117,6 +117,13 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-24: mejoras de D'CASA, entrega 4: comprar en la web sin cuenta. Solo Odoo
+
+- `compra_sin_cuenta.py` (en `dcasa_contactos` y `website_dcasa`, docs/CONTACTOS.md): el celular o correo que ya es de una
+  ficha ya no frena la compra. Las cuatro entregas salen juntas: la revisión de la primera falló por una prueba que
+  comparaba un diccionario exacto, y repetirla cuesta casi dos horas.
+- Se quedó fuera, a la espera del dueño: entrar con Google (necesita sus llaves de Google).
+
 ### 2026-12-24: mejoras de D'CASA, entrega 3: Zona de Ataque a la medida. Solo Odoo
 
 - Módulo `dcasa_zona_ataque` (docs/ZONA_DE_ATAQUE.md), escrito para Baby Caleb. El de D'CASA no se copió: cuelga del segundo

@@ -10,6 +10,17 @@ class ResConfigSettings(models.TransientModel):
         default=7, help='Pasado ese plazo sin que el cliente lo reclame, el pedido se anula solo y el inventario '
                         'vuelve a quedar libre. 0 = nunca se anula solo.')
 
+    dcasa_invitado_con_dato_registrado = fields.Selection(
+        [('si', 'Sí: sigue comprando; lo que escribe queda dentro de la ficha, sin enseñarle nada (recomendado)'),
+         ('no', 'No: como antes, se le pide entrar con su cuenta')],
+        'Comprar como invitado con un dato ya registrado',
+        config_parameter='website_dcasa.invitado_con_dato_registrado', default='si',
+        help='Quien compra en la tienda sin cuenta y escribe un celular, correo o RUC que ya tenemos (por ejemplo, '
+             'porque escribió por WhatsApp). Con «Sí» no se le frena: lo que escribe queda en un contacto «Compra web '
+             'sin cuenta» dentro de esa ficha, sin enseñarle nada de ella y sin cambiarla, y el pedido lleva una nota. '
+             'Cuando compruebes que es la misma persona, en ese contacto tocas «Es la misma persona». Con «No», como '
+             'antes: «Ese celular ya está registrado, entra con tu cuenta».')
+
     def _add_missing_default_values(self, values):
         # «Google Merchant Center» (group_gmc_feed, de website_sale) es campo de grupo, así que default_get le da
         # valor, y a la vez related a website_id.enabled_gmc_src. Ese valor por defecto entra después del filtro de

@@ -144,6 +144,10 @@ class SaleOrder(models.Model):
         (no el visitante público) y una ficha reclamada con PIN y activa. La misma ficha es cliente
         y socio (llave = celular)."""
         self.ensure_one()
+        # El visitante sin sesión nunca usa ni ve puntos, aunque el carrito cuelgue de una ficha de socio (compra web
+        # sin cuenta con el celular de un socio: dcasa_contactos, compra_sin_cuenta.py).
+        if self.env.user._is_public():
+            return self.env['res.partner']
         ficha = self.partner_id.commercial_partner_id.sudo()
         if not ficha or ficha._is_public() or not ficha.dcasa_socio_codigo or not ficha.dcasa_reclamada \
                 or ficha.dcasa_socio_estado != 'activo':

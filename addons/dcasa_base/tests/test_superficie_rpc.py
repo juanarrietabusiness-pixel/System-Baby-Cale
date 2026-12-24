@@ -1165,6 +1165,12 @@ LISTA_BLANCA = {
         'Igual que inicio_pagos; pasa por «No llegó», que se bloquea antes de resolverse.',
     ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_abrir'):
         'Igual que inicio_pagos; solo devuelve la acción que abre la conversación.',
+    ('dcasa_contactos', 'res.partner', 'action_dcasa_es_la_misma_persona'):
+        'Botón «Es la misma persona» (compra web sin cuenta): exige sales_team.group_sale_salesman en el servidor '
+        'antes del sudo(); solo quita la marca de un contacto que la tiene y deja nota en las dos fichas.',
+    ('dcasa_contactos', 'res.partner', 'address_get'):
+        OVERRIDE + ' El mismo recorrido de base sin sudo(); solo no sube ni baja entre una ficha y el contacto de una '
+                   'compra web sin cuenta (devuelve ids que quien llama ya podía leer).',
     # --- dcasa_zona_ataque (ventas a medias, 2026-12-24) ------------------------------------------------------------
     ('dcasa_zona_ataque', 'dcasa.za.caso', 'panel'): ZONA + ' Solo lee.',
     ('dcasa_zona_ataque', 'dcasa.za.caso', 'revisar'):

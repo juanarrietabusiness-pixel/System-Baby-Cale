@@ -3206,6 +3206,31 @@
    ]
   },
   {
+   "id": "compra-web-sin-cuenta",
+   "categoria": "tienda",
+   "grupo": "Tienda en línea",
+   "titulo": "Unir una compra de la web con la clienta que ya conocemos",
+   "logras": "Quien ya escribió por WhatsApp puede comprar en la tienda sin crear cuenta. Su compra queda dentro de su ficha como «Compra web sin cuenta», y tú confirmas que es la misma persona.",
+   "pasos": [
+    {
+     "texto": "Abre el pedido de la tienda. Si trae la nota de compra sin cuenta, toca el nombre de la clienta."
+    },
+    {
+     "texto": "Comprueba con ella que es la misma persona, por ejemplo por WhatsApp, y toca «Es la misma persona»."
+    }
+   ],
+   "nota": "Mientras no lo confirmes, a quien compró no se le enseña nada de la ficha. Se apaga en Ajustes › Sitio web, en «Clientes que ya conocemos, sin cuenta».",
+   "destino": {
+    "menu": "website_sale.menu_orders_orders"
+   },
+   "palabras": [
+    "compra sin cuenta",
+    "invitado",
+    "celular ya registrado",
+    "misma persona"
+   ]
+  },
+  {
    "id": "pedidos-web",
    "categoria": "tienda",
    "grupo": "Tienda en línea",

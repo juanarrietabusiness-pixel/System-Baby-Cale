@@ -222,10 +222,15 @@ class TestIniciarPanel(PanelCase):
         self.assertTrue(self.Conversacion.with_user(self.gerente).iniciar_panel()['usuario']['es_gerencia'])
 
     def test_dice_si_el_bot_esta_conectado_y_encendido(self):
-        self.assertEqual(self.panel.iniciar_panel()['bot'], {'conectado': False, 'encendido': True})
+        # Solo estas dos llaves: otros módulos suman las suyas (dcasa_enlace_pago pone enlace_pago).
+        def estado():
+            bot = self.panel.iniciar_panel()['bot']
+            return bot['conectado'], bot['encendido']
+
+        self.assertEqual(estado(), (False, True))
         self.configurar_worker()
         self.ajustes.bot_activo_global = False
-        self.assertEqual(self.panel.iniciar_panel()['bot'], {'conectado': True, 'encendido': False})
+        self.assertEqual(estado(), (True, False))
 
     def test_no_trae_ningun_secreto(self):
         self.configurar_worker()
