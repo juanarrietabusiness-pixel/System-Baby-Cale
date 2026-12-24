@@ -1036,6 +1036,22 @@ LISTA_BLANCA = {
     ('dcasa_conversaciones', 'sale.order', 'action_draft'):
         OVERRIDE + ' Reabrir («Establecer como cotización») corre como el usuario; luego solo renueva el «válida '
                    'hasta» de las del chatbot y de la web.',
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_pagos'):
+        'API de «Pagos por validar» del Inicio: exige poder facturar y cobrar en el servidor (_para_inicio) ANTES de '
+        'leer con sudo.',
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_si_entro'):
+        'Igual que inicio_pagos; además compara el monto que vio la persona y pasa por «Pago correcto», que se bloquea '
+        'antes de resolverse.',
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_no_entro'):
+        'Igual que inicio_pagos; pasa por «No llegó», que se bloquea antes de resolverse.',
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_abrir'):
+        'Igual que inicio_pagos; solo devuelve la acción que abre la conversación.',
+    ('dcasa_enlace_pago', 'dcasa.conversacion', 'iniciar_panel'): OVERRIDE + ' Solo agrega si el botón se ve.',
+    ('dcasa_enlace_pago', 'payment.link.wizard', 'default_get'):
+        OVERRIDE + ' Solo arranca el reloj de la venta desde la que se abre el asistente, que hay que poder leer.',
+    ('dcasa_enlace_pago', 'dcasa.conversacion', 'ordenes_para_enlace'): PANEL_VENTAS,
+    ('dcasa_enlace_pago', 'dcasa.conversacion', 'enlace_de_pago'):
+        PANEL_VENTAS + ' La venta tiene que ser de la clienta del chat y poder leerla quien llama.',
     ('dcasa_conversaciones', 'dcasa.conversacion', 'write'):
         OVERRIDE + ' Bloquea cambiar canal e id externo (salvo superusuario); sin sudo.',
     ('dcasa_conversaciones', 'dcasa.conversacion', 'unlink'):

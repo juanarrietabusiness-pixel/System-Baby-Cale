@@ -83,6 +83,7 @@ from . import test_agentes_ia
 from . import test_conocimiento_a_la_vista
 from . import test_agentes_conversaciones_mcp
 from . import test_pago_validacion
+from . import test_pago_inicio
 from . import test_comprobante_whatsapp
 from . import test_pago_motorizado
 from . import test_revision_factura_al_cliente

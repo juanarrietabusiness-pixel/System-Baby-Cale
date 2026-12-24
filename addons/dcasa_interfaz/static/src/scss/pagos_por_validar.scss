@@ -1,0 +1,195 @@
+// «Pagos por validar» del Inicio. Cabecera de los paneles de siempre; lo demás, plano y
+// con las variables `--dc-*`, que de noche ya son los grises de Odoo.
+.o_dcasa_pagos {
+    margin-bottom: 20px;
+
+    .o_dcasa_pago {
+        display: grid;
+        grid-template-columns: 88px minmax(0, 1fr) auto;
+        gap: 6px 14px;
+        align-items: center;
+        padding: 12px 6px;
+    }
+
+    .o_dcasa_pago_foto {
+        width: 88px;
+        height: 88px;
+        padding: 0;
+        overflow: hidden;
+        border: 1px solid var(--dc-linea);
+        border-radius: 10px;
+        background: var(--dc-niebla);
+        color: var(--dc-tinta-3);
+        font-size: 1.5rem;
+
+        img { width: 100%; height: 100%; object-fit: cover; }
+        &:hover { border-color: var(--dc-azul-300); }
+        &:focus-visible { outline: none; box-shadow: var(--dc-foco); }
+    }
+
+    .o_dcasa_pago_datos {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 2px 12px;
+        color: var(--dc-tinta-2);
+        font-size: .875rem;
+
+        > span, > small, > p { grid-column: 1 / -1; }
+        small { color: var(--dc-tinta-3); }
+        .o_dcasa_pago_larga { color: var(--dc-falta); font-weight: 600; }
+    }
+    .o_dcasa_pago_cliente { color: var(--dc-tinta); font-size: 1rem; overflow-wrap: anywhere; }
+    .o_dcasa_pago_monto { color: var(--dc-azul-600); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+    .o_dcasa_pago_freno { margin: 2px 0 0; color: var(--dc-falta); }
+
+    .o_dcasa_pago_acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+    .o_dcasa_pago_acciones .btn { min-height: 40px; }
+    .o_dcasa_pago_respuesta {
+        grid-column: 1 / -1;
+        padding: 12px;
+        border-radius: 10px;
+        background: var(--dc-azul-50);
+        color: var(--dc-tinta);
+
+        p { margin-bottom: 8px; }
+    }
+    .o_dcasa_error { grid-column: 1 / -1; margin: 0; }
+
+    // --- Lista o columnas (solo en la computadora) -----------------------------------------------------------------
+    .o_dcasa_pagos_vista {
+        display: inline-flex;
+        margin-left: auto;
+        border: 1px solid var(--dc-salvia-filo);
+        border-radius: var(--dc-r-sm);
+        overflow: hidden;
+
+        button {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 32px;
+            padding: 4px 10px;
+            border: 0;
+            background: none;
+            color: var(--dc-en-salvia);
+            font-size: .82rem;
+            font-weight: 600;
+
+            &:hover { background: var(--dc-salvia-claro); }
+            &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+            &[aria-pressed="true"] { background: var(--dc-superficie); color: var(--dc-tinta); }
+        }
+    }
+
+    .o_dcasa_pagos_columnas {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        align-items: start;
+        padding: 14px 16px 16px;
+    }
+
+    .o_dcasa_pagos_columna {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 150px;
+        padding: 10px;
+        border: 2px solid transparent;
+        border-radius: var(--dc-r-md);
+        background: var(--dc-niebla);
+        box-shadow: inset 0 0 0 1px var(--dc-linea);
+
+        .o_dcasa_vacio { padding: 6px 2px; }
+    }
+    .o_dcasa_pagos_columna_cabeza {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+
+        h3 { margin: 0; color: var(--dc-tinta); font-size: .92rem; font-weight: 700; }
+        small { color: var(--dc-tinta-3); font-weight: 500; }
+    }
+    .o_dcasa_pagos_columna_cuenta {
+        min-width: 26px;
+        padding: 1px 8px;
+        border-radius: 13px;
+        background: var(--dc-azul-50);
+        color: var(--dc-azul-700);
+        font-size: .82rem;
+        font-weight: 700;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+    .o_dcasa_pagos_nota { margin: 0; color: var(--dc-tinta-3); font-size: .78rem; .fa { margin-right: 4px; } }
+    // Lo que pasa al soltar: solo se lee mientras se arrastra.
+    .o_dcasa_pagos_pista {
+        display: none;
+        margin: 0;
+        padding: 10px;
+        border-radius: var(--dc-r-sm);
+        background: var(--dc-azul-50);
+        color: var(--dc-azul-700);
+        font-size: .88rem;
+        font-weight: 700;
+        text-align: center;
+    }
+    &.o_dcasa_pagos_arrastrando {
+        .o_dcasa_pagos_destino { border: 2px dashed var(--dc-azul-300); box-shadow: none; }
+        .o_dcasa_pagos_destino .o_dcasa_pagos_pista { display: block; }
+        .o_dcasa_pagos_sobre { border-color: var(--dc-azul-600); background: var(--dc-azul-50); }
+        .o_dcasa_pagos_columna[data-columna="pendiente"] { opacity: .6; }
+    }
+
+    // Una tarjeta dentro de una columna: lo mismo que la fila de la lista, más angosta.
+    .o_dcasa_pago_tarjeta {
+        grid-template-columns: 56px minmax(0, 1fr);
+        gap: 6px 10px;
+        padding: 10px;
+        border: 1px solid var(--dc-linea);
+        border-radius: var(--dc-r-md);
+        background: var(--dc-blanco);
+
+        .o_dcasa_pago_foto { width: 56px; height: 56px; align-self: start; font-size: 1.2rem; }
+        .o_dcasa_pago_datos { grid-template-columns: minmax(0, 1fr); }
+        .o_dcasa_pago_acciones { grid-column: 1 / -1; max-width: none; }
+        .o_dcasa_pago_acciones .btn { flex: 1 1 auto; min-height: 36px; padding: 4px 8px; font-size: .82rem; }
+        .o_dcasa_pago_respuesta .btn { font-size: .82rem; }
+    }
+    .o_dcasa_pago_se_arrastra { cursor: grab; }
+    .o_dcasa_pago_se_arrastra:hover { border-color: var(--dc-azul-300); }
+    .o_dcasa_pago_en_el_aire { opacity: .45; }
+    .o_dcasa_pago_soltada { border: 2px dashed var(--dc-azul-400); }
+
+    // Lo ya resuelto: solo se mira (tocarlo lo abre en Odoo); no se arrastra.
+    .o_dcasa_pago_resuelto {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 2px 10px;
+        width: 100%;
+        padding: 10px;
+        border: 1px solid var(--dc-linea);
+        border-left: 4px solid var(--dc-bien);
+        border-radius: var(--dc-r-md);
+        background: var(--dc-blanco);
+        color: var(--dc-tinta-2);
+        font-size: .85rem;
+        text-align: left;
+
+        > span, > small { grid-column: 1 / -1; }
+        small { color: var(--dc-tinta-3); }
+        .o_dcasa_pago_cliente { font-size: .92rem; }
+        .o_dcasa_pago_monto { font-size: .95rem; }
+        &:hover { border-color: var(--dc-azul-300); }
+        &:focus-visible { outline: none; box-shadow: var(--dc-foco); }
+    }
+    .o_dcasa_pagos_columna[data-columna="rechazado"] .o_dcasa_pago_resuelto { border-left-color: var(--dc-falta); }
+
+    @media (max-width: 767.98px) {
+        .o_dcasa_pago { grid-template-columns: 72px minmax(0, 1fr); }
+        .o_dcasa_pago_foto { width: 72px; height: 72px; }
+        .o_dcasa_pago_acciones { grid-column: 1 / -1; max-width: none; }
+        .o_dcasa_pago_acciones .btn { flex: 1 1 0; min-height: 44px; }
+    }
+}

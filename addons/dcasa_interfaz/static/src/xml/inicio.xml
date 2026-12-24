@@ -101,6 +101,9 @@
                     </button>
                 </section>
 
+                <!-- «Pagos por validar» (2026-12-23): los comprobantes que esperan, solo para quien factura y cobra. -->
+                <PagosPorValidar t-if="d.pagos_por_validar" datos="d.pagos_por_validar" dinero="(v) => this.dinero(v)"/>
+
                 <!-- Tu meta del mes (bono por meta de ventas, solo quien está en el departamento de Ventas). Decisión de
                      la dueña (2026-10-16): la vendedora ve SOLO cuánto lleva en porcentaje, la barra y unas palabras de
                      ánimo. Ni la meta en dinero, ni el porcentaje del bono, ni lo cobrado, ni lo que falta: el servidor

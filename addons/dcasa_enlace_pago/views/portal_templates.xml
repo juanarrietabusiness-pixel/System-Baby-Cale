@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Ventas › ⚙ › «Generar un enlace de pago»: dice hasta cuándo vale. -->
+    <record id="payment_link_wizard_view_form_vigencia" model="ir.ui.view">
+        <field name="name">payment.link.wizard.form.vigencia</field>
+        <field name="model">payment.link.wizard</field>
+        <field name="inherit_id" ref="payment.payment_link_wizard_view_form"/>
+        <field name="arch" type="xml">
+            <div name="payment_link_warning_information" position="after">
+                <div name="dcasa_enlace_vigencia" class="alert alert-info" role="alert"
+                     invisible="not dcasa_vence_texto">
+                    <field name="dcasa_vence_texto"/>
+                </div>
+            </div>
+        </field>
+    </record>
+
+    <!-- La página del pedido (la que abre el enlace): cuánto le queda o que venció. -->
+    <template id="pedido_enlace_vigencia" inherit_id="sale.sale_order_portal_template"
+              name="Enlace de pago: cuánto le queda para pagar">
+        <!-- Junto al botón de pagar (en el celular es lo primero que se ve, sin bajar). -->
+        <xpath expr="//div[@id='sale_order_sidebar_button']" position="before">
+            <t t-set="dcasa_reloj" t-value="report_type == 'html' and sale_order._dcasa_enlace_reloj()"/>
+            <div t-if="dcasa_reloj and dcasa_reloj['vencido']" role="alert"
+                 class="alert alert-warning d-print-none mb-0 o_dcasa_enlace_reloj o_dcasa_enlace_vencido">
+                <strong>Este enlace de pago venció</strong> (<t t-out="dcasa_reloj['vence']"/>).
+                Escríbanos y le mandamos uno nuevo. No se le cobró nada.
+            </div>
+            <div t-elif="dcasa_reloj" role="status"
+                 class="alert alert-info d-print-none mb-0 o_dcasa_enlace_reloj"
+                 t-att-data-segundos="dcasa_reloj['segundos']">
+                <strong>Tiene <span class="o_dcasa_enlace_falta" t-out="dcasa_reloj['falta']"/> para pagar con este
+                    enlace.</strong>
+                Vence <t t-out="dcasa_reloj['vence']"/>; después habría que pedirnos uno nuevo.
+            </div>
+        </xpath>
+    </template>
+</odoo>

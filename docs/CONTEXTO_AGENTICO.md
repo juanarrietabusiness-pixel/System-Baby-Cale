@@ -2938,3 +2938,13 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Herramienta nueva o cambiada en `dcasa_conversaciones`: correr también `/dcasa_brian:TestHerramientas`.** El contrato (5
   parámetros, 260 letras de descripción) vive en otro módulo; correr solo el propio dejó que la CI fallara a la hora. La
   prueba se detiene en el primer fallo: detrás de uno puede haber otro. En local, `-u dcasa_brian`, que actualiza a los dos.
+
+## Lo que enseñó traer lo nuevo de D'CASA (2026-12-24)
+
+- **Mezclar las dos ramas enteras no sirve:** choca en decenas de archivos y trae subsistemas repetidos. Sirve ir por
+  función: mirar qué hay ya aquí, tomar lo que falta sobre lo nuestro y dejar cada entrega chica y con sus pruebas.
+- **Antes de copiar un modelo, buscar el equivalente.** D'CASA valida pagos con `dcasa.za.comprobante`; aquí
+  `dcasa.pago.validacion` ya facturaba y mandaba el comprobante. Traer el otro habría dado dos sitios para el mismo pago.
+- **`_get_compatible_providers` cuenta también las formas manuales** (transferencia, el «Yappy» que pide el número): son
+  `code='custom'` y no cobran. Para prometer «paga en línea» hay que descartarlas.
+- **Un tope de prueba no puede depender de la base:** la prueba del enlace pone su propio proveedor y su propia existencia.

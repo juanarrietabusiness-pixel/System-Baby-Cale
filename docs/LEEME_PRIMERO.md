@@ -117,6 +117,17 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-24: mejoras de D'CASA, entrega 1: «Pagos por validar» y enlace de pago. Solo Odoo
+
+El dueño pidió traer todo lo nuevo de D'CASA (enlaces de pago, validar Yappy en el Inicio, choferes, Zona de Ataque y el
+resto) y llevarlo a producción sin esperar su visto bueno en lo técnico y el diseño. Va por entregas, no de un solo golpe:
+
+- **1 (esta):** «Pagos por validar» en el Inicio (sobre `dcasa.pago.validacion`, que ya existía aquí; no se trajo el
+  `dcasa.za.comprobante` de D'CASA) y el módulo `dcasa_enlace_pago`: botón en Conversaciones, el enlace que vence (8 h) y el
+  freno de lo agotado. Sin pasarela encendida, el botón da el enlace fijo de Yappy con el total.
+- **2:** la pantalla de los choferes, sin depender de la Zona. **3:** la Zona de Ataque. **4:** lo demás.
+- No se traen `dcasa_choferes_cuentas` ni «Envíos por pagar» por chofer: aquí el envío ya se paga solo al motorizado.
+
 ### 2026-12-23: «agotado», venta cerrada desde el teléfono y «compro otro día». Odoo y Caleb
 
 - Un producto oculto en la web y en 0 (conversación 528, Dany Baby) es `agotado`: Caleb lo dice y ofrece otra cosa, sin

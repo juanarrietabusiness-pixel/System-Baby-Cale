@@ -2987,6 +2987,46 @@
    ]
   },
   {
+   "id": "pagos-por-validar-inicio",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Validar los pagos de Yappy desde el Inicio",
+   "logras": "En el Inicio, «Pagos por validar» junta los comprobantes que mandaron las clientas y faltan por revisar: quién es, su cotización, el total, cuánto lleva esperando y la captura. Si el dinero entró a la cuenta, tocas «Sí entró» (o arrastras la tarjeta) y queda la venta confirmada, facturada y pagada, y a la clienta le llega su comprobante. Si no entró, «No entró».",
+   "destino": null,
+   "nota": "Lo ve quien factura y cobra. Es lo mismo que «Pago correcto» y «No llegó» de la conversación y de Telegram: lo que resuelves en un lado queda resuelto en todos. Mira siempre tu cuenta de Yappy antes de tocar «Sí entró»: una captura no es dinero.",
+   "brian": "¿Qué pagos están por revisar?",
+   "palabras": [
+    "pagos por validar",
+    "yappy",
+    "comprobante",
+    "captura",
+    "sí entró",
+    "no entró",
+    "inicio",
+    "dashboard"
+   ]
+  },
+  {
+   "id": "enlace-pago-chat",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Mandarle a la clienta el enlace para pagar su cotización",
+   "logras": "En Conversaciones, el botón de la cadena en la caja de respuesta saca el enlace de pago de la cotización de esa clienta: lo copias o se lo mandas por el mismo chat, con el total exacto. Con Yappy directo o Tilopay encendidos, paga en la página sin crear cuenta y la venta se confirma sola; sin ellos, va el enlace de Yappy de la tienda y la clienta manda la captura.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
+   },
+   "nota": "En Ajustes de Juan eliges si el botón sale, cuántas horas vale el enlace (de fábrica, 8) y si se frena el pago cuando ya no alcanza la mercancía. Si el enlace vence, la página se lo dice a la clienta y no la deja pagar; con sacar otro se renueva. El enlace fijo de Yappy no vence.",
+   "brian": "Dame el enlace para que pague la S00042",
+   "palabras": [
+    "enlace de pago",
+    "link de pago",
+    "pagar en línea",
+    "tarjeta",
+    "vence",
+    "cobrar por el chat"
+   ]
+  },
+  {
    "id": "juan-enlace-pago",
    "categoria": "tienda",
    "grupo": "Conversaciones",

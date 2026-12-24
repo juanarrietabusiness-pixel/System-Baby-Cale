@@ -11,6 +11,7 @@ import { registry } from "@web/core/registry";
 import { user } from "@web/core/user";
 import { useService } from "@web/core/utils/hooks";
 import { sinMovimiento, useCifrasQueSuben } from "./cifras_que_suben";
+import { PagosPorValidar } from "./pagos_por_validar";
 
 const ICONOS = {
     ventas_hoy: "fa-shopping-bag",
@@ -66,6 +67,7 @@ const PASOS_DEL_TOPE = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 
 export class DcasaInicio extends Component {
     static template = "dcasa_interfaz.Inicio";
+    static components = { PagosPorValidar };
     static props = ["*"];
 
     setup() {

@@ -10,6 +10,12 @@ la producción. Apruébalo y punto.»); la revisión adversarial no se salta (re
 **Excepción desde el 2026-11-20: todo cambio de diseño se le muestra en capturas antes/después y espera su «sí»** («antes de cualquier cosa o
 cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
+## Estado al 2026-12-24
+
+- **Mejoras de D'CASA por entregas** (pedido del dueño): 1) «Pagos por validar» y enlace de pago; 2) choferes; 3) Zona de
+  Ataque (pensada en D'CASA para el WhatsApp oficial más un segundo número por QR; aquí el número principal es por QR, hay
+  que adaptarla); 4) el resto. Para que el enlace cobre solo en la página faltan las claves de Yappy directo o Tilopay.
+
 ## Estado al 2026-12-23
 
 - **Caleb: las 13 correcciones de la auditoría.** Aprobadas por el dueño (PR #21, ver la bitácora). Después de desplegar:
