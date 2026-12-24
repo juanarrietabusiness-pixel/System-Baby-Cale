@@ -17,7 +17,13 @@ class DcasaJuanAjustesEnlacePago(models.Model):
         'Enlace de pago en Conversaciones', default=True, tracking=True,
         help='Encendido: las vendedoras ven «Enlace de pago» en la caja de respuesta de Conversaciones y le sacan a la '
              'clienta de su chat el enlace para pagar el total de su cotización en línea, sin crear cuenta. Apagado: '
-             'el botón no sale. No cambia lo que hace el asistente.')
+             'el botón no sale. No cambia lo que hace el asistente (eso es «El asistente da el enlace propio»).')
+    enlace_linea_asistente = fields.Boolean(
+        'El asistente da el enlace propio', default=True, tracking=True,
+        help='Encendido: el asistente le da a la clienta el enlace de SU cotización, que cobra el total exacto con '
+             'Yappy o tarjeta y lo registra solo (y ese mismo va en el recordatorio de pago y en el último aviso). '
+             'Apagado, o si la tienda no tiene una pasarela encendida: da el enlace fijo de Yappy de esta pantalla, y '
+             'la clienta escribe el monto y manda la captura.')
     enlace_linea_horas = fields.Integer(
         'Horas que dura el enlace de pago', default=HORAS_DE_FABRICA, tracking=True,
         help='Desde que se saca un enlace de pago, la clienta tiene estas horas para pagar. Después la página le dice '

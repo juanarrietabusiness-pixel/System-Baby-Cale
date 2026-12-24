@@ -245,6 +245,11 @@ class TestLaQueReemplazaALaCancelada(ComprobanteCase):
         self.assertNotEqual(nueva, vieja)
         return validacion, vieja, nueva
 
+    def sin_mirar_la_de_una_persona(self):
+        """Dos abiertas como antes del 2026-12-24: hoy el asistente no arma otra al lado de la de una persona."""
+        return patch.object(type(self.env['brian.herramientas']), '_j_cotizacion_de_una_persona',
+                            lambda herramientas, conv: herramientas.env['sale.order'])
+
     def aviso_de_caja(self, validacion):
         return next(s for s in validacion._salidas() if s['chat'] == '5551001')
 
@@ -321,6 +326,7 @@ class TestLaQueReemplazaALaCancelada(ComprobanteCase):
 
     def test_el_boton_no_cobra_una_venta_que_no_la_reemplaza(self):
         antes = self.cotizacion_de_una_vendedora('ZZ-MESA')        # de la misma clienta, pero ya estaba
+        self.startPatcher(self.sin_mirar_la_de_una_persona())
         vieja = self.cotizacion(envio=False)
         validacion = self.traspaso()
         validacion.sudo().orden_id = vieja                         # con dos abiertas, el aviso no sabía cuál
@@ -387,6 +393,7 @@ class TestLaQueReemplazaALaCancelada(ComprobanteCase):
 
     def test_una_venta_de_antes_de_la_cancelada_no_la_reemplaza(self):
         antes = self.cotizacion_de_una_vendedora('ZZ-SOFA')         # mismo total, pero ya estaba
+        self.startPatcher(self.sin_mirar_la_de_una_persona())
         vieja = self.cotizacion(envio=False)
         validacion = self.traspaso()
         validacion.sudo().orden_id = vieja                         # con dos abiertas, el aviso no sabía cuál
@@ -506,7 +513,7 @@ class TestComprobanteDespuesDelPago(ComprobanteCase):
         # El mantenimiento cuenta «ayer» con el día de Panamá, no con la zona del usuario que lo corre.
         panama = date(2026, 11, 20)                                # lejos de la fecha de la máquina
         de_ayer = self.facturar_y_cobrar_a_mano(self.cotizacion(envio=False))
-        self.cotizar({'codigo': 'ZZ-MESA'})
+        self.cotizar({'codigo': 'ZZ-MESA'}, aparte=True)
         de_antier = self.facturar_y_cobrar_a_mano(self.ordenes()[-1])
         for factura, dia in ((de_ayer, panama - timedelta(days=1)), (de_antier, panama - timedelta(days=2))):
             self.env.cr.execute('UPDATE account_move SET invoice_date = %s WHERE id = %s', [dia, factura.id])
@@ -530,7 +537,7 @@ class TestComprobanteDespuesDelPago(ComprobanteCase):
 
     def test_un_error_se_reintenta_pocas_veces_y_no_tapa_a_las_demas(self):
         mala = self.facturar_y_cobrar_a_mano(self.cotizacion(envio=False))
-        self.cotizar({'codigo': 'ZZ-MESA'})
+        self.cotizar({'codigo': 'ZZ-MESA'}, aparte=True)
         buena = self.facturar_y_cobrar_a_mano(self.ordenes()[-1])
         self.hace_rato(mala)
         self.hace_rato(buena)

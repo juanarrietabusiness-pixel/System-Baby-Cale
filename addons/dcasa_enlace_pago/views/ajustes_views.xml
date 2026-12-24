@@ -8,6 +8,7 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='comprobante_automatico']" position="after">
                 <field name="enlace_linea_activo"/>
+                <field name="enlace_linea_asistente"/>
                 <field name="enlace_linea_horas"/>
                 <field name="enlace_linea_frenar_agotados"/>
             </xpath>

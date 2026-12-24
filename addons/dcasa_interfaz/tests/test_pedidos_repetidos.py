@@ -28,6 +28,18 @@ class TestPedidosRepetidos(VentasCommon):
         self.assertFalse(segundo.dcasa_posible_repetido, 'un pedido cancelado no avisa')
         self.assertNotIn(segundo.name, primero.dcasa_posible_repetido or '', 'ni cuenta para los demás')
 
+    def test_la_cotizacion_avisa_si_el_cliente_ya_tiene_otra_abierta(self):
+        """Una cotización por pedido (el dueño, 2026-12-24): con otro total también avisa, y solo entre abiertas."""
+        primera = self.pedido(cantidad=2, confirmar=False)
+        self.assertFalse(primera.dcasa_otra_abierta)
+        segunda = self.pedido(cantidad=3, confirmar=False)
+        self.assertIn(f'{primera.name} (${primera.amount_total:,.2f})', segunda.dcasa_otra_abierta)
+        for cerrar in (lambda: primera.write({'validity_date': self.hoy - timedelta(days=3)}), primera.action_confirm):
+            cerrar()
+            segunda.invalidate_recordset(['dcasa_otra_abierta'])
+            self.assertFalse(segunda.dcasa_otra_abierta, 'la vencida y la confirmada no cuentan')
+        self.assertFalse(primera.dcasa_otra_abierta, 'en una venta confirmada no se dice')
+
     def test_un_pedido_de_otro_dia_no_es_repetido(self):
         primero = self.pedido(cantidad=2)
         primero.date_order = primero.date_order - timedelta(days=1)

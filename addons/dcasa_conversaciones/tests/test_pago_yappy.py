@@ -64,7 +64,7 @@ class TestEnlaceDePago(EnviosJuanCase):
         self.ajustes.enlace_pago_yappy = ENLACE
 
     def pagar(self, conv=None, **argumentos):
-        return self.salida('enlace_de_pago', argumentos, conv=conv)
+        return self.pedir_pago(conv=conv, **argumentos)
 
     def test_sin_enlace_configurado_cobra_una_vendedora(self):
         self.ajustes.enlace_pago_yappy = False
@@ -135,7 +135,6 @@ class TestEnlaceDePago(EnviosJuanCase):
         self.assertEqual((elegida['estado'], elegida['cotizacion']), ('listo', primera.name))
         self.assertTrue(primera.order_line.filtered('dcasa_envio_lugar_id'))
         self.assertFalse(segunda.order_line.filtered('is_delivery'), 'a la otra no se le toca')
-        self.assertIn(primera.name, elegida['resumen_para_el_cliente'], 'con el envío recién sumado, el resumen')
         self.assertEqual(elegida['total'], round(primera.amount_total, 2))
         self.assertEqual(self.pagar(cotizacion='S99999')['estado'], 'cotizacion_no_encontrada')
 
@@ -144,7 +143,7 @@ class TestEnlaceDePago(EnviosJuanCase):
         (orden,) = self.ordenes()
         orden.sudo().action_confirm()
         datos = self.pagar()
-        self.assertEqual(datos['estado'], 'ya_confirmada')
+        self.assertEqual(datos['estado'], 'ya_pago')
         self.assertIn('pasar_a_vendedora', datos['instruccion'])
         self.assertNotIn('enlace', datos)
 
@@ -231,7 +230,7 @@ class TestRecordatorioDePago(EnviosJuanCase):
     def dar_enlace(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
         self.sumar(self.costa)          # el total es siempre productos más envío
-        datos = self.salida('enlace_de_pago', {})
+        datos = self.pedir_pago()
         self.assertEqual(datos['estado'], 'listo')
         return datos
 

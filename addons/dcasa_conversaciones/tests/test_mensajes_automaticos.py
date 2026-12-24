@@ -75,7 +75,7 @@ class TestComprobanteAutomatico(ComprobanteCase):
         self.assertFalse(self.comprobantes())
         # Lo nuevo sí: una factura de después de encenderla.
         Param.set_param(CLAVE_DESDE, fields.Datetime.to_string(fields.Datetime.now() - timedelta(minutes=8)))
-        self.cotizar({'codigo': 'ZZ-MESA'})
+        self.cotizar({'codigo': 'ZZ-MESA'}, aparte=True)
         nueva = self.facturar_y_cobrar_a_mano(self.ordenes()[-1])
         self.hace_rato(nueva)
         self.assertEqual(self.Factura._dcasa_cron_comprobantes_por_whatsapp(), 1)

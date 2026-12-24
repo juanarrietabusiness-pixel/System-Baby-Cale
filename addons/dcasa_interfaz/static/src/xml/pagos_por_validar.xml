@@ -94,15 +94,30 @@
                 <small t-attf-class="{{fila.espera_larga ? 'o_dcasa_pago_larga' : ''}}" t-out="fila.espera"/>
                 <p t-if="fila.freno" class="o_dcasa_pago_freno">No se valida desde aquí: <t t-out="fila.freno"/></p>
             </div>
-            <div t-if="fila.freno" class="o_dcasa_pago_acciones">
+            <div t-if="fila.freno and state.abierto !== fila.id" class="o_dcasa_pago_acciones">
+                <button type="button" class="btn btn-link o_dcasa_pago_quitar"
+                        t-on-click="() => this.abrir(fila, 'quitar')">Quitar de la lista</button>
                 <button type="button" class="btn btn-outline-primary o_dcasa_pago_abrir"
                         t-on-click="() => this.abrirEnSuLugar(fila)">Abrir</button>
             </div>
             <div t-elif="state.abierto !== fila.id" class="o_dcasa_pago_acciones">
+                <button type="button" class="btn btn-link o_dcasa_pago_quitar"
+                        t-on-click="() => this.abrir(fila, 'quitar')">Quitar de la lista</button>
                 <button type="button" class="btn btn-outline-primary o_dcasa_pago_no"
                         t-on-click="() => this.abrir(fila, 'no')">No entró</button>
                 <button type="button" class="btn btn-primary o_dcasa_pago_si"
                         t-on-click="() => this.abrir(fila, 'si')">Sí entró</button>
+            </div>
+            <div t-elif="state.que === 'quitar'" class="o_dcasa_pago_respuesta">
+                <p>Úselo si este pago ya se resolvió por otro lado. Solo sale de la lista: no se factura, no se cobra, no se
+                    le escribe a la clienta y la foto no se borra. Queda anotado quién lo quitó y cuándo. Si llega otro
+                    comprobante, vuelve a salir.</p>
+                <div class="o_dcasa_pago_acciones">
+                    <button type="button" class="btn btn-outline-primary" t-att-disabled="state.ocupado"
+                            t-on-click="volver">Volver</button>
+                    <button type="button" class="btn btn-primary o_dcasa_pago_quitar_ya" t-att-disabled="state.ocupado"
+                            t-on-click="() => this.quitar(fila)">Quitar de la lista</button>
+                </div>
             </div>
             <div t-elif="state.que === 'si'" class="o_dcasa_pago_respuesta">
                 <p>Se factura y se registra el pago completo de <strong t-out="props.dinero(fila.monto)"/>, y a la

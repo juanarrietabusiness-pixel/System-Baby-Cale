@@ -1318,8 +1318,8 @@ export class Almacen {
         return this.orm.call(MODELO, "cotizaciones_abiertas", [this.seleccionadaId]);
     }
 
-    async crearCotizacion(lineas) {
-        return this.orm.call(MODELO, "crear_cotizacion", [this.seleccionadaId, lineas]);
+    async crearCotizacion(lineas, aparte = false) {
+        return this.orm.call(MODELO, "crear_cotizacion", [this.seleccionadaId, lineas, aparte]);
     }
 
     async enviarCotizacion(ordenId, texto) {

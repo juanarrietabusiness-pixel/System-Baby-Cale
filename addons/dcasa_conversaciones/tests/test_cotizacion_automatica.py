@@ -25,8 +25,10 @@ class CotizarCase(HerramientasCase):
         self.pdf = self.parche_pdf.start()
         self.addCleanup(self.parche_pdf.stop)
 
-    def cotizar(self, *lineas, conv=None, con_pdf=None):
+    def cotizar(self, *lineas, conv=None, con_pdf=None, aparte=False):
         argumentos = {'lineas': list(lineas)}
+        if aparte:
+            argumentos['compra_aparte'] = True
         if con_pdf is not None:
             argumentos['con_pdf'] = con_pdf
         return self.salida('cotizar', argumentos, conv=conv)
@@ -156,7 +158,7 @@ class TestCotizarAutomatica(CotizarCase):
 
     def test_la_abierta_de_la_conversacion_sigue_siendo_la_del_pedido_y_una_confirmada_no_se_toca(self):
         """Una cotización por pedido: la abierta de la conversación se reutiliza aunque sea de hace días; la
-        confirmada ya es una compra y lo nuevo va en otra."""
+        confirmada ya es una compra: un cambio es de una persona, y otra compra va en otra."""
         self.cotizar({'codigo': 'ZZ-SOFA'})
         (vieja,) = self.ordenes()
         self.env.cr.execute("UPDATE sale_order SET create_date = create_date - interval '3 hours' WHERE id = %s",
@@ -165,7 +167,9 @@ class TestCotizarAutomatica(CotizarCase):
         self.assertTrue(self.cotizar({'codigo': 'ZZ-SOFA'})['reutilizada'])
         self.assertEqual(len(self.ordenes()), 1)
         vieja.action_confirm()
-        self.assertFalse(self.cotizar({'codigo': 'ZZ-SOFA'})['reutilizada'])
+        self.assertEqual(self.cotizar({'codigo': 'ZZ-SOFA'})['motivo'], 'ya_pago', 'no arma otra en silencio')
+        self.assertEqual(len(self.ordenes()), 1)
+        self.assertTrue(self.cotizar({'codigo': 'ZZ-SOFA'}, aparte=True)['creada'])
         self.assertEqual(len(self.ordenes()), 2)
         self.assertEqual(vieja.order_line.product_uom_qty, 1, 'la confirmada no se tocó')
 
@@ -179,9 +183,9 @@ class TestCotizarAutomatica(CotizarCase):
     def test_tope_de_cotizaciones_nuevas_por_cliente_y_por_dia(self):
         # Cada una confirmada (ya es una compra): la siguiente es nueva.
         for cantidad in range(1, TOPE_NUEVAS_POR_DIA + 1):
-            self.assertTrue(self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': cantidad})['creada'])
+            self.assertTrue(self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': cantidad}, aparte=True)['creada'])
             self.ordenes()[-1].action_confirm()
-        pasada = self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': TOPE_NUEVAS_POR_DIA + 1})
+        pasada = self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': TOPE_NUEVAS_POR_DIA + 1}, aparte=True)
         self.assertEqual((pasada['creada'], pasada['motivo']), (False, 'tope_diario'))
         self.assertIn('pasar_a_vendedora', pasada['mensaje'])
         self.assertEqual(len(self.ordenes()), TOPE_NUEVAS_POR_DIA)

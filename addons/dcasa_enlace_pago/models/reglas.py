@@ -12,12 +12,14 @@ from odoo.addons.dcasa_envios.motor.texto import dinero
 from odoo.exceptions import UserError
 from odoo.fields import Date
 
-from .sale_order import ESTADOS_CON_ENLACE, dia_y_hora
+from .sale_order import COTIZACION, ESTADOS_CON_ENLACE, dia_y_hora, en_panama
 
 # Lo que abre directo la ventana de pagar en la página del pedido (``sale_sidebar.js``).
 ABRIR_EL_PAGO = '&allow_payment=yes'
 # Los proveedores de Odoo que no cobran solos.
 MANUALES = ('custom', 'none')
+# Cómo se le dice a la clienta cada pasarela. La de tarjeta no cobra a quien no tiene correo en su ficha.
+PASARELA_YAPPY, PASARELA_TARJETA = 'yappy', 'tilopay'
 
 
 class DcasaEnlacePago(models.AbstractModel):
@@ -60,12 +62,17 @@ class DcasaEnlacePago(models.AbstractModel):
     def _formas_de_pago(self, orden):
         """Las pasarelas que la clienta (sin sesión) va a poder usar para pagar esta venta. Las formas manuales (la
         transferencia, el «Yappy» que pide el número) no cuentan: ahí nadie cobra en línea."""
+        return self._pasarelas(orden).mapped('name')
+
+    @api.private
+    @api.model
+    def _pasarelas(self, orden):
         orden = orden.sudo()
         proveedores = self.env['payment.provider'].with_user(self.env.ref('base.public_user')).sudo()
         proveedores = proveedores._get_compatible_providers(
             orden.company_id.id, orden.partner_id.id, orden.amount_total, currency_id=orden.currency_id.id,
             sale_order_id=orden.id)
-        return proveedores.filtered(lambda p: p.code not in MANUALES).mapped('name')
+        return proveedores.filtered(lambda p: p.code not in MANUALES)
 
     @api.private
     @api.model
@@ -152,3 +159,49 @@ class DcasaEnlacePago(models.AbstractModel):
             '%(envio)s. El enlace vale hasta %(vence)s.', pedido=orden.name, enlace=enlace,
             total=dinero(orden.amount_total), envio=self.env._(' (con el envío)') if con_envio else '',
             vence=dia_y_hora(orden.dcasa_enlace_vence))
+
+    # ------------------------------------------------------------------
+    # El asistente (decisión del dueño, 2026-12-24): el enlace propio en vez del fijo de Yappy
+    # ------------------------------------------------------------------
+
+    @api.private
+    @api.model
+    def _asistente_en_linea(self, orden):
+        """¿A esta cotización el asistente le da su enlace propio? (el interruptor de Ajustes y una pasarela que la
+        pueda cobrar)"""
+        return bool(self.env['dcasa.juan.ajustes'].obtener().enlace_linea_asistente and self._pasarelas(orden))
+
+    @api.private
+    @api.model
+    def _agotados_que_frenan(self, orden):
+        """Lo que se agotó de esta cotización, si por eso no se cobra en línea (Ajustes de Juan)."""
+        if not self.env['dcasa.juan.ajustes'].obtener().enlace_linea_frenar_agotados:
+            return []
+        return orden._dcasa_enlace_agotados()
+
+    @api.private
+    @api.model
+    def _enlace_del_asistente(self, orden):
+        """El enlace propio con sus horas completas (el mismo enlace de siempre: solo arranca otra vez el reloj). La
+        cotización queda válida al menos hasta que venza: Odoo no cobra una vencida."""
+        orden = orden.sudo()
+        hasta = en_panama(self.env['dcasa.juan.ajustes'].obtener()._enlace_linea_vence()).date()
+        if orden.state in COTIZACION and orden.validity_date and orden.validity_date < hasta:
+            orden.validity_date = hasta
+        return self._url(orden)
+
+    @api.private
+    @api.model
+    def _como_paga(self, orden):
+        """«con Yappy o tarjeta», según lo que esta clienta de verdad puede usar en la página."""
+        codigos = set(self._pasarelas(orden).mapped('code'))
+        formas = [self.env._('Yappy')] if PASARELA_YAPPY in codigos else []
+        if PASARELA_TARJETA in codigos and not self._falta_correo_para_tarjeta(orden):
+            formas.append(self.env._('tarjeta'))
+        return self.env._(' con %s', self.env._(' o ').join(formas)) if formas else ''
+
+    @api.private
+    @api.model
+    def _falta_correo_para_tarjeta(self, orden):
+        orden = orden.sudo()
+        return not ((orden.partner_invoice_id or orden.partner_id).email or '').strip()

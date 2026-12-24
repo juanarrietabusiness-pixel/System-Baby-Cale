@@ -230,21 +230,21 @@ describe("el prompt: Yappy primero; la transferencia solo si no puede o no quier
 
   it("está en el contrato y en las fuentes de verdad", () => {
     expect(HERRAMIENTAS_DEL_CONTRATO).toContain("datos_de_transferencia");
-    expect(p).toContain("8. enlace_de_pago: el enlace de pago de Yappy de la tienda y el total exacto a pagar");
+    expect(p).toContain("8. enlace_de_pago: el enlace para pagar SU cotización y el total exacto a pagar");
     expect(p).toContain(
       "9. datos_de_transferencia: los datos de la cuenta de la tienda para transferir (banco, tipo, número y titular) y el mismo total exacto, solo si no puede o no quiere pagar con Yappy o pide transferencia. Ningún otro número de cuenta sirve.",
     );
   });
 
   it("las formas de pago: Yappy por defecto; transferencia o tarjeta solo si no puede o no quiere Yappy; nunca otra cuenta", () => {
-    expect(p).toContain("Formas de pago: por defecto, solo Yappy con el enlace de enlace_de_pago; no le enumeres otras.");
-    expect(p).toContain("Solo si no puede o no quiere pagar con Yappy, o pide otra forma: para transferir, llama a datos_de_transferencia");
+    expect(p).toContain("Formas de pago: por defecto, solo el enlace de enlace_de_pago; no le enumeres otras.");
+    expect(p).toContain("Solo si no puede o no quiere pagar por ahí, o pide otra forma: para transferir, llama a datos_de_transferencia");
     expect(p).toContain("dale su frase con el total y los datos de la cuenta tal cual, sin cambiar ni un dígito");
     expect(p).toContain("Un número de cuenta sale solo de datos_de_transferencia: nunca escribas otro.");
     expect(p).toContain("Con transferencia también, el pago lo valida el equipo con la captura del comprobante.");
     expect(p).not.toContain("Nunca des números de cuenta");
-    // El cierre sigue siendo Yappy: el resumen trae su enlace y, con «sí» o «dale», enlace_de_pago en el mismo mensaje (3.3).
-    expect(p).toMatch(/si después del resumen dice «sí», «dale», «listo» o «¿cómo pago\?», llama a enlace_de_pago y dale en ese mismo mensaje el total y el enlace/);
+    // El resumen se confirma primero (2026-12-24) y, con «sí» o «dale», enlace_de_pago en el mismo mensaje (3.3).
+    expect(p).toMatch(/si después del resumen dice «sí», «dale», «listo» o «¿cómo pago\?», llama a enlace_de_pago y dale en ese mismo mensaje su frase con el total y el enlace/);
   });
 
   it("el ejemplo de tono y el último recordatorio", () => {

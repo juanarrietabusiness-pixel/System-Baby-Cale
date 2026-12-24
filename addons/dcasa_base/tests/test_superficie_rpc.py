@@ -1163,6 +1163,9 @@ LISTA_BLANCA = {
         'antes de resolverse.',
     ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_no_entro'):
         'Igual que inicio_pagos; pasa por «No llegó», que se bloquea antes de resolverse.',
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_quitar'):
+        'Igual que inicio_pagos; se bloquea antes de resolverse y solo la saca de la lista: no factura, no cobra ni '
+        'escribe.',
     ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_abrir'):
         'Igual que inicio_pagos; solo devuelve la acción que abre la conversación.',
     ('dcasa_contactos', 'res.partner', 'action_dcasa_es_la_misma_persona'):

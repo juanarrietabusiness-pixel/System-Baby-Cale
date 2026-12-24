@@ -70,7 +70,7 @@ class BrianHerramientasCierre(models.AbstractModel):
             return {'estado': 'muy_lejos', 'instruccion': f'Solo anoto fechas de pago de los próximos '
                                                           f'{MAX_DIAS_FECHA_DE_PAGO} días: no anoté nada. Pregúntale '
                                                           'si le queda bien una fecha más cercana.'}
-        abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1)
+        abiertas = self._j_abiertas_por_cobrar(conv, limite=MAX_COTIZACIONES + 1)
         if not abiertas:
             return self._j_anotar_otro_dia(conv, dia)
         orden, no = self._j_pago_cotizacion_elegida(abiertas, cotizacion, herramienta='anotar_fecha_de_pago',
@@ -100,7 +100,7 @@ class BrianHerramientasCierre(models.AbstractModel):
                            dia=cuando, n=orden.name, total=total)
         conv._aviso(texto)
         orden.message_post(body=escape(texto), subtype_xmlid='mail.mt_note')
-        con_enlace = bool(self.env['dcasa.juan.ajustes'].obtener()._enlace_pago_yappy())
+        con_enlace = self._j_hay_como_cobrar()
         return {
             'estado': 'anotada', 'cotizacion': orden.name, 'fecha': dia.isoformat(), 'fecha_texto': cuando,
             'total_texto': total,

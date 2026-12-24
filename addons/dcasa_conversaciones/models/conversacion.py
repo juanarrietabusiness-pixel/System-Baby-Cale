@@ -935,6 +935,11 @@ class DcasaConversacion(models.Model):
                 self.env['account.move']._dcasa_cron_comprobantes_por_whatsapp()
         except Exception:   # noqa: BLE001 — los comprobantes nunca frenan el mantenimiento
             _logger.exception('Juan: falló el envío de comprobantes por WhatsApp; el mantenimiento sigue.')
+        try:
+            with self.env.cr.savepoint():
+                self.env['dcasa.pago.validacion']._cron_sacar_resueltos()
+        except Exception:   # noqa: BLE001 — la lista del Inicio nunca frena el mantenimiento
+            _logger.exception('Juan: falló sacar los comprobantes ya resueltos; el mantenimiento sigue.')
         self.env['dcasa.mensaje']._cron_enviar_programados()
         self.env['dcasa.mensaje']._cron_reintentar_envios()
         vencidas = self.sudo().search([('estado', '=', 'humano'), ('pausada_hasta', '!=', False),

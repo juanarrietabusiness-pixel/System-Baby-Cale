@@ -49,10 +49,10 @@ class CierreCase(EnviosJuanCase):
         self.callada()
 
     def pedido_completo(self):
-        """La compra con el envío sumado: el resumen ya le dio el total y el enlace."""
+        """La compra con el envío sumado: confirmó el resumen y ya tiene el total y el enlace."""
         self.cotizar({'codigo': 'ZZ-SOFA'})
-        datos = self.sumar(self.costa)
-        self.assertEqual(datos['pago']['enlace'], ENLACE)
+        self.sumar(self.costa)
+        self.assertEqual(self.pedir_pago()['enlace'], ENLACE)
         (orden,) = self.ordenes()
         return orden
 
@@ -116,7 +116,7 @@ class TestResumenYUnaCotizacionPorPedido(CierreCase):
         self.assertNotIn('adjunto', datos['nota'])
         self.assertTrue(self.avisos('le manda el resumen'))
 
-    def test_con_el_envio_el_resumen_trae_el_envio_el_total_y_el_enlace(self):
+    def test_con_el_envio_el_resumen_trae_el_envio_y_el_total_y_al_confirmar_el_enlace(self):
         orden = self.pedido_completo()
         datos = self.salida('agregar_envio', {'lugar_id': self.costa.id})   # lo mismo otra vez: ya estaba
         resumen = datos['resumen_para_el_cliente']
@@ -125,23 +125,25 @@ class TestResumenYUnaCotizacionPorPedido(CierreCase):
             self.assertIn(f'{linea["descripcion"]}: {linea["monto_texto"]}', resumen)
         total = datos['cotizacion']['total_texto']
         self.assertIn(f'Total: {total}', resumen)
-        pago = datos['pago']
-        self.assertEqual((pago['estado'], pago['enlace'], pago['total_texto']), ('listo', ENLACE, total))
+        self.assertNotIn('pago', datos, 'el enlace sale después de que confirma')
+        pago = self.salida('enlace_de_pago', {})
+        self.assertEqual((pago['estado'], pago['enlace'], pago['total']),
+                         ('listo', ENLACE, round(orden.amount_total, 2)))
         self.assertIn(ENLACE, pago['frase_para_el_cliente'])
-        self.assertIn(total, pago['frase_para_el_cliente'])
+        self.assertIn(pago['total_texto'], pago['frase_para_el_cliente'])
         self.assertIn('captura del comprobante', pago['frase_para_el_cliente'])
         self.assertNotIn('documento', datos)
-        self.assertIn('«pago»', datos['instruccion'])
+        self.assertIn('Ya confirmó este mismo pedido', datos['instruccion'])
         conv = self.conv
         self.assertEqual((conv.pago_enlace_orden_id, conv.pago_enlace_total, conv.pago_enlace_url),
-                         (orden, total, ENLACE))
+                         (orden, pago['total_texto'], ENLACE))
         self.assertTrue(conv.recordatorio_pago_en, 'el mismo recordatorio de siempre')
         self.assertTrue(orden.dcasa_pago_pedido_el)
         self.assertTrue(self.avisos('💳'))
-        # Volver a cotizar lo mismo: la misma cotización, otra vez con el enlace.
+        # Volver a cotizar lo mismo: la misma cotización, y no hay que confirmar otra vez.
         otra = self.cotizar({'codigo': 'ZZ-SOFA'})
         self.assertTrue(otra['reutilizada'])
-        self.assertEqual(otra['pago']['enlace'], ENLACE)
+        self.assertEqual(self.salida('enlace_de_pago', {})['enlace'], ENLACE)
 
     def test_el_pdf_solo_si_lo_pide(self):
         datos = self.cotizar({'codigo': 'ZZ-SOFA'}, con_pdf=True)
@@ -165,8 +167,8 @@ class TestResumenYUnaCotizacionPorPedido(CierreCase):
         self.assertFalse(orden.order_line.filtered('dcasa_promocion_envio_id'))
         self.assertIn('MISMA', datos['instruccion'])
         self.assertIn('actualizó', self.notas(orden))
-        self.assertEqual(datos['pago']['total_texto'], datos['cotizacion']['total_texto'],
-                         'el enlace con el total nuevo')
+        self.assertEqual(self.salida('enlace_de_pago', {})['estado'], 'falta_confirmar', 'cambió: que lo confirme')
+        self.assertEqual(self.pedir_pago()['total'], datos['cotizacion']['total'], 'con el total nuevo')
         # De vuelta al sofá y la mesa: la compra vuelve a pasar del mínimo y la promoción vuelve.
         datos = self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': 2}, {'codigo': 'ZZ-MESA'})
         self.assertTrue(datos['actualizada'])
@@ -187,11 +189,24 @@ class TestResumenYUnaCotizacionPorPedido(CierreCase):
         self.assertEqual(len(self.ordenes()), 1)
         self.assertEqual(orden.order_line.product_id, self.sofa.product_variant_id)
 
-    def test_la_que_ya_esta_en_pago_no_se_toca_y_lo_nuevo_va_en_otra(self):
+    def test_un_archivo_despues_del_enlace_no_abre_otra_cotizacion(self):
+        """S00065 y S00066 (2026-12-24): una foto, sola, no es un pago."""
+        orden = self.pedido_completo()
+        self.archivo()
+        self.assertTrue(self.cotizar({'codigo': 'ZZ-MESA'})['actualizada'])
+        self.assertEqual(self.ordenes(), orden)
+
+    def test_la_que_ya_esta_en_pago_no_se_toca_y_otra_compra_va_en_otra(self):
         orden = self.pedido_completo()
         lineas = orden.order_line.mapped(lambda linea: (linea.product_id.id, linea.product_uom_qty))
-        self.archivo()      # después del enlace: puede ser el comprobante
-        datos = self.cotizar({'codigo': 'ZZ-MESA'})
+        self.env['dcasa.pago.validacion'].sudo().create({
+            'conversacion_id': self.conv.id, 'partner_id': orden.partner_id.id, 'orden_id': orden.id})
+        frenada = self.cotizar({'codigo': 'ZZ-MESA'})
+        self.assertEqual((frenada['creada'], frenada['motivo'], frenada['estado']),
+                         (False, 'ya_pago', 'comprobante_por_validar'))
+        self.assertIn('compra_aparte=true', frenada['instruccion'])
+        self.assertEqual(self.ordenes(), orden, 'ni la cambia ni arma otra en silencio')
+        datos = self.cotizar({'codigo': 'ZZ-MESA'}, aparte=True)
         self.assertTrue(datos['creada'])
         self.assertFalse(datos['actualizada'])
         self.assertNotEqual(datos['cotizacion']['numero'], orden.name)

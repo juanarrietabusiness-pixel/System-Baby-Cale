@@ -247,10 +247,12 @@ class DcasaConversacionCatalogo(models.Model):
         return {'cotizaciones': [self._orden_como_dict(o) for o in ordenes[:5]], 'cliente': True}
 
     @api.model
-    def crear_cotizacion(self, conversacion_id, lineas):
+    def crear_cotizacion(self, conversacion_id, lineas, aparte=False):
         """Crea una cotización BORRADOR para el cliente con productos del catálogo. Nunca la confirma.
 
-        ``lineas``: ``[{variante_id, cantidad}]`` (productos publicados).
+        ``lineas``: ``[{variante_id, cantidad}]`` (productos publicados). Una cotización por pedido (el dueño,
+        2026-12-24): si la clienta ya tiene una abierta y vigente, no crea nada y devuelve ``{'abierta': {...}}`` para
+        corregir esa; con ``aparte`` (la persona dijo que es otra compra), la crea.
         """
         conv = self._para_panel(conversacion_id, escritura=True)
         if not conv.partner_id:
@@ -273,6 +275,9 @@ class DcasaConversacionCatalogo(models.Model):
                     'el asistente con la talla que pidió la clienta).',
                     variante.display_name))
             valores.append((0, 0, {'product_id': variante.id, 'product_uom_qty': cantidad}))
+        abierta = self.env['sale.order']._dcasa_abiertas_de(conv.partner_id)[:1]
+        if abierta and aparte is not True:
+            return {'abierta': {'id': abierta.id, 'nombre': abierta.name, 'total': round(abierta.amount_total, 2)}}
         orden = self.env['sale.order'].create({
             'partner_id': conv.partner_id.id, 'user_id': self.env.uid,
             'origin': self.env._('Conversación %s', conv.name or conv.id_externo), 'order_line': valores})

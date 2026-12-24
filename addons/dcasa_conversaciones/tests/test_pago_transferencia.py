@@ -69,7 +69,7 @@ class TestDatosDeTransferencia(EnviosJuanCase):
         self.ajustes.datos_transferencia = DATOS
 
     def transferir(self, conv=None, **argumentos):
-        return self.salida('datos_de_transferencia', argumentos, conv=conv)
+        return self.pedir_pago('datos_de_transferencia', conv=conv, **argumentos)
 
     def test_sin_datos_configurados_ningun_dato_de_cuenta_y_a_una_vendedora(self):
         self.ajustes.datos_transferencia = False
@@ -152,7 +152,7 @@ class TestDatosDeTransferencia(EnviosJuanCase):
         (orden,) = self.ordenes()
         orden.sudo().action_confirm()
         datos = self.transferir()
-        self.assertEqual(datos['estado'], 'ya_confirmada')
+        self.assertEqual(datos['estado'], 'ya_pago')
         self.assertIn('pasar_a_vendedora', datos['instruccion'])
         self.assertNotIn('datos', datos)
 
@@ -162,7 +162,7 @@ class TestDatosDeTransferencia(EnviosJuanCase):
         self.startPatcher(patch.object(H, 'dentro_de_horario', return_value=True))
         self.cotizar({'codigo': 'ZZ-SOFA'})
         self.sumar(self.costa)
-        self.assertEqual(self.salida('enlace_de_pago', {})['estado'], 'listo')
+        self.assertEqual(self.pedir_pago()['estado'], 'listo')
         self.assertTrue(self.conv.recordatorio_pago_en, 'con el enlace queda programado')
         self.assertEqual(self.transferir()['estado'], 'listo')
         self.assertFalse(self.conv.recordatorio_pago_en)
@@ -176,7 +176,7 @@ class TestDatosDeTransferencia(EnviosJuanCase):
     def test_el_enlace_de_pago_dice_que_la_transferencia_es_solo_si_no_puede_con_yappy(self):
         self.cotizar({'codigo': 'ZZ-SOFA'})
         self.sumar(self.costa)
-        instruccion = self.salida('enlace_de_pago', {})['instruccion']
+        instruccion = self.pedir_pago()['instruccion']
         self.assertIn('solo si no puede o no quiere pagar con Yappy, o pide transferencia, llama a '
                       'datos_de_transferencia', instruccion)
         self.assertNotIn('No ofrezcas otras formas de pago.', instruccion)

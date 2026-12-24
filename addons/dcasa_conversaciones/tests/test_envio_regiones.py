@@ -146,8 +146,9 @@ class TestEnvioPorRegion(CierreEnvioCase):
         envio = self.envio_de(orden)
         self.assertEqual((envio.price_unit, envio.dcasa_envio_agencia), (3.0, AGENCIA))
         self.assertEqual(envio.name, f'Envío al {AGENCIA} (para Chitré)')
-        self.assertEqual(cotizada['pago']['enlace'], ENLACE, 'con el envío, el enlace de pago')
-        self.assertEqual(cotizada['pago']['total_texto'], cotizada['cotizacion']['total_texto'])
+        pago = self.pedir_pago()
+        self.assertEqual(pago['enlace'], ENLACE, 'con el envío y confirmado, el enlace de pago')
+        self.assertEqual(pago['total'], cotizada['cotizacion']['total'])
         self.assertIn(AGENCIA, json.dumps(cotizada['respaldo_envio'], ensure_ascii=False))
 
     def test_el_interior_con_cotizacion_lo_pone_envio_por_agencia(self):
@@ -163,7 +164,7 @@ class TestEnvioPorRegion(CierreEnvioCase):
         self.assertEqual((puesto['estado'], puesto['sumado']), ('sumado', True))
         self.assertSinAgencia(puesto['frase_para_el_cliente'])
         self.assertEqual(self.envio_de(orden).name, f'Envío al {AGENCIA} (para Chitré)')
-        pago = self.salida('enlace_de_pago', {})
+        pago = self.pedir_pago()
         self.assertEqual((pago['estado'], pago['enlace']), ('listo', ENLACE))
         self.assertEqual(self.una(lugar='Chitré')['cotizacion']['envio_ya_sumado'], True)
 
@@ -235,17 +236,17 @@ class TestEnvioPorRegion(CierreEnvioCase):
         sumado = self.agregar(self.villa)
         self.assertTrue(sumado['sumado'], sumado)
         self.assertEqual(self.envio_de(orden).dcasa_envio_lugar_id, self.villa)
-        self.assertEqual(self.salida('enlace_de_pago', {})['enlace'], ENLACE)
+        self.assertEqual(self.pedir_pago()['enlace'], ENLACE)
 
     def test_panama_oeste_escoge_la_agencia(self):
         self.envio_a(self.villa)
         datos = self.una(lugar=f'mejor por {AGENCIA}')
         self.assertEqual((datos['estado'], datos['motivo']), ('agencia', 'eligio'))
         self.assertEqual(datos['agencia']['destino'], 'Villa Prueba')
-        cotizada = self.cotizar({'codigo': 'ZZ-SOFA'})          # sin cotización antes: se suma sola
+        self.cotizar({'codigo': 'ZZ-SOFA'})          # sin cotización antes: se suma sola
         (orden,) = self.ordenes()
         self.assertEqual(self.envio_de(orden).name, f'Envío al {AGENCIA} (para Villa Prueba)')
-        self.assertEqual(cotizada['pago']['enlace'], ENLACE)
+        self.assertEqual(self.pedir_pago()['enlace'], ENLACE)
         # Cambia de idea: el motorizado reemplaza a la agencia.
         self.assertEqual(self.una(lugar='por motorizado')['estado'], 'precio')
         self.assertTrue(self.agregar(self.villa)['sumado'])
