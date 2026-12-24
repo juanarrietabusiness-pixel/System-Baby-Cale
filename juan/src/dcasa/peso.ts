@@ -11,7 +11,7 @@
 //
 // Aquí no se inventa ningún rango: sale solo de la presentación que devolvió Odoo. Sin rango en la ficha, esa talla no se calcula.
 
-import type { CatalogoDelTurno, ProductoDelCatalogo, TallaDelCatalogo } from "./tallas";
+import { cajaDeLaPresentacion, tallaDeLaOpcion, type CatalogoDelTurno, type ProductoDelCatalogo, type TallaDelCatalogo } from "./tallas";
 import { sinAcentos } from "./texto";
 
 export const KG_POR_LB = 0.45359237;
@@ -259,6 +259,39 @@ export function notaDeLaEdad(edad: string): string {
   return (
     `La clienta dijo la edad del bebé («${edad.replace(/[«»<>]/g, "")}»), no el peso. La talla se escoge SOLO por el peso: no recomiendes ` +
     "ninguna talla por la edad; pregúntale con calidez cuánto pesa su bebé y, con ese peso, le dices la talla."
+  );
+}
+
+/** «RN (4–11 lb / 2–5 kg): caja de 160, a $50.00»: una talla en un renglón, solo con lo que trae el catálogo; sin precio, null. */
+export function renglonDeLaTalla(talla: TallaDelCatalogo): string | null {
+  const precio = talla.precioTexto?.trim() || (talla.precio !== null ? `$${talla.precio.toFixed(2)}` : "");
+  if (!precio) return null;
+  const rango = rangoDePeso(talla.presentacion);
+  const caja = cajaDeLaPresentacion(talla.presentacion);
+  return `${tallaDeLaOpcion(talla.opcion)}${rango ? ` (${rangoLegible(rango)})` : ""}: ${caja ? `${caja}, ` : ""}a ${precio}`;
+}
+
+const MAX_PRODUCTOS_EN_LA_NOTA = 12;
+
+/**
+ * La nota del turno con los precios de HOY por producto y talla (conversación 603, 2026-12-24): el turno ya pedía tallas_de_hoy, pero al
+ * modelo solo le pasaba las agotadas, y si no consultaba el catálogo escribía precios de memoria. Las agotadas no van.
+ */
+export function notaDePreciosDeHoy(catalogo: CatalogoDelTurno): string {
+  const fichas = catalogo.productos.flatMap((p) => {
+    const nombre = p.nombre.replace(/[<>«»]/g, "");
+    if (p.tallas.length > 0) {
+      const tallas = p.tallas.filter((t) => t.disponibilidad !== "agotado").map(renglonDeLaTalla).filter((r): r is string => !!r);
+      return tallas.length ? [`${nombre}\n${tallas.map((r) => `• ${r}`).join("\n")}`] : [];
+    }
+    if (p.agotado || p.precios.length !== 1) return [];
+    const promo = p.comboSugerido ? ` (${p.comboSugerido.nombre.replace(/[<>«»]/g, "")}: a ${p.comboSugerido.precioTexto})` : "";
+    return [`${nombre}: ${p.presentacion ? `${p.presentacion.replace(/[<>«»]/g, "").slice(0, 120)}, ` : ""}a $${p.precios[0].toFixed(2)}${promo}`];
+  });
+  if (fichas.length === 0) return "";
+  return (
+    "Precios de hoy, de Odoo. Cada precio es solo de ese producto y esa talla: no uses el de otro producto ni uno de memoria. Si das una " +
+    `lista de tallas, copia los renglones de ese producto tal cual.\n${fichas.slice(0, MAX_PRODUCTOS_EN_LA_NOTA).join("\n")}`
   );
 }
 

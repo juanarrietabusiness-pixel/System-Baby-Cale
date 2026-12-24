@@ -126,8 +126,16 @@ export function productoNombrado(texto: string, catalogo: CatalogoDelTurno, marc
   return { unico: distintos[0], ambiguo: false };
 }
 
-/** Todos los productos que nombra el texto (los de `productoNombrado`, sin decidir si es uno solo). */
-export function productosNombrados(texto: string, catalogo: CatalogoDelTurno, marca?: string): ProductoDelCatalogo[] {
+interface Hallado {
+  p: ProductoDelCatalogo;
+  dichas: string[];
+}
+
+/**
+ * Los productos que nombra el texto. Con todas las palabras de un producto dichas, no cuenta el que comparte esas mismas palabras pero
+ * lleva otras que no se dijeron: «Nateen de cierre» son los pañales, no el «Combo Nateen Cierre + Wipes» (conversación 603, 2026-12-24).
+ */
+function hallar(texto: string, catalogo: CatalogoDelTurno, marca?: string): Hallado[] {
   let sinMarca = ` ${normalizar(texto)} `;
   const m = marca ? normalizar(marca) : "";
   if (m) sinMarca = sinMarca.split(` ${m} `).join(" ");
@@ -136,6 +144,18 @@ export function productosNombrados(texto: string, catalogo: CatalogoDelTurno, ma
     const dichas = nombra(texto, p, sinMarca);
     return dichas ? [{ p, dichas }] : [];
   });
+  const entero = (h: Hallado) => h.dichas.length >= distintivas(h.p).length;
+  return hallados.filter((h) => entero(h) || !hallados.some((o) => o !== h && entero(o) && h.dichas.every((x) => o.dichas.includes(x))));
+}
+
+/** Todos los productos que el texto menciona, también los que van dentro de otro («Pants + Water Wipes»: los dos y su combo). */
+export function productosMencionados(texto: string, catalogo: CatalogoDelTurno, marca?: string): ProductoDelCatalogo[] {
+  return hallar(texto, catalogo, marca).map((h) => h.p);
+}
+
+/** Todos los productos que nombra el texto (los de `productoNombrado`, sin decidir si es uno solo). */
+export function productosNombrados(texto: string, catalogo: CatalogoDelTurno, marca?: string): ProductoDelCatalogo[] {
+  const hallados = hallar(texto, catalogo, marca);
   const contenido = (a: string[], b: string[]) => a.length < b.length && a.every((x) => b.includes(x));
   const quedan = hallados.filter((h) => !hallados.some((o) => o !== h && contenido(h.dichas, o.dichas)));
   // El mismo producto dos veces (por su código y por su nombre) es uno.
@@ -264,10 +284,12 @@ export const hablaDeOtroProducto = (oracion: string): boolean => OTRO_PRODUCTO.t
  * está a…»); si el mensaje no nombró ninguno y en el turno hay UN solo producto con tallas, de ese («La talla S está a…», contestando
  * «¿y la S?»). Dos productos en una oración, o «otra marca», «otro modelo»…, cortan esa herencia. Lo heredado solo revisa precio y caja;
  * el «hay» de una talla agotada, solo si se nombra el producto o en un renglón de la lista que cuelga de él (`heredado: false`).
+ * `pedido`: lo que pidió la clienta; si la respuesta no nombra producto, habla de ese (conversación 603, 2026-12-24).
  */
-export function tramosPorOracion(texto: string, catalogo: CatalogoDelTurno, marca?: string): Tramo[][] {
+export function tramosPorOracion(texto: string, catalogo: CatalogoDelTurno, marca?: string, pedido?: string): Tramo[][] {
   const conTallas = catalogo.productos.filter((p) => p.tallas.length > 0);
-  let anterior: ProductoDelCatalogo | null = conTallas.length === 1 ? conTallas[0] : null;
+  const delPedido = pedido ? productoNombrado(pedido, catalogo, marca).unico : null;
+  let anterior: ProductoDelCatalogo | null = conTallas.length === 1 ? conTallas[0] : delPedido?.tallas.length ? delPedido : null;
   let encabezado: ProductoDelCatalogo | null = null;
   return oraciones(texto).map((o) => {
     // «1.» suelto (la lista numerada «1. XL: $45» se parte ahí en dos oraciones): ni nombra nada ni corta la lista.
@@ -299,6 +321,25 @@ export function tramosPorOracion(texto: string, catalogo: CatalogoDelTurno, marc
       if (tallas.length > 0) tramos.push({ texto: parte, producto: delTramo, tallas, heredado: heredado && !np.unico });
     }
     return tramos;
+  });
+}
+
+/** De los últimos mensajes de la clienta (el más nuevo primero), el más reciente que nombra un producto del catálogo. */
+export function ultimoPedido(textos: readonly string[], catalogo: CatalogoDelTurno, marca?: string): string | undefined {
+  return textos.find((t) => productosNombrados(t, catalogo, marca).length > 0);
+}
+
+/**
+ * De qué productos habla cada oración de `oraciones(texto)`: los que nombra; si no nombra ninguno, los últimos que se nombraron en el
+ * mensaje; si tampoco, los que pidió la clienta. Vacío: no se sabe (o habla de «otra marca»). Así un precio solo vale si es de ellos.
+ */
+export function productosPorOracion(texto: string, catalogo: CatalogoDelTurno, marca?: string, pedido?: string): ProductoDelCatalogo[][] {
+  let ultimos = pedido ? productosNombrados(pedido, catalogo, marca) : [];
+  return oraciones(texto).map((o) => {
+    const nombrados = productosNombrados(o, catalogo, marca);
+    if (nombrados.length > 0) ultimos = nombrados;
+    else if (hablaDeOtroProducto(o)) ultimos = [];
+    return ultimos;
   });
 }
 

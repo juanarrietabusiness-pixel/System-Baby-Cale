@@ -262,6 +262,10 @@ Casos reales que la motivaron (conversaciones 396, 402, 420, 423, 424, 154, 125 
   todos los que la tienen. «Recién nacido» no cuenta como nombrar la RN (es la edad). Lo mismo en las respuestas sugeridas a
   las vendedoras (`odoo-panel-sugerir.ts`); el chat de la tienda en línea tiene la herramienta. En Odoo, `cotizar` no arma
   una talla agotada de un producto con tallas que no se vende sin existencias (`herramientas_juan_tallas.py`).
+* **Los precios de hoy (conversación 603, 2026-12-24):** de esa misma consulta, el modelo recibe `<precios_de_hoy>` (cada producto
+  con sus tallas, su peso, su caja y su precio; sin las agotadas), también en las respuestas sugeridas. La guardia acepta un
+  precio solo si es de ese producto y esa talla (`productosPorOracion` en `dcasa/tallas.ts`), y una lista de tallas con algún
+  dato malo sale entera del catálogo, un renglón por talla (`listasReparadas` en `dcasa/salvaguardas.ts`).
 * **Si el turno rehecho vuelve a fallar:** respuesta armada desde Odoo (catálogo) en vez de pasar el error a la clienta.
 * **Peso (`juan/src/dcasa/peso.ts`):** la talla va por peso, nunca por edad; libras y kilos se distinguen («16 lb (7.3 kg)») y el
   peso dicho vale 30 días.

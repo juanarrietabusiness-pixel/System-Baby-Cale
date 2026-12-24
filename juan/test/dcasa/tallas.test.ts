@@ -107,8 +107,8 @@ describe("el precio de una talla es el de ESA talla", () => {
     expect(tipos("Pañales Zeta de Prueba talla XL: total $12.30.")).toEqual([]);
   });
 
-  it("una cifra que no es de ninguna talla de ese producto la sigue mirando la regla de siempre, no esta", () => {
-    expect(tipos("Los Pañales Zeta de Prueba talla XL están a $9.10.")).toEqual([]);
+  it("una cifra que no es de ninguna talla de ese producto tampoco vale, aunque sea conocida (conversación 603, 2026-12-24)", () => {
+    expect(tipos("Los Pañales Zeta de Prueba talla XL están a $9.10.")).toEqual(["precio_de_otra_talla"]);
   });
 
   it("varias tallas en una oración: vale el precio de cualquiera; por partes con «;», cada parte con las suyas", () => {

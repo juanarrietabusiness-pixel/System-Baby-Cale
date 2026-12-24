@@ -28,7 +28,7 @@
 // (una cifra inventada, una promesa) se le devuelve al modelo una vez para que lo redacte bien;
 // si insiste, se quita la oración. Nunca sale al cliente.
 
-import { cabeEnElRango, comoPeso, ladoDelRango, pesoLegible, rangoDePeso, rangoLegible, tallasParaElPeso, type Peso, type RangoDePeso } from "./peso";
+import { cabeEnElRango, comoPeso, ladoDelRango, pesoLegible, rangoDePeso, rangoLegible, renglonDeLaTalla, tallasParaElPeso, type Peso, type RangoDePeso } from "./peso";
 import {
   afirmaDisponible,
   cajaDeLaPresentacion,
@@ -41,7 +41,9 @@ import {
   hablaDeOtroProducto,
   nombraTalla,
   productoNombrado,
+  productosMencionados,
   productosNombrados,
+  productosPorOracion,
   tallaDeLaOpcion,
   tallasNombradas,
   tramosPorOracion,
@@ -201,6 +203,8 @@ export interface ContextoRevision {
    * salió como el precio de la caja de $50). Sin él, como antes.
    */
   cifrasDelConocimiento?: ReadonlySet<number>;
+  /** Lo último que pidió la clienta: si la respuesta no nombra el producto, los precios tienen que ser de ese (conversación 603). */
+  pedidoDelCliente?: string;
   /** El peso del bebé y las tallas que pidió la clienta: la talla, solo por el peso (`TallaPorPeso`). Sin él, no se revisa. */
   tallaPorPeso?: TallaPorPeso;
   /** Seguimiento: las marcas que nombró la clienta y la tienda no vende (`marcasQueNoVendemos`): no salen. */
@@ -1357,9 +1361,15 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   const secreto = secretoRepetido(limpio, ctx);
   if (secreto) graves.push({ tipo: "secreto", detalle: "un dato que el cliente dio en confianza" });
 
-  for (const m of extraerMontos(limpio)) {
-    if (!cercano(ctx.cifrasConocidas, m.valor)) {
-      graves.push({ tipo: "precio_inventado", detalle: m.texto });
+  const inventados = extraerMontos(limpio).filter((m) => !cercano(ctx.cifrasConocidas, m.valor));
+  if (inventados.length > 0) {
+    // Con el dato correcto de esa oración: la nota de corrección se lo da al modelo (conversación 603: solo le decía «$25.00 está mal»).
+    const lista = oraciones(limpio);
+    const de = productosDeCadaOracion(limpio, ctx);
+    for (const m of inventados) {
+      const i = lista.findIndex((o) => o.includes(m.texto));
+      const hecho = i >= 0 ? hechoParaLaOracion(lista[i], ctx, de[i]) : undefined;
+      graves.push({ tipo: "precio_inventado", detalle: m.texto, ...(hecho ? { hecho } : {}) });
     }
   }
   for (const c of cifrasDePolitica(limpio)) if (!respaldada(ctx, c.valor)) graves.push({ tipo: "cifra_inventada", detalle: c.texto });
@@ -1389,8 +1399,9 @@ function problemasPorOracion(limpio: string, ctx: ContextoRevision): Problema[][
   const cuentas = cuentasAjenas(limpio, ctx.datosTransferencia);
   // Las tallas también: un renglón «- XL: $50» habla del producto que nombró el renglón de arriba.
   const deTallas = revisarTallasPorOracion(limpio, ctx);
+  const de = productosDeCadaOracion(limpio, ctx);
   return oraciones(limpio).map((o, i) => {
-    const propios = analizarOracion(o, ctx).graves.map((g) => (g.tipo === "precio_inventado" && !g.hecho ? { ...g, hecho: hechoParaLaOracion(o, ctx) } : g));
+    const propios = analizarOracion(o, ctx).graves.map((g) => (g.tipo === "precio_inventado" && !g.hecho ? { ...g, hecho: hechoParaLaOracion(o, ctx, de[i]) } : g));
     return [
       ...propios,
       ...(delEnvio[i] ?? []).map((d): Problema => ({ tipo: "promesa", detalle: d })),
@@ -1416,9 +1427,15 @@ export function quitarGraves(limpio: string, ctx: ContextoRevision): string {
  */
 export function repararConElCatalogo(limpio: string, ctx: ContextoRevision): string {
   const por = problemasPorOracion(limpio, ctx);
+  const listas = listasReparadas(limpio, por, ctx);
   const salida: string[] = [];
   let cambioLaTalla = false;
   oraciones(limpio).forEach((o, i) => {
+    const lista = listas.get(i);
+    if (lista !== undefined) {
+      if (lista) salida.push(`\n${lista}\n`);
+      return;
+    }
     if (por[i].length === 0) {
       // Se quitó la talla que no era de su peso: «¿cuál de estas dos le interesa?» ya no tiene entre qué escoger (conversación 429).
       if (cambioLaTalla && ESCOGER_ENTRE.test(sinAcentos(o)) && clavesNombradas(o).length === 0) return;
@@ -1432,8 +1449,40 @@ export function repararConElCatalogo(limpio: string, ctx: ContextoRevision): str
       salida.push(hecho);
     }
   });
-  return salida.join(" ").trim();
+  return salida.join(" ").replace(/ *\n+ */g, "\n").trim();
 }
+
+/**
+ * Una lista de tallas de un producto (dos renglones o más) con algún dato malo sale entera del catálogo, un renglón por talla, en vez de
+ * pegar una frase por cada renglón (conversación 603, 2026-12-24). Por índice de oración: la lista en su primer renglón y "" en los demás.
+ */
+function listasReparadas(limpio: string, por: readonly Problema[][], ctx: ContextoRevision): Map<number, string> {
+  const salida = new Map<number, string>();
+  if (!ctx.catalogo) return salida;
+  const lista = oraciones(limpio);
+  const renglones = new Map<ProductoDelCatalogo, { i: number; tallas: readonly TallaDelCatalogo[] }[]>();
+  tramosPorOracion(limpio, ctx.catalogo, ctx.marca, ctx.pedidoDelCliente).forEach((tramos, i) => {
+    if (tramos.length !== 1 || extraerMontos(lista[i]).length === 0) return;
+    const { producto, tallas } = tramos[0];
+    renglones.set(producto, [...(renglones.get(producto) ?? []), { i, tallas }]);
+  });
+  for (const [producto, suyos] of renglones) {
+    if (suyos.length < 2 || !suyos.some(({ i }) => por[i].some((p) => DATOS_DE_LA_CAJA.has(p.tipo)))) continue;
+    const nombre = producto.nombre.replace(/[.!?:]+$/, "");
+    const nombradas = producto.tallas.filter((t) => t.disponibilidad !== "agotado" && suyos.some((s) => s.tallas.includes(t)));
+    const buenos = nombradas
+      .map(renglonDeLaTalla)
+      .filter((r): r is string => !!r && analizar(`${nombre}:\n• ${r}`, ctx).graves.length === 0)
+      .map((r) => `• ${r}`);
+    if (buenos.length === 0) continue;
+    // Si cada renglón decía el nombre del producto, la lista lo lleva arriba.
+    const conNombre = suyos.some(({ i }) => productosNombrados(lista[i], ctx.catalogo!, ctx.marca).length > 0);
+    suyos.forEach(({ i }, n) => salida.set(i, n === 0 ? [...(conNombre ? [`${nombre}:`] : []), ...buenos].join("\n") : ""));
+  }
+  return salida;
+}
+
+const DATOS_DE_LA_CAJA: ReadonlySet<TipoProblema> = new Set<TipoProblema>(["precio_inventado", "precio_de_otra_talla", "cantidad_de_otra_talla", "cantidad_inventada"]);
 
 /** Una pregunta para escoger entre las opciones que se le dieron: «¿cuál de estas dos le interesa?», «¿cuál prefiere?». */
 const ESCOGER_ENTRE = /(?<![\p{L}])cual (?:de (?:estas|esas|las|los)|prefiere|le interes\p{L}*|desea|quiere|le gusta)(?![\p{L}])/u;
@@ -1514,8 +1563,9 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     marca_ajena: "una marca que la tienda no vende (habla solo de lo que la tienda tiene)",
   };
   const lista = [...new Set(graves.map((g) => `${por[g.tipo]} («${g.detalle}»)`))].join("; ");
+  const buenos = [...new Set(graves.flatMap((g) => (g.hecho ? [g.hecho] : [])))].join(" ");
   return (
-    `Tu borrador anterior NO se envió porque tenía ${lista}. Reescribe la respuesta sin eso: ` +
+    `Tu borrador anterior NO se envió porque tenía ${lista}. ${buenos ? `Lo correcto, de Odoo: ${buenos} ` : ""}Reescribe la respuesta sin eso: ` +
     "usa solo cifras que devolvieron las herramientas (los precios, tal cual los da precio_texto), nunca digas cuántas unidades hay, " +
     "el costo del envío solo tal cual lo dio cotizar_envio (o agregar_envio) en esta respuesta (lo que la tienda abona o regala, solo como ahorro; " +
     "si la promoción depende de la compra, con su condición en la misma oración), " +
@@ -1578,14 +1628,29 @@ function esUnaComparacion(tramo: string, m: Monto): boolean {
   );
 }
 
-/** El monto acompaña al envío, a las toallitas, al combo o a la promo que nombra la misma oración, no a la caja de la talla. */
-function esDeOtraCosa(tramo: string, m: Monto): boolean {
+/**
+ * El monto acompaña al envío, a las toallitas, al combo o a la promo que nombra la misma oración, no a la caja de la talla. Si lo que se
+ * revisa es el combo mismo (`nombre`), sus palabras no son otra cosa.
+ */
+function esDeOtraCosa(tramo: string, m: Monto, nombre = ""): boolean {
   const antes = sinAcentos(tramo.slice(Math.max(0, m.inicio - 40), m.inicio));
   const despues = sinAcentos(tramo.slice(m.fin, m.fin + 24));
+  const suyas = normalizar(nombre);
+  const desdeElUltimoMonto = antes.slice(antes.lastIndexOf("$") + 1);
   return (
-    /\b(?:toallit\w*|wipes|panitos|promo\w*|combos?|motorizado|ferguson|agencia|envio|delivery)\b[^$]*$/.test(antes) ||
+    [...desdeElUltimoMonto.matchAll(/\b(?:toallit\w*|wipes|panitos|promo\w*|combos?|motorizado|ferguson|agencia|envio|delivery)\b/g)].some((x) => !suyas.includes(x[0])) ||
     /^\s*(?:de|del|por|para|al|el|la)\s+(?:el |la )?(?:envio|delivery|motorizado|ferguson|agencia)\b/.test(despues)
   );
+}
+
+/**
+ * ¿Ese monto se da como el precio de la caja de esas tallas y no lo es? (conversación 603, 2026-12-24: «M: $35» era el precio de la M de
+ * otra marca). No cuenta lo que se compara, lo que es de otra cosa de la misma oración ni la suma de las tallas nombradas.
+ */
+function noEsDeEsasTallas(tramo: string, m: Monto, pares: readonly { p: ProductoDelCatalogo; t: TallaDelCatalogo }[]): boolean {
+  if (!pares.some(({ t }) => t.precio !== null)) return false;
+  if (esUnaComparacion(tramo, m) || pares.some(({ p }) => esDeOtraCosa(tramo, m, p.nombre))) return false;
+  return !(pares.length > 1 && casi(pares.reduce((s, { t }) => s + (t.precio ?? 0), 0), m.valor));
 }
 
 /**
@@ -1608,7 +1673,7 @@ export function hechoDeLaTalla(producto: ProductoDelCatalogo, talla: TallaDelCat
   const precio = talla.precioTexto?.trim() || (talla.precio !== null ? dinero(talla.precio) : "");
   if (!caja && !precio) return null;
   const nombre = producto.nombre.replace(/[.!?]+$/, "");
-  return `La talla ${talla.opcion} de ${nombre}: ${[caja, precio ? `a ${precio}` : ""].filter(Boolean).join(", ")}.`;
+  return `La talla ${tallaDeLaOpcion(talla.opcion)} de ${nombre}: ${[caja, precio ? `a ${precio}` : ""].filter(Boolean).join(", ")}.`;
 }
 
 const MAX_HECHOS = 3;
@@ -1625,14 +1690,48 @@ function tallasConClaves(catalogo: CatalogoDelTurno, claves: readonly string[]):
   return catalogo.productos.flatMap((p) => p.tallas.filter((t) => clavesDeLaOpcion(t.opcion).some((c) => claves.includes(c))).map((t) => ({ p, t })));
 }
 
+/** De qué productos habla cada oración (`productosPorOracion`), con el catálogo de la revisión. */
+const productosDeCadaOracion = (texto: string, ctx: ContextoRevision): ProductoDelCatalogo[][] =>
+  ctx.catalogo ? productosPorOracion(texto, ctx.catalogo, ctx.marca, ctx.pedidoDelCliente) : [];
+
+/** El catálogo con solo los productos de los que habla la oración que tienen tallas; sin ninguno, el catálogo entero. */
+function catalogoDeEllos(catalogo: CatalogoDelTurno, de: readonly ProductoDelCatalogo[] = []): CatalogoDelTurno {
+  const productos = de.filter((p) => p.tallas.length > 0);
+  return productos.length > 0 ? { ...catalogo, productos } : catalogo;
+}
+
+/** «PAÑALES ZUMO DE CIERRE: de $45.00 a $50.00, según la talla.» */
+function hechoDelProducto(p: ProductoDelCatalogo): string {
+  const [min, max] = [Math.min(...p.precios), Math.max(...p.precios)];
+  return `${p.nombre.replace(/[.!?]+$/, "")}: ${casi(min, max) ? `a ${dinero(min)}` : `de ${dinero(min)} a ${dinero(max)}, según la talla`}.`;
+}
+
+/**
+ * La oración nombra un producto y le pone el precio de OTRO del catálogo («los de cierre están a $35», que es el de otra marca): vale solo
+ * el de los productos que menciona (conversación 603, 2026-12-24).
+ */
+function precioDeOtroProducto(o: string, catalogo: CatalogoDelTurno, cuentas: ReadonlySet<number>, marca: string | undefined, ya: readonly Problema[]): Problema[] {
+  const suyos = productosMencionados(o, catalogo, marca).filter((p) => p.precios.length > 0);
+  if (suyos.length === 0 || hablaDeOtroProducto(o)) return [];
+  const deEllos = { ...catalogo, productos: suyos };
+  const nombrados = productosNombrados(o, catalogo, marca);
+  return extraerMontos(o).flatMap((m): Problema[] => {
+    if (ya.some((p) => p.detalle.startsWith(m.texto)) || cercano(cuentas, m.valor) || esUnTotal(o, m) || esUnaComparacion(o, m)) return [];
+    if (esDeOtraCosa(o, m, nombrados.map((p) => p.nombre).join(" ")) || respaldadoPorElCatalogo(m.valor, deEllos)) return [];
+    if (!catalogo.productos.some((p) => p.precios.some((x) => casi(x, m.valor)))) return [];
+    const hecho = suyos.length === 1 ? hechoDelProducto(suyos[0]) : undefined;
+    return [{ tipo: "precio_de_otra_talla", detalle: `${m.texto} con ${suyos.map((p) => p.nombre).join(", ")}: ${suyos.map(hechoDelProducto).join(" ")}`, hecho }];
+  });
+}
+
 /** El dato correcto de lo que nombra la oración (un producto con sus tallas, o una talla suelta), o undefined si no hay cómo saberlo. */
-function hechoParaLaOracion(o: string, ctx: ContextoRevision): string | undefined {
+function hechoParaLaOracion(o: string, ctx: ContextoRevision, de?: readonly ProductoDelCatalogo[]): string | undefined {
   const catalogo = ctx.catalogo;
   if (!catalogo) return undefined;
   const n = productoNombrado(o, catalogo, ctx.marca);
   if (n.unico) return juntarHechos(tallasNombradas(o, n.unico).map((t) => ({ p: n.unico!, t })));
   if (n.ambiguo || hablaDeOtroProducto(o)) return undefined;
-  return juntarHechos(tallasConClaves(catalogo, clavesNombradas(o)));
+  return juntarHechos(tallasConClaves(catalogoDeEllos(catalogo, de), clavesNombradas(o)));
 }
 
 const PREGUNTA_DEL_PESO = "Para recomendarle la talla correcta, ¿cuánto pesa su bebé?";
@@ -1642,13 +1741,17 @@ function problemasDelTramo(tramo: TramoDeTalla, catalogo: CatalogoDelTurno, cuen
   const { producto, tallas } = tramo;
   const cuales = tallas.map((t) => t.opcion).join(", ");
   const hecho = juntarHechos(tallas.map((t) => ({ p: producto, t })));
-  // 1) El precio de OTRA talla (o el general) dicho de esta. Una cifra que no es de este producto no se mira aquí: la revisa la regla de
-  // siempre (que salga de una herramienta), salvo que solo salga del conocimiento (`esPrecioDelConocimiento`).
+  // 1) Un precio que no es el de esta talla de este producto: el de otra talla, el general, el de otro producto o uno del conocimiento.
   const desde = Math.min(...producto.tallas.map((t) => t.precio ?? Number.POSITIVE_INFINITY));
   for (const m of extraerMontos(tramo.texto)) {
     if (cercano(cuentas, m.valor) || esUnTotal(tramo.texto, m) || (esUnDesde(tramo.texto, m) && casi(desde, m.valor))) continue;
     if (tallas.some((t) => valeParaLaTalla(m.valor, t, producto, catalogo))) continue;
-    if (!producto.precios.some((x) => casi(x, m.valor)) && !esPrecioDelConocimiento(tramo.texto, m, tallas, catalogo, conocimiento)) continue;
+    if (
+      !producto.precios.some((x) => casi(x, m.valor)) &&
+      !esPrecioDelConocimiento(tramo.texto, m, tallas, catalogo, conocimiento) &&
+      !noEsDeEsasTallas(tramo.texto, m, tallas.map((t) => ({ p: producto, t })))
+    )
+      continue;
     const correctos = tallas.filter((t) => t.precio !== null).map((t) => `la ${t.opcion} está a ${dinero(t.precio!)}`);
     salida.push({ tipo: "precio_de_otra_talla", detalle: `${m.texto} con la talla ${cuales} de ${producto.nombre}${correctos.length ? `: ${correctos.join(", ")}` : ""}`, hecho });
   }
@@ -1687,9 +1790,11 @@ function hechoDeAgotadas(nombre: string, opciones: readonly string[]): string {
  * talla en uno o más productos (conversaciones 420 y 423, 2026-12-17). Vale si es de esa talla en ALGUNO de ellos; frena solo un precio
  * que sí es de esos productos pero de otra talla, o una cantidad que no trae la caja de esa talla en ninguno.
  */
-function problemasDeTallaSuelta(o: string, catalogo: CatalogoDelTurno, cuentas: ReadonlySet<number>, marca?: string, conocimiento?: ReadonlySet<number>): Problema[] {
-  const n = productoNombrado(o, catalogo, marca);
+function problemasDeTallaSuelta(o: string, entero: CatalogoDelTurno, cuentas: ReadonlySet<number>, marca?: string, conocimiento?: ReadonlySet<number>, de?: readonly ProductoDelCatalogo[]): Problema[] {
+  const n = productoNombrado(o, entero, marca);
   if (n.unico || n.ambiguo || hablaDeOtroProducto(o)) return [];
+  // Si se sabe de qué productos habla (los nombró antes o los pidió la clienta), solo cuentan esos (conversación 603, 2026-12-24).
+  const catalogo = catalogoDeEllos(entero, de);
   const claves = clavesNombradas(o);
   const pares = tallasConClaves(catalogo, claves);
   if (pares.length === 0) return [];
@@ -1710,7 +1815,7 @@ function problemasDeTallaSuelta(o: string, catalogo: CatalogoDelTurno, cuentas: 
   for (const m of extraerMontos(o)) {
     if (cercano(cuentas, m.valor) || esUnTotal(o, m) || esUnDesde(o, m)) continue;
     if (pares.some(({ p, t }) => valeParaLaTalla(m.valor, t, p, catalogo))) continue;
-    if (!pares.some(({ p }) => p.precios.some((x) => casi(x, m.valor))) && !esPrecioDelConocimiento(o, m, pares.map(({ t }) => t), catalogo, conocimiento)) continue;
+    if (!pares.some(({ p }) => p.precios.some((x) => casi(x, m.valor))) && !esPrecioDelConocimiento(o, m, pares.map(({ t }) => t), entero, conocimiento) && !(catalogo !== entero && noEsDeEsasTallas(o, m, pares))) continue;
     const correctos = pares.filter(({ t }) => t.precio !== null).map(({ p, t }) => `la ${t.opcion} de ${p.nombre} está a ${dinero(t.precio!)}`);
     salida.push({ tipo: "precio_de_otra_talla", detalle: `${m.texto} con la talla ${cuales}${correctos.length ? `: ${correctos.join(", ")}` : ""}`, hecho });
   }
@@ -1768,11 +1873,11 @@ function cantidadDelCatalogo(v: number, catalogo: CatalogoDelTurno): boolean {
 /** La oración dice lo que trae un empaque. */
 const HABLA_DEL_CONTENIDO = /(?<![\p{L}])(?:trae|traen|viene|vienen|contiene|contienen|incluye|incluyen|caja|cajas|paquete|paquetes|bolsa|bolsas|pack|empaque)(?![\p{L}])/u;
 
-function sinRespaldoDelCatalogo(o: string, tramos: readonly TramoDeTalla[], catalogo: CatalogoDelTurno, cuentas: ReadonlySet<number>, ctx: ContextoRevision, ya: readonly Problema[]): Problema[] {
+function sinRespaldoDelCatalogo(o: string, tramos: readonly TramoDeTalla[], catalogo: CatalogoDelTurno, cuentas: ReadonlySet<number>, ctx: ContextoRevision, ya: readonly Problema[], de?: readonly ProductoDelCatalogo[]): Problema[] {
   const respaldo = ctx.cifrasDeProducto!;
   const salida: Problema[] = [];
   let hecho: string | undefined | null = null;
-  const elHecho = () => (hecho === null ? (hecho = hechoParaLaOracion(o, ctx)) : hecho);
+  const elHecho = () => (hecho === null ? (hecho = hechoParaLaOracion(o, ctx, de)) : hecho);
   if (esOracionDeProducto(o, tramos, catalogo, ctx.marca)) {
     for (const m of extraerMontos(o)) {
       // Lo que no está en las cifras conocidas ya lo frena la regla de siempre (precio_inventado): no se cuenta dos veces.
@@ -2057,15 +2162,17 @@ export function revisarTallasPorOracion(texto: string, ctx: ContextoRevision): P
   const conTallas = catalogo.productos.some((p) => p.tallas.length > 0);
   if (!conTallas && !ctx.cifrasDeProducto && !ctx.tallaPorPeso && !ctx.marcasAjenas?.length) return lista.map(() => []);
   const cuentas = new Set<number>([...catalogo.cuentas, ...cifrasDelEnvio(ctx.envio)]);
-  const tramos = conTallas ? tramosPorOracion(texto, catalogo, ctx.marca) : lista.map(() => []);
+  const tramos = conTallas ? tramosPorOracion(texto, catalogo, ctx.marca, ctx.pedidoDelCliente) : lista.map(() => []);
+  const de = productosDeCadaOracion(texto, ctx);
   return lista.map((o, i) => {
     const deTramos = (tramos[i] ?? []).flatMap((t) => problemasDelTramo(t, catalogo, cuentas, ctx.cifrasDelConocimiento));
-    const sueltas = conTallas && (tramos[i] ?? []).length === 0 ? problemasDeTallaSuelta(o, catalogo, cuentas, ctx.marca, ctx.cifrasDelConocimiento) : [];
+    const sueltas = conTallas && (tramos[i] ?? []).length === 0 ? problemasDeTallaSuelta(o, catalogo, cuentas, ctx.marca, ctx.cifrasDelConocimiento, de[i]) : [];
     const ya = [...deTramos, ...sueltas];
+    ya.push(...(conTallas ? precioDeOtroProducto(o, catalogo, cuentas, ctx.marca, ya) : []));
     return [
       ...ya,
       ...(conTallas ? tallaQueNoTiene(o, catalogo, ctx.marca) : []),
-      ...(ctx.cifrasDeProducto ? sinRespaldoDelCatalogo(o, tramos[i] ?? [], catalogo, cuentas, ctx, ya) : []),
+      ...(ctx.cifrasDeProducto ? sinRespaldoDelCatalogo(o, tramos[i] ?? [], catalogo, cuentas, ctx, ya, de[i]) : []),
       ...(ctx.tallaPorPeso ? problemasDelPeso(o, tramos[i] ?? [], catalogo, ctx) : []),
       ...marcasAjenasEn(o, ctx.marcasAjenas),
     ];

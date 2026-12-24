@@ -16,6 +16,7 @@ import { pideUnaPersona } from "../dcasa/intencion";
 import { HERRAMIENTAS_DEL_CONTRATO, marcaDe, NOMBRES_DE_HERRAMIENTAS_LOCALES } from "../dcasa/prompt";
 import { analizar, quitarGraves, type ContextoRevision, type TipoProblema } from "../dcasa/salvaguardas";
 import { CORCHETES, CORCHETES_QUE_CIERRAN, enmascararSensibles, textoParaElModelo } from "../dcasa/sensibles";
+import { ultimoPedido } from "../dcasa/tallas";
 import { normalizar, oraciones } from "../dcasa/texto";
 import { horaLegible } from "../dcasa/textos";
 import { MODELO_DE_LO_CORTADO, type GastoTienda, type ResultadoReservaTienda, type ReservaTienda } from "../motor/global";
@@ -1049,6 +1050,8 @@ export class MotorTienda {
     for (const f of this.mensajesGuardados()) if (f.rol === "brian") for (const n of cifrasDeTexto(f.texto.replace(/\(id [^)]*\)/g, ""))) historicas.add(n);
     const nombres = [...new Set([...HERRAMIENTAS_DEL_CONTRATO, ...NOMBRES_DE_HERRAMIENTAS_LOCALES, ...HERRAMIENTAS_DE_LA_TIENDA, ...defs.map((d) => d.nombre), NOMBRE_RESPONDER, "etiquetar_conversacion", "guardar_correo", "no_quiere_novedades"])];
     const fugas = promptTiendaParaFugas(cfg);
+    // Lo que pidió el visitante, lo más nuevo primero: si la respuesta no nombra el producto, los precios son de ese (conversación 603).
+    const pedidos = [textoDelVisitante, ...this.mensajesGuardados().filter((f) => f.rol === "cliente").slice(-3).map((f) => f.texto).reverse()];
     const contexto = (): ContextoRevision => ({
       preciosProducto: cfg.cobra_itbms ? registro.preciosProducto : new Set<number>(),
       cifrasConocidas: new Set<number>([...historicas, ...registro.cifras]),
@@ -1063,6 +1066,7 @@ export class MotorTienda {
       frasesDeLaTienda: registro.frases,
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
       catalogo: registro.catalogo.vista(),
+      pedidoDelCliente: ultimoPedido(pedidos, registro.catalogo.vista(), marcaDe(cfg.nombre_publico)),
     });
 
     let respuesta = salida.respuesta ?? leerRespuestaDelModelo({ texto: salida.texto });

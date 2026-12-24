@@ -250,6 +250,22 @@ describe("qué puede y qué no puede hacer el borrador", () => {
     expect(String(r.cuerpo.texto)).not.toContain("talla L.");
   });
 
+  it("los precios de hoy (conversación 603, 2026-12-24): el borrador los lleva y puede darlos sin consultar; el de otro producto no sale", async () => {
+    const ficha = (nombre: string, precio: number) => ({ codigo: "", nombre, precio, variantes: [{ opcion: "XL", precio, precio_texto: `$${precio}.00`, disponibilidad: "disponible", presentacion: "caja de 100 (26–55 lbs)" }] });
+    const productos = [ficha("Pañales Nube de Cierre", 47), ficha("Pañales Zumo Pants", 58)];
+    const bien = "Karen, los Nube de Cierre talla XL están a $47.00 la caja. ¿Cuántas cajas le preparo?";
+    const mal = "Karen, los Nube de Cierre talla XL están a $58.00 la caja. ¿Cuántas cajas le preparo?";
+    for (const [texto, sale] of [[bien, true], [mal, false]] as const) {
+      const m = montar({ pasos: [{ texto }, { texto }] });
+      m.odoo.defs = [...m.odoo.defs, DEF_TALLAS_DE_HOY];
+      m.odoo.manejadores.tallas_de_hoy = () => ({ productos });
+      const r = await m.pedir();
+      expect(JSON.stringify((m.guion.doGenerateCalls[0] as any).prompt)).toContain("Pañales Nube de Cierre\\n• XL (26–55 lb / 11.8–25 kg): caja de 100, a $47.00");
+      if (sale) expect(r.cuerpo.texto).toBe(bien);
+      else expect(String(r.cuerpo.texto)).not.toContain("$58");
+    }
+  });
+
   it("la lista blanca es solo de lectura", () => {
     expect([...HERRAMIENTAS_PERMITIDAS].sort()).toEqual(["buscar_conocimiento", "buscar_productos", "horario_y_tienda", "listar_categorias", "reglas_socios", "tallas_de_hoy", "ver_producto"]);
   });

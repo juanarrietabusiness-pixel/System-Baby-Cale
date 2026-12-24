@@ -65,7 +65,8 @@ const DE_LA_587 = [
 
 describe("un monto del conocimiento no es el precio de una caja (conversación 587)", () => {
   it("frena los dos precios y los cambia por los de Odoo", () => {
-    expect(tipos(DE_LA_587, contexto(false))).not.toContain("precio_de_otra_talla"); // así salió
+    // Desde la conversación 603 (2026-12-24) se frenan también sin esta regla: no son el precio de esa talla de ese producto.
+    expect(tipos(DE_LA_587, contexto(false))).toEqual(["precio_de_otra_talla", "precio_de_otra_talla"]);
     const a = analizar(DE_LA_587, contexto());
     expect(a.graves.filter((g) => g.tipo === "precio_de_otra_talla")).toHaveLength(2);
     const reparado = repararConElCatalogo(DE_LA_587, contexto());
