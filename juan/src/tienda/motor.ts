@@ -17,11 +17,12 @@ import { HERRAMIENTAS_DEL_CONTRATO, marcaDe, NOMBRES_DE_HERRAMIENTAS_LOCALES } f
 import { analizar, quitarGraves, type ContextoRevision, type TipoProblema } from "../dcasa/salvaguardas";
 import { CORCHETES, CORCHETES_QUE_CIERRAN, enmascararSensibles, textoParaElModelo } from "../dcasa/sensibles";
 import { ultimoPedido } from "../dcasa/tallas";
-import { normalizar, oraciones } from "../dcasa/texto";
+import { normalizar, oraciones, recortar } from "../dcasa/texto";
 import { horaLegible } from "../dcasa/textos";
 import { MODELO_DE_LO_CORTADO, type GastoTienda, type ResultadoReservaTienda, type ReservaTienda } from "../motor/global";
 import { cifrasDeTexto, construirHerramientas, procesarResultado, RegistroDelTurno, tomarRespaldoDeEnvio, type CacheDeHerramientas } from "../motor/herramientas";
-import { consultasComoTexto, elegirNivel, type ConsultaDelTurno } from "../motor/modelo";
+import { consultasComoTexto, elegirNivel, respuestaDelPaso, type ConsultaDelTurno } from "../motor/modelo";
+import { conTextoEntero } from "../motor/texto-entero";
 import { costoDe, sumarUso, usoDelSdk, USO_VACIO, type TablaDePrecios, type Uso } from "../motor/precios";
 import { planDeIntentos, topeDeSalida, type FabricaDeModelos, type ProveedorIa, type SeleccionDeModelo } from "../motor/proveedores";
 import { partirEnBurbujas } from "../motor/burbujas";
@@ -245,7 +246,7 @@ interface SalidaModelo {
 
 async function correrModelo(e: EntradaModelo): Promise<SalidaModelo> {
   const r = await generateText({
-    model: e.modelo,
+    model: conTextoEntero(e.modelo),
     // Igual que el motor de Juan (motor/modelo.ts): con Claude, el prompt estable se cachea; Meta y OpenAI cachean solos por prefijo.
     system:
       e.sel.proveedor === "anthropic"
@@ -265,7 +266,7 @@ async function correrModelo(e: EntradaModelo): Promise<SalidaModelo> {
   const llamadas = r.steps.flatMap((s) => s.toolCalls);
   const final = [...llamadas].reverse().find((c) => c.toolName === NOMBRE_RESPONDER);
   return {
-    texto: r.text.trim(),
+    texto: respuestaDelPaso({ text: r.text, toolCalls: r.steps.at(-1)?.toolCalls ?? [] }),
     respuesta: final ? leerRespuestaDelModelo(final.input) : null,
     uso: usoDelSdk(r.totalUsage),
     consultas: r.steps.flatMap((s) => s.toolResults.filter((t) => t.toolName !== NOMBRE_RESPONDER).map((t) => ({ herramienta: t.toolName, resultado: t.output }))),
@@ -462,6 +463,7 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   talla_que_no_tiene: "una talla en la que ese producto no viene",
   contradice_talla: "una talla distinta de la que ya se le recomendó",
   marca_ajena: "una marca que la tienda no vende",
+  narra_su_trabajo: "contar tus pasos o lo que piensas en vez de contestarle (escribe solo lo que se le dice al cliente)",
 };
 
 function notaDeCorreccion(graves: readonly TipoProblema[]): string {
@@ -1248,8 +1250,8 @@ export class MotorTienda {
 
   private guardarTurno(entrada: Entrada, bloques: readonly Bloque[]): void {
     const ahora = this.deps.ahora();
-    this.deps.sql.correr("INSERT INTO mensajes (rol, origen, texto, ts) VALUES ('cliente', ?, ?, ?)", entrada.origen, entrada.texto.slice(0, 600), ahora);
-    this.deps.sql.correr("INSERT INTO mensajes (rol, origen, texto, ts) VALUES ('brian', 'sistema', ?, ?)", resumenDeLaRespuesta(bloques).slice(0, 2500), ahora);
+    this.deps.sql.correr("INSERT INTO mensajes (rol, origen, texto, ts) VALUES ('cliente', ?, ?, ?)", entrada.origen, recortar(entrada.texto, 600), ahora);
+    this.deps.sql.correr("INSERT INTO mensajes (rol, origen, texto, ts) VALUES ('brian', 'sistema', ?, ?)", recortar(resumenDeLaRespuesta(bloques), 2500), ahora);
   }
 
   private recortar(): void {
@@ -1321,7 +1323,7 @@ export function argumentosLimpios(nombre: string, argumentos: Record<string, unk
   const salida: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(argumentos)) {
     if (nombre === "cotizar_envio" && /^(lat|lon|lng|latitud|longitud|coordenadas)$/i.test(k)) continue;
-    salida[k] = typeof v === "string" ? enmascararSensibles(v).slice(0, 300) : v;
+    salida[k] = typeof v === "string" ? recortar(enmascararSensibles(v), 300) : v;
   }
   return salida;
 }

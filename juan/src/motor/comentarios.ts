@@ -13,8 +13,10 @@
 import { generateText, Output, type LanguageModel } from "ai";
 import { quitarNombre, TEXTO_PUBLICO_POR_DEFECTO, textoPublicoValido, type ProveedorIa } from "../config";
 import { textoParaElModelo } from "../dcasa/sensibles";
+import { recortar } from "../dcasa/texto";
 import { partirPorLargo, sinNegritas } from "../canales/tipos";
 import { usoDelSdk, type Uso } from "./precios";
+import { conTextoEntero } from "./texto-entero";
 
 export const CLASES_DE_COMENTARIO = ["pregunta", "queja", "otro"] as const;
 export type ClaseDeComentario = (typeof CLASES_DE_COMENTARIO)[number];
@@ -148,12 +150,12 @@ export interface IntentoDeClasificacion {
  * orden; si ninguno da una clase válida, lanza (y no se contesta el comentario).
  */
 export async function clasificarConIa(texto: string, intentos: IntentoDeClasificacion[], al: { gasto?(modelo: string, uso: Uso): Promise<void>; fallo?(nombre: string, e: unknown): void } = {}): Promise<{ clase: ClaseDeComentario; modelo: string }> {
-  const comentario = `Comentario: «${textoParaElModelo(texto.slice(0, 1000)).replace(/[«»]/g, "\"")}»`;
+  const comentario = `Comentario: «${textoParaElModelo(recortar(texto, 1000)).replace(/[«»]/g, "\"")}»`;
   let ultimo: unknown = new Error("ningún proveedor de IA tiene clave");
   for (const i of intentos) {
     try {
       const r = await generateText({
-        model: i.modelo,
+        model: conTextoEntero(i.modelo),
         system: PROMPT_DE_CLASIFICACION,
         messages: [{ role: "user", content: comentario }],
         output: Output.choice({ options: [...CLASES_DE_COMENTARIO], name: "clase", description: "La clase del comentario" }),
