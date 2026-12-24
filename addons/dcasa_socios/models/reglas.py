@@ -33,6 +33,10 @@ NO_DISPONIBLE = 'El programa de puntos todavía no está disponible.'
 
 # El candado contra fuerza bruta del PIN: a los 5 fallos, 15 minutos; a los 10, 24 horas.
 ESCALONES_CANDADO = ((5, 15), (10, 60 * 24))
+# La cuenta de fallos se borra sola si pasan estas horas SIN fallar desde el último fallo y desde que terminó el
+# bloqueo (lo que sea más tarde): quien se equivocó hace un mes no arranca hoy con el candado a medio cerrar. Quien
+# quiere adivinar un PIN sigue teniendo unos 10 intentos cada dos días.
+HORAS_DE_DESCANSO_DEL_CANDADO = 24
 
 
 class FaltaConfigurar(Exception):
@@ -299,6 +303,16 @@ def bloqueo_tras(fallos, ahora):
 
 def sigue_bloqueada(bloqueado_hasta, ahora):
     return bool(bloqueado_hasta) and bloqueado_hasta > ahora
+
+
+def fallos_que_cuentan(fallos, ultimo_fallo, bloqueado_hasta, ahora):
+    """Los fallos que siguen contando. Vuelven a cero si la persona lleva ``HORAS_DE_DESCANSO_DEL_CANDADO`` sin fallar,
+    contadas desde su último fallo o desde que terminó el bloqueo (lo más tarde). Sin la hora del último fallo (fichas
+    de antes), cuenta desde el fin del bloqueo; si tampoco la hay, no se borra nada."""
+    desde = max((momento for momento in (ultimo_fallo, bloqueado_hasta) if momento), default=None)
+    if fallos and desde and ahora - desde >= timedelta(hours=HORAS_DE_DESCANSO_DEL_CANDADO):
+        return 0
+    return fallos or 0
 
 
 def cuanto_queda(bloqueado_hasta, ahora):

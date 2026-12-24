@@ -57,6 +57,9 @@ pero sin efecto hasta que alguien lo enciende.
 | `dcasa_meta_catalogo` | El catálogo de la tienda por URL para los anuncios de Facebook e Instagram | base, catalogo, website_dcasa | (`estado_de_meta` en `dcasa_brian`) | **Sí**: la dirección no entrega nada hasta que Gerencia lo enciende | [META_CATALOGO.md](META_CATALOGO.md) |
 | `dcasa_meta_eventos` | Píxel de Meta con consentimiento y las ventas pagadas por la Conversions API | base, contactos, tienda_borde, website_dcasa | (`estado_de_meta` en `dcasa_brian`) | **Sí**: interruptor, sección de Meta en la política de privacidad, `META_CAPI_TOKEN` y el consentimiento de la persona | [META_EVENTOS.md](META_EVENTOS.md) |
 | `dcasa_fe_pa` | Factura electrónica de la DGI (preparación, PAC simulado) | base, invoice | (1 en `dcasa_brian`) | **Sí** (se instala apagado desde el 2026-12-18) | [FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md) |
+| `dcasa_enlace_pago` | Enlace de pago desde Conversaciones, con reloj y freno de agotados | conversaciones, envios, website_dcasa | 1 | No (se apaga en Ajustes de Juan) | Abajo |
+| `dcasa_choferes` | «Mis entregas» del chofer (celular y PIN) y Tablero de entregas | envios, ubicacion, socios, correo | 3 en `dcasa_brian` | Sin choferes registrados no cambia nada; correo «en camino» y avisos push apagados | [CHOFERES.md](CHOFERES.md) |
+| `dcasa_zona_ataque` | CRM › Zona de Ataque: las ventas a medias, en orden, para escribirles y cerrarlas | conversaciones, sofia, website_sale, sale_crm | 2 | No (se apaga en Ajustes de Juan). No le escribe a nadie | [ZONA_DE_ATAQUE.md](ZONA_DE_ATAQUE.md) |
 | `dcasa_seguridad` | Doble factor, bloqueos, accesos, puerta del equipo `/master`, Turnstile, robots.txt | — | — | La obligatoriedad y la puerta dependen de variables | [SEGURIDAD_ACCESO.md](SEGURIDAD_ACCESO.md) |
 | `dcasa_sesiones` | Sesiones de Odoo en PostgreSQL y `/dcasa/salud` | — | — | No | [DESPLIEGUE.md](DESPLIEGUE.md) |
 | `dcasa_tienda_borde` | Avisa al Worker qué páginas cambiaron (caché de páginas anónimas) | website_dcasa | — | La caché se enciende con `TIENDA_ESTATICA` | [`edge/CONTRATO_CONTENEDOR.md`](../edge/CONTRATO_CONTENEDOR.md) §5 |
@@ -618,6 +621,18 @@ además como módulo de todo el servidor (`server_wide_modules = base,web,dcasa_
 - **Crons:** armar pendientes (10 min) y reintentar (15 min).
 - **Apagado de fábrica:** **sí**: sin `RESEND_API_KEY` no sale nada, y aun con la clave hay que encender
   `dcasa_correo.enviar_a_clientes` (y `al_pagar`) en Ajustes.
+
+## `dcasa_enlace_pago` — Enlace de pago
+
+- **Para qué:** el botón de la cadena en la caja de respuesta de Conversaciones le saca a la clienta el enlace para pagar su
+  cotización: se copia o se le manda por el chat. Con una pasarela publicada (Yappy directo, Tilopay) es la página del
+  pedido de Odoo: paga el total sin crear cuenta y la venta se confirma sola. Sin pasarela, el enlace fijo de Yappy de
+  Ajustes de Juan con el total exacto, y la captura se revisa en «Pagos por validar».
+- **Reloj:** sacar el enlace fija `sale.order.dcasa_enlace_vence`; vencido, la página lo dice y no deja pagar. Antes de
+  abrir el pago se revisa la existencia: si ya no alcanza, no cobra y avisa a quien la atiende. Las ventas sin reloj (la
+  tienda, el enlace de tarjeta del asistente) siguen como siempre.
+- **Reglas en un solo lugar:** `dcasa.enlace.pago` (`models/reglas.py`). Brian: `sacar_enlace_de_pago_en_linea`.
+- **Ajustes de Juan:** `enlace_linea_activo`, `enlace_linea_horas` (1 a 72; 8), `enlace_linea_frenar_agotados`.
 
 ## `dcasa_fe_pa` — Factura electrónica DGI (preparación)
 

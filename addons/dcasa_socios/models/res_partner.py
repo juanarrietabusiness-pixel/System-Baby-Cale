@@ -223,6 +223,13 @@ class ResPartner(models.Model):
     # Ficha
     # ------------------------------------------------------------------------
 
+    def _dcasa_titular(self):
+        """La ficha de la persona dueña de este contacto: su ficha comercial. ``dcasa_contactos`` lo cambia para el
+        contacto que escribió en la tienda un visitante sin cuenta con el celular o el correo de una ficha (esa ficha es
+        la titular, aunque el contacto sea su propia ficha comercial para que el visitante no vea nada de ella)."""
+        self.ensure_one()
+        return self.commercial_partner_id
+
     def _dcasa_asegurar_ficha(self, creado_por=None):
         """Le da código de socio si no lo tiene. Devuelve la ficha (el partner comercial)."""
         ficha = self.commercial_partner_id.sudo()

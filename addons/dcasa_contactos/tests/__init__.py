@@ -11,3 +11,4 @@ from . import test_mover_fijos
 from . import test_parecidas
 from . import test_coincidencias
 from . import test_coincidencias_navegador
+from . import test_compra_sin_cuenta

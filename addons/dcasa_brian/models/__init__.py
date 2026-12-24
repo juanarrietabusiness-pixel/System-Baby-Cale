@@ -25,3 +25,5 @@ from . import herramientas_yappy
 from . import herramientas_conciliacion_auto
 # La IA de Brian por el MCP: verla y cambiarla (Meta retiró los «contributor», 2026-12-16).
 from . import herramientas_ia
+# Choferes («Mis entregas», dcasa_choferes): quién lleva qué pedido y por qué algo no se entregó (solo lectura).
+from . import herramientas_choferes

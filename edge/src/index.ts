@@ -53,6 +53,10 @@ export interface Env {
   ODOO_MASTER_PASSWORD?: string;
   /** Pimienta del PIN de los socios. Se genera una vez y NUNCA se cambia (ver docs/DESPLIEGUE.md). */
   DCASA_PIN_PEPPER?: string;
+  /** Avisos push de los choferes (opcionales; sin ellas quedan apagados). Se pegan como secretos del Worker. */
+  DCASA_VAPID_PUBLIC?: string;
+  DCASA_VAPID_PRIVATE?: string;
+  DCASA_VAPID_SUBJECT?: string;
   /** `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` (endpoint S3 de R2). */
   R2_ENDPOINT?: string;
   /** Token de API de R2 (S3) con lectura y escritura SOLO sobre R2_BUCKET. */

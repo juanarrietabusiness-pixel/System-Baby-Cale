@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Cómo va la entrega a domicilio de la venta (solo lectura; las palabras de Mi cuenta, nunca el nombre ni el
+         teléfono del chofer). Sale solo cuando la venta tiene una entrega con chofer. -->
+    <record id="sale_order_form_entrega_visible" model="ir.ui.view">
+        <field name="name">sale.order.form.dcasa.entrega.visible</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='order_details']" position="inside">
+                <field name="dcasa_entrega_titulo" invisible="not dcasa_entrega_titulo" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

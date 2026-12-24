@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Envíos › Ajustes de los choferes: una sola ficha (data/choferes_data.xml). Trae el aviso «pedido sin tomar» (cuántos
+         minutos puede estar un pedido disponible sin que un chofer lo tome antes de avisar a Bodega) y el tope de pedidos que
+         un chofer puede llevar a la vez (0 = sin tope). Sin botones: lo guarda el formulario y el permiso lo da el ACL
+         (Gerencia y administradores). -->
+    <record id="vista_chofer_ajustes_form" model="ir.ui.view">
+        <field name="name">dcasa.chofer.ajustes.form</field>
+        <field name="model">dcasa.chofer.ajustes</field>
+        <field name="arch" type="xml">
+            <form string="Ajustes de los choferes" create="false" delete="false">
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <p>
+                        <b>Qué pedidos ven los choferes.</b> De fábrica, un pedido listo y pagado NO aparece solo en la lista
+                        de los choferes: aparece cuando quien reparte o Gerencia lo manda con el botón «Mandar al
+                        chofer» (en el caso de la clienta en quien reparte, o en la venta). Si prefieres que se ofrezca todo
+                        lo listo y pagado, escoge «Todos los listos y pagados».
+                    </p>
+                    <group>
+                        <field name="modo_ofrecer"/>
+                        <field name="mandar_asigna_si_hay_uno"/>
+                        <field name="orden_lista"/>
+                    </group>
+                    <p class="text-muted">
+                        Lo que ya estaba disponible cuando cambias el modo no se retira: sigue en la lista hasta que lo tomen.
+                        «Orden de la lista» solo cambia cómo se ordena lo que ve el chofer; no cambia qué ve. De fábrica es
+                        «Por zona; dentro de cada zona, el más antiguo primero»: junta los pedidos de la misma zona para llevarlos
+                        en un solo viaje, y en cada zona sale arriba el que lleva más tiempo esperando (los que no tienen zona van
+                        al final).
+                    </p>
+                    <p>
+                        Cuando un pedido queda disponible para los choferes, lo ven en su celular y uno lo toma. Si
+                        pasan estos minutos y nadie lo toma, se le avisa <b>una sola vez</b> a Bodega y a Gerencia (un
+                        mensaje en la salida de bodega). Si después lo sueltan o Gerencia lo vuelve a ofrecer, el tiempo
+                        empieza de nuevo y puede avisar otra vez. Bodega siempre puede despachar el pedido sin chofer.
+                    </p>
+                    <group>
+                        <field name="minutos_sin_tomar"/>
+                    </group>
+                    <p class="text-muted">
+                        De fábrica son 20 minutos. Pon 0 para apagar el aviso. El aviso solo dice el número del pedido y
+                        la zona: nunca la dirección, el teléfono ni dinero.
+                    </p>
+                    <p>
+                        Un chofer puede tomar varios pedidos a la vez y llevarlos en un mismo viaje. Aquí pones cuántos
+                        puede llevar al mismo tiempo (los que ha tomado y todavía no cierra). Al llegar al tope, el chofer
+                        ve un mensaje claro y tiene que entregar o dejar uno para poder tomar otro.
+                    </p>
+                    <group>
+                        <field name="max_pedidos_a_la_vez"/>
+                    </group>
+                    <p class="text-muted">
+                        0 quiere decir sin tope, y es lo de fábrica. El tope solo frena lo que el chofer toma por su cuenta:
+                        Gerencia y quien reparte pueden asignarle un pedido aunque ya esté en el tope.
+                    </p>
+                    <p>
+                        <b>Avisos a Gerencia cuando algo se traba.</b> Cada uno sale una sola vez por pedido, a la bandeja
+                        de Odoo y al Telegram de Gerencia (y al de quien reparte si la venta es de quien reparte). Además,
+                        si entra un pedido y ningún chofer está «Disponible», Gerencia se entera al momento.
+                    </p>
+                    <group>
+                        <field name="horas_sin_tomar"/>
+                        <field name="horas_sin_salir"/>
+                        <field name="horas_sin_cerrar"/>
+                    </group>
+                    <p class="text-muted">
+                        En horas. De fábrica: 5, 2 y 4. Pon 0 para apagar un aviso. Ninguno lleva el nombre, la dirección ni
+                        el teléfono de la clienta, ni dinero: solo el número del pedido, la zona y qué pasa.
+                    </p>
+                    <p>
+                        En su celular, el chofer tiene una pestaña «Historial» con los viajes que ya cerró (sin dirección ni
+                        teléfono), por día y con su hora. Aquí pones cuántos días atrás ve.
+                    </p>
+                    <group>
+                        <field name="dias_historial"/>
+                    </group>
+                    <p class="text-muted">
+                        De fábrica son 7 días. Solo cambia lo que el chofer ve en su pantalla: en el sistema no se borra nada y
+                        todo sigue en Envíos › Entregas de los choferes.
+                    </p>
+                    <p>
+                        Cuando el pedido pasa a «En camino» (el chofer lo toma, o Gerencia o quien reparte se lo asignan), la clienta que
+                        tiene correo en su ficha recibe un correo corto que dice que su pedido va en camino. Sale una sola vez por
+                        entrega y no lleva el nombre ni el teléfono del chofer ni dinero.
+                    </p>
+                    <group>
+                        <field name="avisar_correo_en_camino"/>
+                    </group>
+                    <p>
+                        <b>Listo en bodega.</b> Validar la salida de bodega quiere decir que el pedido está listo en
+                        bodega, no entregado (así en el origen, 19 dic 2026). Si va a domicilio y está pagado, su
+                        entrega del chofer sigue abierta y «Mandar al chofer» funciona aunque la salida ya esté validada.
+                        «Entregado» lo marca el chofer en su pantalla; si no lo hizo, Gerencia o quien reparte lo marcan a mano
+                        con una nota.
+                    </p>
+                    <group>
+                        <field name="listo_en_bodega"/>
+                        <field name="listo_en_bodega_desde"/>
+                        <field name="vendedoras_ven_envios"/>
+                    </group>
+                    <p class="text-muted">
+                        «Las vendedoras ven y organizan envíos» viene apagado: hoy solo quien reparte,
+                        Gerencia y administración ven dónde va cada envío y mandan pedidos al chofer. Encendido, las
+                        vendedoras también.
+                    </p>
+                    <p class="text-muted">
+                        Encendido de fábrica. Si falla el envío, el chofer ni se entera: su pedido sigue igual. El correo solo
+                        sale si los correos a clientes están encendidos (Ventas › Configuración › Correo a clientes) y nunca
+                        sale de staging. No se manda nada por WhatsApp.
+                    </p>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="accion_choferes_ajustes" model="ir.actions.act_window">
+        <field name="name">Ajustes de los choferes</field>
+        <field name="res_model">dcasa.chofer.ajustes</field>
+        <field name="view_mode">form</field>
+        <field name="res_id" ref="ajustes_choferes"/>
+    </record>
+</odoo>

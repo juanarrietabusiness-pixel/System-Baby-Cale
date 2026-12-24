@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- La lista de siempre a la izquierda y el mini tablero a la derecha, con el borde que se arrastra en medio. -->
+    <t t-name="dcasa_choferes.EntregasDivididasController" t-inherit="web.ListView" t-inherit-mode="primary">
+        <xpath expr="//t[@t-component='props.Renderer']" position="replace">
+            <div t-attf-class="o_dc_entregas_dividida {{anchoPanel.ampliado ? 'o_dc_ampliado' : ''}}" t-att-style="estiloAncho">
+                <div class="o_dc_entregas_izq">$0</div>
+                <DcSeparadorEntregas estado="anchoPanel"/>
+                <aside class="o_dc_entregas_der" aria-label="Envíos con los choferes">
+                    <DcPanelLogistica vista="anchoPanel"/>
+                </aside>
+            </div>
+        </xpath>
+    </t>
+
+    <t t-name="dcasa_choferes.SeparadorEntregas">
+        <div class="o_dc_entregas_separador" role="separator" tabindex="0" aria-orientation="vertical"
+             aria-label="Ancho del tablero de envíos"
+             title="Arrastra para ensanchar o angostar el tablero. Doble clic: el ancho de siempre."
+             t-att-aria-valuenow="estado.ancho" t-att-aria-valuemin="anchoMin" t-att-aria-valuemax="anchoMax"
+             t-att-class="{ o_arrastrando: estado.arrastrando }"
+             t-on-pointerdown="empezarArrastre" t-on-keydown="conTeclado" t-on-dblclick="restablecer"/>
+    </t>
+
+    <t t-name="dcasa_choferes.PanelLogistica">
+        <div class="o_dc_logis_panel">
+            <header class="o_dc_logis_panel_cabeza">
+                <h2>
+                    <button t-if="estado.datos and estado.datos.puede_tablero" type="button" class="o_dc_logis_titulo"
+                            title="Abrir Envíos › Tablero de entregas" t-on-click="() => this.abrirTablero()">Envíos con los choferes</button>
+                    <t t-else="">Envíos con los choferes</t>
+                </h2>
+                <span t-if="estado.datos" class="o_dc_logis_panel_hora">al día a las <t t-esc="estado.datos.hora"/></span>
+                <button type="button" class="btn btn-link o_dc_logis_actualizar" t-on-click="() => this.cargar()"
+                        title="Actualizar"><i class="fa fa-refresh" aria-hidden="true"/><span class="visually-hidden">Actualizar</span></button>
+            </header>
+            <div class="o_dc_logis_acciones">
+                <button t-if="estado.datos and estado.datos.puede_tablero" type="button"
+                        class="btn btn-primary btn-sm o_dc_logis_ver_tablero" t-on-click="() => this.abrirTablero()">
+                    Ver tablero completo
+                </button>
+                <button t-if="props.vista" type="button" class="btn btn-secondary btn-sm o_dc_logis_ampliar"
+                        t-att-aria-pressed="ampliado ? 'true' : 'false'" t-on-click="() => this.alternarAmpliado()">
+                    <t t-if="ampliado">⤡ Volver a la lista</t><t t-else="">⤢ Ampliar</t>
+                </button>
+            </div>
+            <p t-if="estado.error" class="o_dc_logis_error" role="alert" t-esc="estado.error"/>
+            <t t-if="estado.datos">
+                <div class="o_dc_logis_cuentas">
+                    <button t-foreach="estado.datos.grupos" t-as="g" t-key="g.clave" type="button"
+                            t-attf-class="o_dc_logis_cuenta o_dc_logis_cuenta_{{g.clave}} {{g.cuenta ? '' : 'o_vacia'}}"
+                            t-att-aria-expanded="estado.abierto[g.clave] ? 'true' : 'false'"
+                            t-on-click="() => this.alternar(g.clave)">
+                        <strong t-esc="g.cuenta"/>
+                        <span t-esc="g.nombre"/>
+                    </button>
+                </div>
+                <div class="o_dc_logis_grupos">
+                <section t-foreach="estado.datos.grupos" t-as="g" t-key="g.clave"
+                         t-if="g.cuenta" t-attf-class="o_dc_logis_grupo o_dc_logis_grupo_{{g.clave}}">
+                    <h3><i t-attf-class="fa {{g.icono}}" aria-hidden="true"/> <t t-esc="g.nombre"/> <span class="o_dc_logis_n" t-esc="g.cuenta"/></h3>
+                    <ul class="list-unstyled mb-0">
+                        <li t-foreach="g.filas" t-as="f" t-key="f.id">
+                            <button type="button" t-attf-class="o_dc_logis_fila {{f.alerta ? 'o_alerta' : ''}}"
+                                    t-on-click="() => this.abrir(f)">
+                                <span class="o_dc_logis_fila_txt">
+                                    <strong><t t-esc="f.pedido"/><t t-if="f.cliente"> · <t t-esc="f.cliente"/></t></strong>
+                                    <small>
+                                        <t t-if="f.zona"><t t-esc="f.zona"/></t>
+                                        <t t-if="f.chofer"><t t-if="f.zona"> · </t>🚚 <t t-esc="f.chofer"/></t>
+                                        <t t-if="f.para"> · <t t-esc="f.para"/></t>
+                                    </small>
+                                    <small t-if="f.detalle" class="o_dc_logis_fila_detalle" t-esc="f.detalle"/>
+                                </span>
+                                <span class="o_dc_logis_fila_tiempo" t-esc="f.tiempo"/>
+                            </button>
+                        </li>
+                    </ul>
+                    <p t-if="g.mas" class="o_dc_logis_mas">y <t t-esc="g.mas"/> más en el tablero de entregas</p>
+                </section>
+                </div>
+                <p t-if="!estado.datos.total" class="o_dc_logis_vacio">Nada con los choferes por ahora.</p>
+            </t>
+            <p t-elif="!estado.error" class="o_dc_logis_vacio">Cargando…</p>
+        </div>
+    </t>
+
+</templates>

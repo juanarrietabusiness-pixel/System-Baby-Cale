@@ -2987,6 +2987,46 @@
    ]
   },
   {
+   "id": "pagos-por-validar-inicio",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Validar los pagos de Yappy desde el Inicio",
+   "logras": "En el Inicio, «Pagos por validar» junta los comprobantes que mandaron las clientas y faltan por revisar: quién es, su cotización, el total, cuánto lleva esperando y la captura. Si el dinero entró a la cuenta, tocas «Sí entró» (o arrastras la tarjeta) y queda la venta confirmada, facturada y pagada, y a la clienta le llega su comprobante. Si no entró, «No entró».",
+   "destino": null,
+   "nota": "Lo ve quien factura y cobra. Es lo mismo que «Pago correcto» y «No llegó» de la conversación y de Telegram: lo que resuelves en un lado queda resuelto en todos. Mira siempre tu cuenta de Yappy antes de tocar «Sí entró»: una captura no es dinero.",
+   "brian": "¿Qué pagos están por revisar?",
+   "palabras": [
+    "pagos por validar",
+    "yappy",
+    "comprobante",
+    "captura",
+    "sí entró",
+    "no entró",
+    "inicio",
+    "dashboard"
+   ]
+  },
+  {
+   "id": "enlace-pago-chat",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Mandarle a la clienta el enlace para pagar su cotización",
+   "logras": "En Conversaciones, el botón de la cadena en la caja de respuesta saca el enlace de pago de la cotización de esa clienta: lo copias o se lo mandas por el mismo chat, con el total exacto. Con Yappy directo o Tilopay encendidos, paga en la página sin crear cuenta y la venta se confirma sola; sin ellos, va el enlace de Yappy de la tienda y la clienta manda la captura.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
+   },
+   "nota": "En Ajustes de Juan eliges si el botón sale, cuántas horas vale el enlace (de fábrica, 8) y si se frena el pago cuando ya no alcanza la mercancía. Si el enlace vence, la página se lo dice a la clienta y no la deja pagar; con sacar otro se renueva. El enlace fijo de Yappy no vence.",
+   "brian": "Dame el enlace para que pague la S00042",
+   "palabras": [
+    "enlace de pago",
+    "link de pago",
+    "pagar en línea",
+    "tarjeta",
+    "vence",
+    "cobrar por el chat"
+   ]
+  },
+  {
    "id": "juan-enlace-pago",
    "categoria": "tienda",
    "grupo": "Conversaciones",
@@ -3163,6 +3203,31 @@
    ],
    "grupos": [
     "sales_team.group_sale_manager"
+   ]
+  },
+  {
+   "id": "compra-web-sin-cuenta",
+   "categoria": "tienda",
+   "grupo": "Tienda en línea",
+   "titulo": "Unir una compra de la web con la clienta que ya conocemos",
+   "logras": "Quien ya escribió por WhatsApp puede comprar en la tienda sin crear cuenta. Su compra queda dentro de su ficha como «Compra web sin cuenta», y tú confirmas que es la misma persona.",
+   "pasos": [
+    {
+     "texto": "Abre el pedido de la tienda. Si trae la nota de compra sin cuenta, toca el nombre de la clienta."
+    },
+    {
+     "texto": "Comprueba con ella que es la misma persona, por ejemplo por WhatsApp, y toca «Es la misma persona»."
+    }
+   ],
+   "nota": "Mientras no lo confirmes, a quien compró no se le enseña nada de la ficha. Se apaga en Ajustes › Sitio web, en «Clientes que ya conocemos, sin cuenta».",
+   "destino": {
+    "menu": "website_sale.menu_orders_orders"
+   },
+   "palabras": [
+    "compra sin cuenta",
+    "invitado",
+    "celular ya registrado",
+    "misma persona"
    ]
   },
   {
@@ -4302,6 +4367,29 @@
    ]
   },
   {
+   "id": "zona-de-ataque",
+   "categoria": "vender",
+   "grupo": "Hoy",
+   "titulo": "Recuperar ventas que se quedaron a medias",
+   "logras": "En CRM › Zona de Ataque está, en orden, a quién conviene escribirle: quien espera respuesta, las cotizaciones y los carritos sin pagar y las clientas interesadas que no volvieron. Empieza por «Hoy sin falta». «Abrir el chat» te deja un mensaje escrito para que lo revises y lo envíes tú. Si te pide que le escribas después, toca «Otro día» y elige la fecha: ese día vuelve a salir arriba. Si ya no quiere, «No va a comprar» y por qué. Cuando compra, sale sola de la lista.",
+   "nota": "Nada se le manda a la clienta solo. Mientras al asistente le toca escribirle, ella no aparece aquí. Cada vendedora ve lo suyo y lo que nadie lleva; Gerencia ve todo y lo enciende o apaga en Ajustes de Juan. «Ventas recuperadas» cuenta solo las clientas a las que alguien del equipo les escribió antes de comprar.",
+   "destino": {
+    "menu": "dcasa_zona_ataque.menu_zona"
+   },
+   "brian": "¿A quién le escribo hoy para cerrar ventas?",
+   "palabras": [
+    "zona de ataque",
+    "ventas a medias",
+    "recuperar ventas",
+    "carrito abandonado",
+    "cotizaciones sin pagar",
+    "seguimiento",
+    "volver a escribir",
+    "no va a comprar",
+    "clientas interesadas"
+   ]
+  },
+  {
    "id": "sofia-organizar",
    "categoria": "vender",
    "grupo": "Hoy",
@@ -4528,7 +4616,7 @@
     "pin de entrega",
     "google maps de la clienta"
    ]
- },
+  },
   {
    "id": "envio-ruta-motorizado",
    "categoria": "vender",
@@ -4549,7 +4637,7 @@
     "entrega a domicilio",
     "motorizado"
    ]
- },
+  },
   {
    "id": "envio-quien-recibe",
    "categoria": "vender",
@@ -4569,7 +4657,7 @@
     "avisar que llegue",
     "pedido devuelto"
    ]
- },
+  },
   {
    "id": "envio-pedir-ubicacion-venta",
    "categoria": "vender",
@@ -4590,7 +4678,7 @@
     "no encuentra la casa",
     "ubicacion por whatsapp"
    ]
- },
+  },
   {
    "id": "envio-aviso-sale-hoy",
    "categoria": "vender",
@@ -4611,7 +4699,7 @@
     "motorizado sale",
     "aviso de entrega"
    ]
- },
+  },
   {
    "id": "envio-enlace-choferes",
    "categoria": "vender",
@@ -4631,6 +4719,449 @@
     "chofer",
     "repartidor",
     "conductor"
+   ]
+  },
+  {
+   "id": "choferes-dar-de-alta",
+   "categoria": "vender",
+   "grupo": "Envíos",
+   "titulo": "Dar de alta a un chofer y darle su PIN",
+   "logras": "En Envíos › Choferes creas la ficha del chofer con su nombre y su celular y tocas «Dar un PIN nuevo»: sale un PIN de 6 números que se lo dictas. El chofer entra a /choferes en su celular con su número y ese PIN, y ahí escoge el suyo. Si pierde el PIN, tocas otra vez «Dar un PIN nuevo»; si se bloquea por equivocarse varias veces, tocas «Desbloquear»; si deja de trabajar con el negocio, tocas «Suspender» y su acceso se corta al instante.",
+   "nota": "Solo Gerencia. El chofer no es usuario de Odoo: no ve facturas, chats ni ventas, solo los pedidos listos para salir (zona y qué lleva) y, cuando toma uno, la dirección y el teléfono de ese pedido. Al suspenderlo, los pedidos que llevaba vuelven a estar disponibles.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_choferes"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "chofer nuevo",
+    "alta de chofer",
+    "pin del chofer",
+    "dar un pin",
+    "suspender chofer",
+    "choferes",
+    "repartidor",
+    "conductor",
+    "mis entregas"
+   ]
+  },
+  {
+   "id": "choferes-asignar-entrega",
+   "categoria": "vender",
+   "tambien": [
+    "tienda"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Ver, asignar o soltar los pedidos que llevan los choferes",
+   "logras": "En Envíos › Entregas de los choferes ves los pedidos a domicilio que ya están con los choferes (la salida de bodega lista y el pedido pagado completo), quién lleva cada uno y cómo salió: entregado, no estuvo en casa o se devolvió, con su nota y su foto. Los choferes ven en su celular los pedidos que quien reparte o Gerencia les mandó (con «Mandar al chofer») y toman uno; tú también puedes tocar «Asignar a un chofer» para dárselo a alguien, «Soltar» para que vuelva a estar disponible, «Avisar al chofer por WhatsApp» para abrir el mensaje ya escrito, o «Volver a ofrecer» cuando la clienta no estuvo en casa.",
+   "nota": "Asignan, sueltan y vuelven a ofrecer Gerencia y la persona de Reparto; los demás solo miran. Cada cambio queda en el libro de la entrega (quién, cuándo y su nota) y no se edita. «Se devolvió» solo avisa a Bodega y a Gerencia: no mueve inventario ni dinero, Bodega corrige a mano y Gerencia decide qué pasa con el viaje. Bodega puede despachar un pedido sin chofer.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_entregas_choferes"
+   },
+   "palabras": [
+    "entregas de los choferes",
+    "asignar chofer",
+    "quien lleva el pedido",
+    "pedido disponible",
+    "no estuvo en casa",
+    "se devolvio",
+    "pedido devuelto",
+    "soltar entrega",
+    "volver a ofrecer",
+    "viaje fallido",
+    "chofer"
+   ]
+  },
+  {
+   "id": "choferes-mandar-al-chofer",
+   "categoria": "vender",
+   "tambien": [
+    "tienda"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Mandar un pedido al chofer y avisarle por WhatsApp",
+   "logras": "Cuando la venta ya está cerrada, con el pago validado por Caja y la salida de bodega lista, abres la venta y tocas «Mandar al chofer» (también está en la tarjeta del Tablero de entregas). Si hay un solo chofer con PIN, el pedido queda asignado a él; si hay varios, se les ofrece a todos y uno lo toma. Si falta algo (el pago no está completo, la salida de bodega no está lista, no hay un chofer con PIN), la pantalla te dice qué falta con palabras sencillas. Después tocas «Avisar a <nombre> por WhatsApp»: se abre WhatsApp con el mensaje ya escrito (el número del pedido y la zona) y tú lo mandas.",
+   "nota": "Lo hacen la persona de Reparto y Gerencia. El sistema no manda nada solo: ni el aviso por WhatsApp ni ningún mensaje a la clienta. El mensaje no lleva el nombre dla clienta, su teléfono, la dirección ni dinero. Solo cuentan los choferes con ficha activa y PIN puesto. Mandar dos veces no repite nada. No mueve inventario ni dinero.",
+   "destino": {
+    "menu": "sale.menu_sale_order"
+   },
+   "grupos": [
+    "dcasa_choferes.group_reparte",
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "mandar al chofer",
+    "mandar el pedido al chofer",
+    "avisar al chofer",
+    "avisar por whatsapp al chofer",
+    "pedido para el chofer",
+    "despachar con chofer",
+    "chofer",
+    "repartidor",
+    "conductor"
+   ]
+  },
+  {
+   "id": "choferes-tablero-entregas",
+   "categoria": "vender",
+   "tambien": [
+    "tienda"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Ver en un solo lugar cómo van las entregas",
+   "logras": "En Envíos › Tablero de entregas ves todos los pedidos a domicilio en columnas, con el número grande de cuántos hay arriba de cada una: «Por mandar al chofer» (pagados que nadie ha mandado, también los de la tienda web), «Mandado, sin tomar» (se pone en rojo si nadie lo toma a tiempo), «En camino» (qué chofer lo lleva y desde cuándo), «La clienta no estaba / reprogramar», «Devuelto: falta recibir en bodega» y «Entregado hoy». Tocas una tarjeta y se abre el pedido con su libro. Desde la tarjeta tocas «Mandar al chofer», «Reprogramar» (cuando la clienta no estará en casa, pidió otro día o no contestó: anotas el día acordado y ese día vuelve a «Por mandar») o «Recibido en bodega» cuando llega lo devuelto. Arriba puedes filtrar hoy, esta semana, solo web o buscar un chofer.",
+   "nota": "Lo ven Gerencia, la persona de Reparto y la jefatura de Inventario; los choferes nunca. Mandan y reprograman Gerencia y Reparto; «Recibido en bodega» lo marcan Gerencia y la jefatura de Inventario. Si un chofer lo llevaba y lo reprogramas, deja de verlo y no se les ofrece a los demás; te sale un enlace para avisarle por WhatsApp. Cada paso queda en el libro de la entrega y no se edita. No mueve inventario ni dinero.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_tablero_entregas"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system",
+    "dcasa_choferes.group_reparte",
+    "stock.group_stock_manager"
+   ],
+   "palabras": [
+    "tablero de entregas",
+    "como van las entregas",
+    "pedidos sin tomar",
+    "pedidos en camino",
+    "pedidos devueltos",
+    "reprogramar entrega",
+    "cliente no estara en casa",
+    "otro dia",
+    "recibido en bodega",
+    "por mandar al chofer",
+    "pedidos web sin coordinar",
+    "seguimiento de entregas",
+    "control de entregas",
+    "chofer"
+   ]
+  },
+  {
+   "id": "choferes-tablero-mover",
+   "categoria": "vender",
+   "tambien": [
+    "tienda"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Mover un pedido de una columna a otra en el tablero de entregas",
+   "logras": "En Envíos › Tablero de entregas, en la computadora, arrastras la tarjeta de un pedido a otra columna: mientras la arrastras, las columnas donde se puede soltar se marcan en azul y dicen qué va a pasar («Mandar al chofer», «Dárselo a un chofer», «Quitárselo al chofer», «Marcar entregado a mano»…) y las otras se apagan. En el celular tocas «Mover a…» en la tarjeta y escoges la columna. Si hace falta algo antes, se abre una ventana chica: escoger el chofer, escribir por qué se devolvió o confirmar «Entregado». Si un «Entregado» se marcó por error, arrastra la tarjeta de «Entregado hoy» a «En camino» (sigue con su chofer), «Mandado, sin tomar» o «La clienta no estaba / reprogramar» y escribe por qué; lo entregado en días anteriores se deshace con el botón «Deshacer entregado» de la entrega (en «Historial»). El tablero se pone al día solo. Con «Historial», arriba a la derecha, ves lo que ya salió del tablero (entregado otro día, devuelto y recibido, ya no hace falta) con su libro.",
+   "nota": "Solo Gerencia y administración mueven tarjetas; Reparto y Bodega ven el tablero como siempre y los choferes siguen igual en su celular. Lo que no se puede (por ejemplo, marcar «Devuelto» lo que ningún chofer lleva) no se hace y te dice por qué. Deshacer «Entregado» pide siempre la nota; Gerencia lo hace hasta 7 días después de entregado (después, pídeselo a un administrador). El «Entregado» de antes se queda en el libro y se suma «Se deshizo la entrega». Cada movida queda en el libro de la entrega con tu nombre y la hora. «Entregado hoy» se vacía solo al cambiar el día; nada se borra. No mueve inventario, facturas ni pagos.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_tablero_entregas"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "mover pedido",
+    "arrastrar tarjeta",
+    "cambiar estado de un envio",
+    "cambiar estado entrega",
+    "mover a",
+    "historial de entregas",
+    "limpiar tablero",
+    "entregado hoy",
+    "quitar al chofer",
+    "pasar a otro chofer",
+    "marcar entregado",
+    "tablero de entregas"
+   ]
+  },
+  {
+   "id": "choferes-listo-en-bodega",
+   "categoria": "vender",
+   "tambien": [
+    "tienda"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Saber dónde va un envío y marcarlo entregado a mano",
+   "logras": "Abres la venta y arriba ves dónde va el envío: Pagado → Listo en bodega → Con el chofer → En camino → Entregado (o «No estuvo», «Se devolvió», «Reprogramada»). Validar la salida de bodega quiere decir «Listo en bodega», no «Entregado»: si el pedido va a domicilio y está pagado, sigue esperando al chofer y puedes tocar «Mandar al chofer» aunque la salida ya esté validada. «Entregado» lo marca el chofer en su celular. Si el chofer no lo marcó y sabes que la clienta lo recibió, tocas «Marcar entregado a mano» y queda «marcado a mano» con tu nombre y la hora (puedes dejar una nota, si quieres).",
+   "nota": "Lo ven la persona de Reparto, Gerencia y administración (las vendedoras solo si su ajuste está encendido). «Marcar entregado a mano» lo hacen Gerencia y Reparto, con la salida ya validada; la nota es opcional. No mueve inventario ni dinero.",
+   "destino": {
+    "menu": "sale.menu_sale_order"
+   },
+   "grupos": [
+    "dcasa_choferes.group_reparte",
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "listo en bodega",
+    "donde va el envio",
+    "entregado a mano",
+    "marcar entregado",
+    "el chofer no lo marco",
+    "con el chofer",
+    "en camino",
+    "estado del envio",
+    "validar salida",
+    "salida validada",
+    "mandar al chofer despues de validar"
+   ]
+  },
+  {
+   "id": "choferes-entregas-pendientes-dividida",
+   "categoria": "vender",
+   "tambien": [
+    "tienda"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Ver las entregas pendientes y, al lado, cómo van con los choferes",
+   "logras": "En el Inicio tocas «Entregas pendientes» (por despachar o retirar). A la izquierda sale la lista de siempre para validar las salidas; a la derecha, un tablero chico con lo que ya pasó a los choferes: listo en bodega por mandar, mandado sin tomar, con el chofer, en camino, cliente no estaba, devuelto y entregado hoy, con cuántos hay y cuáles son. Tocas un pedido y se abre. «Ver tablero completo» (o tocar el título) abre Envíos › Tablero de entregas y «⤢ Ampliar» le da todo el ancho de la pantalla al tablero chico. El borde entre las dos partes se arrastra para darle más espacio a una u otra (doble clic lo deja como estaba) y el ancho se queda guardado en tu navegador. En el celular van una debajo de la otra.",
+   "nota": "El tablero de la derecha lo ven Reparto, Gerencia, administración y la jefatura de Inventario (las vendedoras solo con su ajuste encendido); los demás ven solo la lista. Sin dinero, dirección ni teléfono.",
+   "destino": {
+    "menu": "dcasa_interfaz.menu_dcasa_inicio"
+   },
+   "grupos": [
+    "dcasa_choferes.group_reparte",
+    "dcasa_base.group_gerencia",
+    "base.group_system",
+    "stock.group_stock_manager"
+   ],
+   "palabras": [
+    "entregas pendientes",
+    "por despachar",
+    "por despachar o retirar",
+    "envios con los choferes",
+    "tablero chico",
+    "mover el borde",
+    "ancho del tablero",
+    "quien tomo el pedido"
+   ]
+  },
+  {
+   "id": "choferes-vendedoras-ven-envios",
+   "categoria": "vender",
+   "grupo": "Envíos",
+   "titulo": "Dejar que las vendedoras vean y organicen los envíos",
+   "logras": "En Envíos › Ajustes de los choferes (o en Ajustes › Ventas) enciendes «Las vendedoras ven y organizan envíos». Con eso las vendedoras también ven dónde va cada envío en la venta y en «Entregas pendientes», y pueden tocar «Mandar al chofer», como la persona de Reparto. En esa misma ficha está «Validar la salida de bodega es Listo en bodega» (encendido).",
+   "nota": "Viene apagado: hoy esto es de la persona de Reparto, Gerencia y administración. Lo cambian Gerencia y administración, y cada cambio queda anotado en la ficha con quién lo hizo.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_choferes_ajustes"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "vendedoras ven envios",
+    "vendedoras mandan al chofer",
+    "permisos de envios",
+    "listo en bodega ajuste",
+    "organizar envios"
+   ]
+  },
+  {
+   "id": "choferes-que-pedidos-ven",
+   "categoria": "vender",
+   "grupo": "Envíos",
+   "titulo": "Elegir qué pedidos ven los choferes y en qué orden",
+   "logras": "En Envíos › Ajustes de los choferes escoges «Qué pedidos ven los choferes»: «Solo los que manda quien reparte o Gerencia» (lo de fábrica: un pedido listo y pagado no aparece solo en la lista del chofer hasta que alguien toca «Mandar al chofer») o «Todos los listos y pagados» (como antes). También escoges si, con un solo chofer con PIN, el pedido se le asigna directo, y el «Orden de la lista» que ve el chofer: «Por zona; dentro de cada zona, el más antiguo primero» (lo de fábrica: junta los pedidos de la misma zona para llevarlos en un solo viaje, arriba va el que lleva más tiempo esperando y los que no tienen zona van al final), por cercanía al punto de salida, el más antiguo primero o el más lejos primero. En su lista el chofer ve la zona, los kilómetros, las piezas, qué lleva y hace cuánto llegó el pedido.",
+   "nota": "Solo Gerencia. Lo que ya estaba disponible cuando cambias el modo no se retira. El orden solo cambia cómo se ordena la lista: no cambia qué ve el chofer, y nunca ve dinero, facturas, chats, ventas ni saldos. Cada cambio queda anotado en la ficha, con quién lo hizo.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_choferes_ajustes"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "ajustes de los choferes",
+    "que pedidos ven los choferes",
+    "solo los que manda reparto",
+    "orden de la lista",
+    "mas antiguo primero",
+    "mas lejos primero",
+    "por zona",
+    "agrupar por zona",
+    "asignar al unico chofer",
+    "choferes"
+   ]
+  },
+  {
+   "id": "choferes-aviso-sin-tomar",
+   "categoria": "vender",
+   "grupo": "Envíos",
+   "titulo": "Elegir cuánto esperar antes de avisar que nadie toma un pedido",
+   "logras": "En Envíos › Ajustes de los choferes escribes cuántos minutos puede estar un pedido listo para salir sin que ningún chofer lo tome. Pasado ese tiempo, el sistema le avisa una sola vez a Bodega y a Gerencia con un mensaje en la salida de bodega: dice el número del pedido y la zona, para que Bodega lo despache sin chofer o Gerencia lo asigne. De fábrica son 20 minutos; si pones 0, el aviso se apaga.",
+   "nota": "Solo Gerencia. El aviso sale una sola vez cada vez que el pedido queda disponible: si lo sueltan o Gerencia lo vuelve a ofrecer, el tiempo empieza de nuevo y puede avisar otra vez. No sale si el pedido ya lo tomó un chofer, se canceló o Bodega ya lo despachó. No lleva dirección, teléfono ni dinero. Cada cambio de este número queda anotado en la ficha, con quién lo hizo.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_choferes_ajustes"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "ajustes de los choferes",
+    "pedido sin tomar",
+    "nadie toma el pedido",
+    "aviso a bodega",
+    "minutos sin chofer",
+    "apagar el aviso",
+    "choferes"
+   ]
+  },
+  {
+   "id": "choferes-tope-de-pedidos",
+   "categoria": "vender",
+   "grupo": "Envíos",
+   "titulo": "Elegir cuántos pedidos puede llevar un chofer a la vez",
+   "logras": "En Envíos › Ajustes de los choferes escribes cuántos pedidos puede llevar un chofer al mismo tiempo (los que ha tomado y todavía no cierra). Un chofer puede marcar varios pedidos disponibles y tomarlos juntos en un solo viaje; al llegar al tope, ve un mensaje claro y tiene que entregar o dejar uno para poder tomar otro. De fábrica el tope viene en 0, que quiere decir sin tope.",
+   "nota": "Solo Gerencia. El tope solo frena lo que el chofer toma por su cuenta: Gerencia y Reparto pueden asignarle un pedido aunque ya esté en el tope. Cada cambio queda anotado en la ficha, con quién lo hizo. Si un chofer deja un pedido (con su motivo), vuelve a estar disponible y queda en el libro de la entrega.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_choferes_ajustes"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "ajustes de los choferes",
+    "tope de pedidos",
+    "pedidos a la vez",
+    "cuántos pedidos lleva un chofer",
+    "viaje por lote",
+    "varios pedidos",
+    "dejar un pedido",
+    "choferes"
+   ]
+  },
+  {
+   "id": "choferes-aviso-correo-en-camino",
+   "categoria": "vender",
+   "tambien": [
+    "tienda"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Avisar por correo a la clienta cuando su pedido va en camino",
+   "logras": "En Envíos › Ajustes de los choferes, la casilla «Avisar por correo cuando el pedido va en camino» viene apagada; la enciende Gerencia. Cuando el pedido pasa a «En camino» (el chofer lo toma, o Gerencia o quien reparte se lo asignan), la clienta que tiene correo en su ficha recibe un correo corto con la marca de Baby Caleb que dice «tu pedido va en camino», con su referencia y el botón «Ver mi pedido» para seguirlo. Llega una sola vez por entrega, aunque el chofer toque el botón dos veces.",
+   "nota": "Solo Gerencia. El correo no lleva el nombre ni el teléfono del chofer ni dinero, y no se manda nada por WhatsApp. Si la clienta no tiene correo, no pasa nada. Solo sale si los correos a clientes están encendidos (Ventas › Configuración › Correo a clientes) y nunca sale de el ambiente de prueba. Si el correo falla, el chofer ni se entera: su pedido sigue igual; lo que salió o no salió lo ves en Ventas › Configuración › Correos a clientes (enviados), con el tipo «Pedido en camino».",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_choferes_ajustes"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "ajustes de los choferes",
+    "correo pedido en camino",
+    "aviso de pedido en camino",
+    "tu pedido va en camino",
+    "avisar a la clienta por correo",
+    "correo a la clienta",
+    "va en camino",
+    "choferes"
+   ]
+  },
+  {
+   "id": "choferes-avisos-celular",
+   "categoria": "vender",
+   "grupo": "Envíos",
+   "titulo": "Que los choferes reciban avisos de pedidos nuevos en su celular",
+   "logras": "Cada vez que un pedido queda listo para salir, a los choferes que activaron los avisos les llega un aviso al celular: «Hay un pedido nuevo en tal zona», sin nombre, dirección, teléfono ni dinero. Al tocarlo se abre «Mis entregas» en la pestaña «Disponibles». Cada chofer lo activa una sola vez en su celular, en /choferes, en la pestaña «Cuenta», con «Avisos de pedidos nuevos»; ahí mismo se explica cómo instalar la app en Android y en iPhone, sin tienda de aplicaciones. En Envíos › Choferes, en la ficha de cada chofer, ves en cuántos celulares tiene los avisos.",
+   "nota": "Solo Gerencia. Los avisos se encienden cuando quien administra el sistema pone las claves de avisos en el entorno (docs/CHOFERES.md); mientras no estén puestas, la pantalla del chofer dice que no están encendidos y «Disponibles» se actualiza sola cada minuto. En iPhone hace falta instalar la app y tener iOS 16.4 o más nuevo. Un celular que deja de recibir avisos se olvida solo y el chofer lo vuelve a activar desde la misma pantalla. A un chofer suspendido no le llega nada. Bodega puede seguir despachando sin chofer: el aviso solo avisa.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_choferes"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "avisos de pedidos nuevos",
+    "aviso al celular del chofer",
+    "notificaciones de choferes",
+    "instalar la app de choferes",
+    "app para choferes",
+    "pedido nuevo",
+    "choferes"
+   ]
+  },
+  {
+   "id": "choferes-app-por-pestanas",
+   "categoria": "vender",
+   "grupo": "Envíos",
+   "titulo": "Cómo ve el chofer su aplicación: pestañas, zonas e historial",
+   "logras": "En su celular, en /choferes, el chofer tiene una barra abajo con cinco pestañas: «Disponibles» (lo que puede tomar: en lista o agrupado por zona, y en el orden que él escoja: el sugerido, más cerca, más lejos o más antiguo), «Mías» (lo que lleva, con Waze, Llamar y «Ya voy» a un toque), «Ruta», «Historial» (lo que cerró, por día y con su hora) y «Cuenta» (avisos, PIN y salir). Antes de tomar un pedido ve la zona, los kilómetros, qué lleva, si pasa por peaje y la ruta desde el punto de salida al centro del barrio. En Envíos › Ajustes de los choferes escoges cuántos días de historial ve («Días de historial que ve el chofer») y el orden sugerido («Orden de la lista del chofer»).",
+   "nota": "Los ajustes son solo de Gerencia. Antes de tomar el pedido el chofer no ve el nombre, la dirección ni el teléfono dla clienta; la ruta que ve llega al centro del barrio, no a la casa. Nunca ve dinero, facturas, ventas ni saldos. Cambiar los días de historial solo cambia lo que él ve en su celular: en el sistema no se borra nada.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_choferes_ajustes"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "aplicación de choferes",
+    "app de choferes",
+    "pestañas del chofer",
+    "historial del chofer",
+    "días de historial",
+    "vista por zona",
+    "orden que escoge el chofer",
+    "pasa por peaje",
+    "ruta hasta la zona",
+    "choferes"
+   ]
+  },
+  {
+   "id": "choferes-disponibilidad",
+   "categoria": "vender",
+   "grupo": "Envíos",
+   "titulo": "Saber qué chofer está disponible y cuál no usa la aplicación",
+   "logras": "En Envíos › Tablero de entregas, arriba, la línea «Choferes hoy» trae una ficha por chofer: «disponible» y cuántos pedidos lleva, «no está» o «sin app». Cada chofer mueve en su celular un interruptor («Disponible» / «No estoy»); en Envíos › Choferes ves lo mismo en su ficha, con la última vez que abrió la aplicación, y lo puedes cambiar por él. A quien dijo «No estoy» no le llegan avisos de pedidos nuevos. Si nadie está disponible y hay pedidos esperando, la línea empieza con «Nadie disponible» y el enlace «Asignar a mano».",
+   "nota": "«No estoy» no le cierra nada al chofer: puede entrar y tomar un pedido, y al tomarlo vuelve solo a «Disponible». «Sin app» es un chofer sin PIN: le asignas los pedidos y los marcas por él. Baby Caleb ve cuándo abrió la aplicación, nunca dónde está. Con un solo chofer con PIN que dijo «No estoy», «Mandar al chofer» ya no se lo asigna directo: el pedido queda en la lista y Gerencia recibe el aviso.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_choferes"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "chofer disponible",
+    "no estoy",
+    "choferes hoy",
+    "sin app",
+    "sin aplicación",
+    "última vez que abrió la app",
+    "nadie disponible",
+    "asignar a mano",
+    "choferes"
+   ]
+  },
+  {
+   "id": "choferes-avisos-trabados",
+   "categoria": "vender",
+   "grupo": "Envíos",
+   "titulo": "Que Gerencia se entere cuando un pedido de chofer se traba",
+   "logras": "En Envíos › Ajustes de los choferes pones, en horas, cuándo avisar a Gerencia: si nadie toma el pedido, si lo tomaron y no sale, y si va en camino y no se cierra. Cada aviso sale una sola vez por pedido, a la bandeja de Odoo y al Telegram de Gerencia. Además, si entra un pedido y ningún chofer está disponible, el aviso sale al momento. Si un chofer deja un pedido con el que ya había salido, lo regresa a la bodega: aparece en el tablero en «Devuelto: falta recibir en bodega» y vuelve a la lista de los choferes cuando tocas «Recibido en bodega».",
+   "nota": "Los ajustes son solo de Gerencia; pon 0 para apagar un aviso. Los avisos dicen el número del pedido, la zona y qué pasa: nunca el nombre, la dirección ni el teléfono dla clienta. Sin Telegram vinculado queda el mensaje en la bandeja de Odoo. «Recibido en bodega» no mueve inventario ni dinero.",
+   "destino": {
+    "menu": "dcasa_choferes.menu_envios_choferes_ajustes"
+   },
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "aviso a gerencia",
+    "pedido trabado",
+    "nadie toma el pedido",
+    "no sale",
+    "no cierra",
+    "telegram de gerencia",
+    "regresa a la bodega",
+    "recibido en bodega",
+    "dejar el pedido",
+    "choferes"
    ]
   },
   {

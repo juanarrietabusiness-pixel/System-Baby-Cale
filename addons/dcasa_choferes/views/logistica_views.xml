@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Dónde va el envío de la venta: Pagado → Listo en bodega → Con el chofer → En camino → Entregado (así en el origen,
+         19 dic 2026). Solo lo ve quien ve los envíos (quien reparte, Gerencia, administración; las vendedoras con su ajuste). -->
+    <record id="sale_order_form_logistica" model="ir.ui.view">
+        <field name="name">sale.order.form.dcasa.logistica</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="dcasa_choferes.sale_order_form_entrega_visible"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="dcasa_puede_mandar" invisible="1"/>
+                <field name="dcasa_puede_marcar_a_mano" invisible="1"/>
+                <button name="action_dcasa_entregado_a_mano" type="object" string="Marcar entregado a mano"
+                        invisible="not dcasa_puede_marcar_a_mano"
+                        help="El chofer no lo marcó: queda «marcado a mano» con tu nombre y la hora (la nota es opcional)."/>
+            </xpath>
+            <xpath expr="//div[hasclass('oe_title')]" position="after">
+                <field name="dcasa_logistica_visible" invisible="1"/>
+                <field name="dcasa_logistica_html" readonly="1" nolabel="1" invisible="not dcasa_logistica_visible"
+                       class="o_dc_logis_campo"/>
+            </xpath>
+            <!-- La línea «Entrega a domicilio» de antes (las palabras de Mi cuenta) no se repite cuando ya está la
+                 escalera: diría «En camino» cuando el chofer apenas lo tiene. -->
+            <xpath expr="//field[@name='dcasa_entrega_titulo']" position="attributes">
+                <attribute name="invisible">not dcasa_entrega_titulo or dcasa_logistica_visible</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- El botón «Mandar al chofer» de la venta: ahora también con la salida validada y, con su ajuste, para las
+         vendedoras (el servidor lo vuelve a exigir). -->
+    <record id="sale_order_form_mandar_al_chofer_logistica" model="ir.ui.view">
+        <field name="name">sale.order.form.dcasa.mandar.al.chofer.logistica</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="dcasa_choferes.sale_order_form_mandar_al_chofer"/>
+        <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_dcasa_mandar_al_chofer']" position="attributes">
+                <attribute name="groups"/>
+                <attribute name="invisible">state not in ('sale', 'done') or not dcasa_puede_mandar</attribute>
+                <attribute name="class">btn-primary</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="vista_entregado_mano_form" model="ir.ui.view">
+        <field name="name">dcasa.chofer.entregado.mano.form</field>
+        <field name="model">dcasa.chofer.entregado.mano</field>
+        <field name="arch" type="xml">
+            <form string="Marcar entregado a mano">
+                <p>
+                    Úsalo solo si el chofer no lo marcó en su pantalla. Queda en el libro de la entrega como
+                    «marcado a mano» con tu nombre y la hora, y se ve así en la venta y en quien reparte. La nota es opcional.
+                </p>
+                <group>
+                    <field name="order_id"/>
+                    <field name="nota" placeholder="Por ejemplo: la clienta confirmó por WhatsApp que lo recibió."/>
+                </group>
+                <footer>
+                    <button name="action_marcar" type="object" string="Marcar entregado" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Inicio › «Entregas pendientes»: la misma lista de siempre (la de Inventario) a la izquierda y, a la derecha, el
+         mini tablero de lo que ya pasó a los choferes, con un borde que se arrastra (static/src/logistica). -->
+    <record id="vista_entregas_pendientes_dividida" model="ir.ui.view">
+        <field name="name">stock.picking.list.dcasa.entregas.divididas</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.vpicktree"/>
+        <field name="mode">primary</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <xpath expr="/list" position="attributes">
+                <attribute name="js_class">dcasa_entregas_divididas</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- La misma vista partida, como acción (la abre el Inicio con su lista; sirve también para llegar por enlace). -->
+    <record id="accion_entregas_pendientes_dividida" model="ir.actions.act_window">
+        <field name="name">Entregas pendientes</field>
+        <field name="res_model">stock.picking</field>
+        <field name="path">entregas-pendientes</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="vista_entregas_pendientes_dividida"/>
+        <field name="domain">[('picking_type_code', '=', 'outgoing'), ('state', 'in', ('confirmed', 'waiting', 'assigned'))]</field>
+    </record>
+
+    <!-- Ajustes › Ventas (administradores): el mismo dato que Envíos › Ajustes de los choferes. -->
+    <record id="res_config_settings_view_form_dcasa_vendedoras_envios" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.dcasa.vendedoras.envios</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="sale.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//setting[@id='discount_sale_order_lines']" position="before">
+                <setting id="dcasa_vendedoras_ven_envios" string="Las vendedoras ven y organizan envíos"
+                         help="Apagado de fábrica: solo quien reparte, Gerencia y administración ven dónde va cada envío y mandan pedidos al chofer. Encendido: las vendedoras también.">
+                    <field name="dcasa_vendedoras_ven_envios"/>
+                </setting>
+            </xpath>
+        </field>
+    </record>
+</odoo>

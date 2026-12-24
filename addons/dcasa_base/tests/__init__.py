@@ -24,3 +24,4 @@ from . import test_exportar
 from . import test_revision_exportar
 from . import test_enlace_factura
 from . import test_transaccion_de_pago
+from . import test_entrega_palabras

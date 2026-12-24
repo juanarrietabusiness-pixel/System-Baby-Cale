@@ -2938,3 +2938,29 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Herramienta nueva o cambiada en `dcasa_conversaciones`: correr también `/dcasa_brian:TestHerramientas`.** El contrato (5
   parámetros, 260 letras de descripción) vive en otro módulo; correr solo el propio dejó que la CI fallara a la hora. La
   prueba se detiene en el primer fallo: detrás de uno puede haber otro. En local, `-u dcasa_brian`, que actualiza a los dos.
+
+## Lo que enseñó traer lo nuevo de D'CASA (2026-12-24)
+
+- **Mezclar las dos ramas enteras no sirve:** choca en decenas de archivos y trae subsistemas repetidos. Sirve ir por
+  función: mirar qué hay ya aquí, tomar lo que falta sobre lo nuestro y dejar cada entrega chica y con sus pruebas.
+- **Antes de copiar un modelo, buscar el equivalente.** D'CASA valida pagos con `dcasa.za.comprobante`; aquí
+  `dcasa.pago.validacion` ya facturaba y mandaba el comprobante. Traer el otro habría dado dos sitios para el mismo pago.
+- **`_get_compatible_providers` cuenta también las formas manuales** (transferencia, el «Yappy» que pide el número): son
+  `code='custom'` y no cobran. Para prometer «paga en línea» hay que descartarlas.
+- **Un tope de prueba no puede depender de la base:** la prueba del enlace pone su propio proveedor y su propia existencia.
+- **Una función «apagada» puede cambiar algo igual:** «Listo en bodega» de los choferes dejaba de contar como entregada toda
+  salida validada aunque no hubiera choferes. Aquí solo vale desde que se registra el primero.
+- **Las variables de color de un módulo que no se trae (`--za-*`) no tienen versión de noche:** con solo el color de
+  respaldo, el tablero salía ilegible en modo oscuro. Se pasan a `--dc-*` y se mira la pantalla en los dos modos.
+- **Las pruebas `post_install` solo corren para los módulos instalados o actualizados en esa corrida:** pedir
+  `/dcasa_base:TestSuperficieRpc` sin `-u dcasa_base` da «0 fallas» sin haber probado nada. Mirar el número de pruebas.
+- **Una prueba no compara un diccionario que otros módulos amplían.** `iniciar_panel()['bot'] == {...}` pasaba con el módulo
+  solo y falló en la revisión completa al sumarse `enlace_pago` (1 de 8,764, y casi dos horas perdidas). Se comparan solo las
+  llaves propias. Quien hereda un método que devuelve un diccionario busca antes las pruebas que lo comparan entero.
+- **`min(100%, 360px)` en SCSS rompe TODO el CSS del panel** (libsass no mezcla unidades): se escribe `#{"min(100%, 360px)"}` y
+  el módulo lleva una prueba que compila la hoja.
+- **Con la compra web sin cuenta, `commercial_partner_id` ya no es siempre la clienta:** se usa `_dcasa_titular()`.
+- **`--dc-relleno` solo existe en la hoja de noche** (lo vigila `test_modo_oscuro`). Una hoja de día que quiera ese relleno
+  usa `var(--dc-fuerte, #1B3246)`, que de noche vale lo mismo.
+- **Antes de lanzar la revisión de GitHub (casi dos horas), correr aquí TODO en 4 bases a la vez** (~20 minutos): encontró
+  dos fallas que las pruebas del módulo solo no ven (la nota de entrega aprobada y la hoja de noche).

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Envíos › Choferes: las fichas de quienes entran a /choferes con su celular y un PIN (sin usuario de Odoo).
+         Alta, PIN, desbloqueo y suspensión: Gerencia y administradores. Quien reparte solo mira. -->
+
+    <record id="vista_chofer_lista" model="ir.ui.view">
+        <field name="name">dcasa.chofer.lista</field>
+        <field name="model">dcasa.chofer</field>
+        <field name="arch" type="xml">
+            <list string="Choferes" decoration-muted="estado == 'suspendido'">
+                <field name="name"/>
+                <field name="celular"/>
+                <field name="estado" widget="badge" decoration-success="estado == 'activo'"
+                       decoration-danger="estado == 'suspendido'"/>
+                <field name="disponible" widget="boolean_toggle" readonly="1" invisible="sin_aplicacion"/>
+                <field name="sin_aplicacion" string="Sin aplicación" widget="boolean" invisible="not sin_aplicacion"/>
+                <field name="ultima_vez_el" optional="show"/>
+                <field name="tomadas"/>
+                <field name="tiene_pin" optional="show"/>
+                <field name="bloqueado_hasta" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="vista_chofer_form" model="ir.ui.view">
+        <field name="name">dcasa.chofer.form</field>
+        <field name="model">dcasa.chofer</field>
+        <field name="arch" type="xml">
+            <form string="Chofer">
+                <header>
+                    <button name="action_reiniciar_pin" type="object" string="Dar un PIN nuevo" class="btn-primary"
+                            invisible="not id or estado != 'activo'"
+                            groups="dcasa_base.group_gerencia,base.group_system"/>
+                    <button name="action_desbloquear" type="object" string="Desbloquear" invisible="not bloqueado_hasta"
+                            groups="dcasa_base.group_gerencia,base.group_system"/>
+                    <button name="action_suspender" type="object" string="Suspender" invisible="not id or estado != 'activo'"
+                            confirm="Se corta su sesión y los pedidos que lleva vuelven a estar disponibles. ¿Seguimos?"
+                            groups="dcasa_base.group_gerencia,base.group_system"/>
+                    <button name="action_activar" type="object" string="Reactivar" invisible="not id or estado != 'suspendido'"
+                            groups="dcasa_base.group_gerencia,base.group_system"/>
+                    <field name="estado" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_ver_entregas" type="object" class="oe_stat_button" icon="fa-truck"
+                                invisible="not id">
+                            <field name="tomadas" widget="statinfo" string="Pedidos que lleva"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="active" invisible="True"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Nombre del chofer"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="celular" placeholder="6123-4567"/>
+                            <field name="tiene_pin"/>
+                            <field name="pin_temporal" invisible="not pin_temporal"/>
+                            <field name="sin_aplicacion" invisible="not sin_aplicacion"/>
+                        </group>
+                        <group string="Disponibilidad">
+                            <field name="disponible" widget="boolean_toggle" invisible="sin_aplicacion"/>
+                            <field name="ultima_vez_el" invisible="sin_aplicacion"/>
+                        </group>
+                        <group>
+                            <field name="intentos_fallidos" invisible="not intentos_fallidos"/>
+                            <field name="bloqueado_hasta" invisible="not bloqueado_hasta"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">
+                        «Disponible» lo mueve el chofer en su celular («Disponible» / «No estoy»); aquí lo puedes cambiar
+                        por él. Apagado no le llegan avisos de pedidos nuevos, pero puede entrar y tomar: al tomar uno
+                        vuelve solo a «Disponible». «Sin aplicación» es un chofer sin PIN: le asignas los pedidos y los
+                        marcas por él. Baby Caleb ve cuándo abrió la aplicación, nunca dónde está.
+                    </p>
+                    <p class="text-muted">
+                        El chofer no es usuario de Odoo: entra a <b>/choferes</b> con este celular y un PIN. Toca «Dar un PIN
+                        nuevo» y díctaselo: al entrar elige el suyo. Solo ve los pedidos disponibles (zona y qué lleva, sin
+                        dinero) y, cuando toma uno, la dirección y el teléfono de ESE pedido; nunca facturas, chats, ventas
+                        ni su saldo. Si lo suspendes, su sesión se corta al instante.
+                    </p>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="vista_chofer_buscar" model="ir.ui.view">
+        <field name="name">dcasa.chofer.buscar</field>
+        <field name="model">dcasa.chofer</field>
+        <field name="arch" type="xml">
+            <search string="Choferes">
+                <field name="name"/>
+                <field name="celular"/>
+                <filter name="activos" string="Activos" domain="[('estado', '=', 'activo')]"/>
+                <filter name="suspendidos" string="Suspendidos" domain="[('estado', '=', 'suspendido')]"/>
+                <filter name="archivados" string="Archivados" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="accion_choferes" model="ir.actions.act_window">
+        <field name="name">Choferes</field>
+        <field name="res_model">dcasa.chofer</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Aún no hay choferes</p>
+            <p>Crea uno con su nombre y su celular, toca «Dar un PIN nuevo» y díctaselo: entra a /choferes y elige el suyo.</p>
+        </field>
+    </record>
+</odoo>

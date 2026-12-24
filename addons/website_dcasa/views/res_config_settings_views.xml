@@ -14,6 +14,10 @@
                          help="Días que se guarda un pedido de la tienda sin cobrar. Pasado ese plazo sin que el cliente lo reclame, el pedido se anula solo y el inventario vuelve a quedar libre. 0 = nunca se anula solo.">
                     <field name="dcasa_apartado_dias"/>
                 </setting>
+                <setting id="dcasa_invitado_con_dato_registrado" string="Clientes que ya conocemos, sin cuenta"
+                         help="Quien compra sin cuenta y escribe un celular, correo o RUC que ya tenemos (por ejemplo, porque escribió por WhatsApp). Con «Sí» sigue comprando: lo que escribe queda en un contacto «Compra web sin cuenta» dentro de esa ficha y el pedido lleva una nota. No se le enseña nada de la ficha ni se cambia.">
+                    <field name="dcasa_invitado_con_dato_registrado"/>
+                </setting>
             </xpath>
         </field>
     </record>

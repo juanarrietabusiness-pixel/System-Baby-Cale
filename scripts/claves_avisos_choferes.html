@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claves de avisos de los choferes — Baby Caleb</title>
+<!-- Genera las claves VAPID de docs/CHOFERES.md («Las claves VAPID») EN ESTE NAVEGADOR: no manda nada a ningún lado.
+     Mismo formato que scripts/generar_claves_push.py (base64url: privada = 32 bytes; pública = punto sin comprimir, 65 bytes). -->
+<style>
+  body { font-family: Montserrat, Arial, sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; color: #1B3246; }
+  h1 { font-family: Montserrat, Arial, sans-serif; color: #1B3246; letter-spacing: .5px; }
+  .fila { border: 1px solid #DEDED9; border-radius: 8px; padding: 12px; margin: 12px 0; }
+  .nombre { font-weight: 700; color: #1B3246; }
+  code { display: block; word-break: break-all; background: #F2EFE5; padding: 8px; border-radius: 6px; margin: 6px 0; font-size: 14px; }
+  button { background: #1B3246; color: #fff; border: 0; border-radius: 6px; padding: 10px 16px; font-size: 15px; cursor: pointer; }
+  .aviso { background: #1B3246; color: #fff; padding: 12px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>Claves de avisos de los choferes</h1>
+<p class="aviso">Estas claves se crean aquí mismo, en tu navegador. No se mandan a ningún lado.
+  No las pegues en el chat, ni en un correo, ni en WhatsApp: solo en Cloudflare.</p>
+<p><button id="crear">Crear las claves</button></p>
+<div id="salida" hidden>
+  <div class="fila"><div class="nombre">DCASA_VAPID_PUBLIC</div><code id="pub"></code><button data-copia="pub">Copiar</button></div>
+  <div class="fila"><div class="nombre">DCASA_VAPID_PRIVATE</div><code id="priv"></code><button data-copia="priv">Copiar</button></div>
+  <div class="fila"><div class="nombre">DCASA_VAPID_SUBJECT</div><code id="suj">mailto:babycalebpanama@gmail.com</code><button data-copia="suj">Copiar</button></div>
+  <p>Cuando las tres estén guardadas en Cloudflare, cierra esta página. Si la vuelves a abrir y aprietas «Crear», salen otras
+    distintas: no hace falta, con estas basta.</p>
+</div>
+<script>
+  const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const deB64url = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+  document.getElementById("crear").addEventListener("click", async () => {
+    const par = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const jwk = await crypto.subtle.exportKey("jwk", par.privateKey);
+    const x = deB64url(jwk.x), y = deB64url(jwk.y);
+    const publica = new Uint8Array(65);
+    publica[0] = 4; publica.set(x, 1); publica.set(y, 33);
+    document.getElementById("pub").textContent = b64url(publica);
+    document.getElementById("priv").textContent = jwk.d;
+    document.getElementById("salida").hidden = false;
+    document.getElementById("crear").hidden = true;
+  });
+  document.addEventListener("click", async (e) => {
+    const id = e.target.dataset && e.target.dataset.copia;
+    if (!id) return;
+    await navigator.clipboard.writeText(document.getElementById(id).textContent);
+    e.target.textContent = "Copiada ✓";
+    setTimeout(() => (e.target.textContent = "Copiar"), 2000);
+  });
+</script>
+</body>
+</html>

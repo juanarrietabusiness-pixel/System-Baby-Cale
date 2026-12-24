@@ -23,9 +23,13 @@ class TestMenuEnvios(TransactionCase):
     def test_el_menu_envios_ya_no_dice_en_desarrollo(self):
         raiz = self.env.ref('dcasa_contabilidad.menu_envios_root')
         self.assertFalse(self.env.ref('dcasa_contabilidad.menu_envios_en_desarrollo').active)
+        # Solo los de este módulo: otros cuelgan los suyos detrás (dcasa_choferes).
+        propios = self.env['ir.model.data'].search([
+            ('module', '=', 'dcasa_envios'), ('model', '=', 'ir.ui.menu')]).mapped('res_id')
         hijos = raiz.child_id.sorted('sequence')
-        self.assertEqual(hijos.mapped('name'), ['Calculadora', 'Lugares', 'Tarifa', 'Promoción de envío',
-                                                'Pagos al motorizado', 'Ajustes del motorizado'])
+        self.assertEqual(hijos[0], self.env.ref('dcasa_envios.menu_envios_calculadora'), 'Envíos abre la calculadora')
+        self.assertEqual(hijos.filtered(lambda m: m.id in propios).mapped('name'), [
+            'Calculadora', 'Lugares', 'Tarifa', 'Promoción de envío', 'Pagos al motorizado', 'Ajustes del motorizado'])
         calculadora = self.env.ref('dcasa_envios.menu_envios_calculadora')
         self.assertEqual(calculadora.action, self.env.ref('dcasa_envios.accion_calculadora'))
         self.assertEqual(calculadora.action.tag, 'dcasa_envios.calculadora')

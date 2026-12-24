@@ -1,0 +1,128 @@
+// Zona de Ataque — marca de Baby Caleb (docs/MARCA_BABY_CALEB.md): plano, superficie sobre crema, letra navy y el
+// naranja solo de relleno con letra navy. Todo sale de los tokens --dc-*, así el modo oscuro no necesita otra hoja.
+
+// Odoo deja `.o_action` sin barra de desplazamiento: la misma regla fuerte que las demás pantallas propias.
+.o_web_client > .o_action_manager > .o_dcasa_zona.o_action {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    > * { flex-shrink: 0; }
+}
+
+.o_dcasa_zona {
+    background: var(--dc-niebla);
+    color: var(--dc-tinta);
+    font-family: var(--dc-letra);
+
+    h1, h2, h3, p, ul { margin: 0; }
+    h1, h2, h3 { font-family: var(--dc-letra); font-weight: 700; text-transform: none; color: var(--dc-tinta); }
+    ul { padding: 0; list-style: none; }
+
+    .o_zona_cabeza {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 12px 16px;
+        padding-block: 16px;
+        padding-inline: #{"max(16px, calc((100% - 1200px) / 2 + 16px))"};
+        background: var(--dc-blanco);
+        border-bottom: 1px solid var(--dc-linea);
+
+        h1 { font-size: 1.75rem; line-height: 1.1; letter-spacing: -.03em; }
+        p { margin-top: 2px; color: var(--dc-tinta-3); }
+    }
+
+    .o_zona_resumen {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 20px;
+        color: var(--dc-tinta-2);
+        font-size: .9rem;
+        strong { margin-right: 6px; font-size: 1.05rem; color: var(--dc-tinta); }
+    }
+
+    .o_zona_principal {
+        border: 1px solid var(--dc-naranja);
+        background: var(--dc-naranja);
+        color: var(--dc-en-naranja);
+        font-weight: 700;
+        &:hover, &:focus-visible {
+            background: var(--dc-naranja-puntero);
+            border-color: var(--dc-naranja-puntero);
+            color: var(--dc-en-naranja);
+        }
+    }
+
+    .btn:not(.btn-link) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        border-radius: var(--dc-r-md);
+    }
+    :focus-visible { outline: 2px solid var(--dc-tinta); outline-offset: 2px; }
+
+    .o_zona_cuerpo { width: 100%; max-width: 1200px; margin-inline: auto; padding: 16px; }
+
+    .o_zona_filtros { display: flex; gap: 8px; margin-bottom: 20px; padding: 3px; overflow-x: auto; }
+    .o_zona_filtro {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 6px 14px;
+        border: 1px solid var(--dc-linea);
+        border-radius: 999px;
+        background: var(--dc-blanco);
+        color: var(--dc-tinta);
+        b { margin-left: 6px; }
+        &.o_activo { background: var(--dc-fuerte, #1B3246); border-color: transparent;
+                     color: var(--dc-en-relleno, #FFFFFF); }
+    }
+
+    .o_zona_grupo { margin-bottom: 24px; }
+    .o_zona_grupo > h2 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+        font-size: 1.1rem;
+        b { min-width: 28px; padding: 1px 8px; border-radius: 999px; background: var(--dc-perla); font-size: .85rem;
+            text-align: center; }
+    }
+    .o_zona_sin_falta > h2 b { background: var(--dc-naranja); color: var(--dc-en-naranja); }
+
+    .o_zona_lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(#{"min(100%, 360px)"}, 1fr)); gap: 12px; }
+    .o_zona_caso {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        padding: 14px;
+        border: 1px solid var(--dc-linea);
+        border-radius: var(--dc-r-md);
+        background: var(--dc-blanco);
+    }
+    .o_zona_datos { display: flex; justify-content: space-between; gap: 12px;
+                    h3 { min-width: 0; font-size: 1.05rem; overflow-wrap: anywhere; } }
+    .o_zona_monto { white-space: nowrap; }
+    .o_zona_porque { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--dc-tinta-3);
+                     font-size: .875rem; }
+    .o_zona_etiqueta { padding: 2px 8px; border-radius: 6px; background: var(--dc-perla); color: var(--dc-tinta);
+                       &.o_fuerte { background: var(--dc-naranja); color: var(--dc-en-naranja); font-weight: 600; } }
+    .o_zona_interes { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
+                      -webkit-line-clamp: 2; overflow: hidden; }
+    .o_zona_detalles { color: var(--dc-tinta-2); font-size: .875rem; }
+    .o_zona_ultima_nota { overflow-wrap: anywhere; font-style: italic; }
+    .o_zona_botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto;
+                      .o_zona_principal { flex: 1 1 100%; } }
+    .o_zona_caja { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--dc-linea);
+                   label { display: block; font-weight: 600; } }
+    .o_zona_vacio { padding: 48px 16px; text-align: center; color: var(--dc-tinta-2); }
+    .o_zona_nota { color: var(--dc-tinta-3); }
+
+    @media (max-width: 575.98px) {
+        .o_zona_cabeza { grid-template-columns: minmax(0, 1fr); }
+        h1 { font-size: 1.5rem; }
+    }
+}

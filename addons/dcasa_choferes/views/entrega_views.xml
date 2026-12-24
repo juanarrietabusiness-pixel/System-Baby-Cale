@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Envíos › Entregas de los choferes: qué pedidos están disponibles, quién lleva cada uno y cómo salió. Gerencia y la
+         persona de quien reparte asignan, sueltan y vuelven a ofrecer; los demás miran. Nadie edita el estado a mano:
+         todo cambio queda en el libro de la entrega. -->
+
+    <record id="vista_chofer_entrega_lista" model="ir.ui.view">
+        <field name="name">dcasa.chofer.entrega.lista</field>
+        <field name="model">dcasa.chofer.entrega</field>
+        <field name="arch" type="xml">
+            <list string="Entregas de los choferes" create="false" edit="false" delete="false"
+                  decoration-info="estado == 'disponible'" decoration-warning="estado in ('no_estuvo', 'devuelta')"
+                  decoration-muted="estado in ('entregada', 'cancelada', 'pendiente')">
+                <header>
+                    <button name="action_actualizar" type="object" string="Actualizar" display="always"/>
+                </header>
+                <field name="name"/>
+                <field name="zona"/>
+                <field name="km" optional="show"/>
+                <field name="estado" widget="badge" decoration-info="estado == 'disponible'"
+                       decoration-success="estado == 'entregada'"
+                       decoration-warning="estado in ('tomada', 'no_estuvo')"
+                       decoration-danger="estado == 'devuelta'"/>
+                <field name="chofer_id"/>
+                <field name="fecha_prometida" optional="show"/>
+                <field name="intento" optional="hide"/>
+                <field name="disponible_desde" optional="hide"/>
+                <field name="sin_tomar_avisada_el" optional="hide"/>
+                <field name="tomada_el" optional="hide"/>
+                <field name="mandada_el" optional="hide"/>
+                <field name="cerrada_el" optional="hide"/>
+                <field name="ultima_nota" optional="show"/>
+                <field name="puede_deshacer" column_invisible="1"/>
+                <button name="action_deshacer_entregado" type="object" string="Deshacer entregado" icon="fa-undo"
+                        invisible="not puede_deshacer" groups="dcasa_base.group_gerencia,base.group_system"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="vista_chofer_entrega_form" model="ir.ui.view">
+        <field name="name">dcasa.chofer.entrega.form</field>
+        <field name="model">dcasa.chofer.entrega</field>
+        <field name="arch" type="xml">
+            <form string="Entrega del chofer" create="false" edit="false" delete="false">
+                <header>
+                    <button name="action_asignar" type="object" string="Asignar a un chofer" class="btn-primary"
+                            invisible="estado not in ('disponible', 'tomada')"
+                            groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte"/>
+                    <button name="action_avisar_whatsapp" type="object" string="Avisar al chofer por WhatsApp"
+                            invisible="estado != 'tomada'"
+                            groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte"/>
+                    <button name="action_liberar" type="object" string="Soltar" invisible="estado != 'tomada'"
+                            confirm="El chofer deja de ver este pedido y vuelve a estar disponible para todos. ¿Seguimos?"
+                            groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte"/>
+                    <button name="action_reofrecer" type="object" string="Volver a ofrecer" class="btn-primary"
+                            invisible="estado != 'no_estuvo'"
+                            groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte"/>
+                    <field name="puede_deshacer" invisible="1"/>
+                    <button name="action_deshacer_entregado" type="object" string="Deshacer entregado"
+                            invisible="not puede_deshacer"
+                            groups="dcasa_base.group_gerencia,base.group_system"/>
+                    <field name="estado" widget="statusbar"
+                           statusbar_visible="disponible,tomada,entregada"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="zona"/>
+                            <field name="km"/>
+                            <field name="fecha_prometida"/>
+                            <field name="chofer_id"/>
+                            <field name="intento"/>
+                        </group>
+                        <group>
+                            <field name="order_id"/>
+                            <field name="picking_id"/>
+                            <field name="cliente_id"/>
+                            <field name="disponible_desde"/>
+                            <field name="sin_tomar_avisada_el" invisible="not sin_tomar_avisada_el"/>
+                            <field name="tomada_el"/>
+                            <field name="cerrada_el"/>
+                            <field name="mandada_el" invisible="not mandada_el"/>
+                            <field name="mandada_por_id" invisible="not mandada_por_id"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                    </group>
+                    <group string="Qué lleva">
+                        <field name="productos" nolabel="1" colspan="2"/>
+                    </group>
+                    <notebook>
+                        <page string="Libro de la entrega" name="libro">
+                            <field name="evento_ids" nolabel="1">
+                                <list string="Libro" create="false" edit="false" delete="false">
+                                    <field name="ocurrido_en"/>
+                                    <field name="tipo"/>
+                                    <field name="origen"/>
+                                    <field name="chofer_id"/>
+                                    <field name="usuario_id"/>
+                                    <field name="nota"/>
+                                    <field name="foto" widget="image" options="{'size': [48, 48], 'preview_image': 'foto'}"/>
+                                </list>
+                            </field>
+                            <p class="text-muted">
+                                Cada cambio queda aquí con la hora del servidor, quién lo hizo y su nota. No se edita ni se
+                                borra. «Se devolvió» solo avisa a Bodega y a Gerencia: no mueve inventario ni dinero.
+                            </p>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="vista_chofer_entrega_buscar" model="ir.ui.view">
+        <field name="name">dcasa.chofer.entrega.buscar</field>
+        <field name="model">dcasa.chofer.entrega</field>
+        <field name="arch" type="xml">
+            <search string="Entregas de los choferes">
+                <field name="name"/>
+                <field name="chofer_id"/>
+                <field name="order_id"/>
+                <filter name="disponibles" string="Disponibles" domain="[('estado', '=', 'disponible')]"/>
+                <filter name="tomadas" string="Las llevan ahora" domain="[('estado', '=', 'tomada')]"/>
+                <filter name="por_decidir" string="Por decidir (no estuvo / se devolvió)"
+                        domain="[('estado', 'in', ('no_estuvo', 'devuelta'))]"/>
+                <filter name="entregadas" string="Entregadas" domain="[('estado', '=', 'entregada')]"/>
+                <!-- Lo que ya salió del tablero de entregas (entregado, devuelto y recibido, «ya no hace falta»): el
+                     botón «Historial» del tablero abre esta lista con este filtro. Nada se borra. -->
+                <filter name="cerradas" string="Historial: cerradas"
+                        domain="['|', ('estado', 'in', ('entregada', 'cancelada')), '&amp;', ('estado', '=', 'devuelta'), ('recibida_en_bodega_el', '!=', False)]"/>
+                <filter name="esperando" string="Esperando (aún no están listas)" domain="[('estado', '=', 'pendiente')]"/>
+                <filter name="mandadas" string="Mandadas por quien reparte o Gerencia" domain="[('mandada_el', '!=', False)]"/>
+                <filter name="sin_tomar" string="Nadie la tomó (se avisó a Bodega)"
+                        domain="[('sin_tomar_avisada_el', '!=', False)]"/>
+                <separator/>
+                <filter name="por_estado" string="Estado" context="{'group_by': 'estado'}"/>
+                <filter name="por_chofer" string="Chofer" context="{'group_by': 'chofer_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="vista_chofer_evento_form" model="ir.ui.view">
+        <field name="name">dcasa.chofer.evento.form</field>
+        <field name="model">dcasa.chofer.evento</field>
+        <field name="arch" type="xml">
+            <form string="Libro de la entrega" create="false" edit="false" delete="false">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="entrega_id"/>
+                            <field name="ocurrido_en"/>
+                            <field name="tipo"/>
+                            <field name="origen"/>
+                        </group>
+                        <group>
+                            <field name="de_estado"/>
+                            <field name="a_estado"/>
+                            <field name="chofer_id"/>
+                            <field name="usuario_id"/>
+                        </group>
+                    </group>
+                    <field name="nota" nolabel="1" placeholder="Sin nota"/>
+                    <field name="foto" widget="image" options="{'size': [0, 480]}" invisible="not foto"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- «Asignar a mano» de la línea «Choferes hoy» del tablero: lo que espera chofer, donde está «Asignar a un chofer». -->
+    <record id="accion_entregas_esperando" model="ir.actions.act_window">
+        <field name="name">Pedidos que esperan chofer</field>
+        <field name="res_model">dcasa.chofer.entrega</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_disponibles': 1}</field>
+    </record>
+
+    <record id="accion_chofer_entregas" model="ir.actions.act_window">
+        <field name="name">Entregas de los choferes</field>
+        <field name="res_model">dcasa.chofer.entrega</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_disponibles': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No hay entregas de choferes por ahora</p>
+            <p>Un pedido a domicilio aparece aquí cuando su salida de bodega está lista y el pedido está pagado completo.
+                Los choferes lo ven en /choferes y lo toman; tú también puedes asignarlo. Si nadie lo toma en unos minutos
+                (Envíos › Ajustes de los choferes), se avisa a Bodega una vez por oferta; Bodega puede despacharlo sin chofer.</p>
+        </field>
+    </record>
+</odoo>

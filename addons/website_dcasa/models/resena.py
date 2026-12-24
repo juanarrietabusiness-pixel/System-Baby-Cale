@@ -144,8 +144,11 @@ class DcasaResena(models.Model):
         Factura = self.env['account.move'].sudo()
         if not ficha:
             return Factura
+        comercial = ficha.commercial_partner_id
         return Factura.search([
-            ('partner_id', 'child_of', ficha.commercial_partner_id.id), ('move_type', '=', 'out_invoice'),
+            # Sin las compras web sin cuenta que cuelgan de ella: pueden ser de otra persona (compra_sin_cuenta.py).
+            ('partner_id', 'child_of', comercial.id), ('commercial_partner_id', '=', comercial.id),
+            ('move_type', '=', 'out_invoice'),
             ('state', '=', 'posted'), ('payment_state', 'in', PAGADAS)], order='invoice_date desc, id desc')
 
     @api.model

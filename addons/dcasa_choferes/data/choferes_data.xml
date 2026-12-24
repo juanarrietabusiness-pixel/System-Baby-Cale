@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- El número de cada entrega del chofer (ENT-00001): el que ve el chofer, sin la venta ni la clienta. -->
+    <data noupdate="1">
+        <record id="seq_chofer_entrega" model="ir.sequence">
+            <field name="name">Entregas de los choferes</field>
+            <field name="code">dcasa.chofer.entrega</field>
+            <field name="prefix">ENT-</field>
+            <field name="padding">5</field>
+            <field name="company_id" eval="False"/>
+        </record>
+    </data>
+
+    <!-- La ficha única de ajustes (Envíos › Ajustes de los choferes). Los minutos salen del valor de fábrica del campo
+         (20; 0 apaga el aviso «pedido sin tomar»). -->
+    <data noupdate="1">
+        <record id="ajustes_choferes" model="dcasa.chofer.ajustes"/>
+    </data>
+
+    <!-- Cada 5 minutos: mira qué salidas ya están listas y pagadas completas (para que Gerencia y quien reparte las vean
+         disponibles sin esperar a que un chofer abra su lista) y, con eso al día, avisa UNA vez por oferta a Bodega de cada pedido
+         que nadie toma en el tiempo de los ajustes (_cron_sincronizar → _avisar_sin_tomar). -->
+    <record id="cron_choferes_sincronizar" model="ir.cron">
+        <field name="name">Choferes: poner al día qué pedidos están listos y avisar los que nadie toma</field>
+        <field name="model_id" ref="model_dcasa_chofer_entrega"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_sincronizar()</field>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

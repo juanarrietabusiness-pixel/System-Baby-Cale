@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Ajustes de Juan: el enlace para pagar en línea, junto al resto del cobro. -->
+    <record id="vista_juan_ajustes_form_enlace_pago" model="ir.ui.view">
+        <field name="name">dcasa.juan.ajustes.form.enlace.pago</field>
+        <field name="model">dcasa.juan.ajustes</field>
+        <field name="inherit_id" ref="dcasa_conversaciones.view_dcasa_juan_ajustes_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='comprobante_automatico']" position="after">
+                <field name="enlace_linea_activo"/>
+                <field name="enlace_linea_horas"/>
+                <field name="enlace_linea_frenar_agotados"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

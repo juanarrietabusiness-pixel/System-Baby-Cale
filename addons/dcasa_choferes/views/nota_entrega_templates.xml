@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- La nota de entrega (la que lleva el chofer) con la dirección COMPLETA (así en el origen, 19 dic 2026:
+         la nota imprimía solo «La Chorrera» y el teléfono). Zona, dirección escrita, la del mapa, cómo reconocer el sitio,
+         quién recibe y el teléfono de respaldo; y, SOLO si el punto está confirmado y es confiable, un QR y los enlaces que
+         abren Google Maps (y Waze) en ese punto. Sin punto confiable: «Sin punto: pídelo a la clienta». A la derecha, el QR
+         de la página del chofer de siempre (dcasa_ubicacion), si la venta la tiene.
+         Variable: registro (la salida de bodega). Estilos en línea (wkhtmltopdf), colores de Baby Caleb (azul #1B3246 el filo,
+         azul noche #1B3246 el texto). Compacto (tests/test_pdf_corto.py de dcasa_ubicacion). -->
+    <template id="nota_direccion" name="Choferes: la dirección completa en la nota de entrega">
+        <t t-set="dcasa_dir" t-value="registro._dcasa_nota_direccion()"/>
+        <t t-set="dcasa_entrega" t-value="registro._dcasa_entrega_para_el_qr()"/>
+        <div t-if="dcasa_dir" class="o_dcasa_nota_direccion avoid-page-break-inside" name="dcasa_nota_direccion"
+             style="margin: 8px 0 4px; padding: 6px 10px; border: 1px solid #1B3246; border-radius: 10px;">
+            <table style="width: 100%; border-collapse: collapse;">
+                <tr>
+                    <td t-if="dcasa_dir['qr_google']" style="width: 24mm; vertical-align: top; padding: 0 8px 0 0; text-align: center;">
+                        <img t-att-src="dcasa_dir['qr_google']" alt="Código QR: el punto en Google Maps" style="width: 22mm; height: 22mm;"/>
+                        <div style="font-size: 8px; color: #1B3246;">Google Maps</div>
+                    </td>
+                    <td style="vertical-align: top; color: #1B3246; font-size: 11px; line-height: 1.35;">
+                        <strong style="font-size: 12px;">Dónde entregar</strong><br/>
+                        <t t-if="dcasa_dir['zona']">Zona: <t t-esc="dcasa_dir['zona']"/><br/></t>
+                        <t t-if="dcasa_dir['direccion']">Dirección: <t t-esc="dcasa_dir['direccion']"/><br/></t>
+                        <t t-if="dcasa_dir['direccion_mapa']">Según el mapa: <t t-esc="dcasa_dir['direccion_mapa']"/><br/></t>
+                        <t t-if="dcasa_dir['referencia']">Cómo reconocer el sitio: <t t-esc="dcasa_dir['referencia']"/><br/></t>
+                        <t t-if="dcasa_dir['recibe'] or dcasa_dir['respaldo']">
+                            <t t-if="dcasa_dir['recibe']">Recibe: <t t-esc="dcasa_dir['recibe']"/></t>
+                            <t t-if="dcasa_dir['recibe'] and dcasa_dir['respaldo']"> · </t>
+                            <t t-if="dcasa_dir['respaldo']">Si no contesta: <t t-esc="dcasa_dir['respaldo']"/></t><br/>
+                        </t>
+                        <t t-if="dcasa_dir['confiable']">
+                            <span style="font-size: 9px;">Google Maps: <a t-att-href="dcasa_dir['google']" style="color: #1B3246;" t-esc="dcasa_dir['google']"/></span><br/>
+                            <span style="font-size: 9px;">Waze: <a t-att-href="dcasa_dir['waze']" style="color: #1B3246;" t-esc="dcasa_dir['waze']"/></span><br/>
+                        </t>
+                        <strong t-else="">Sin punto: pídelo a la clienta.</strong>
+                        <div><strong>Ruta sin corredores:</strong> activa “Evitar peajes” en tu teléfono antes de salir.</div>
+                    </td>
+                    <td t-if="dcasa_entrega" style="width: 24mm; vertical-align: top; padding: 0 0 0 8px; text-align: center;">
+                        <img t-att-src="dcasa_entrega._qr_src()" alt="Código QR de la página del chofer" style="width: 22mm; height: 22mm;"/>
+                        <div style="font-size: 8px; color: #1B3246;">Página del chofer</div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+        <!-- Lo que no va a domicilio sigue como siempre (el bloque de dcasa_ubicacion, si aplica). -->
+        <t t-else="" t-call="dcasa_ubicacion.bloque_motorizado"/>
+    </template>
+
+    <template id="nota_entrega_direccion" inherit_id="dcasa_ubicacion.nota_entrega_motorizado" priority="70"
+              name="Choferes: la dirección completa en la nota de entrega">
+        <xpath expr="//t[@t-call='dcasa_ubicacion.bloque_motorizado']" position="replace">
+            <t t-call="dcasa_choferes.nota_direccion"><t t-set="registro" t-value="o"/></t>
+        </xpath>
+    </template>
+</odoo>

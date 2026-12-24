@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- «Mandar al chofer» en la venta: lo toca quien reparte o Gerencia (el servidor lo vuelve a exigir). Dice qué
+         quedó o qué falta en palabras sencillas y nunca toca el pago, la factura ni el inventario. En quien reparte el
+         mismo botón está en el detalle de cada cliente (static/src/zona). -->
+    <record id="sale_order_form_mandar_al_chofer" model="ir.ui.view">
+        <field name="name">sale.order.form.dcasa.mandar.al.chofer</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_dcasa_mandar_al_chofer" type="object" string="Mandar al chofer"
+                        invisible="state not in ('sale', 'done')"
+                        groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -57,4 +57,25 @@
             </xpath>
         </field>
     </record>
+    <!-- Compra web sin cuenta (2026-12-19, models/compra_sin_cuenta.py): el contacto que escribió en la tienda alguien sin
+         cuenta con el celular o el correo de esta ficha. Un aviso arriba y, para Ventas, «Es la misma persona». -->
+    <record id="view_partner_form_compra_sin_cuenta" model="ir.ui.view">
+        <field name="name">res.partner.form.dcasa.compra.sin.cuenta</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <field name="dcasa_compra_sin_cuenta" invisible="1"/>
+                <div class="alert alert-info mb-0 d-flex flex-wrap align-items-center gap-2 o_dcasa_compra_sin_cuenta"
+                     role="status" invisible="not dcasa_compra_sin_cuenta">
+                    <span class="flex-grow-1"><i class="fa fa-shopping-cart me-2" aria-hidden="true"/>Compra web sin cuenta:
+                        esto lo escribió en la tienda alguien con el celular o el correo de la ficha de arriba. No se le
+                        enseñó nada de esa ficha. Si confirmas que es la misma persona, tócalo.</span>
+                    <button name="action_dcasa_es_la_misma_persona" type="object" string="Es la misma persona"
+                            class="btn btn-primary btn-sm" groups="sales_team.group_sale_salesman"
+                            confirm="¿Ya comprobaste que es la misma persona? Esta compra pasará a verse en su Mi cuenta."/>
+                </div>
+            </xpath>
+        </field>
+    </record>
 </odoo>
