@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Los celulares de los choferes que reciben avisos (dcasa.chofer.push) y la cola de ofertas por avisar. Todo el
+         código los toca con sudo: ni Gerencia ni nadie los lee por RPC. Solo un administrador puede mirarlos (para
+         soporte); la llave y el secreto de cada celular además están marcados «solo administrador». En la ficha del
+         chofer Gerencia ve únicamente CUÁNTOS celulares tiene con avisos (avisos_celulares). -->
+    <record id="access_chofer_push_admin" model="ir.model.access">
+        <field name="name">dcasa.chofer.push administrador</field>
+        <field name="model_id" ref="model_dcasa_chofer_push"/>
+        <field name="group_id" ref="base.group_system"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="access_chofer_push_cola_admin" model="ir.model.access">
+        <field name="name">dcasa.chofer.push.cola administrador</field>
+        <field name="model_id" ref="model_dcasa_chofer_push_cola"/>
+        <field name="group_id" ref="base.group_system"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+</odoo>

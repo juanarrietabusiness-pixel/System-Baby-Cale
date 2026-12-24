@@ -343,6 +343,21 @@ describe("contenedor único con PostgreSQL local", () => {
     expect(variablesDelContenedor({ GOOGLE_MAPS_CLAVE_NAVEGADOR: "AIzaNavegador", GOOGLE_MAPS_CLAVE_SERVIDOR: "AIzaServidor" }))
       .toMatchObject({ GOOGLE_MAPS_CLAVE_NAVEGADOR: "AIzaNavegador", GOOGLE_MAPS_CLAVE_SERVIDOR: "AIzaServidor" });
     expect(variablesDelContenedor({ GOOGLE_MAPS_CLAVE_SERVIDOR: "" })).not.toHaveProperty("GOOGLE_MAPS_CLAVE_SERVIDOR");
+    // Las claves VAPID de los avisos push de los choferes (docs/CHOFERES.md): secretos del panel; llegan cuando existen,
+    // vacías no. Sin ellas en la lista, pegarlas en el panel no encendía los avisos.
+    expect(
+      variablesDelContenedor({
+        DCASA_VAPID_PUBLIC: "publica_de_prueba",
+        DCASA_VAPID_PRIVATE: "privada_de_prueba",
+        DCASA_VAPID_SUBJECT: "mailto:tienda@example.com",
+      }),
+    ).toMatchObject({
+      DCASA_VAPID_PUBLIC: "publica_de_prueba",
+      DCASA_VAPID_PRIVATE: "privada_de_prueba",
+      DCASA_VAPID_SUBJECT: "mailto:tienda@example.com",
+    });
+    expect(variablesDelContenedor({ DCASA_VAPID_PRIVATE: "" })).not.toHaveProperty("DCASA_VAPID_PRIVATE");
+    expect(variablesDelContenedor({})).not.toHaveProperty("DCASA_VAPID_PUBLIC");
     // Las opciones de Brian documentadas como variables (docs/BRIAN.md) llegan al contenedor.
     expect(variablesDelContenedor({ BRIAN_ESFUERZO: "medium", BRIAN_CACHE: "0" })).toMatchObject({
       BRIAN_ESFUERZO: "medium",

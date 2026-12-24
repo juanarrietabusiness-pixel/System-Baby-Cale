@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Dentro de «Envíos», después de lo de dcasa_envios (secuencias 1 a 6). -->
+    <menuitem id="menu_envios_entregas_choferes" name="Entregas de los choferes"
+              parent="dcasa_contabilidad.menu_envios_root" action="accion_chofer_entregas" sequence="7"
+              groups="stock.group_stock_user"/>
+    <menuitem id="menu_envios_choferes" name="Choferes" parent="dcasa_contabilidad.menu_envios_root"
+              action="accion_choferes" sequence="8"
+              groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte"/>
+    <menuitem id="menu_envios_choferes_ajustes" name="Ajustes de los choferes"
+              parent="dcasa_contabilidad.menu_envios_root" action="accion_choferes_ajustes" sequence="9"
+              groups="dcasa_base.group_gerencia,base.group_system"/>
+</odoo>

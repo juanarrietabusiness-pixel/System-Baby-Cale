@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Avisos push y app instalable (controllers/push.py). Todo aquí SUMA a la base de «Mis entregas» sin cambiarla:
+         - en toda página, solo los metas de «agregar a la pantalla de inicio» del iPhone (sin script, sin CSP);
+         - únicamente en /choferes/avisos (push_pagina): el manifiesto, el script (del mismo sitio) y sus estilos.
+         A «Avisos» se llega desde la pestaña «Cuenta» (y desde «Disponibles» cuando no hay pedidos).
+         Marca: azul y amarillo (el amarillo solo sobre azul), plano, tuteo. -->
+
+    <template id="chofer_base_avisos" name="Mis entregas: avisos y app instalable" inherit_id="dcasa_choferes.chofer_base">
+        <xpath expr="//head" position="inside">
+            <meta name="apple-mobile-web-app-capable" content="yes"/>
+            <meta name="apple-mobile-web-app-title" content="Mis entregas"/>
+            <link rel="apple-touch-icon" href="/dcasa_choferes/static/src/img/chofer-apple-180.png"/>
+            <t t-if="push_pagina">
+                <link rel="manifest" href="/choferes/manifest.webmanifest"/>
+                <script src="/choferes/avisos.js" defer="defer"></script>
+                <style t-att-nonce="nonce"><![CDATA[
+                    [hidden] { display: none !important; }
+                    .pasos { padding: 0 14px 14px; }
+                    .pasos ol { margin: 12px 0 0; padding-left: 22px; }
+                    .pasos li { margin: 0 0 6px; }
+                    .pasos p { margin: 12px 0 0; color: var(--gris); font-size: .92rem; }
+                ]]></style>
+            </t>
+        </xpath>
+    </template>
+
+    <!-- La pantalla: instalar la app y activar los avisos. El script lee data-clave y data-csrf; nada de script en la página. -->
+    <template id="chofer_avisos" name="Mis entregas: avisos en el celular">
+        <t t-call="dcasa_choferes.chofer_base">
+            <t t-set="titulo">Avisos</t>
+            <t t-set="sub">Avisos de pedidos nuevos</t>
+            <t t-set="atras" t-value="'/choferes/cuenta'"/>
+            <t t-set="atras_texto">Cuenta</t>
+            <t t-set="push_pagina" t-value="True"/>
+            <t t-if="not clave">
+                <p class="aviso" role="status">Los avisos todavía no están encendidos en Baby Caleb. No pasa nada: «Disponibles» se
+                    actualiza sola cada minuto. Pídele a Baby Caleb que los encienda.</p>
+            </t>
+            <t t-else="">
+                <p>Te avisamos en tu celular cuando haya un pedido nuevo, aunque no tengas esta pantalla abierta. El aviso solo
+                    dice la zona; para ver el pedido, tócalo.</p>
+            </t>
+            <div id="avisos" t-att-data-clave="clave or None" t-att-data-csrf="csrf_token">
+                <p id="av-estado" class="aviso" role="status">Revisando tu celular…</p>
+                <button id="av-activar" class="boton" type="button" hidden="hidden">Activar avisos</button>
+                <button id="av-desactivar" class="boton contorno" type="button" hidden="hidden">Quitar los avisos de este celular</button>
+                <button id="av-instalar" class="boton contorno" type="button" hidden="hidden">Instalar la app</button>
+            </div>
+
+            <h2 id="instalar">Instala la app en tu celular</h2>
+            <p>No hace falta bajar nada de una tienda de aplicaciones: se instala desde aquí y queda con su ícono, como cualquier app.</p>
+            <details>
+                <summary>Android (Chrome)</summary>
+                <div class="pasos">
+                    <ol>
+                        <li>Toca los tres puntos <b>⋮</b> de arriba a la derecha.</li>
+                        <li>Toca <b>Instalar aplicación</b> (o <b>Agregar a la pantalla principal</b>).</li>
+                        <li>Abre «Mis entregas» desde su ícono y, en esta pantalla, toca <b>Activar avisos</b>.</li>
+                    </ol>
+                </div>
+            </details>
+            <details>
+                <summary>iPhone (Safari)</summary>
+                <div class="pasos">
+                    <ol>
+                        <li>Abre esta página en <b>Safari</b> (con otro navegador no se puede).</li>
+                        <li>Toca el botón <b>Compartir</b> (el cuadrito con la flecha hacia arriba).</li>
+                        <li>Toca <b>Agregar a pantalla de inicio</b> y luego <b>Agregar</b>.</li>
+                        <li>Abre «Mis entregas» desde su ícono, entra con tu celular y tu PIN, ve a <b>Cuenta</b>, toca <b>Avisos de pedidos nuevos</b> y luego <b>Activar avisos</b>.</li>
+                    </ol>
+                    <p>En iPhone los avisos solo funcionan con la app instalada y con iOS 16.4 o más nuevo.</p>
+                </div>
+            </details>
+            <p class="vacio" t-if="celulares">Esta cuenta tiene los avisos activados en <t t-out="celulares"/> celular(es).</p>
+        </t>
+    </template>
+</odoo>

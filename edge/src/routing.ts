@@ -105,6 +105,9 @@ export function isBlockedPath(pathname: string): boolean {
  *   jamás se guardan, ni el GET del aviso ni la respuesta del arranque (que trae un token de un solo pago). Son públicas a
  *   propósito (las manda Yappy, sin cookies), no están en las rutas bloqueadas ni en los frenos de ritmo, y Odoo no se fía
  *   del navegador: solo la firma HMAC del aviso marca un pago (docs/YAPPY.md).
+ * - `/choferes`: «Mis entregas», la pantalla de los choferes (addons/dcasa_choferes, docs/CHOFERES.md). Entra con celular y
+ *   PIN y cada página lleva la dirección y el teléfono de una clienta solo para el chofer que tomó ese pedido; el código del
+ *   pedido va en la ruta. Jamás se guarda nada de esto. Odoo además responde `no-store`.
  */
 const NEVER_CACHE_PREFIXES = [
   "/brian/",
@@ -114,6 +117,7 @@ const NEVER_CACHE_PREFIXES = [
   "/payment/yappy/",
   "/u/",
   "/entrega/",
+  "/choferes",
 ];
 
 /**
@@ -444,6 +448,8 @@ const ENLACE_CHOFERES = /^\/envios\/choferes\/[^/]+/;
 /** La ubicación de entrega (`/u/<secreto>[/zona|/buscar|/guardar]`, `/entrega/<secreto>`): tampoco. */
 const ENLACE_UBICACION = /^\/u\/[^/]+/;
 const ENLACE_ENTREGA = /^\/entrega\/[^/]+/;
+/** El pedido de un chofer (`/choferes/entrega/<código>[/tomar|/marcar|/fachada]`): el código no va al registro. */
+const ENLACE_PEDIDO_CHOFER = /^\/choferes\/entrega\/[^/]+/;
 
 /** La ruta para el registro: entera si es una llamada a Odoo (modelo/método), si no solo el principio, sin tokens. */
 export function rutaParaRegistro(pathname: string): string {
@@ -452,6 +458,7 @@ export function rutaParaRegistro(pathname: string): string {
   if (rutasDeOdoo(pathname).some((ruta) => ENLACE_CHOFERES.test(ruta))) return "/envios/choferes/:token";
   if (rutasDeOdoo(pathname).some((ruta) => ENLACE_UBICACION.test(ruta))) return "/u/:token";
   if (rutasDeOdoo(pathname).some((ruta) => ENLACE_ENTREGA.test(ruta))) return "/entrega/:token";
+  if (rutasDeOdoo(pathname).some((ruta) => ENLACE_PEDIDO_CHOFER.test(ruta))) return "/choferes/entrega/:codigo";
   return pathname
     .split("/")
     .slice(0, 4)

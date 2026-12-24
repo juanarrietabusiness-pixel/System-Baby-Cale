@@ -1,0 +1,23 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_chofer_gerencia,dcasa.chofer gerencia,model_dcasa_chofer,dcasa_base.group_gerencia,1,1,1,0
+access_chofer_admin,dcasa.chofer administrador,model_dcasa_chofer,base.group_system,1,1,1,1
+access_chofer_zona,dcasa.chofer persona de la Zona,model_dcasa_chofer,dcasa_choferes.group_reparte,1,0,0,0
+access_chofer_entrega_inventario,dcasa.chofer.entrega inventario,model_dcasa_chofer_entrega,stock.group_stock_user,1,0,0,0
+access_chofer_evento_inventario,dcasa.chofer.evento inventario,model_dcasa_chofer_evento,stock.group_stock_user,1,0,0,0
+access_chofer_asignar_gerencia,dcasa.chofer.asignar gerencia,model_dcasa_chofer_asignar,dcasa_base.group_gerencia,1,1,1,1
+access_chofer_asignar_admin,dcasa.chofer.asignar administrador,model_dcasa_chofer_asignar,base.group_system,1,1,1,1
+access_chofer_asignar_zona,dcasa.chofer.asignar persona de la Zona,model_dcasa_chofer_asignar,dcasa_choferes.group_reparte,1,1,1,1
+access_chofer_ajustes_gerencia,dcasa.chofer.ajustes gerencia,model_dcasa_chofer_ajustes,dcasa_base.group_gerencia,1,1,0,0
+access_chofer_ajustes_admin,dcasa.chofer.ajustes administrador,model_dcasa_chofer_ajustes,base.group_system,1,1,0,0
+access_chofer_tablero_gerencia,dcasa.chofer.tablero gerencia,model_dcasa_chofer_tablero,dcasa_base.group_gerencia,1,0,0,0
+access_chofer_tablero_admin,dcasa.chofer.tablero administrador,model_dcasa_chofer_tablero,base.group_system,1,0,0,0
+access_chofer_tablero_zona,dcasa.chofer.tablero persona de la Zona,model_dcasa_chofer_tablero,dcasa_choferes.group_reparte,1,0,0,0
+access_chofer_tablero_inventario,dcasa.chofer.tablero jefatura de Inventario,model_dcasa_chofer_tablero,stock.group_stock_manager,1,0,0,0
+access_chofer_reprogramar_gerencia,dcasa.chofer.reprogramar gerencia,model_dcasa_chofer_reprogramar,dcasa_base.group_gerencia,1,1,1,1
+access_chofer_reprogramar_admin,dcasa.chofer.reprogramar administrador,model_dcasa_chofer_reprogramar,base.group_system,1,1,1,1
+access_chofer_reprogramar_zona,dcasa.chofer.reprogramar persona de la Zona,model_dcasa_chofer_reprogramar,dcasa_choferes.group_reparte,1,1,1,1
+access_chofer_entregado_mano_gerencia,dcasa.chofer.entregado.mano gerencia,model_dcasa_chofer_entregado_mano,dcasa_base.group_gerencia,1,1,1,1
+access_chofer_entregado_mano_admin,dcasa.chofer.entregado.mano administrador,model_dcasa_chofer_entregado_mano,base.group_system,1,1,1,1
+access_chofer_entregado_mano_zona,dcasa.chofer.entregado.mano persona de la Zona,model_dcasa_chofer_entregado_mano,dcasa_choferes.group_reparte,1,1,1,1
+access_chofer_mover_gerencia,dcasa.chofer.mover gerencia,model_dcasa_chofer_mover,dcasa_base.group_gerencia,1,1,1,1
+access_chofer_mover_admin,dcasa.chofer.mover administrador,model_dcasa_chofer_mover,base.group_system,1,1,1,1

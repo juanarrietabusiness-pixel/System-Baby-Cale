@@ -117,6 +117,14 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-24: mejoras de D'CASA, entrega 2: choferes. Odoo y borde
+
+- Módulo `dcasa_choferes` (docs/CHOFERES.md) sin depender de la Zona: permiso propio «Reparto», punto de salida de la
+  tarifa, colores del panel con su modo oscuro y a la clienta de usted. El borde deja pasar `/choferes` sin caché y con el
+  freno de las entradas. Brian: `entregas_de_choferes`, `resumen_de_choferes`, `ver_entrega_de_pedido`.
+- Falta del dueño: registrar a los choferes (nombre y celular), decidir si se enciende el correo «en camino» y, si quiere
+  avisos en el celular, pegar las tres claves VAPID en Cloudflare.
+
 ### 2026-12-24: mejoras de D'CASA, entrega 1: «Pagos por validar» y enlace de pago. Solo Odoo
 
 El dueño pidió traer todo lo nuevo de D'CASA (enlaces de pago, validar Yappy en el Inicio, choferes, Zona de Ataque y el

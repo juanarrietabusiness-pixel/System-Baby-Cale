@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El correo «su pedido va en camino» (así en el origen, 2026-12-12): corto, de usted, con el marco Baby Caleb de
+     ``dcasa_correo`` (logo, titular, UN botón «Ver mi pedido» y pie). Dice la referencia del pedido y el estado («En
+     camino»); NUNCA el nombre ni el teléfono del chofer ni dinero. Las palabras salen de ``motor/correo_en_camino.py`` (las
+     mismas de Mi cuenta): se cambian allí, con su prueba, no en la pantalla (noupdate="0"). Lo manda la cola de
+     ``dcasa_correo`` (``dcasa.correo.envio``, tipo «camino»), no esta plantilla por su cuenta. -->
+<odoo>
+    <data noupdate="0">
+        <record id="plantilla_en_camino" model="mail.template">
+            <field name="name">Baby Caleb: su pedido va en camino</field>
+            <field name="model_id" ref="sale.model_sale_order"/>
+            <field name="email_from">{{ object.company_id.email_formatted }}</field>
+            <field name="use_default_to" eval="True"/>
+            <field name="subject">Su pedido {{ object.name }} va en camino</field>
+            <field name="description">Aviso corto a la clienta cuando su pedido a domicilio pasa a «En camino»: la referencia, el estado y el botón para verlo en Mi cuenta. Sin datos del chofer y sin dinero.</field>
+            <field name="email_layout_xmlid">dcasa_correo.layout_correo</field>
+            <field name="auto_delete" eval="True"/>
+            <field name="body_html" type="html">
+<div>
+    <t t-set="v" t-value="object._dcasa_correo_en_camino_valores()"/>
+    <p style="margin:0 0 16px 0;">Hola<t t-if="v['nombre']"> <t t-out="v['nombre']"/></t>: su pedido <strong t-out="v['numero']"/> va en camino.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:0 0 16px 0;">
+        <tr>
+            <td style="padding:8px 0;font-weight:bold;">Estado</td>
+            <td align="right" style="padding:8px 0;font-size:20px;font-weight:bold;color:#1B3246;" t-out="v['estado']"/>
+        </tr>
+        <tr t-if="v['parte']">
+            <td style="padding:4px 0;color:#5E6D78;">Entrega</td>
+            <td align="right" style="padding:4px 0;" t-out="v['parte']"/>
+        </tr>
+    </table>
+    <p style="margin:0 0 12px 0;"><t t-out="v['texto']"/> <t t-out="v['consejo']"/></p>
+    <p t-if="v['parte']" style="margin:0;color:#5E6D78;">Su compra sale en más de una entrega: este aviso es de la <t t-out="v['parte'].lower()"/>.</p>
+</div>
+            </field>
+        </record>
+    </data>
+</odoo>

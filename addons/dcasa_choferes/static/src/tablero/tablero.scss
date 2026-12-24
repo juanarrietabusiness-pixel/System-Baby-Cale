@@ -1,0 +1,342 @@
+// Envíos › Tablero de entregas. Marca de Baby Caleb con las variables del panel (`--dc-*`, dcasa_interfaz/tokens.scss, que
+// traen su versión de noche): navy, crema y naranja, Montserrat; plano (sin degradados ni sombras).
+
+.o_dcasa_resumen {
+    display: grid;
+    // Las seis columnas y, al final, «Historial» (más angosto).
+    grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(90px, auto);
+    gap: 10px;
+    padding: 12px 16px 4px;
+    background: var(--dc-crema, #F9F6ED);
+
+    @include media-breakpoint-down(md) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        padding: 10px 10px 2px;
+    }
+}
+
+.o_dcasa_cuenta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    padding: 10px 12px 10px;
+    border: 1px solid var(--dc-linea, #DEDED9);
+    border-top: 4px solid var(--o-dcasa-color, var(--dc-tinta, #1B3246));
+    border-radius: var(--dc-r-md, 14px);
+    background: var(--dc-blanco, #F2EFE5);
+    color: var(--dc-tinta, #1B3246);
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--dc-transicion, 200ms);
+
+    &:hover, &:focus-visible {
+        background: var(--dc-perla, #E9E7DF);
+    }
+
+    .o_dcasa_cuenta_numero {
+        font-family: "Montserrat", system-ui, sans-serif;
+        font-size: 40px;
+        line-height: 1;
+        color: var(--o-dcasa-color, var(--dc-tinta, #1B3246));
+    }
+    .o_dcasa_cuenta_nombre {
+        font-family: "Montserrat", system-ui, sans-serif;
+        font-size: 13px;
+        line-height: 1.2;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        color: var(--dc-tinta-2, #475967);
+        overflow-wrap: anywhere;
+    }
+    .o_dcasa_cuenta_rojos {
+        margin-top: 2px;
+        padding: 1px 8px;
+        border-radius: var(--dc-r-pastilla, 999px);
+        background: var(--dc-mal-fondo, #FDECEC);
+        color: var(--dc-mal, #A61B1B);
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    &.o_dcasa_cuenta_cero .o_dcasa_cuenta_numero {
+        color: var(--dc-tinta-2, #475967);
+    }
+
+    @include media-breakpoint-down(md) {
+        padding: 8px 8px;
+        .o_dcasa_cuenta_numero { font-size: 30px; }
+        .o_dcasa_cuenta_nombre { font-size: 11px; }
+    }
+}
+
+// El color de cada columna (el borde de arriba y el número). Tintas que pasan AA sobre blanco.
+.o_dcasa_cuenta_sin_tomar, .o_dcasa_etapa_sin_tomar { --o-dcasa-color: var(--dc-falta, #855700); }
+.o_dcasa_cuenta_en_camino, .o_dcasa_etapa_en_camino { --o-dcasa-color: var(--dc-tinta, #1B3246); }
+.o_dcasa_cuenta_reprogramar, .o_dcasa_etapa_reprogramar { --o-dcasa-color: var(--dc-falta, #855700); }
+.o_dcasa_cuenta_devuelta, .o_dcasa_etapa_devuelta { --o-dcasa-color: var(--dc-mal, #A61B1B); }
+.o_dcasa_cuenta_entregada_hoy, .o_dcasa_etapa_entregada_hoy { --o-dcasa-color: var(--dc-bien, #53735C); }
+.o_dcasa_etapa_por_mandar { --o-dcasa-color: var(--dc-naranja-filo, #C3783D); }
+.o_dcasa_cuenta_alerta { --o-dcasa-color: var(--dc-mal, #A61B1B); }
+
+// «Por mandar al chofer» es la acción principal: la cuenta va sobre azul, con el número en amarillo (el amarillo solo
+// toca el azul).
+.o_dcasa_cuenta.o_dcasa_cuenta_por_mandar {
+    border-color: var(--dc-relleno, #1B3246);
+    background: var(--dc-relleno, #1B3246);
+    .o_dcasa_cuenta_numero { color: var(--dc-en-relleno, #EE924A); }
+    .o_dcasa_cuenta_nombre { color: var(--dc-en-relleno, #F9F6ED); }
+    &:hover, &:focus-visible { background: var(--dc-relleno-2, #2B4A66); }
+    &.o_dcasa_cuenta_cero .o_dcasa_cuenta_numero { color: var(--dc-en-relleno, #EE924A); }
+}
+
+// --- Las tarjetas -------------------------------------------------------------------------------------------------
+// En la computadora caben las seis columnas a lo ancho (sin correr la pantalla de lado). Odoo pone el ancho en el
+// renderer agrupado; la clase va en la raíz de la vista (ojo: «o_dcasa_tablero» ya es del inicio de dcasa_interfaz).
+.o_dcasa_entregas_tablero .o_kanban_renderer.o_kanban_grouped {
+    @include media-breakpoint-up(lg) {
+        --KanbanGroup-width: 210px;
+        --KanbanGroup-max-width: 480px;
+    }
+}
+.o_dcasa_entregas_tablero {
+    .o_kanban_record {
+        border-radius: var(--dc-r-md, 14px);
+    }
+    .o_column_title {
+        font-family: "Montserrat", system-ui, sans-serif;
+        font-weight: 500;
+        text-transform: uppercase;
+        font-size: 15px;
+    }
+}
+
+.o_dcasa_tarjeta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    padding-left: 10px;
+    border-left: 4px solid var(--o-dcasa-color, var(--dc-tinta, #1B3246));
+    font-family: "Montserrat", system-ui, sans-serif;
+    color: var(--dc-tinta, #1B3246);
+
+    .o_dcasa_tarjeta_arriba {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .o_dcasa_tarjeta_pedido {
+        font-family: "Montserrat", system-ui, sans-serif;
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--dc-tinta, #1B3246);
+        margin-right: auto;
+    }
+    .o_dcasa_chip {
+        padding: 1px 8px;
+        border-radius: var(--dc-r-pastilla, 999px);
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    .o_dcasa_chip_web {
+        background: var(--dc-relleno, #1B3246);
+        color: var(--dc-en-relleno, #EE924A);
+    }
+    .o_dcasa_chip_tienda {
+        background: var(--dc-perla, #E9E7DF);
+        color: var(--dc-tinta-2, #475967);
+    }
+    .o_dcasa_tarjeta_cliente {
+        font-weight: 600;
+    }
+    .o_dcasa_tarjeta_zona, .o_dcasa_tarjeta_linea {
+        color: var(--dc-tinta-2, #475967);
+        font-weight: 400;
+    }
+    .o_dcasa_para {
+        align-self: flex-start;
+        padding: 2px 8px;
+        border-radius: 8px;
+        background: var(--dc-perla, #E9E7DF);
+        color: var(--dc-tinta, #1B3246);
+        font-weight: 600;
+    }
+    .o_dcasa_falta {
+        color: var(--dc-falta, #855700);
+        font-weight: 600;
+    }
+    .o_dcasa_tarjeta_abajo {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        color: var(--dc-tinta-2, #475967);
+        font-size: 12px;
+    }
+    .o_dcasa_monto {
+        margin-left: auto;
+        font-weight: 600;
+        color: var(--dc-tinta, #1B3246);
+    }
+    .o_dcasa_aviso, .o_dcasa_intento {
+        padding: 0 6px;
+        border-radius: var(--dc-r-pastilla, 999px);
+        background: var(--dc-falta-fondo, #FFF4D6);
+        color: var(--dc-falta, #855700);
+        font-weight: 600;
+    }
+    .o_dcasa_tarjeta_botones {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 4px;
+        &:empty { display: none; }
+    }
+
+    &.o_dcasa_en_rojo {
+        --o-dcasa-color: var(--dc-mal, #A61B1B);
+        .o_dcasa_tiempo {
+            color: var(--dc-mal, #A61B1B);
+            font-weight: 700;
+        }
+    }
+}
+
+// --- «Historial» (lo que ya salió del tablero) ----------------------------------------------------------------------
+.o_dcasa_cuenta.o_dcasa_historial {
+    --o-dcasa-color: var(--dc-tinta-2, #475967);
+    justify-content: center;
+    .o_dcasa_cuenta_numero { font-size: 26px; }
+
+    @include media-breakpoint-down(md) {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        .o_dcasa_cuenta_numero { font-size: 18px; }
+    }
+}
+
+// --- Gerencia mueve tarjetas (20 dic 2026) ---------------------------------------------------------------------------
+// Mientras se arrastra: las columnas donde se puede soltar, con borde azul punteado y lo que va a pasar arriba; la de
+// encima, en azul suave; las que no, apagadas. Plano, con los colores de quien reparte (que traen su versión de noche).
+.o_dcasa_entregas_tablero .o_kanban_renderer.o_dcasa_arrastrando {
+    .o_kanban_group {
+        position: relative;
+        transition: opacity var(--dc-transicion, 200ms), background var(--dc-transicion, 200ms);
+    }
+    .o_kanban_group.o_dcasa_destino_si {
+        outline: 2px dashed var(--dc-tinta, #1B3246);
+        outline-offset: -4px;
+        border-radius: var(--dc-r-md, 14px);
+        &::before {
+            content: attr(data-dcasa-movida);
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            display: block;
+            margin: 6px 8px 0;
+            padding: 4px 10px;
+            border-radius: var(--dc-r-pastilla, 999px);
+            background: var(--dc-relleno, #1B3246);
+            color: var(--dc-en-relleno, #F9F6ED);
+            font-family: "Montserrat", system-ui, sans-serif;
+            font-size: 13px;
+            text-align: center;
+        }
+        &.o_kanban_hover {
+            background: var(--dc-perla, #E9E7DF);
+            outline-style: solid;
+            outline-width: 3px;
+        }
+    }
+    .o_kanban_group.o_dcasa_destino_no {
+        opacity: 0.45;
+        &.o_kanban_hover { outline: 2px solid var(--dc-mal, #A61B1B); outline-offset: -4px; }
+    }
+}
+
+// «Mover a…»
+.o_dcasa_tarjeta .o_dcasa_mover .o_dcasa_mover_boton {
+    white-space: nowrap;
+}
+.o_dcasa_mover_menu {
+    min-width: 260px;
+    max-width: 340px;
+    @include media-breakpoint-down(sm) {
+        max-width: calc(100vw - 32px);
+    }
+    .o_dcasa_mover_op {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        white-space: normal;
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
+    .o_dcasa_mover_columna {
+        font-family: "Montserrat", system-ui, sans-serif;
+        font-weight: 500;
+        text-transform: uppercase;
+        font-size: 13px;
+        color: var(--dc-tinta, #1B3246);
+    }
+    .o_dcasa_mover_texto {
+        color: var(--dc-tinta-2, #475967);
+        font-size: 12px;
+        line-height: 1.3;
+    }
+    .o_dcasa_mover_op_no {
+        .o_dcasa_mover_columna { color: var(--dc-tinta-2, #475967); text-decoration: line-through; }
+        .o_dcasa_mover_motivo { color: var(--dc-mal, #A61B1B); }
+    }
+}
+
+// «Choferes hoy» (23 dic 2026): una línea arriba del tablero con una ficha por chofer. Plano, sin sombras.
+.o_dcasa_choferes_hoy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px 0;
+
+    .o_dcasa_choferes_titulo {
+        margin-right: 4px;
+        font-family: "Montserrat", system-ui, sans-serif;
+        font-size: 1.1rem;
+        text-transform: uppercase;
+        color: var(--dc-tinta, #1B3246);
+    }
+    .o_dcasa_chofer_ficha {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 32px;
+        padding: 2px 12px;
+        border: 1px solid var(--dc-linea, #DEDED9);
+        border-radius: 16px;
+        background: var(--dc-blanco, #F2EFE5);
+        color: var(--dc-tinta, #1B3246);
+        font-weight: 600;
+        font-size: .9rem;
+    }
+    .o_dcasa_chofer_punto {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--dc-tinta-3, #5E6D78);
+    }
+    .o_dcasa_chofer_disponible .o_dcasa_chofer_punto { background: var(--dc-bien, #53735C); }
+    .o_dcasa_chofer_nadie {
+        border-color: var(--dc-falta-linea, #FFF4D6);
+        background: var(--dc-falta-fondo, #FFF4D6);
+        color: var(--dc-falta, #855700);
+        a { color: inherit; text-decoration: underline; }
+    }
+}

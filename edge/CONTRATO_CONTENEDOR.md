@@ -79,6 +79,9 @@ propio valor por defecto (`dcasa`).
 | `CANONICAL_HOST` | var | — | `dcasapty.com` · `staging.dcasapty.com` |
 | `APP_VERSION` | var | — | por defecto `dev` |
 | `DCASA_PIN_PEPPER` | secreto | — | nunca se rota |
+| `DCASA_VAPID_PUBLIC` | secreto | — | avisos push de los choferes; opcional (sin las tres quedan apagados); se pegan en el panel de Cloudflare del Worker, no pasan por GitHub |
+| `DCASA_VAPID_PRIVATE` | secreto | — | ídem (clave privada; nunca en el repositorio) |
+| `DCASA_VAPID_SUBJECT` | secreto | — | ídem (un correo o URL de contacto que exigen Apple y Google) |
 | `ODOO_MASTER_PASSWORD` | secreto | — | opcional |
 | `BRIAN_*`, `TELEGRAM_BOT_TOKEN` | var/secreto | — | opcionales |
 | `RESEND_API_KEY` | secreto | — | opcional. Clave de Resend para el correo a clientes (`addons/dcasa_correo`, docs/CORREO.md). Sin ella Odoo no manda ningún correo (todo queda como antes). Viene del secreto de GitHub con cada despliegue; Odoo la lee solo del entorno y nunca la guarda |

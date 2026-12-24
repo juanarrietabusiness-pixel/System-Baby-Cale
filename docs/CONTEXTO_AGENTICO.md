@@ -2948,3 +2948,9 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **`_get_compatible_providers` cuenta también las formas manuales** (transferencia, el «Yappy» que pide el número): son
   `code='custom'` y no cobran. Para prometer «paga en línea» hay que descartarlas.
 - **Un tope de prueba no puede depender de la base:** la prueba del enlace pone su propio proveedor y su propia existencia.
+- **Una función «apagada» puede cambiar algo igual:** «Listo en bodega» de los choferes dejaba de contar como entregada toda
+  salida validada aunque no hubiera choferes. Aquí solo vale desde que se registra el primero.
+- **Las variables de color de un módulo que no se trae (`--za-*`) no tienen versión de noche:** con solo el color de
+  respaldo, el tablero salía ilegible en modo oscuro. Se pasan a `--dc-*` y se mira la pantalla en los dos modos.
+- **Las pruebas `post_install` solo corren para los módulos instalados o actualizados en esa corrida:** pedir
+  `/dcasa_base:TestSuperficieRpc` sin `-u dcasa_base` da «0 fallas» sin haber probado nada. Mirar el número de pruebas.

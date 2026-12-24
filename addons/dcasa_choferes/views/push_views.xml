@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- En la ficha del chofer, Gerencia ve CUÁNTOS celulares tiene con avisos (para saber si a Luis le llegan). Solo el
+         número: nada de los celulares ni sus llaves. -->
+    <record id="vista_chofer_form_avisos" model="ir.ui.view">
+        <field name="name">dcasa.chofer.form.avisos</field>
+        <field name="model">dcasa.chofer</field>
+        <field name="inherit_id" ref="dcasa_choferes.vista_chofer_form"/>
+        <field name="arch" type="xml">
+            <field name="tiene_pin" position="after">
+                <field name="avisos_celulares"/>
+            </field>
+        </field>
+    </record>
+</odoo>

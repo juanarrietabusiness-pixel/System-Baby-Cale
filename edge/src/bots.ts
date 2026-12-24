@@ -112,6 +112,8 @@ const RUTAS_ACCESO = [
   "/socios/entrar",
   "/socios/registro",
   "/socios/pin",
+  "/choferes/entrar", // «Mis entregas» (addons/dcasa_choferes): celular y PIN de un chofer
+  "/choferes/pin",
 ];
 const RUTAS_FORMULARIO = ["/website/form/", "/website/mass_mailing/"];
 // El chat de la tienda (addons/dcasa_brian_tienda): el pase, agregar y cambiar cantidades, calificar. Como el carrito.

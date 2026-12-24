@@ -102,6 +102,10 @@ describe("límite de intentos", () => {
     expect(cubetaDe("POST", "/es/web/reset_password")).toBe("acceso");
     expect(cubetaDe("POST", "/web/signup")).toBe("acceso");
     expect(cubetaDe("POST", "/socios/entrar")).toBe("acceso");
+    // «Mis entregas» (choferes): entrar con celular y PIN y cambiar el PIN llevan el mismo freno que /socios.
+    expect(cubetaDe("POST", "/choferes/entrar")).toBe("acceso");
+    expect(cubetaDe("POST", "/es/choferes/pin")).toBe("acceso");
+    expect(cubetaDe("POST", "/choferes/entrega/aBcDeFgHiJkL/tomar")).toBeNull();
     expect(cubetaDe("POST", "/website/form/crm.lead")).toBe("formulario");
     expect(cubetaDe("POST", "/shop/cart/add")).toBe("carrito");
     expect(cubetaDe("POST", "/shop/address/submit")).toBe("carrito");
