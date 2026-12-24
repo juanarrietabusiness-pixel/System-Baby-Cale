@@ -123,7 +123,7 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
   pasar a una vendedora. Con existencias sigue `hay_sin_publicar`. Vale para buscar, ver por código y cotizar.
 - Conversación 180: si el equipo contesta desde el teléfono que ya quedó y se lo envían, no sale el seguimiento.
 - «Compro el viernes / en la quincena / más adelante»: se anota y se le escribe ese día (o a los 7 días) una sola vez.
-  Detalle en `docs/JUAN.md`, regla 10. Los días se ven y se cambian con `ver_seguimientos` y `cambiar_seguimientos`.
+  Detalle en `docs/JUAN.md`, regla 10. Los días se ven con `ver_seguimientos` y se cambian con `cambiar_dias_de_mas_adelante`.
 
 ### 2026-12-23: auditoría de Caleb (precios inventados, trato seco, direcciones y seguimientos). PR #21
 

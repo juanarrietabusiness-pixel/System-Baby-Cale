@@ -47,7 +47,7 @@ class BrianHerramientasCierre(models.AbstractModel):
         nombre=PREFIJO + 'anotar_fecha_de_pago',
         descripcion='Si el cliente quiere pagar o comprar otro día (el viernes, la quincena, el día 30…): anota esa '
                     'fecha, tenga o no cotización, y ese día se le escribe (con el total y el enlace de pago si hay '
-                    'cotización, que no se cancela antes). Ofrécele antes hacerlo ya o ese día.',
+                    'cotización, que no se cancela antes). Ofrécele hacerlo ya o ese día.',
         parametros={
             'fecha': {'type': 'string', 'description': 'El día que dijo, como AAAA-MM-DD (mira la fecha de hoy). '
                                                        'Si solo dijo «la quincena», pon «quincena».'},

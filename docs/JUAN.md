@@ -421,7 +421,7 @@ Heredado del CRM de Baby Caleb y **ampliado con medios**. Service binding `PUENT
 10. **«Compro otro día» (pedido del dueño, 2026-12-23; `conversacion_otro_dia.py`):** si dice el día («el viernes», «la
     quincena» = el próximo 15 o 30, o el último del mes si no tiene 30), se anota en `escribirle_el` y ese día, al abrir, se
     le escribe **una sola vez**; si dice «luego», «más adelante» o «por ahora no», a los días de Ajustes de Juan (7;
-    `mas_adelante_dias` por MCP; 0 = no). Lo anota `anotar_fecha_de_pago` (sin cotización) o el Worker (`OTRO_DIA`) cuando le
+    `cambiar_dias_de_mas_adelante` por MCP; 0 = no). Lo anota `anotar_fecha_de_pago` (sin cotización) o el Worker (`OTRO_DIA`) cuando le
     tocaba el seguimiento. Mientras tanto no salen los de siempre. No sale si compró o pagó después de decirlo, si pidió que no
     la contacten, si la atiende una persona o si su cotización ya tiene fecha de pago. En Instagram, Messenger y el WhatsApp
     oficial no se puede escribir pasadas 24 h de su último mensaje: ahí no se le promete.

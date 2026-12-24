@@ -112,9 +112,9 @@ class TestOtroDia(SeguimientoCase):
         datos = ejecutar('ver_seguimientos', {}, canal='mcp')['datos']
         self.assertEqual(datos['mas_adelante_dias'], 7)
         self.assertIn({'conversacion': self.conv.id, 'escribirle_el': '2026-10-15'}, datos['con_un_dia_anotado'])
-        self.assertTrue(ejecutar('cambiar_seguimientos', {'mas_adelante_dias': 10}, canal='mcp')['ok'])
+        self.assertTrue(ejecutar('cambiar_dias_de_mas_adelante', {'dias': 10}, canal='mcp')['ok'])
         self.assertEqual(self.ajustes.seguimiento_mas_adelante_dias, 10)
-        self.assertIn('de 0 a 60', ejecutar('cambiar_seguimientos', {'mas_adelante_dias': 61})['error'])
+        self.assertIn('de 0 a 60', ejecutar('cambiar_dias_de_mas_adelante', {'dias': 61})['error'])
 
 
 @tagged('post_install', '-at_install')

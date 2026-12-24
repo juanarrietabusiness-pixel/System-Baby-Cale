@@ -2935,3 +2935,6 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   `dcasa_no_contactar` para siempre: un «no, gracias» lo mandaba. Solo se usa con quien pidió que no le escriban.
 - **Un corregimiento escrito aparte es un dato; pegado a otra palabra puede ser el nombre de una barriada.** «PH tal, Juan
   Ejemplo» da el precio de una vez; «Villa Juan Ejemplo» se pregunta. Nunca se escoge un edificio por la clienta.
+- **Herramienta nueva o cambiada en `dcasa_conversaciones`: correr también `/dcasa_brian:TestHerramientas`.** El contrato (5
+  parámetros, 260 letras de descripción) vive en otro módulo; correr solo el propio dejó que la CI fallara a la hora. La
+  prueba se detiene en el primer fallo: detrás de uno puede haber otro. En local, `-u dcasa_brian`, que actualiza a los dos.
