@@ -117,6 +117,10 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-24: el enlace de pago nunca falta (conversación 487). Solo Caleb
+En la compra de prueba del dueño, tras cambiar la talla salió «Aquí está el enlace para pagar:» sin enlace: el modelo lo copió del
+chat sin llamar a `enlace_de_pago` y la guardia lo quitó. Ahora el Worker lo pide por él. No cambia Odoo.
+
 ### 2026-12-24: una cotización por pedido y cobro con su enlace propio, EN PRODUCCIÓN (PR #27, `4913e4a8`, 1:20 p. m.)
 Plan aprobado por el dueño (la fila completa está en `BABY_CALEB.md`). Caleb corrige la misma cotización, espera el «sí» al
 resumen antes de cobrar (lo exige Odoo, `cobro_del_pedido.py`), y da el enlace de esa cotización con el total exacto

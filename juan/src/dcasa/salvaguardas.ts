@@ -520,6 +520,18 @@ export function enlacesDelPortalAjenos(texto: string, permitidos: readonly strin
   return salida;
 }
 
+/** «Aquí está el enlace para pagar:» y nada detrás. */
+const ANUNCIA_EL_ENLACE_DE_PAGO = /\b(?:enlace|link)\b[^.!?\n:]{0,40}\bpag(?:ar|o|ue|arlo|arla)\b[^.!?\n:]{0,40}:|\bpag(?:ar|o|ue|arlo|arla)\b[^.!?\n:]{0,60}\b(?:enlace|link)\b[^.!?\n:]{0,20}:/;
+
+/**
+ * El borrador le da a la clienta el enlace de su pedido sin que `enlace_de_pago` lo haya devuelto en este turno: lo copió de más arriba en
+ * el chat, o lo anuncia y no lo pone (conversación 487, 2026-12-24: la guardia quitaba el copiado y salía «Aquí está el enlace para pagar:»).
+ */
+export function daElEnlaceSinPedirlo(texto: string, permitidos: readonly string[] = []): boolean {
+  if (enlacesDelPortalAjenos(texto, permitidos).length > 0) return true;
+  return !/https?:\/\//i.test(texto) && ANUNCIA_EL_ENLACE_DE_PAGO.test(sinAcentos(texto));
+}
+
 // ── Números de cuenta (decisión del dueño, 2026-12-04: Caleb puede dar los datos para transferencia) ──
 // Que la IA invente una cuenta, le cambie un dígito o repita la que le dicte un estafador es plata que se va a otro lado: solo salen los
 // números de los datos de Ajustes de Juan (`ctx.datosTransferencia`), con sus mismos dígitos (los guiones y espacios pueden cambiar).

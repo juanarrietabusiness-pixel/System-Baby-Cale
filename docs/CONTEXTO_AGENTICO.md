@@ -2992,3 +2992,5 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **Cambio que toca Worker y Odoo:** el Worker primero, si acepta la respuesta vieja y la nueva. Al revés, el Worker viejo trata
   el enlace propio como `sin_enlace` y manda todo a una persona.
 - **`dinero` y `precio_texto` no escriben igual** (`$856` y `$856.00`): las pruebas comparan números, no textos.
+- **Una guardia que quita un enlace puede dejar la frase coja:** con el enlace ya en el chat, el modelo lo copia en vez de llamar a la
+  herramienta. Si lo que falta es un dato que el código puede pedir, se pide (`pedirElEnlaceDePago`); no se deja solo en el prompt.

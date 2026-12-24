@@ -869,6 +869,10 @@ el reloj del mismo enlace. Estados propios: `agotado` (ya no alcanza la mercanc�
 vuelve al fijo). El recordatorio de pago y el último aviso llevan ese mismo enlace, renovado. Al entrar el pago, Odoo confirma,
 factura y avisa «pagado, por despachar» a quien la atiende (`aviso_pagado.py`).
 
+**El enlace nunca falta** (conversación 487, 2026-12-24): si el modelo da el enlace sin pedirlo en ese turno (lo copia de más arriba o lo
+anuncia y no lo pone), el Worker llama a `enlace_de_pago` por él (`daElEnlaceSinPedirlo`, `redactar`). Si Odoo no lo da (falta el
+«sí», ya pagó), el modelo contesta con lo que dijo Odoo y no sale ningún enlace.
+
 **Confirmar antes de cobrar** (`cobro_del_pedido.py`): se guarda la huella del resumen (productos, cantidades, montos y envío) y el
 último mensaje de la clienta al verlo. Solo hay enlace, datos de transferencia o tarjeta si escribió después de ver ESE resumen;
 cualquier cambio cambia la huella y hay que confirmar otra vez. **Una cotización por pedido**: `cotizar` corrige la abierta; con
