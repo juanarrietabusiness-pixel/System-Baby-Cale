@@ -363,13 +363,14 @@ class TestPedidoParaLaQuincena(CierreCase):
         self.assertEqual(self.anotar(dias=0)['estado'], 'no_es_futura')
         self.assertEqual(self.anotar(dias=-2)['estado'], 'no_es_futura')
         self.assertEqual(self.anotar(dias=MAX_DIAS_FECHA_DE_PAGO + 1)['estado'], 'muy_lejos')
-        self.assertIn('AAAA-MM-DD', self.error('anotar_fecha_de_pago', {'fecha': 'la quincena'}))
+        self.assertIn('AAAA-MM-DD', self.error('anotar_fecha_de_pago', {'fecha': 'un día de estos'}))
         self.assertFalse(orden.dcasa_fecha_pago_acordada)
         self.assertEqual(self.anotar(fecha=(hoy_en_panama() + timedelta(days=5)).strftime('%d/%m/%Y'))['estado'],
                          'anotada', 'también DD/MM/AAAA')
 
     def test_sin_cotizacion_o_de_una_vendedora(self):
-        self.assertEqual(self.anotar(dias=5)['estado'], 'sin_cotizacion')
+        self.assertEqual(self.anotar(dias=5)['estado'], 'anotada_sin_cotizacion')
+        self.assertEqual(self.conv.escribirle_el, hoy_en_panama() + timedelta(days=5))
         de_vendedora = self.cotizacion_de_una_vendedora('ZZ-MESA')
         datos = self.anotar(dias=5)
         self.assertEqual(datos['estado'], 'de_una_persona')

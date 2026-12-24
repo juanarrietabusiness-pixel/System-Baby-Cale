@@ -80,6 +80,11 @@ NOTA_TAMBIEN_SIN_PUBLICAR = (
     'precios para dar). Ofrece primero los de arriba; si lo que pide el cliente no está entre ellos, no digas que no '
     'lo manejamos: dile que otros modelos se los confirma una vendedora y, si los quiere, llama a pasar_a_vendedora '
     'con motivo_para_la_vendedora como motivo.')
+# Lo no publicado y sin existencias no va a una vendedora: no hay qué confirmarle (conversación 528, 2026-12-23).
+NOTA_AGOTADO = (
+    'Eso lo trabajamos, pero hoy está AGOTADO. Díselo con amabilidad, sin precio y sin prometer cuándo vuelve, y en el '
+    'mismo mensaje ofrécele una alternativa que sí haya: búscala con buscar_productos por lo que es (sin la marca). No '
+    'digas que no lo manejamos ni lo pases a una vendedora por esto.')
 NOTA_NO_LO_MANEJAMOS = (
     'Nada coincide con esa búsqueda en todo el sistema, ni en la tienda en línea ni fuera de ella: aquí sí '
     'puedes decirle que eso no lo manejamos y ofrecerle lo que sí hay (listar_categorias).')
@@ -228,6 +233,11 @@ class BrianHerramientasJuan(models.AbstractModel):
             'motivo_para_la_vendedora': f'El cliente busca {busca}. Lo tenemos en el sistema{donde}, pero no está '
                                         'publicado en la tienda en línea: confírmale modelos y precios.',
         }
+
+    @api.model
+    def _j_con_existencias(self, plantillas):
+        """De lo no publicado, lo que hoy sí hay (o no lleva inventario): eso lo confirma una vendedora."""
+        return [p for p in plantillas if self._j_existencias(p) != 'agotado']
 
     @api.model
     def _j_existencias(self, plantilla, variante=None):
@@ -466,7 +476,7 @@ class BrianHerramientasJuan(models.AbstractModel):
         nombre=PREFIJO + 'buscar_productos',
         descripcion='Busca productos de la tienda por nombre, código, categoría, talla o color: precio, '
                     'disponibilidad, lo que trae cada caja o paquete (presentacion), enlace y foto. Sin resultados, '
-                    'sigue el «estado» (hay_sin_publicar, busca_de_nuevo o no_lo_manejamos).',
+                    'sigue el «estado» (hay_sin_publicar, agotado, busca_de_nuevo o no_lo_manejamos).',
         parametros={
             'consulta': PARAM_CONSULTA,
             'categoria': {'type': 'string', 'description': 'Opcional: una categoría de la tienda, tal como la nombra '
@@ -511,6 +521,7 @@ class BrianHerramientasJuan(models.AbstractModel):
                 'productos': [self._j_ficha_corta(p, base) for p in encontrados[:tope]],
                 'nota': AVISO_PRECIOS,
             }
+            sin_publicar = self._j_con_existencias(sin_publicar)
             if sin_publicar:
                 resultado.update(self._j_sin_publicar(f'«{consulta}»', sin_publicar),
                                  nota_sin_publicar=NOTA_TAMBIEN_SIN_PUBLICAR)
@@ -521,6 +532,9 @@ class BrianHerramientasJuan(models.AbstractModel):
                     'nota': f'En la categoría «{categoria}» no hay nada así, pero en otras de la tienda sí: vuelve a '
                             f'buscar sin categoría. {NO_NIEGUES}'}
         if sin_publicar:
+            sin_publicar = self._j_con_existencias(sin_publicar)
+            if not sin_publicar:
+                return {**vacio, 'estado': 'agotado', 'nota': NOTA_AGOTADO, **usados}
             return {**vacio, 'estado': 'hay_sin_publicar', **self._j_sin_publicar(f'«{consulta}»', sin_publicar),
                     'nota': NOTA_HAY_SIN_PUBLICAR, **usados}
         if parece_codigo(consulta):   # un código mal copiado no es «no lo manejamos»
@@ -579,6 +593,8 @@ class BrianHerramientasJuan(models.AbstractModel):
         plantilla = self._j_plantilla_por_codigo(codigo, self._j_plantillas_publicadas())
         if not plantilla:
             sin_publicar = self._j_plantilla_por_codigo(codigo, self._j_plantillas_sin_publicar())
+            if sin_publicar and not self._j_con_existencias(sin_publicar):
+                return {'estado': 'agotado', 'nota': NOTA_AGOTADO}
             if sin_publicar:
                 return {'estado': 'hay_sin_publicar', **self._j_sin_publicar(f'el código «{codigo}»', sin_publicar),
                         'nota': NOTA_CODIGO_SIN_PUBLICAR}

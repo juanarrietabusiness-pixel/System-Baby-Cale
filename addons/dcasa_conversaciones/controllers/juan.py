@@ -621,10 +621,13 @@ class JuanAPI(http.Controller):
         if resultado not in ('enviado', 'descartado'):
             raise _Error(400, '«resultado» debe ser «enviado» o «descartado».')
         motivo = _texto_opcional(cuerpo.get('motivo'), 200, 'motivo')
+        otro_dia = cuerpo.get('otro_dia')   # «compro otro día»: AAAA-MM-DD, o '' si no dijo cuál
+        if otro_dia is not None and not (isinstance(otro_dia, str) and len(otro_dia) <= 20):
+            raise _Error(400, '«otro_dia» debe ser una fecha AAAA-MM-DD o ir vacío.')
         conversacion = entorno['dcasa.conversacion'].sudo().browse(conversacion_id).exists()
         if not conversacion:
             raise _Error(404, 'No existe esa conversación.')
-        conversacion._seguimiento_hecho(numero, resultado, motivo)
+        conversacion._seguimiento_hecho(numero, resultado, motivo, otro_dia)
         return _respuesta({'ok': True, 'conversacion_id': conversacion.id,
                            'seguimientos_enviados': conversacion.seguimientos_enviados})
 

@@ -85,4 +85,35 @@ describe("Caleb no dice de una talla el precio, la caja o el «hay» de otra", (
     expect(m.canal.textos.join("\n")).toContain("talla XL están a $10.70, en caja de 96 pañales (4 paquetes de 24)");
     expect(g.prompts()).toHaveLength(2);
   });
+
+  it("la lista completa de tallas (peso, cantidad y precio) sale tal cual, sin perder renglones (el dueño, 2026-12-23)", async () => {
+    const m = crearMundo();
+    m.odoo.manejadores.buscar_productos = () => ({
+      productos: [
+        {
+          ...ZETA,
+          variantes: [
+            { opcion: "RN", precio: 12.3, precio_texto: "$12.30", disponibilidad: "disponible", presentacion: "caja de 160 (4–11 lbs / 2–5 kg)" },
+            { opcion: "S", precio: 12.3, precio_texto: "$12.30", disponibilidad: "disponible", presentacion: "caja de 160 (6–13 lbs / 3–6 kg)" },
+            { opcion: "M", precio: 12.3, precio_texto: "$12.30", disponibilidad: "disponible", presentacion: "caja de 144 (8–19 lbs / 4–9 kg)" },
+            { opcion: "XL", precio: 10.7, precio_texto: "$10.70", disponibilidad: "disponible", presentacion: "caja de 112 (26–55 lbs / 12–25 kg)" },
+            { opcion: "XXL", precio: 10.7, precio_texto: "$10.70", disponibilidad: "disponible", presentacion: "caja de 112 (+55 lbs / +25 kg)" },
+          ],
+        },
+      ],
+    });
+    const renglones = [
+      "RN: de 4 a 11 lb, caja de 160, $12.30",
+      "S: de 6 a 13 lb, caja de 160, $12.30",
+      "M: de 8 a 19 lb, caja de 144, $12.30",
+      "XL: de 26 a 55 lb, caja de 112, $10.70",
+      "XXL: más de 55 lb, caja de 112, $10.70",
+    ];
+    const g = m.guion([buscar, { texto: `Claro que sí. Estas son las tallas de los Pañales Zeta de Prueba:\n\n${renglones.map((r) => `• ${r}`).join("\n")}\n\n¿Qué talla usa su bebé?` }]);
+    await m.conversar("me interesan los pañales zeta");
+    const texto = m.canal.textos.join("\n");
+    for (const r of renglones) expect(texto).toContain(r);
+    expect(texto).toContain("¿Qué talla usa su bebé?");
+    expect(g.prompts()).toHaveLength(2);
+  });
 });

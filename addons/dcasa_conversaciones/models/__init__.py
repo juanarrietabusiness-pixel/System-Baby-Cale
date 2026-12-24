@@ -16,6 +16,7 @@ from . import comentario
 from . import pagos_ia
 # Herramientas de Juan en el registro de Brian.
 from . import brian_juan, herramientas_juan, herramientas_juan_cotizacion, herramientas_juan_envios, herramientas_crm
+from . import herramientas_envio_corregimiento
 # Los kits armables para Juan (dcasa_catalogo, models/kit.py; 2026-12-14).
 from . import herramientas_juan_kits
 from . import herramientas_juan_tallas
@@ -34,6 +35,8 @@ from . import recordatorio_pago
 from . import sale_origen
 # El último aviso antes de cancelar y los pedidos para la quincena (pedido del jefe, 2026-12-04, 1.8 y 3.6).
 from . import cierre_cotizacion
+# «Compro otro día»: se anota y ese día se le escribe una vez (pedido del dueño, 2026-12-23).
+from . import conversacion_otro_dia
 # Brian lee el Resumen, el Reparto y las cotizaciones que vencen solas (2026-11-06).
 from . import herramientas_conversaciones
 # Brian ve cómo está Instagram del asistente y lo enciende o apaga con confirmación (2026-12).

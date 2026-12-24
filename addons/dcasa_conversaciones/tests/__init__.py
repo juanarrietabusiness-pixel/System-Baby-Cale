@@ -58,6 +58,7 @@ from . import (
     test_reglas_clientes,
     test_ronda8_conversaciones,
     test_seguimiento,
+    test_otro_dia,
     test_seguridad,
     test_telegram_consola,
     test_origen_chatbot,
@@ -89,6 +90,7 @@ from . import test_preguntas_equipo
 from . import test_cierre_envio
 from . import test_envio_regiones
 from . import test_envio_elegir_lugar
+from . import test_envio_corregimiento
 from . import test_venta_en_linea
 from . import test_telegram_menu
 from . import test_telegram_envio_aparte

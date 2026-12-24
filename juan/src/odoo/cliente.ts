@@ -146,6 +146,8 @@ export interface CuerpoSeguimientoHecho {
   numero: 1 | 2;
   resultado: "enviado" | "descartado";
   motivo?: string;
+  /** La clienta dijo que compra otro día: «AAAA-MM-DD», o vacío si no dijo cuál. Odoo lo anota y ese día pide el seguimiento. */
+  otro_dia?: string;
 }
 
 export interface CuerpoEscribiendo {

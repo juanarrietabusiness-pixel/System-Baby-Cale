@@ -304,6 +304,27 @@ class TestLoQueSeVendeSinPublicar(HerramientasCase):
                     for dato in prohibidos - {consulta}:
                         self.assertNotIn(dato, json.dumps(ficha, ensure_ascii=False))
 
+    def test_no_publicado_y_en_cero_es_agotado_y_no_pasa_a_vendedora(self):
+        """Conversación 528 (2026-12-23): Dany Baby oculto en la web y en 0 pasaba a una vendedora."""
+        agotado = self.env['product.template'].create({
+            'name': 'ZZWIPES NEBLINA', 'default_code': 'ZZ-NEB', 'type': 'consu', 'is_storable': True, 'sale_ok': True,
+            'is_published': False, 'list_price': 77.0})
+        for nombre, argumentos in (('buscar_productos', {'consulta': 'zzwipes neblina'}),
+                                   ('ver_producto', {'codigo': agotado.dcasa_codigo_publico})):
+            with self.subTest(herramienta=nombre):
+                datos = self.salida(nombre, argumentos)
+                self.assertEqual(datos['estado'], 'agotado')
+                self.assertIn('ofrécele una alternativa', datos['nota'])
+                self.assertFalse({'motivo_para_la_vendedora', 'sin_publicar'} & set(datos))
+                self.assertNotIn('pasar_a_vendedora', json.dumps(datos))
+        # Con existencias, como siempre: lo confirma una vendedora.
+        almacen = self.env['stock.warehouse'].search([], limit=1)
+        self.env['stock.quant']._update_available_quantity(agotado.product_variant_id, almacen.lot_stock_id, 2)
+        self.env.invalidate_all()
+        datos = self.salida('buscar_productos', {'consulta': 'zzwipes neblina'})
+        self.assertEqual(datos['estado'], 'hay_sin_publicar')
+        self.assertIn('pasar_a_vendedora', datos['nota'])
+
     def test_sin_nada_en_el_sistema_ahi_si_no_lo_manejamos(self):
         for consulta in ('zzhelicoptero', 'zzflete', 'zzviejo', 'zzinterno'):
             with self.subTest(consulta=consulta):

@@ -323,7 +323,7 @@ describe("el lugar del envío se elige de la lista y se confirma antes del preci
   it("la regla: lo que eligió va con su lugar_id o tal cual, nunca otra búsqueda; confirmar_lugar antes del precio; si no es, su ubicación", () => {
     expect(como).toMatch(/vuelve a llamarla con el lugar_id de esa opción o con lugar= lo que escribió, tal cual: nunca busques otro lugar ni pongas un lugar_id que no salió en la lista/);
     expect(como).toMatch(/Antes del precio devuelve confirmar_lugar: hazle esa pregunta tal cual, sin cifras; si dice que sí, llámala con ese mismo lugar_id y lugar_confirmado=true/);
-    expect(como).toMatch(/si dice que no o que no es ninguno de la lista, llámala con no_es_ninguno=true y pídele lo que diga la frase \(su ubicación o un punto de referencia\), sin adivinar otro lugar/);
+    expect(como).toMatch(/si dice que no o que no es ninguno de la lista, llámala con no_es_ninguno=true y sigue lo que devuelva \(pedirle su ubicación o un punto de referencia, o el precio de su corregimiento\), sin adivinar otro lugar/);
     // Los ejemplos ya no dan el precio con la primera llamada.
     expect(prompt).toContain("Tú (cotizar_envio devolvió confirmar_lugar): [su pregunta: ¿El envío es para …?]");
     expect(prompt).not.toContain("Tú (después de cotizar_envio con lugar=[su barriada]): [frase_para_el_cliente]");

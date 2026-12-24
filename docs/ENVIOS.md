@@ -368,6 +368,11 @@ cotización?»). Lo de Juan está en [JUAN.md](JUAN.md) › Reglas (3); aquí, l
   comparte su ubicación? Toque 📎 › Ubicación.»; en Instagram y Messenger, un punto de referencia. El punto que compartió
   o la ubicación guardada que confirmó (`dcasa_ubicacion`) no pasan por la pregunta, y el chat de la tienda (sin
   conversación) sigue como antes. Las frases son de usted.
+* **El precio por el corregimiento (pedido del dueño, 2026-12-23; `herramientas_envio_corregimiento.py`).** Si escribió su
+  corregimiento aparte («PH tal, corregimiento») y su edificio no está en la tabla, el precio es el del corregimiento, sin
+  otra pregunta; pegado a otra palabra, primero `confirmar_lugar`. También si contesta que no es ninguno de la lista. Si
+  todos los parecidos son del mismo corregimiento y cuestan lo mismo que él, no se le hace escoger. Un lugar fuera de las
+  listas que pasa del máximo de km va primero por la agencia (`motivo: lejos`).
 * **`agregar_envio`** pone la línea del envío (transportista «Entrega a domicilio», producto `DCASA-ENTREGA`, con los
   impuestos que diga la posición fiscal de la venta) en la cotización abierta de **esa** conversación y manda el PDF nuevo.
   Solo suma un lugar que `cotizar_envio` cotizó en esa misma conversación; con más de una cotización abierta, pregunta a

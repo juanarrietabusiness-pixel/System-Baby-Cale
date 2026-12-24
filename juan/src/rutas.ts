@@ -378,6 +378,7 @@ async function odoo(ruta: string, req: Request, env: Env, d: DepsRutas): Promise
         contexto: {
           interes: typeof ctx.interes === "string" ? ctx.interes : undefined,
           ultimo_mensaje_ts: typeof ctx.ultimo_mensaje_ts === "string" || typeof ctx.ultimo_mensaje_ts === "number" ? ctx.ultimo_mensaje_ts : undefined,
+          ...(ctx.otro_dia === true ? { otro_dia: true } : {}),
         },
       });
       return json(r, r.ok ? 200 : 502);

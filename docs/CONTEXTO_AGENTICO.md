@@ -2917,3 +2917,24 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   vera…») es la única descripción de Nateen en cada prompt, y el modelo se la atribuye a los pañales. Lo que es de un
   producto debe nombrar ese producto, no la marca.
 
+## Lo que enseñó la auditoría de Caleb del 2026-12-23 (conversación 587)
+
+- **Un monto en el conocimiento es un precio que el modelo puede decir de cualquier cosa.** La ficha de los combos traía
+  «(por separado $X)» y ese total salió como el precio de la caja, casi el doble. La guardia lo aceptaba porque respaldaba
+  cualquier monto del conocimiento para cualquier producto. Ahora, si la talla tiene precio en Odoo, manda Odoo. Lección:
+  en el conocimiento, reglas; los precios de producto, solo en Odoo.
+- **Aceptar múltiplos de cualquier producto esconde errores**: dos cajas de un producto cuestan lo mismo que el precio
+  falso de otro. Para un monto que solo sale del conocimiento no se aceptan múltiplos de otro producto.
+- **«Lo siempre visible» se corta por letras y en orden de ficha**: la que no cabe queda fuera sin que nadie lo note en la
+  conversación. Mirar el aviso de `ver_conocimiento` después de cada edición.
+- **Una regla corta de despedida se come las objeciones**: «si dice que no va a comprar, agradécele y ya» hizo que Caleb le
+  diera la razón a una idea equivocada. Duda y despedida son dos casos distintos en el prompt.
+- **«¿Ya compró?» no es solo la factura pagada.** Las ventas cerradas a mano y los comprobantes por validar no tienen
+  factura pagada, y les llegaban seguimientos. Se mira también la venta confirmada, el comprobante y el aviso del equipo.
+- **El motivo con que el Worker descarta un seguimiento marca la ficha.** «No lo contacten» está en `MOTIVOS_DE_BAJA` y pone
+  `dcasa_no_contactar` para siempre: un «no, gracias» lo mandaba. Solo se usa con quien pidió que no le escriban.
+- **Un corregimiento escrito aparte es un dato; pegado a otra palabra puede ser el nombre de una barriada.** «PH tal, Juan
+  Ejemplo» da el precio de una vez; «Villa Juan Ejemplo» se pregunta. Nunca se escoge un edificio por la clienta.
+- **Herramienta nueva o cambiada en `dcasa_conversaciones`: correr también `/dcasa_brian:TestHerramientas`.** El contrato (5
+  parámetros, 260 letras de descripción) vive en otro módulo; correr solo el propio dejó que la CI fallara a la hora. La
+  prueba se detiene en el primer fallo: detrás de uno puede haber otro. En local, `-u dcasa_brian`, que actualiza a los dos.

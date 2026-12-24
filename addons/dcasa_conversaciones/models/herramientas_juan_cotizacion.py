@@ -40,7 +40,7 @@ from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
 from . import adjuntos as A
 from . import publico as P
 from .conversacion_panel_catalogo import INFORME_DE_COTIZACION, MAX_CANTIDAD
-from .herramientas_juan import GRUPOS, MAX_VARIANTES, NO_NIEGUES, PREFIJO, QUE_HACER_SIN_PUBLICAR
+from .herramientas_juan import GRUPOS, MAX_VARIANTES, NO_NIEGUES, NOTA_AGOTADO, PREFIJO, QUE_HACER_SIN_PUBLICAR
 from .mensaje import CLAVE_SISTEMA
 from .sale_origen import PAGOS_EN_CURSO
 
@@ -130,6 +130,8 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
             plantilla = publicadas.filtered(lambda p: (p.default_code or '').lower() == codigo.lower())[:1]
         if not plantilla:
             sin_publicar = self._j_plantilla_por_codigo(codigo, self._j_plantillas_sin_publicar())
+            if sin_publicar and not self._j_con_existencias(sin_publicar):
+                return None, _no_creada('agotado', f'El código «{codigo}» no se cotiza. {NOTA_AGOTADO}')
             if sin_publicar:
                 # Se vende pero no está en la tienda en línea: su precio no está revisado para clientes; no se cotiza.
                 return None, _no_creada(
