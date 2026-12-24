@@ -117,6 +117,13 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-24: precios de otro producto en una lista de tallas (conversación 603). Solo Caleb
+
+- Pidieron los pañales de cierre y salieron precios de otra marca y de una promo. Caleb recibe ahora los precios de hoy; la
+  guardia solo acepta el de ese producto y esa talla; la lista reparada la arma el código con lo de Odoo. Detalle en
+  [CONTEXTO_AGENTICO.md](CONTEXTO_AGENTICO.md). Prueba: `juan/test/dcasa/precio-de-otro-producto.test.ts`.
+- Solo cambia `juan/`: staging con `desplegar_en=solo-juan-staging` y producción con «Desplegar Juan», sin tocar Odoo.
+
 ### 2026-12-24: las cuatro mejoras de D'CASA, EN PRODUCCIÓN (PR #23)
 
 - `app_version` `4d66b6298fa3ec2abd8826ed244be8f6f752f5a6`, `imagen_digest`

@@ -22,8 +22,8 @@ import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona,
 import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
-import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
-import { clavesNombradas, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
+import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
+import { clavesNombradas, ultimoPedido, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
 import { conElSaludoDeLaHora, conversacionDelSeguimiento, productosAgotadosNombrados, prometeFechaOEntrega, repiteUnMensajeDelBot, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
 import { prometeQueLeConfirman, prometeQueLeEscriben, sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
@@ -2485,6 +2485,9 @@ export class MotorConversacion {
     const bloqueDelPeso = notaDelBebe ? `\n<peso_del_bebe>${notaDelBebe}</peso_del_bebe>` : "";
     const notaDeHoy = notaDeTallasAgotadas(tallasAgotadas(deHoy));
     const bloqueDeAgotadas = notaDeHoy ? `\n<tallas_agotadas>${notaDeHoy}</tallas_agotadas>` : "";
+    // Y los precios de hoy por producto y talla: sin ellos el modelo los escribía de memoria (conversación 603, 2026-12-24).
+    const precios = notaDePreciosDeHoy(deHoy);
+    const bloqueDePrecios = precios ? `\n<precios_de_hoy>${precios}</precios_de_hoy>` : "";
 
     const primera = !this.kv.numero("bienvenida");
     const estable = promptEstable(cfg);
@@ -2500,7 +2503,7 @@ export class MotorConversacion {
         permisoDeCorreo: this.kv.texto("permiso_correo") ?? undefined,
         historialPrevio: this.kv.texto("historial_previo") ?? undefined,
         recienDevuelta: this.recienDevuelta(ahora),
-      }) + bloqueDeUbicacion + bloqueDelPeso + bloqueDeAgotadas + (op.extraDinamico ?? "") + extra;
+      }) + bloqueDeUbicacion + bloqueDelPeso + bloqueDePrecios + bloqueDeAgotadas + (op.extraDinamico ?? "") + extra;
     const mensajes = this.mensajesParaElModelo(ids);
 
     // Mientras el modelo piensa y las herramientas consultan a Odoo, el cliente ve «escribiendo…».
@@ -2551,6 +2554,7 @@ export class MotorConversacion {
     const tallasAvisadas = tallasYaAvisadas(this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.rol === "bot").map((f) => f.texto));
     const nombresDeHerramientas = [...defs.map((d) => d.nombre), "enviar_foto_producto", "enviar_video_producto"];
     const promptDeFugas = promptParaFugas(cfg);
+    const pedidoReciente = this.mensajes.textosDelCliente(4);
     // Se arma de nuevo en cada revisión: el segundo intento pudo consultar herramientas que el primero no.
     const contextoDeRevision = (): ContextoRevision => {
       const catalogo = encimaDe(catalogoDeFondo, registro.catalogo.vista());
@@ -2579,6 +2583,7 @@ export class MotorConversacion {
       hayParecidos: registro.hayParecidos,
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
       catalogo,
+      pedidoDelCliente: ultimoPedido(pedidoReciente, catalogo, marcaDe(cfg.nombre_publico)),
       };
     };
     let analisis = analizar(salida.texto, contextoDeRevision());

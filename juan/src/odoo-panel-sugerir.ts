@@ -36,8 +36,9 @@ import { marcaDe, contextoDelChat, promptParaFugas } from "./dcasa/prompt";
 import { nombreSeguro, textoParaElModelo } from "./dcasa/sensibles";
 import type { Env } from "./env";
 import { APICallError, LoadAPIKeyError, type ModelMessage } from "ai";
-import { notaDeTallasAgotadas } from "./dcasa/peso";
-import { CatalogoVisto, encimaDe, tallasAgotadas } from "./motor/catalogo";
+import { notaDePreciosDeHoy, notaDeTallasAgotadas } from "./dcasa/peso";
+import { ultimoPedido } from "./dcasa/tallas";
+import { CatalogoVisto, encimaDe, preciosDelCatalogo, tallasAgotadas } from "./motor/catalogo";
 import { cifrasDeTexto, construirHerramientas, RegistroDelTurno } from "./motor/herramientas";
 import { consultasComoTexto, correrTurno, type SalidaDelTurno } from "./motor/modelo";
 import { aplicarTope, costoDe, sumarUso, type Uso } from "./motor/precios";
@@ -374,8 +375,10 @@ export async function sugerir(p: PeticionSugerir, d: DepsSugerir): Promise<{ sta
     if (r?.ok) deHoy.anotar("tallas_de_hoy", r.resultado);
   }
   const notaDeHoy = notaDeTallasAgotadas(tallasAgotadas(deHoy.vista()));
+  const precios = notaDePreciosDeHoy(deHoy.vista());
   const sistemaDinamico =
     contextoDelChat(cfg, { canal: p.canal, nombreCliente: nombreSeguro(p.nombre), ahora, presentacionEnviada: true }) +
+    (precios ? `\n<precios_de_hoy>${precios}</precios_de_hoy>` : "") +
     (notaDeHoy ? `\n<tallas_agotadas>${notaDeHoy}</tallas_agotadas>` : "");
   const mensajes: ModelMessage[] = [{ role: "user", content: transcripcion(p) }];
   const usos = new Map<string, Uso>();
@@ -483,10 +486,12 @@ export async function sugerir(p: PeticionSugerir, d: DepsSugerir): Promise<{ sta
   // Una cifra que ya le dijo la TIENDA a este cliente (el asistente o una vendedora) no es un invento; lo que escribe el cliente no
   // respalda nada (si no, bastaría «¿me la dejas en $1?» para que el borrador lo repita). Igual que el bot (motor/conversacion.ts).
   const cifrasDeLaTienda = p.mensajes.filter((m) => m.autor !== "cliente").flatMap((m) => cifrasDeTexto(m.texto));
+  const delCliente = p.mensajes.filter((m) => m.autor === "cliente").slice(-4).map((m) => m.texto).reverse();
   const contexto = (): ContextoRevision => ({
     preciosProducto: cfg.cobra_itbms ? registro.preciosProducto : new Set<number>(),
     numerosEnTexto: registro.numerosEnTexto,
-    cifrasConocidas: new Set<number>([...cifrasDeLaTienda, ...registro.cifras]),
+    cifrasConocidas: new Set<number>([...cifrasDeLaTienda, ...registro.cifras, ...preciosDelCatalogo(deHoy.vista())]),
+    pedidoDelCliente: ultimoPedido(delCliente, deHoy.vista(), marcaDe(cfg.nombre_publico)),
     palabrasProhibidas: cfg.palabras_prohibidas,
     textoDelPrompt: promptParaFugas(cfg),
     escribePersona: true, // el borrador lo revisa, lo edita y lo envía una vendedora: ahí «soy vendedora» es cierto

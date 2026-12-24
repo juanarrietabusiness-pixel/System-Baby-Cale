@@ -2939,6 +2939,22 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   parámetros, 260 letras de descripción) vive en otro módulo; correr solo el propio dejó que la CI fallara a la hora. La
   prueba se detiene en el primer fallo: detrás de uno puede haber otro. En local, `-u dcasa_brian`, que actualiza a los dos.
 
+## Lo que enseñaron los precios de otro producto (conversación 603, 2026-12-24)
+
+- **Pidieron los pañales de cierre y salió la M con el precio de otra marca y la XL con el de una promo**, con el combo y la
+  otra marca pegados en medio. «Nateen de cierre» coincidía también con el combo que lleva ese pañal: con dos candidatos, la
+  guardia no sabía de cuál se hablaba y aceptaba el precio de cualquier producto. Ahora, dichas todas las palabras de un
+  producto, no cuenta el que además lleva otras que no se dijeron (`hallar` en `dcasa/tallas.ts`).
+- **Que una cifra exista en el catálogo no la hace cierta.** El precio de una talla vale solo si es de ese producto y esa
+  talla. Si el renglón no nombra producto, es el del encabezado; si el mensaje no nombra ninguno, el que pidió la clienta.
+- **Cargar un dato no es dárselo al modelo.** El turno pedía `tallas_de_hoy`, pero solo le pasaba las agotadas. Ahora van
+  también los precios (`<precios_de_hoy>`), en el turno y en «sugerir respuesta».
+- **La nota de corrección decía qué estaba mal, no qué era lo correcto**, y callaba lo que la guardia había dejado pasar: el
+  segundo intento repetía el error. Ahora lleva el dato de Odoo de cada renglón.
+- **Una regla nueva del prompt cambia qué fallas se alcanzan.** «Manda la lista completa de tallas» (la víspera) hizo
+  frecuentes las listas largas, y ahí apareció un hueco que ya existía. Al pedirle al modelo un formato nuevo, probar la
+  guardia con ese formato y cifras malas.
+
 ## Lo que enseñó traer lo nuevo de D'CASA (2026-12-24)
 
 - **Mezclar las dos ramas enteras no sirve:** choca en decenas de archivos y trae subsistemas repetidos. Sirve ir por
