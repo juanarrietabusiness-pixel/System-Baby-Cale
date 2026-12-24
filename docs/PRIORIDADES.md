@@ -12,7 +12,7 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
 ## Estado al 2026-12-24
 
-- **Mejoras de D'CASA por entregas** (pedido del dueño): 1) «Pagos por validar» y enlace de pago; 2) choferes; 3) Zona de
+- **Mejoras de D'CASA** (pedido del dueño), en producción desde el 2026-12-24 (PR #23): 1) «Pagos por validar» y enlace de pago; 2) choferes; 3) Zona de
   Ataque, versión propia; 4) comprar en la web sin cuenta aunque el celular ya sea de una ficha. Falta del dueño: la lista
   de choferes, si se enciende el correo «en camino» y, si la quiere, la entrada con Google. Para que el enlace cobre solo en la página faltan las claves de Yappy directo o Tilopay.
 
