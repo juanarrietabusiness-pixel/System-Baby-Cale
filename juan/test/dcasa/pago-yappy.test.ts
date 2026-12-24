@@ -13,7 +13,7 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG_POR_DEFECTO, enlaceDeYappy, normalizarConfig } from "../../src/config";
 import { HERRAMIENTAS_DEL_CONTRATO, promptEstable, promptSeguimiento } from "../../src/dcasa/prompt";
-import { analizar, enlacesDePagoAjenos, mismoDiaSinRespaldo, type ContextoRevision } from "../../src/dcasa/salvaguardas";
+import { analizar, daElEnlaceSinPedirlo, enlacesDePagoAjenos, mismoDiaSinRespaldo, type ContextoRevision } from "../../src/dcasa/salvaguardas";
 import { conElEnlaceDePago, MOTIVO_DEL_COMPROBANTE, motivoParaVolverAPasar, RegistroDelTurno } from "../../src/motor/herramientas";
 import type { LecturaImagen } from "../../src/motor/vision";
 import type { DefHerramienta } from "../../src/odoo/cliente";
@@ -166,6 +166,86 @@ describe("el enlace propio de la cotización (2026-12-24)", () => {
     await m.conversar("¿cómo pago?");
     expect(JSON.stringify(g.doGenerateCalls.at(-1)?.prompt ?? [])).toContain("falta_confirmar");
     expect(m.canal.textos.join("\n")).not.toContain("http");
+  });
+
+  // Conversación 487 (2026-12-24): con el enlace ya en el chat, el modelo lo copiaba sin llamar a la herramienta y la guardia lo quitaba.
+  describe("si el modelo da el enlace sin pedirlo, lo pide el Worker", () => {
+    const yaLoDio = async (m: Mundo) => {
+      m.guion([{ llamadas: [{ nombre: "enlace_de_pago", args: {} }] }, { texto: EN_LINEA.frase_para_el_cliente }]);
+      await m.conversar("sí, todo correcto");
+      return m.canal.textos.length;
+    };
+    const mundo = () => {
+      const m = crearMundo({ config: { enlace_pago_yappy: ENLACE } });
+      conEnlace(m, EN_LINEA);
+      return m;
+    };
+    const dichoDesde = (m: Mundo, n: number) => m.canal.textos.slice(n).join("\n");
+
+    it("cambió la talla y volvió a decir que sí: sale el enlace, pedido a Odoo", async () => {
+      const m = mundo();
+      await yaLoDio(m);
+      m.guion([
+        { llamadas: [{ nombre: "cotizar", args: { lineas: [{ codigo: "CAMA-Q-001", cantidad: 1 }] } }] },
+        { texto: "Le actualicé la talla. ¿Me confirma que todo está correcto?" },
+      ]);
+      await m.conversar("perdón, mejor la XXL");
+      const n = m.canal.textos.length;
+      m.guion([{ texto: `Listo, el total es $52.75. Aquí está el enlace para pagar:\n\n${PROPIO}` }]);
+      await m.conversar("sí");
+      expect(m.odoo.de("enlace_de_pago")).toHaveLength(2);
+      expect(dichoDesde(m, n)).toContain("Aquí está el enlace para pagar");
+      expect(dichoDesde(m, n)).toContain(PROPIO);
+    });
+
+    it("«¿dónde?»: lo anuncia y no lo pone, sale la frase de Odoo con el enlace", async () => {
+      const m = mundo();
+      const n = await yaLoDio(m);
+      m.guion([{ texto: "Aquí está el enlace para pagar:" }]);
+      await m.conversar("¿dónde?");
+      expect(m.odoo.de("enlace_de_pago")).toHaveLength(2);
+      expect(dichoDesde(m, n)).toContain(PROPIO);
+      expect(dichoDesde(m, n)).toContain("vale por 8 horas");
+    });
+
+    it("el enlace venció y lo copia de arriba: Odoo lo renueva y sale", async () => {
+      const m = mundo();
+      const n = await yaLoDio(m);
+      m.guion([{ texto: `Con gusto, aquí lo tiene: ${PROPIO}` }]);
+      await m.conversar("me dice que el enlace venció");
+      expect(m.odoo.de("enlace_de_pago")).toHaveLength(2);
+      expect(dichoDesde(m, n)).toContain(PROPIO);
+    });
+
+    it.each([
+      ["sin el «sí» de la clienta", { estado: "falta_confirmar", cotizacion: "S00042", resumen_para_el_cliente: "Total: $52.75" }, "¿Me confirma que todo está correcto?"],
+      ["ya pagado", { estado: "ya_pago", cotizacion: "S00042" }, "Una compañera le ayuda con ese pedido."],
+    ])("%s: Odoo no da enlace, el modelo se entera y no sale ninguno", async (_caso, respuesta, contesta) => {
+      const m = mundo();
+      const n = await yaLoDio(m);
+      m.odoo.manejadores.enlace_de_pago = () => respuesta;
+      const g = m.guion([{ texto: `Aquí está el enlace para pagar:\n\n${PROPIO}` }, { texto: contesta }]);
+      await m.conversar("ok");
+      expect(JSON.stringify(g.doGenerateCalls.at(-1)?.prompt ?? [])).toContain(respuesta.estado);
+      expect(dichoDesde(m, n)).toContain(contesta.slice(0, 20));
+      expect(dichoDesde(m, n)).not.toContain("http");
+    });
+
+    it("un enlace de otro pedido nunca sale: en su lugar, el de ella", async () => {
+      const m = mundo();
+      m.guion([{ texto: `Pague aquí: ${PROPIO.replace("orders/42", "orders/99")}` }]);
+      await m.conversar("¿cómo pago?");
+      expect(m.canal.textos.join("\n")).not.toContain("orders/99");
+      expect(m.canal.textos.join("\n")).toContain(PROPIO);
+    });
+
+    it("solo cuando va a dar el enlace: hablar del pago o de otro enlace no pide nada", () => {
+      for (const t of ["Puede pagar con Yappy o tarjeta.", "Cuando me confirme, le mando el enlace para pagar.", "El enlace para pagar ya se lo mandé arriba.", "Le comparto el enlace del producto: https://tienda.example/shop/panal"])
+        expect(daElEnlaceSinPedirlo(t)).toBe(false);
+      expect(daElEnlaceSinPedirlo("Puede pagar en este enlace:")).toBe(true);
+      expect(daElEnlaceSinPedirlo(`Aquí: ${PROPIO}`)).toBe(true);
+      expect(daElEnlaceSinPedirlo(`Aquí: ${PROPIO}`, [PROPIO])).toBe(false);
+    });
   });
 
   it("el prompt: enlace vencido, cambios después de pagar y compra aparte", () => {
