@@ -2661,10 +2661,10 @@ export class MotorConversacion {
 
   /** `enlace_de_pago` pedido por el Worker, con las mismas reglas que si lo pidiera el modelo. `null` si no se pudo. */
   private async pedirElEnlaceDePago(herramientas: ToolSet): Promise<Record<string, unknown> | null> {
-    const ejecutar = herramientas.enlace_de_pago?.execute;
+    const ejecutar = herramientas.enlace_de_pago?.execute as ((args: unknown, op: unknown) => unknown) | undefined;
     if (!ejecutar) return null;
     try {
-      const r = (await ejecutar({} as never, { toolCallId: "enlace-del-worker", messages: [] })) as { ok?: unknown; resultado?: unknown } | null;
+      const r = (await ejecutar({}, { toolCallId: "enlace-del-worker", messages: [] })) as { ok?: unknown; resultado?: unknown } | null;
       return r?.ok === true && r.resultado && typeof r.resultado === "object" ? (r.resultado as Record<string, unknown>) : null;
     } catch {
       return null;
