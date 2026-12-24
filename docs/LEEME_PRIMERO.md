@@ -117,12 +117,13 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
-### 2026-12-24: una cotización por pedido y cobro con su enlace propio. Odoo y Caleb
+### 2026-12-24: una cotización por pedido y cobro con su enlace propio, EN PRODUCCIÓN (PR #27, `4913e4a8`, 1:20 p. m.)
 Plan aprobado por el dueño (la fila completa está en `BABY_CALEB.md`). Caleb corrige la misma cotización, espera el «sí» al
 resumen antes de cobrar (lo exige Odoo, `cobro_del_pedido.py`), y da el enlace de esa cotización con el total exacto
 (`dcasa_enlace_pago/models/cobro_asistente.py`). El equipo ve aviso si la clienta ya tiene una abierta, «Quitar de la lista» en
 «Pagos por validar» y «pagado, por despachar» cuando entra un pago en línea.
 Orden para subirlo: **primero Caleb (Worker) y después Odoo**; el Worker nuevo acepta los dos enlaces, el anterior no.
+Por MCP, `ver_enlace_de_pago` todavía describe solo el enlace fijo: que diga también si el propio está encendido.
 Se devuelve sin desplegar con *Ajustes de Juan › El asistente da el enlace propio*.
 Falta: la compra de prueba del dueño (S, cambiar a RN y pagar) y revisar las primeras ventas reales.
 
