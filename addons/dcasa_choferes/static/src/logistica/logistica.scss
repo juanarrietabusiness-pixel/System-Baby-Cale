@@ -74,7 +74,7 @@
     }
     // El paso en que va: relleno azul con letra blanca (el amarillo solo sobre azul: el punto).
     &.o_dc_logis_actual {
-        background: var(--dc-relleno, #1B3246);
+        background: var(--dc-fuerte, #1B3246);
         color: var(--dc-en-relleno, #F9F6ED);
         font-weight: 600;
         .o_dc_logis_punto { background: var(--dc-en-relleno, #EE924A); border-color: var(--dc-en-relleno, #EE924A); }
@@ -244,8 +244,8 @@ body.o_dc_arrastrando_ancho {
     }
     // «Listo en bodega: por mandar»: lo que pide acción. Relleno azul y el número en amarillo (amarillo solo sobre azul).
     &.o_dc_logis_cuenta_por_mandar:not(.o_vacia) {
-        background: var(--dc-relleno, #1B3246);
-        border-color: var(--dc-relleno, #1B3246);
+        background: var(--dc-fuerte, #1B3246);
+        border-color: var(--dc-fuerte, #1B3246);
         strong { color: var(--dc-en-relleno, #EE924A); }
         span { color: var(--dc-en-relleno, #F9F6ED); }
     }

@@ -337,8 +337,11 @@ class StockPickingNotaDireccion(models.Model):
         domicilio: zona, dirección escrita, la del mapa, cómo reconocer el sitio, quién recibe y el teléfono de
         respaldo; y, SOLO si el punto está confirmado y es confiable, los enlaces de Google Maps y Waze y el QR que abre
         Google Maps en ese punto. Sin punto confiable: «Sin punto: pídelo a la clienta». No escribe nada (el PDF se arma
-        en una transacción de solo lectura)."""
+        en una transacción de solo lectura). Mientras no haya ningún chofer registrado, ``None``: la nota de entrega que
+        aprobó el dueño sale igual que siempre (Baby Caleb, 2026-12-24)."""
         self.ensure_one()
+        if not self.env['dcasa.chofer'].sudo().search_count([], limit=1):
+            return None
         salida = self.sudo()
         orden = salida.sale_id
         if salida.picking_type_code != 'outgoing' or not orden or orden.state == 'cancel':

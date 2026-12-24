@@ -2960,3 +2960,7 @@ dos más sobre los arreglos. Lo que conviene llevarse:
 - **`min(100%, 360px)` en SCSS rompe TODO el CSS del panel** (libsass no mezcla unidades): se escribe `#{"min(100%, 360px)"}` y
   el módulo lleva una prueba que compila la hoja.
 - **Con la compra web sin cuenta, `commercial_partner_id` ya no es siempre la clienta:** se usa `_dcasa_titular()`.
+- **`--dc-relleno` solo existe en la hoja de noche** (lo vigila `test_modo_oscuro`). Una hoja de día que quiera ese relleno
+  usa `var(--dc-fuerte, #1B3246)`, que de noche vale lo mismo.
+- **Antes de lanzar la revisión de GitHub (casi dos horas), correr aquí TODO en 4 bases a la vez** (~20 minutos): encontró
+  dos fallas que las pruebas del módulo solo no ven (la nota de entrega aprobada y la hoja de noche).

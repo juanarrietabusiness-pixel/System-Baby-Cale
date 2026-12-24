@@ -259,6 +259,6 @@
     </record>
 
     <menuitem id="menu_envios_tablero_entregas" name="Tablero de entregas"
-              parent="dcasa_contabilidad.menu_envios_root" action="accion_abrir_tablero_entregas" sequence="0"
+              parent="dcasa_contabilidad.menu_envios_root" action="accion_abrir_tablero_entregas" sequence="7"
               groups="dcasa_base.group_gerencia,base.group_system,dcasa_choferes.group_reparte,stock.group_stock_manager"/>
 </odoo>

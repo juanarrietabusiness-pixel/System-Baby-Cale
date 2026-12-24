@@ -7,6 +7,8 @@ validada, «Entregado» lo marca el chofer (o Gerencia / quien reparte a mano, n
 venta
 (solo para quien ve los envíos: la vendedora con su ajuste) y la nota de entrega lleva la dirección
 completa con el punto en Google Maps solo si está confirmado. Todo inventado (CLIENTE DE PRUEBA…)."""
+from unittest.mock import patch
+
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
 
@@ -268,6 +270,14 @@ class TestListoEnBodega(ChoferesComun):
             'stock.action_report_delivery', self.entrega_envio.ids)[0].decode()
         self.assertIn('Sin punto: pídelo a la clienta', html)
         self.assertNotIn('google.com/maps/dir', html)
+
+    def test_sin_choferes_registrados_la_nota_sale_como_siempre(self):
+        vacio = self.env['dcasa.chofer']
+        with patch.object(type(vacio), 'search_count', return_value=0):
+            self.assertIsNone(self.entrega_envio._dcasa_nota_direccion())
+            html = self.env['ir.actions.report']._render_qweb_html(
+                'stock.action_report_delivery', self.entrega_envio.ids)[0].decode()
+        self.assertNotIn('Dónde entregar', html)
 
     def test_la_nota_de_un_retiro_no_lleva_direccion(self):
         self.assertIsNone(self.entrega_retiro._dcasa_nota_direccion())

@@ -84,11 +84,11 @@
 // «Por mandar al chofer» es la acción principal: la cuenta va sobre azul, con el número en amarillo (el amarillo solo
 // toca el azul).
 .o_dcasa_cuenta.o_dcasa_cuenta_por_mandar {
-    border-color: var(--dc-relleno, #1B3246);
-    background: var(--dc-relleno, #1B3246);
+    border-color: var(--dc-fuerte, #1B3246);
+    background: var(--dc-fuerte, #1B3246);
     .o_dcasa_cuenta_numero { color: var(--dc-en-relleno, #EE924A); }
     .o_dcasa_cuenta_nombre { color: var(--dc-en-relleno, #F9F6ED); }
-    &:hover, &:focus-visible { background: var(--dc-relleno-2, #2B4A66); }
+    &:hover, &:focus-visible { background: var(--dc-fuerte-2, #2B4A66); }
     &.o_dcasa_cuenta_cero .o_dcasa_cuenta_numero { color: var(--dc-en-relleno, #EE924A); }
 }
 
@@ -144,7 +144,7 @@
         letter-spacing: 0.03em;
     }
     .o_dcasa_chip_web {
-        background: var(--dc-relleno, #1B3246);
+        background: var(--dc-fuerte, #1B3246);
         color: var(--dc-en-relleno, #EE924A);
     }
     .o_dcasa_chip_tienda {
@@ -244,7 +244,7 @@
             margin: 6px 8px 0;
             padding: 4px 10px;
             border-radius: var(--dc-r-pastilla, 999px);
-            background: var(--dc-relleno, #1B3246);
+            background: var(--dc-fuerte, #1B3246);
             color: var(--dc-en-relleno, #F9F6ED);
             font-family: "Montserrat", system-ui, sans-serif;
             font-size: 13px;
