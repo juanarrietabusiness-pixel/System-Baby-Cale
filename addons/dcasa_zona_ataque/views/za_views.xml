@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- La pantalla (OWL: static/src/js/zona.js). -->
+    <record id="accion_zona" model="ir.actions.client">
+        <field name="name">Zona de Ataque</field>
+        <field name="tag">dcasa_zona_ataque.panel</field>
+        <field name="path">zona-de-ataque</field>
+    </record>
+
+    <menuitem id="menu_zona" name="Zona de Ataque" parent="crm.crm_menu_root" sequence="1" action="accion_zona"
+              groups="sales_team.group_sale_salesman"/>
+
+    <!-- Historial, solo de consulta (Gerencia). -->
+    <record id="vista_za_caso_lista" model="ir.ui.view">
+        <field name="name">dcasa.za.caso.list</field>
+        <field name="model">dcasa.za.caso</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="create_date" string="Entró el"/>
+                <field name="partner_id"/>
+                <field name="motivo"/>
+                <field name="persona_id"/>
+                <field name="estado" widget="badge" decoration-success="estado == 'ganado'"
+                       decoration-info="estado in ('abierto', 'volver')"
+                       decoration-muted="estado in ('perdido', 'cerrado')"/>
+                <field name="contactos"/>
+                <field name="perdida" optional="show"/>
+                <field name="venta_id" optional="show"/>
+                <field name="recuperada" optional="show"/>
+                <field name="cerrado_el" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="vista_za_caso_form" model="ir.ui.view">
+        <field name="name">dcasa.za.caso.form</field>
+        <field name="model">dcasa.za.caso</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="partner_id"/>
+                            <field name="motivo"/>
+                            <field name="estado"/>
+                            <field name="persona_id"/>
+                            <field name="orden_id"/>
+                        </group>
+                        <group>
+                            <field name="desde"/>
+                            <field name="contactos"/>
+                            <field name="ultimo_contacto"/>
+                            <field name="volver_el" invisible="not volver_el"/>
+                            <field name="perdida" invisible="not perdida"/>
+                            <field name="venta_id" invisible="not venta_id"/>
+                            <field name="recuperada" invisible="not venta_id"/>
+                        </group>
+                    </group>
+                    <field name="evento_ids">
+                        <list create="0" edit="0" delete="0">
+                            <field name="create_date" string="Cuándo"/>
+                            <field name="tipo"/>
+                            <field name="usuario_id"/>
+                            <field name="texto"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="vista_za_caso_busqueda" model="ir.ui.view">
+        <field name="name">dcasa.za.caso.search</field>
+        <field name="model">dcasa.za.caso</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="partner_id"/>
+                <field name="persona_id"/>
+                <filter name="recuperadas" string="Recuperadas" domain="[('recuperada', '=', True)]"/>
+                <filter name="perdidas" string="No van a comprar" domain="[('estado', '=', 'perdido')]"/>
+                <group>
+                    <filter name="por_estado" string="Estado" context="{'group_by': 'estado'}"/>
+                    <filter name="por_perdida" string="Por qué no compra" context="{'group_by': 'perdida'}"/>
+                    <filter name="por_persona" string="Quién la lleva" context="{'group_by': 'persona_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="accion_zona_historial" model="ir.actions.act_window">
+        <field name="name">Historial de la Zona de Ataque</field>
+        <field name="res_model">dcasa.za.caso</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_zona_historial" name="Historial de la Zona de Ataque" parent="crm.crm_menu_report"
+              sequence="90" action="accion_zona_historial" groups="sales_team.group_sale_manager"/>
+</odoo>

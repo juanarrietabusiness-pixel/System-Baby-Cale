@@ -59,6 +59,7 @@ pero sin efecto hasta que alguien lo enciende.
 | `dcasa_fe_pa` | Factura electrónica de la DGI (preparación, PAC simulado) | base, invoice | (1 en `dcasa_brian`) | **Sí** (se instala apagado desde el 2026-12-18) | [FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md) |
 | `dcasa_enlace_pago` | Enlace de pago desde Conversaciones, con reloj y freno de agotados | conversaciones, envios, website_dcasa | 1 | No (se apaga en Ajustes de Juan) | Abajo |
 | `dcasa_choferes` | «Mis entregas» del chofer (celular y PIN) y Tablero de entregas | envios, ubicacion, socios, correo | 3 en `dcasa_brian` | Sin choferes registrados no cambia nada; correo «en camino» y avisos push apagados | [CHOFERES.md](CHOFERES.md) |
+| `dcasa_zona_ataque` | CRM › Zona de Ataque: las ventas a medias, en orden, para escribirles y cerrarlas | conversaciones, sofia, website_sale, sale_crm | 2 | No (se apaga en Ajustes de Juan). No le escribe a nadie | [ZONA_DE_ATAQUE.md](ZONA_DE_ATAQUE.md) |
 | `dcasa_seguridad` | Doble factor, bloqueos, accesos, puerta del equipo `/master`, Turnstile, robots.txt | — | — | La obligatoriedad y la puerta dependen de variables | [SEGURIDAD_ACCESO.md](SEGURIDAD_ACCESO.md) |
 | `dcasa_sesiones` | Sesiones de Odoo en PostgreSQL y `/dcasa/salud` | — | — | No | [DESPLIEGUE.md](DESPLIEGUE.md) |
 | `dcasa_tienda_borde` | Avisa al Worker qué páginas cambiaron (caché de páginas anónimas) | website_dcasa | — | La caché se enciende con `TIENDA_ESTATICA` | [`edge/CONTRATO_CONTENEDOR.md`](../edge/CONTRATO_CONTENEDOR.md) §5 |

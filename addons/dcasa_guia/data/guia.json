@@ -4342,6 +4342,29 @@
    ]
   },
   {
+   "id": "zona-de-ataque",
+   "categoria": "vender",
+   "grupo": "Hoy",
+   "titulo": "Recuperar ventas que se quedaron a medias",
+   "logras": "En CRM › Zona de Ataque está, en orden, a quién conviene escribirle: quien espera respuesta, las cotizaciones y los carritos sin pagar y las clientas interesadas que no volvieron. Empieza por «Hoy sin falta». «Abrir el chat» te deja un mensaje escrito para que lo revises y lo envíes tú. Si te pide que le escribas después, toca «Otro día» y elige la fecha: ese día vuelve a salir arriba. Si ya no quiere, «No va a comprar» y por qué. Cuando compra, sale sola de la lista.",
+   "nota": "Nada se le manda a la clienta solo. Mientras al asistente le toca escribirle, ella no aparece aquí. Cada vendedora ve lo suyo y lo que nadie lleva; Gerencia ve todo y lo enciende o apaga en Ajustes de Juan. «Ventas recuperadas» cuenta solo las clientas a las que alguien del equipo les escribió antes de comprar.",
+   "destino": {
+    "menu": "dcasa_zona_ataque.menu_zona"
+   },
+   "brian": "¿A quién le escribo hoy para cerrar ventas?",
+   "palabras": [
+    "zona de ataque",
+    "ventas a medias",
+    "recuperar ventas",
+    "carrito abandonado",
+    "cotizaciones sin pagar",
+    "seguimiento",
+    "volver a escribir",
+    "no va a comprar",
+    "clientas interesadas"
+   ]
+  },
+  {
    "id": "sofia-organizar",
    "categoria": "vender",
    "grupo": "Hoy",

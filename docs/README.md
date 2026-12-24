@@ -84,6 +84,7 @@
 | `dcasa_sofia` (Sofía, la asistente del CRM) | [SOFIA.md](SOFIA.md) |
 | `dcasa_envios` (calculadora de envíos; los datos los carga Gerencia, no están en el repositorio) | [ENVIOS.md](ENVIOS.md) |
 | `dcasa_choferes` (pantalla de los choferes, tablero de entregas) | [CHOFERES.md](CHOFERES.md) |
+| `dcasa_zona_ataque` (ventas a medias, para recuperarlas) | [ZONA_DE_ATAQUE.md](ZONA_DE_ATAQUE.md) |
 | `dcasa_ubicacion` (punto de entrega, QR del motorizado, avisos) | [UBICACION.md](UBICACION.md) |
 | `dcasa_camila` (Camila, la asistente del mail marketing; las campañas salen por Resend con su propia clave) | [CAMILA.md](CAMILA.md) |
 | `dcasa_comision_web` (comisión por las ventas del sitio web: mide el sitio como una sucursal, libro, liquidaciones; sin cifras de fábrica) | [COMISION_WEB.md](COMISION_WEB.md) · el diseño y las decisiones de Gerencia: [PLAN_COMISION_WEB.md](PLAN_COMISION_WEB.md) |

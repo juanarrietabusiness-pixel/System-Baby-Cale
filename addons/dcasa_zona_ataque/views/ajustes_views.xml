@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="vista_juan_ajustes_form_zona" model="ir.ui.view">
+        <field name="name">dcasa.juan.ajustes.form.zona</field>
+        <field name="model">dcasa.juan.ajustes</field>
+        <field name="inherit_id" ref="dcasa_conversaciones.view_dcasa_juan_ajustes_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='comprobante_automatico']/.." position="after">
+                <group string="Zona de Ataque">
+                    <field name="za_activa"/>
+                    <field name="za_horas"/>
+                    <field name="za_dias_atras"/>
+                    <field name="za_dias_entre"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

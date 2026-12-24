@@ -35,6 +35,8 @@ PANEL_GERENCIA = ('API de la pantalla de Juan solo para Gerencia: exige sales_te
 PANEL_VENTAS = ('API de la pantalla de conversaciones: exige sales_team.group_sale_salesman en el servidor '
                 '(_exigir_vendedora) ANTES de leer o escribir con sudo; valida cada argumento.')
 
+ZONA = ('Exige el grupo de ventas en el servidor; la vendedora solo alcanza lo suyo y lo de nadie, Gerencia todo, '
+        'y el caso se bloquea antes de cambiarlo.')
 SOFIA = ('API de la pantalla de Sofía: exige sales_team.group_sale_salesman en el servidor (_exigir_vendedora); la '
          'propuesta se lee como el usuario (regla de registro: la vendedora solo las suyas, repartir solo Gerencia) y '
          'se bloquea antes de resolverla; valida cada argumento.')
@@ -1163,6 +1165,23 @@ LISTA_BLANCA = {
         'Igual que inicio_pagos; pasa por «No llegó», que se bloquea antes de resolverse.',
     ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_abrir'):
         'Igual que inicio_pagos; solo devuelve la acción que abre la conversación.',
+    # --- dcasa_zona_ataque (ventas a medias, 2026-12-24) ------------------------------------------------------------
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'panel'): ZONA + ' Solo lee.',
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'revisar'):
+        ZONA + ' Hace lo mismo que el cron: mete y saca casos (una pasada a la vez); no le escribe a nadie.',
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'tomar'): ZONA,
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'soltar'): ZONA,
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'abrir_chat'):
+        ZONA + ' El chat se busca sin sudo (sus reglas de registro) y solo se devuelve la acción que lo abre.',
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'ya_le_escribi'): ZONA,
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'anotar_nota'): ZONA,
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'volver_a_escribir'): ZONA,
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'no_va_a_comprar'):
+        ZONA + ' Motivo de una lista cerrada; archiva la oportunidad del caso, que se deshace.',
+    ('dcasa_zona_ataque', 'dcasa.za.caso', 'deshacer'): ZONA + ' Solo lo marcado «No va a comprar».',
+    ('dcasa_zona_ataque', 'dcasa.za.evento', 'write'): 'La historia no se cambia: siempre se niega.',
+    ('dcasa_zona_ataque', 'sale.order', 'action_confirm'):
+        OVERRIDE + ' Después de confirmar saca a la clienta de la Zona, en un savepoint.',
     ('dcasa_enlace_pago', 'dcasa.conversacion', 'iniciar_panel'): OVERRIDE + ' Solo agrega si el botón se ve.',
     ('dcasa_enlace_pago', 'payment.link.wizard', 'default_get'):
         OVERRIDE + ' Solo arranca el reloj de la venta desde la que se abre el asistente, que hay que poder leer.',

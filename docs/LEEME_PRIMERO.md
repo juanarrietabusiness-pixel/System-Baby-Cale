@@ -117,6 +117,13 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-24: mejoras de D'CASA, entrega 3: Zona de Ataque a la medida. Solo Odoo
+
+- Módulo `dcasa_zona_ataque` (docs/ZONA_DE_ATAQUE.md), escrito para Baby Caleb. El de D'CASA no se copió: cuelga del segundo
+  número, del WhatsApp oficial con sus 24 horas, del retiro en tienda y de sus comisiones, y obligaba a tocar mucho a
+  Caleb. Aquí se engancha a lo que ya hay (chats, oportunidades, cotizaciones) sin cambiar al asistente.
+- Fuera a propósito: envío masivo, segundo número y comisiones de la Zona.
+
 ### 2026-12-24: mejoras de D'CASA, entrega 2: choferes. Odoo y borde
 
 - Módulo `dcasa_choferes` (docs/CHOFERES.md) sin depender de la Zona: permiso propio «Reparto», punto de salida de la

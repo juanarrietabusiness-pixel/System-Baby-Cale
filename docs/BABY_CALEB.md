@@ -100,6 +100,7 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 | 2026-12-23 | Traer lo nuevo de D'CASA | «Todas las herramientas que se han estado trabajando desde D'CASA», en producción lo antes posible; lo que sea herramientas, infraestructura, arquitectura, diseño y programación no espera su visto bueno. Incluye la **Zona de Ataque** (cambia el «sin la Zona de Ataque» del 2026-12-07). Las cifras, los datos y lo que se le escribe a las clientas los sigue decidiendo el dueño. Va por entregas: ver la bitácora del 2026-12-24 en `LEEME_PRIMERO.md` |
 | 2026-12-24 | Enlace de pago | El botón de Conversaciones saca el enlace de la página del pedido (con Yappy directo o Tilopay encendidos) o, mientras no haya pasarela, el enlace fijo de Yappy con el total exacto. Vence a las 8 horas y no cobra lo que ya no alcanza: de fábrica como en D'CASA; se cambia en *Ajustes de Juan* |
 | 2026-12-24 | Choferes | La pantalla de los choferes y el tablero de entregas, sin la Zona. Hasta registrar el primer chofer nada cambia. El correo «su pedido va en camino» viene **apagado** (mensaje a clientas: lo enciende el dueño) y el pago sigue siendo el automático al motorizado; la cuenta por chofer de D'CASA no se trajo |
+| 2026-12-24 | Zona de Ataque | Versión propia, no la de D'CASA: la lista de ventas a medias en CRM. Nada se le manda solo a la clienta y, mientras a Caleb le toca escribirle, ella no entra. Sin envío masivo, sin segundo número y sin comisiones |
 
 ## Estado
 

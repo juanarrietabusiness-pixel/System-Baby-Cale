@@ -44,6 +44,9 @@ TITULOS = {
     'entregas_de_choferes': 'Revisando las entregas de los choferes',
     'ver_entrega_de_pedido': 'Revisando la entrega de un pedido',
     'resumen_de_choferes': 'Contando lo que entregó cada chofer',
+    # dcasa_zona_ataque
+    'cola_de_ataque': 'Mirando la Zona de Ataque',
+    'anotar_en_zona_de_ataque': 'Anotando en la Zona de Ataque',
     'productos_incompletos': 'Buscando productos incompletos',
     'consumo_de_brian': 'Calculando mi consumo de IA',
     # dcasa_marketing
