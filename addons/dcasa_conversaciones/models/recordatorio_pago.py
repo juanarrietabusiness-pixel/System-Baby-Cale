@@ -86,6 +86,11 @@ class DcasaConversacionRecordatorioPago(models.Model):
                           subtype_xmlid='mail.mt_note')
         return True
 
+    def _pago_enlace_no_sirve(self, ajustes):
+        """¿El enlace que se le dio ya no es con el que se cobra? (el propio de su cotización: ``dcasa_enlace_pago``)"""
+        self.ensure_one()
+        return ajustes._enlace_pago_yappy() != self.sudo().pago_enlace_url
+
     def _motivo_sin_recordatorio_pago(self, ahora, ajustes):
         """Por qué NO sale el recordatorio ahora (texto corto) o ``None`` si sale."""
         self.ensure_one()
@@ -107,7 +112,7 @@ class DcasaConversacionRecordatorioPago(models.Model):
             (lambda: orden.dcasa_recordatorio_pago_el, 'ya se le recordó el pago de esta cotización'),
             (lambda: dinero(orden.amount_total) != conv.pago_enlace_total,
              'la cotización cambió: su total ya no es el que se le dio'),
-            (lambda: ajustes._enlace_pago_yappy() != conv.pago_enlace_url, 'el enlace de pago cambió'),
+            (lambda: conv._pago_enlace_no_sirve(ajustes), 'el enlace de pago cambió o ya no se puede cobrar con él'),
             (lambda: Mensaje.search_count(de_aqui + [('autor', '=', 'vendedora')], limit=1),
              'alguien del equipo le escribió'),
             (lambda: Mensaje.search_count(de_aqui + [('autor', '=', 'cliente'), ('adjunto_ids', '!=', False)],
@@ -126,10 +131,9 @@ class DcasaConversacionRecordatorioPago(models.Model):
         self.ensure_one()
         conv = self.sudo()
         return self.env._(
-            '¡Hola! 👼🏻 Le dejo de nuevo los datos de su pedido %(n)s: el total es %(total)s y lo puede pagar con '
-            'Yappy en este enlace: %(enlace)s. Al terminar, envíenos por aquí la captura del comprobante. Cualquier '
-            'duda, con gusto le ayudo.', n=conv.pago_enlace_orden_id.name, total=conv.pago_enlace_total,
-            enlace=conv.pago_enlace_url)
+            '¡Hola! 👼🏻 Le dejo de nuevo los datos de su pedido %(n)s: %(pagar)s Cualquier duda, con gusto le ayudo.',
+            n=conv.pago_enlace_orden_id.name,
+            pagar=conv.pago_enlace_orden_id._dcasa_como_pagar(conv.pago_enlace_total, conv.pago_enlace_url))
 
     @api.model
     def _cron_recordatorios_de_pago(self):
@@ -159,7 +163,8 @@ class DcasaConversacionRecordatorioPago(models.Model):
             conv.message_post(body=escape(self.env._('Recordatorio de pago no enviado: %(motivo)s.', motivo=motivo)),
                               subtype_xmlid='mail.mt_note')
             return False
-        conv._dcasa_escribir_como_asistente(conv._recordatorio_pago_texto())
+        texto = conv._recordatorio_pago_texto()
+        conv._dcasa_escribir_como_asistente(texto)
         conv.pago_enlace_orden_id.write({'dcasa_recordatorio_pago_el': ahora})
         conv._aviso(self.env._('⏰ El asistente le recordó el pago (%(total)s, cotización %(n)s).',
                                total=conv.pago_enlace_total, n=conv.pago_enlace_orden_id.name))

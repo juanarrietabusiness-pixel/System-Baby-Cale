@@ -61,7 +61,7 @@
                     </div>
                     <footer class="o_dcj_hoja_pie">
                         <button type="button" class="btn btn-secondary o_dcj_boton" t-on-click="empezarOtra">Crear otra</button>
-                        <button type="button" class="btn btn-secondary o_dcj_boton" t-on-click="abrirEnOdoo">Abrir en Odoo</button>
+                        <button type="button" class="btn btn-secondary o_dcj_boton" t-on-click="() => this.abrirEnOdoo()">Abrir en Odoo</button>
                         <span class="o_dcj_espaciador"/>
                         <button type="button" class="btn btn-primary o_dcj_boton" t-att-disabled="local.ocupado or !cotizacion" t-on-click="enviar">
                             <t t-if="local.ocupado">Armando el PDF…</t><t t-else=""><i class="fa fa-paper-plane" aria-hidden="true"/> Enviar el PDF</t>
@@ -112,12 +112,19 @@
                                 <button type="button" class="o_dcj_icono_boton" t-att-aria-label="'Quitar ' + l.nombre" t-on-click="() => this.quitar(l)"><i class="fa fa-trash-o" aria-hidden="true"/></button>
                             </li>
                         </ul>
+                        <div t-if="local.abierta" class="alert alert-warning o_dcj_ya_abierta" role="alert">
+                            <p>Esta clienta ya tiene abierta la cotización <strong t-out="local.abierta.nombre"/> por
+                                <strong t-out="dolares(local.abierta.total)"/>. Si es el mismo pedido, corrija esa: conserva su
+                                número y su enlace de pago.</p>
+                            <button type="button" class="btn btn-primary o_dcj_boton o_dcj_corregir" t-on-click="() => this.abrirEnOdoo(local.abierta)">Corregir <t t-out="local.abierta.nombre"/></button>
+                            <button type="button" class="btn btn-secondary o_dcj_boton o_dcj_otra_compra" t-att-disabled="local.ocupado" t-on-click="() => this.crearBorrador(true)">Es otra compra</button>
+                        </div>
                         <p class="o_dcj_ayuda">Los precios los pone Odoo con la lista de precios de la tienda; aquí no se cambian.</p>
                     </div>
                     <footer class="o_dcj_hoja_pie">
                         <button t-if="local.cotizaciones.length" type="button" class="btn btn-secondary o_dcj_boton" t-on-click="volver">Volver</button>
                         <span class="o_dcj_espaciador"/>
-                        <button type="button" class="btn btn-primary o_dcj_boton" t-att-disabled="!local.lineas.length or local.ocupado" t-on-click="crearBorrador">
+                        <button type="button" class="btn btn-primary o_dcj_boton" t-att-disabled="!local.lineas.length or local.ocupado or !!local.abierta" t-on-click="() => this.crearBorrador()">
                             <t t-if="local.ocupado">Creando…</t><t t-else="">Crear el borrador</t>
                         </button>
                     </footer>

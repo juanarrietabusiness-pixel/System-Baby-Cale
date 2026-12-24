@@ -1,9 +1,10 @@
 """La herramienta ``cotizar`` de Juan: arma la cotización del cliente y le da el resumen corto para mandárselo.
 
 Desde el pedido del jefe (2026-12-04, punto 1.1) la clienta recibe un **resumen corto** (cada producto con su cantidad
-y lo que dice Odoo, el envío, el total y, con el envío ya sumado, el enlace de pago de Yappy) en vez del PDF; el PDF va
-solo si ella lo pide (``con_pdf``). Y **una cotización por pedido**: si la clienta cambia lo que lleva, se actualiza la
-cotización abierta del asistente en esta conversación en vez de armar otra (S00022 y S00025 eran el mismo pedido). No
+y lo que dice Odoo, el envío y el total) en vez del PDF; el PDF va solo si ella lo pide (``con_pdf``). El enlace de
+pago va después de que confirma ese resumen (``cobro_del_pedido.py``, 2026-12-24). Y **una cotización por pedido**: si
+la clienta cambia lo que lleva, se actualiza la cotización abierta del asistente en esta conversación en vez de armar
+otra (S00022 y S00025 eran el mismo pedido). No
 se actualiza la que tocó una persona del equipo (la sigue esa persona) ni la que ya está en pago (lo nuevo es otra).
 
 Es la versión sin vendedora de «Cotización» de la pantalla de Conversaciones (``conversacion_panel_catalogo.py``) y
@@ -42,7 +43,6 @@ from . import publico as P
 from .conversacion_panel_catalogo import INFORME_DE_COTIZACION, MAX_CANTIDAD
 from .herramientas_juan import GRUPOS, MAX_VARIANTES, NO_NIEGUES, NOTA_AGOTADO, PREFIJO, QUE_HACER_SIN_PUBLICAR
 from .mensaje import CLAVE_SISTEMA
-from .sale_origen import PAGOS_EN_CURSO
 
 _logger = logging.getLogger(__name__)
 
@@ -251,13 +251,10 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
     @api.model
     def _j_por_que_no_se_actualiza(self, orden, conv):
         """``None`` si el asistente puede cambiarle los productos; si no, ``'persona'`` (alguien del equipo la tocó:
-        la sigue esa persona) o ``'en_pago'`` (bloqueada, con un pago en curso, una factura o un archivo de la clienta
-        después de los datos de pago: lo nuevo es otra compra)."""
+        la sigue esa persona) o ``'en_pago'`` (bloqueada, con un pago en curso, una factura o un comprobante por
+        validar). Un archivo de la clienta, solo, no es un pago (2026-12-24): se sigue corrigiendo la misma."""
         orden = orden.sudo()
-        if orden.locked or orden.state not in ('draft', 'sent') \
-                or orden.transaction_ids.filtered(lambda tx: tx.state in PAGOS_EN_CURSO) \
-                or orden.order_line.invoice_lines.move_id.filtered(lambda factura: factura.state != 'cancel') \
-                or orden._dcasa_quizas_pagada(conv):
+        if orden.locked or orden.state not in ('draft', 'sent') or orden._dcasa_cobro_en_marcha():
             return 'en_pago'
         # Las líneas las escriben el asistente y, al reacomodar promociones, el sistema; nadie más.
         sistema = {self.env.uid, SUPERUSER_ID, self.env.ref('base.user_root').id}
@@ -289,23 +286,33 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         return orden
 
     @api.model
-    def _j_cotizacion_para_el_pedido(self, conv, pares):
-        """``(orden, como)`` con ``como`` en ``reutilizada``/``actualizada``/``creada``, o ``(vacía, rechazo)``."""
+    def _j_cotizacion_para_el_pedido(self, conv, pares, aparte=False):
+        """``(orden, como)`` con ``como`` en ``reutilizada``/``actualizada``/``creada``, o ``(vacía, rechazo)``.
+        ``aparte``: la clienta ya pagó la anterior y confirmó que esta es otra compra."""
         Orden = self.env['sale.order']
         abierta = self._j_cotizacion_del_pedido(conv)
-        if abierta:
+        porque = self._j_por_que_no_se_actualiza(abierta, conv) if abierta else None
+        if abierta and porque != 'en_pago':
             if self._j_mismas_lineas(abierta, pares):
                 return abierta, 'reutilizada'
-            porque = self._j_por_que_no_se_actualiza(abierta, conv)
             if porque is None:
                 return self._j_actualizar_cotizacion(abierta, pares), 'actualizada'
-            if porque == 'persona':
-                return Orden, _no_creada(
-                    'cotizacion_de_una_persona',
-                    f'Una persona del equipo ya ajustó la cotización {abierta.name} de este cliente: no la cambio ni '
-                    f'armo otra. {A_VENDEDORA}')
+            return Orden, _no_creada(
+                'cotizacion_de_una_persona',
+                f'Una persona del equipo ya ajustó la cotización {abierta.name} de este cliente: no la cambio ni '
+                f'armo otra. {A_VENDEDORA}')
+        # Lo que ya pagó no se cambia ni se duplica en silencio: lo resuelve una persona (2026-12-24).
+        pagada = abierta or self._j_compra_de_ahora(conv)
+        if pagada and not aparte:
+            return Orden, {**self._j_ya_pago(pagada), 'creada': False, 'motivo': 'ya_pago'}
+        ajena = self._j_cotizacion_de_una_persona(conv)
+        if ajena:
+            return Orden, _no_creada(
+                'cotizacion_de_una_persona',
+                f'Una persona del equipo ya le armó la cotización {ajena.name} a este cliente: no armo otra al lado. '
+                f'{A_VENDEDORA}')
         orden = self._j_cotizacion_igual(conv, pares)
-        if orden:
+        if orden and not orden._dcasa_cobro_en_marcha():
             return orden, 'reutilizada'
         if self._j_cotizaciones_nuevas_hoy(conv) >= TOPE_NUEVAS_POR_DIA:
             return Orden, _no_creada('tope_diario', 'Ya armé varias cotizaciones para este cliente hoy. ' + A_VENDEDORA)
@@ -439,23 +446,6 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         return '\n'.join(filas)
 
     @api.model
-    def _j_pago_con_el_resumen(self, conv, orden, datos):
-        """Con el envío ya sumado, el enlace de pago de Yappy va con el resumen (punto 1.1), con la misma frase y lo
-        mismo que deja ``enlace_de_pago`` (el aviso en el hilo y UN recordatorio). ``None`` sin envío o sin enlace."""
-        enlace = self.env['dcasa.juan.ajustes'].obtener()._enlace_pago_yappy()
-        if not enlace or not datos.get('envio'):
-            return None
-        total = datos['total_texto']
-        conv._aviso(self.env._('💳 El asistente le dio el resumen con el enlace de pago de Yappy por %(total)s '
-                               '(cotización %(n)s). Falta la captura del comprobante.', total=total, n=orden.name))
-        conv._recordatorio_pago_programar(orden, total, enlace)
-        return {
-            'estado': 'listo', 'enlace': enlace, 'total_texto': total,
-            'frase_para_el_cliente': (f'Para pagar con Yappy, abra este enlace: {enlace}, ponga exactamente {total} '
-                                      'y, al terminar, envíenos por aquí la captura del comprobante.'),
-        }
-
-    @api.model
     def _j_pdf_de_cotizacion(self, orden):
         informe = self.env['ir.actions.report'].sudo().with_context(force_report_rendering=True)
         try:
@@ -484,19 +474,14 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
 
     @api.model
     def _j_cotizar_pago_y_envio(self, respuesta, conv, orden, envio, como):
-        """El final de ``cotizar``: el enlace de pago si ya lleva el envío y, si no, que no dé ese total."""
-        datos = respuesta['cotizacion']
-        pago = self._j_pago_con_el_resumen(conv, orden, datos)
-        if pago:
-            respuesta['pago'] = pago
-            respuesta['instruccion'] += (' Al final del mismo mensaje, la frase de «pago» (el enlace de Yappy y el '
-                                         'total exacto), sin cambiar el enlace ni el total.')
-        elif not datos['envio']:
+        """El final de ``cotizar``: que confirme si ya lleva el envío y, si no, que no dé ese total."""
+        self._j_pedir_confirmacion(conv, orden, respuesta)
+        if not respuesta['cotizacion']['envio']:
             respuesta['instruccion'] += (' Ese total todavía no lleva el envío: no se lo des como el total a pagar. '
                                          'Pregúntale en qué barriada o sector se lo entregamos (si es al interior, a '
                                          'qué ciudad) y cotízalo con cotizar_envio (si dice que va por la agencia, '
                                          'con envio_por_agencia; si da a escoger, pregúntale cuál prefiere): el envío '
-                                         'se suma solo a esta cotización y con él va el enlace de pago.')
+                                         'se suma solo a esta cotización.')
         if envio['estado'] == 'sumado':
             respuesta['instruccion'] += (' El envío que ya le habías dado se sumó solo: va en el resumen; no le '
                                          'preguntes si lo sumas.')
@@ -508,8 +493,8 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         nombre=PREFIJO + 'cotizar',
         # Menos de 260 letras: lo exige el contrato para modelos pequeños (dcasa_brian, test_herramientas).
         descripcion='Arma o actualiza la cotización de ESTA conversación (una por pedido) y devuelve el resumen: '
-                    'productos, envío, total y, con el envío sumado, el enlace de pago. Un combo lleva su talla en '
-                    '«opcion». PDF solo si lo pide. Sin descuentos. No confirma ventas.',
+                    'productos, envío y total, para que lo confirme antes de pagar. Un combo lleva su talla en '
+                    '«opcion». PDF solo si lo pide. Sin descuentos.',
         parametros={
             'lineas': {
                 'type': 'array', 'minItems': 1, 'maxItems': MAX_LINEAS_AUTOMATICAS,
@@ -528,6 +513,9 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
             },
             'con_pdf': {'type': 'boolean', 'description': 'true SOLO si el cliente pidió el PDF de la cotización. Por '
                                                           'defecto, el resumen sin PDF.'},
+            'compra_aparte': {'type': 'boolean', 'description': 'true SOLO si ya pagó su compra anterior y confirmó '
+                                                                'que esta es otra, aparte. Nunca para cambiar algo '
+                                                                'de lo que ya pagó.'},
         },
         requeridos=['lineas'], nivel='construccion', categoria='ventas', grupos=GRUPOS,
         ejemplos=['«quiero estos dos» → cotizar(lineas=[{codigo: …}, {codigo: …}])',
@@ -535,7 +523,7 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
                   '«quiero el combo en talla S» → cotizar(lineas=[{codigo: <el del combo>, opcion: "S"}])',
                   '«mándame el PDF» → cotizar(lineas=[…lo mismo…], con_pdf=true)'],
     )
-    def _juan_cotizar(self, lineas, con_pdf=False):
+    def _juan_cotizar(self, lineas, con_pdf=False, compra_aparte=False):
         conv = self._j_conversacion()
         if not self.env['dcasa.juan.ajustes'].obtener().cotizacion_automatica:
             return _no_creada('apagada', 'Las cotizaciones las prepara una vendedora. ' + A_VENDEDORA)
@@ -544,7 +532,7 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         pares, rechazo = self._j_lineas_para_cotizar(lineas)
         if rechazo:
             return rechazo
-        orden, como = self._j_cotizacion_para_el_pedido(conv, pares)
+        orden, como = self._j_cotizacion_para_el_pedido(conv, pares, aparte=compra_aparte is True)
         if not orden:
             return como
         lead = conv._ligar_cotizacion(orden)   # pedir una cotización es interés concreto: oportunidad y temperatura

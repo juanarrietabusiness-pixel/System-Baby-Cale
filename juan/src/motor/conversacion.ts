@@ -11,7 +11,7 @@
 // Lo que NO hace: guardar el historial permanente, decidir el seguimiento ni tocar puntos, precios o stock.
 // Eso es de Odoo (docs/JUAN.md → «Quién sabe qué»).
 
-import type { ModelMessage } from "ai";
+import type { ModelMessage, ToolSet } from "ai";
 import { atiendeEntrante, canalActivo, CONFIG_POR_DEFECTO, dentroDeHorario, diaDelNegocio, finDePausa, mesDelNegocio, porQueNoContesta, type Config } from "../config";
 import type { AdaptadorCanal, CanalId, CitaEntrante, ComentarioEntrante, Entrante, MedioSaliente, Saliente } from "../canales/tipos";
 import { VIDA_DE_UN_COMENTARIO_MS } from "../canales/metaComentarios";
@@ -21,7 +21,7 @@ import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
 import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { recortar } from "../dcasa/texto";
-import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
+import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
 import { clavesNombradas, ultimoPedido, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
@@ -47,6 +47,9 @@ import { transcripcionLegible } from "./transcribir";
 import { MARCA_BOTON_UBICACION, TEXTO_BOTON_UBICACION, type UbicacionEntrante } from "../canales/ubicacion";
 
 // ── Constantes ──────────────────────────────────────────────────────────────
+
+/** Las que contestan con qué pagar (o por qué todavía no): si el modelo llamó a una en el turno, el Worker no pide el enlace por él. */
+const DAN_UN_ENLACE_DE_PAGO: ReadonlySet<string> = new Set(["enlace_de_pago", "pagar_con_tarjeta"]);
 
 const MENSAJE_VENCIDO_MS = 2 * 3600_000;
 /**
@@ -2526,9 +2529,9 @@ export class MotorConversacion {
 
     // Gastó sus pasos consultando y no contestó: que conteste ya, con lo consultado y sin herramientas. Sin ellas puestas, lo consultado
     // viaja como datos (Claude rechaza llamadas a herramientas sin su definición).
-    const cerrar = (consultas: readonly ConsultaDelTurno[], extra = ""): Promise<SalidaDelTurno> => {
+    const cerrar = (consultas: readonly ConsultaDelTurno[], extra = "", despues: ModelMessage[] = []): Promise<SalidaDelTurno> => {
       const consultado = consultasComoTexto([...consultasPrevias, ...consultas]).trim();
-      return correr(`${extra}\n<aviso>Ya consultaste lo que necesitabas. Responde ahora al cliente con lo que tienes, sin llamar más herramientas.</aviso>`, false, consultado ? [{ role: "user", content: consultado }] : []);
+      return correr(`${extra}\n<aviso>Ya consultaste lo que necesitabas. Responde ahora al cliente con lo que tienes, sin llamar más herramientas.</aviso>`, false, [...(consultado ? [{ role: "user" as const, content: consultado }] : []), ...despues]);
     };
 
     let salida: SalidaDelTurno;
@@ -2591,16 +2594,35 @@ export class MotorConversacion {
       };
     };
     let analisis = analizar(salida.texto, contextoDeRevision());
+    // El enlace de pago nunca falta (conversación 487, 2026-12-24): si el borrador lo da y el modelo no lo pidió en este turno, se pide aquí.
+    // Odoo decide como siempre: sin el «sí» de la clienta o con el pedido ya pagado no devuelve enlace, y el modelo contesta con lo que dijo.
+    const delEnlace: ModelMessage[] = [];
+    if (!op.sinArchivos && analisis.graves.every((g) => g.tipo !== "fuga") && !registro.llamadas.some((l) => DAN_UN_ENLACE_DE_PAGO.has(l.nombre))
+      && daElEnlaceSinPedirlo(analisis.limpio, registro.enlacesPortal)) {
+      const r = await this.pedirElEnlaceDePago(herramientas);
+      if (r) {
+        this.log("info", "el borrador daba el enlace de pago sin pedirlo: se le pidió a Odoo", { estado: r.estado });
+        if (r.estado === "listo" && typeof r.enlace === "string") {
+          // El mismo enlace que escribió ya vale (es el de su pedido, renovado); si no lo puso, o el borrador falla por algo, la frase de Odoo.
+          analisis = analizar(salida.texto, contextoDeRevision());
+          const frase = typeof r.frase_para_el_cliente === "string" ? r.frase_para_el_cliente : "";
+          if (frase && (analisis.graves.length > 0 || !analisis.limpio.includes(r.enlace))) analisis = analizar(frase, contextoDeRevision());
+        } else {
+          delEnlace.push({ role: "user", content: consultasComoTexto([{ herramienta: "enlace_de_pago", resultado: r }]).trim() });
+          if (analisis.graves.length === 0) analisis = { ...analisis, graves: [{ tipo: "enlace_de_pago", detalle: "un enlace que no se puede dar ahora" }] };
+        }
+      }
+    }
     const reparables = analisis.graves.filter((g) => g.tipo !== "fuga");
     if (reparables.length > 0 && analisis.graves.every((g) => g.tipo !== "fuga")) {
       this.log("warn", "borrador rechazado por la guardia de salida; se le pide reescribirlo", analisis.graves);
       try {
         const correccion = `\n<correccion>${notaDeCorreccion(analisis.graves)}</correccion>`;
-        let segundo = await correr(correccion, true, rondasDeHerramientas(primeraPasada.mensajes));
+        let segundo = await correr(correccion, true, [...rondasDeHerramientas(primeraPasada.mensajes), ...delEnlace]);
         // También la corrección puede gastar sus pasos consultando: se cierra igual que la primera, sin herramientas.
-        if (segundo.sinTexto) segundo = await cerrar([...primeraPasada.consultas, ...segundo.consultas], correccion);
-        // Si ni así escribió, se queda el primer borrador, que se repara abajo.
-        if (!segundo.sinTexto) analisis = analizar(segundo.texto, contextoDeRevision());
+        if (segundo.sinTexto) segundo = await cerrar([...primeraPasada.consultas, ...segundo.consultas], correccion, delEnlace);
+        // Si ni así escribió, se queda el primer borrador, que se repara abajo; salvo que ofreciera un enlace de pago que Odoo no dio.
+        if (!segundo.sinTexto || delEnlace.length > 0) analisis = analizar(segundo.texto, contextoDeRevision());
       } catch {
         /* sigue con el primer borrador, que se repara abajo */
       }
@@ -2643,6 +2665,18 @@ export class MotorConversacion {
     else if (!registro.pasoAVendedora && prometeQueLeConfirman(texto)) anotarParaElEquipo(RESUMEN_PROMESA);
     this.kv.poner("busqueda_floja", registro.busquedasFlojas > 0 || registro.preguntaRegistrada);
     return { ok: true, r: { texto, registro, modelo: usado.modelo, anotarParaElEquipo } };
+  }
+
+  /** `enlace_de_pago` pedido por el Worker, con las mismas reglas que si lo pidiera el modelo. `null` si no se pudo. */
+  private async pedirElEnlaceDePago(herramientas: ToolSet): Promise<Record<string, unknown> | null> {
+    const ejecutar = herramientas.enlace_de_pago?.execute as ((args: unknown, op: unknown) => unknown) | undefined;
+    if (!ejecutar) return null;
+    try {
+      const r = (await ejecutar({}, { toolCallId: "enlace-del-worker", messages: [] })) as { ok?: unknown; resultado?: unknown } | null;
+      return r?.ok === true && r.resultado && typeof r.resultado === "object" ? (r.resultado as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
   }
 
   private async turnoDeIA(cfg: Config, pend: FilaMensaje[], ids: number[], epoca0: number): Promise<void> {

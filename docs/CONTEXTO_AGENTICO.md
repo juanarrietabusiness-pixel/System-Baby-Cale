@@ -2996,3 +2996,17 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   usa `var(--dc-fuerte, #1B3246)`, que de noche vale lo mismo.
 - **Antes de lanzar la revisión de GitHub (casi dos horas), correr aquí TODO en 4 bases a la vez** (~20 minutos): encontró
   dos fallas que las pruebas del módulo solo no ven (la nota de entrega aprobada y la hoja de noche).
+
+## Lo que enseñó cobrar con el enlace propio (2026-12-24)
+
+- **Un enlace fijo sin monto deja que la clienta escriba el total:** de ahí los comprobantes que no cuadraban. El enlace de la
+  cotización (`/my/orders/<id>`) lleva el total y se renueva sin cambiar de número.
+- **La confirmación no puede vivir solo en el prompt:** Odoo guarda la huella del resumen y no da enlace si la clienta no
+  escribió después de verlo. Lo que cambie dinero (línea, cantidad, precio, envío) tiene que entrar en la huella.
+- **Una foto no es un pago:** antes, un archivo tras los datos de pago hacía que Caleb armara otra cotización. Lo que congela
+  la cotización es un pago, una factura o un comprobante por validar.
+- **Cambio que toca Worker y Odoo:** el Worker primero, si acepta la respuesta vieja y la nueva. Al revés, el Worker viejo trata
+  el enlace propio como `sin_enlace` y manda todo a una persona.
+- **`dinero` y `precio_texto` no escriben igual** (`$856` y `$856.00`): las pruebas comparan números, no textos.
+- **Una guardia que quita un enlace puede dejar la frase coja:** con el enlace ya en el chat, el modelo lo copia en vez de llamar a la
+  herramienta. Si lo que falta es un dato que el código puede pedir, se pide (`pedirElEnlaceDePago`); no se deja solo en el prompt.

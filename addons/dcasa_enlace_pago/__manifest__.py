@@ -8,7 +8,7 @@
 * Antes de cobrar una cotización se revisa que quede cada producto; si algo se agotó, no se cobra y se avisa.
 * Lo mismo con «Generar un enlace de pago» de Ventas y con Brian (`sacar_enlace_de_pago_en_linea`).
 """,
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.1.0',
     'category': 'Sales/Sales',
     'author': 'Baby Caleb Panamá',
     'license': 'LGPL-3',

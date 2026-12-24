@@ -852,13 +852,31 @@ queda en la auditoría y en el historial de los ajustes; `ver_enlace_de_pago` lo
 
 **`enlace_de_pago`** (herramienta de Juan, `POST /herramienta`, parámetro opcional `cotizacion`): el enlace y el **total de la
 cotización abierta de la conversación**, calculado por Odoo: **siempre productos más envío** (2026-12-08; el modelo nunca suma
-nada). Respuestas por `estado`: `listo` `{enlace, cotizacion, total, total_texto, envio_incluido, frase_para_el_cliente,
-instruccion}` (y un aviso en el hilo para el equipo; si el envío ya elegido se acaba de sumar, también
-`resumen_para_el_cliente` y `respaldo_envio`); `sin_envio` (la cotización no lleva el envío y no se sabe a dónde va: ningún
+nada). Respuestas por `estado`: `listo` `{modo, enlace, cotizacion, total, total_texto, envio_incluido, frase_para_el_cliente,
+instruccion}` (y un aviso en el hilo para el equipo); `falta_confirmar` `{resumen_para_el_cliente, pregunta_para_confirmar,
+respaldo_envio}` (la clienta no ha escrito después de ver ese mismo resumen: ningún enlace); `sin_envio` (la cotización no lleva el envío y no se sabe a dónde va: ningún
 enlace ni total; que pregunte la barriada o, al interior, la ciudad); `sin_cotizacion` (que confirme productos, talla, cantidad
 y a dónde se entrega y arme la cotización con `cotizar`); `cual_cotizacion` / `cotizacion_no_encontrada` (más de una abierta: que pregunte cuál);
-`sin_enlace` y `ya_confirmada` (cobra una vendedora: `pasar_a_vendedora`). Si el enlace que devuelve Odoo no es el de la
-configuración, el Worker no se lo pasa al modelo y lo trata como `sin_enlace`.
+`sin_enlace` (cobra una vendedora: `pasar_a_vendedora`); `ya_pago`, `pago_en_proceso` y `comprobante_por_validar` (no se cobra
+otra vez; un cambio lo hace una persona). Con `modo: "yappy"`, si el enlace que devuelve Odoo no es el de la configuración, el
+Worker no se lo pasa al modelo y lo trata como `sin_enlace`.
+
+**El enlace propio de la cotización** (decisión del dueño, 2026-12-24; `dcasa_enlace_pago`): con *Ajustes de Juan › El asistente
+da el enlace propio* y una pasarela publicada (Yappy directo o Tilopay), `enlace_de_pago` devuelve `modo: "en_linea"` y la página
+de ESA cotización (`https://<tienda>/my/orders/<id>?access_token=…`), que cobra el total exacto. El Worker solo lo deja pasar si es
+un enlace https a `/my/orders/<id>` con su llave; tal cual, y ningún otro. Vale las horas de Ajustes (8); pedirlo otra vez arranca
+el reloj del mismo enlace. Estados propios: `agotado` (ya no alcanza la mercancía) y `enlace_no_disponible` (a una vendedora; no se
+vuelve al fijo). El recordatorio de pago y el último aviso llevan ese mismo enlace, renovado. Al entrar el pago, Odoo confirma,
+factura y avisa «pagado, por despachar» a quien la atiende (`aviso_pagado.py`).
+
+**El enlace nunca falta** (conversación 487, 2026-12-24): si el modelo da el enlace sin pedirlo en ese turno (lo copia de más arriba o lo
+anuncia y no lo pone), el Worker llama a `enlace_de_pago` por él (`daElEnlaceSinPedirlo`, `redactar`). Si Odoo no lo da (falta el
+«sí», ya pagó), el modelo contesta con lo que dijo Odoo y no sale ningún enlace.
+
+**Confirmar antes de cobrar** (`cobro_del_pedido.py`): se guarda la huella del resumen (productos, cantidades, montos y envío) y el
+último mensaje de la clienta al verlo. Solo hay enlace, datos de transferencia o tarjeta si escribió después de ver ESE resumen;
+cualquier cambio cambia la huella y hay que confirmar otra vez. **Una cotización por pedido**: `cotizar` corrige la abierta; con
+un pago, una factura o un comprobante por validar no la toca (`motivo: "ya_pago"`) y otra compra va con `compra_aparte=true`.
 
 `datos_transferencia` (Baby Caleb, decisión del dueño del 2026-12-04: «Transferencia: ¿Caleb puede dar los datos de la cuenta?
 → Sí puede»): el texto de *Ajustes de Juan › Datos para transferencia* (banco, tipo de cuenta, número y titular), cada línea sin
@@ -875,7 +893,7 @@ datos tal cual y, si hay una cotización abierta, su total calculado por Odoo. P
 total_texto, envio_incluido, frase_para_el_cliente, instruccion}` (con un aviso 🏦 en el hilo para el equipo); `sin_cotizacion`
 `{datos, frase_para_el_cliente, instruccion}` (los datos, ningún total: que arme la cotización y vuelva a llamar); `sin_envio`
 `{datos, frase_para_el_cliente, instruccion}` (igual: los datos sí, el total no hasta que la cotización lleve el envío);
-`cual_cotizacion` / `cotizacion_no_encontrada`; `sin_datos` y `ya_confirmada` (ningún dato de cuenta: `pasar_a_vendedora`). Si
+`cual_cotizacion` / `cotizacion_no_encontrada`; `sin_datos` y `ya_pago` (ningún dato de cuenta: `pasar_a_vendedora`). Si
 los datos que devuelve Odoo no son los de la configuración, el Worker no se los pasa al modelo y lo trata como `sin_datos`; con el
 pedido cambiado después de cotizar, primero vuelve a cotizar (`VOLVER_A_COTIZAR_TRANSFERENCIA`). Con la captura del
 comprobante, lo de siempre: gracias, nunca se da por confirmado, el correo si falta y a una vendedora.

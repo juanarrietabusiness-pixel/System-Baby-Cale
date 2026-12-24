@@ -500,7 +500,7 @@ export function enlacesDePagoAjenos(texto: string, permitido?: string): string[]
 }
 
 // El enlace de una cotización o una factura en la tienda en línea, con su llave de acceso (pagar con tarjeta, 2026-12-08): solo sale el que
-// devolvió `pagar_con_tarjeta` en este turno (`ctx.enlacesPortal`), tal cual. Uno escrito por la IA o de otra conversación abre otra compra.
+// devolvió `enlace_de_pago` o `pagar_con_tarjeta` en este turno (`ctx.enlacesPortal`), tal cual. Uno escrito por la IA o de otra conversación abre otra compra.
 // Una persona del equipo (`escribePersona`) sí puede compartir el enlace de una cotización desde Odoo.
 const RUTA_DEL_PORTAL = /^\/(?:my\/(?:orders|invoices)|payment\/pay|invoice\/pay|shop\/payment)(?:\/|$|\?)/i;
 
@@ -524,6 +524,18 @@ export function enlacesDelPortalAjenos(texto: string, permitidos: readonly strin
     salida.push(url);
   }
   return salida;
+}
+
+/** «Aquí está el enlace para pagar:» y nada detrás. */
+const ANUNCIA_EL_ENLACE_DE_PAGO = /\b(?:enlace|link)\b[^.!?\n:]{0,40}\bpag(?:ar|o|ue|arlo|arla)\b[^.!?\n:]{0,40}:|\bpag(?:ar|o|ue|arlo|arla)\b[^.!?\n:]{0,60}\b(?:enlace|link)\b[^.!?\n:]{0,20}:/;
+
+/**
+ * El borrador le da a la clienta el enlace de su pedido sin que `enlace_de_pago` lo haya devuelto en este turno: lo copió de más arriba en
+ * el chat, o lo anuncia y no lo pone (conversación 487, 2026-12-24: la guardia quitaba el copiado y salía «Aquí está el enlace para pagar:»).
+ */
+export function daElEnlaceSinPedirlo(texto: string, permitidos: readonly string[] = []): boolean {
+  if (enlacesDelPortalAjenos(texto, permitidos).length > 0) return true;
+  return !/https?:\/\//i.test(texto) && ANUNCIA_EL_ENLACE_DE_PAGO.test(sinAcentos(texto));
 }
 
 // ── Números de cuenta (decisión del dueño, 2026-12-04: Caleb puede dar los datos para transferencia) ──
@@ -1563,7 +1575,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
       "«Pampers» por pañales, ofrécele lo que encontró; si dijo que hay sin publicar en la tienda en línea, di que sí lo trabajamos y que una " +
       "vendedora le confirma modelos y precios, sin dar ninguno, y pásale la conversación)",
     enlace_de_pago:
-      "un enlace de pago que no es el de la tienda (los únicos son el que devuelve enlace_de_pago y, para pagar con tarjeta, el que devuelve " +
+      "un enlace de pago que no es el de la tienda (los únicos son el que devuelve enlace_de_pago o, para pagar con tarjeta, " +
       "pagar_con_tarjeta en esta respuesta, tal cual)",
     cuenta_bancaria:
       "un número de cuenta que no es el de la tienda o con algún dígito cambiado (los únicos datos de cuenta son los que devuelve " +

@@ -320,12 +320,26 @@ class TestCotizacion(CatalogoCase):
             with self.subTest(automatica=encendida):
                 self.env['dcasa.juan.ajustes'].obtener().cotizacion_automatica = encendida
                 creada = self.panel.crear_cotizacion(self.conv.id, [
-                    {'variante_id': self.sofa.product_variant_id.id, 'cantidad': 1 if encendida else 2}])
+                    {'variante_id': self.sofa.product_variant_id.id, 'cantidad': 1 if encendida else 2}], aparte=True)
                 with patch('odoo.addons.base.models.ir_actions_report.IrActionsReport._render_qweb_pdf',
                            return_value=(b'%PDF-1.4 prueba', 'pdf')):
                     resultado = self.panel.enviar_cotizacion(self.conv.id, creada['cotizacion']['id'])
                 self.assertEqual(resultado['cotizacion']['estado'], 'sent')
                 self.assertTrue(resultado['enviado'] or resultado['mensaje']['adjuntos'])
+
+    def test_si_ya_tiene_una_abierta_lo_dice_y_no_crea_otra(self):
+        """S00170 y S00171 (2026-12-24): dos cotizaciones de la misma compra."""
+        lineas = [{'variante_id': self.cama.product_variant_id.id, 'cantidad': 1}]
+        primera = self.panel.crear_cotizacion(self.conv.id, lineas)['cotizacion']
+        otra = self.panel.crear_cotizacion(self.conv.id, lineas)
+        self.assertNotIn('cotizacion', otra)
+        self.assertEqual((otra['abierta']['id'], otra['abierta']['nombre']), (primera['id'], primera['nombre']))
+        de_ella = [('partner_id', '=', self.partner.id)]
+        self.assertEqual(self.env['sale.order'].search_count(de_ella), 1)
+        aparte = self.panel.crear_cotizacion(self.conv.id, lineas, aparte=True)['cotizacion']
+        self.assertNotEqual(aparte['id'], primera['id'])
+        self.env['sale.order'].search(de_ella).sudo()._action_cancel()
+        self.assertIn('cotizacion', self.panel.crear_cotizacion(self.conv.id, lineas), 'las canceladas no cuentan')
 
     def test_el_precio_lo_pone_odoo_no_la_pantalla(self):
         resultado = self.panel.crear_cotizacion(self.conv.id, [

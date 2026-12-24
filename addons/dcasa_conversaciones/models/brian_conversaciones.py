@@ -795,35 +795,43 @@ class BrianHerramientasAgentesConversaciones(models.AbstractModel):
     def _ag_preparar_enlace(self, argumentos):
         conv = self._conversacion_del_equipo(argumentos.get('conversacion'), escritura=True)
         self._ag_frenos(conv)
+        orden = self._ag_cotizacion(conv, argumentos.get('cotizacion'))
+        enlace, texto, falta = self._ag_cobro(orden)
+        return conv, orden, dinero(orden.amount_total), enlace, texto, falta
+
+    @api.model
+    def _ag_cobro(self, orden):
+        """``(enlace, texto para la clienta, qué falta)``. Aquí, el fijo de Yappy; el propio de la cotización, en
+        ``dcasa_enlace_pago``."""
         enlace = self.env['dcasa.juan.ajustes'].obtener()._enlace_pago_yappy()
         if not enlace:
             raise BrianError('Todavía no hay un enlace de pago de Yappy en Ajustes de Juan: el cobro lo coordina una '
                              'persona.')
-        orden = self._ag_cotizacion(conv, argumentos.get('cotizacion'))
         total = dinero(orden.amount_total)
         # La misma frase que da el asistente con ``enlace_de_pago`` (herramientas_juan_pago.py): el total y el enlace
         # salen de Odoo, nunca del agente.
-        texto = (f'El total de su pedido ({orden.name}) es {total}. Para pagar con Yappy, abra este enlace: {enlace}, '
-                 f'ponga exactamente {total} y, al terminar, envíenos por aquí la captura del comprobante.')
-        return conv, orden, total, enlace, texto
+        return enlace, (
+            f'El total de su pedido ({orden.name}) es {total}. Para pagar con Yappy, abra este enlace: {enlace}, '
+            f'ponga exactamente {total} y, al terminar, envíenos por aquí la captura del comprobante.'), self.env._(
+                'Falta la captura del comprobante.')
 
     @herramienta(
         nombre='enviar_enlace_de_pago_al_cliente',
-        descripcion='Le manda al cliente el enlace de pago de Yappy de Ajustes de Juan con el total exacto de su '
-                    'cotización, calculado por Odoo, y el recordatorio de siempre. No confirma ningún pago. Lo '
-                    'confirma una persona.',
+        descripcion='Le manda al cliente el enlace para pagar su cotización con el total exacto, calculado por Odoo '
+                    '(el propio de la cotización o, sin él, el de Yappy de Ajustes de Juan), y el recordatorio de '
+                    'siempre. No confirma ningún pago. Lo confirma una persona.',
         parametros={'conversacion': PARAM_CONVERSACION, 'cotizacion': PARAM_COTIZACION},
         requeridos=['conversacion'],
         nivel='sensible', categoria='ventas', grupos=GERENCIA_O_ADMIN, privado=True, agentes=True, confirma=True,
         ejemplos=['mándale a la 42 el enlace para pagar → conversacion=42'],
     )
     def _h_enviar_enlace_de_pago_al_cliente(self, conversacion, cotizacion=None):
-        conv, orden, total, enlace, texto = self._ag_preparar_enlace(
+        conv, orden, total, enlace, texto, falta = self._ag_preparar_enlace(
             {'conversacion': conversacion, 'cotizacion': cotizacion})
         resultado = self._ag_enviar(conv, 'enviar_respuesta', texto)
         datos = self._ag_resultado(conv, resultado, self.env._(
-            'le mandó el enlace de pago de Yappy por %(total)s (cotización %(n)s). Falta la captura del comprobante.',
-            total=total, n=orden.name))
+            'le mandó el enlace de pago por %(total)s (cotización %(n)s). %(falta)s', total=total, n=orden.name,
+            falta=falta))
         # UN recordatorio con este mismo total y enlace si no manda el comprobante, como cuando lo da el asistente.
         conv._recordatorio_pago_programar(orden, total, enlace)
         return {**datos, 'cotizacion': orden.name, 'total': total,
@@ -889,5 +897,5 @@ class BrianPoliticaAgentesConversaciones(models.AbstractModel):
         self.env['brian.herramientas']._ag_preparar_enlace(argumentos)
 
     def _resumir_enviar_enlace_de_pago_al_cliente(self, argumentos):
-        conv, _orden, _total, _enlace, texto = self.env['brian.herramientas']._ag_preparar_enlace(argumentos)
+        conv, _orden, _total, _enlace, texto, _falta = self.env['brian.herramientas']._ag_preparar_enlace(argumentos)
         return self._ag_tarjeta(conv, 'mandarle el enlace de pago', texto)

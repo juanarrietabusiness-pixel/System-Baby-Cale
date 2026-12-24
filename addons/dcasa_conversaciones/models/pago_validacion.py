@@ -78,10 +78,12 @@ BOTONES_DE_PAGO = ('juan:p:', 'juan:n:', 'juan:r:')
 # La que reemplaza a una cotización cancelada se creó a más tardar un día después del comprobante.
 PLAZO_REEMPLAZO = timedelta(hours=24)
 COTIZACION = ('draft', 'sent')
-ESTADOS = [('pendiente', 'Por validar'), ('pagado', 'Pago correcto'), ('no_llego', 'No llegó')]
+ESTADOS = [('pendiente', 'Por validar'), ('pagado', 'Pago correcto'), ('no_llego', 'No llegó'),
+           ('quitado', 'Quitado de la lista')]
 CORREO = [('enviado', 'Se manda por correo'), ('falta', 'La ficha no tiene correo'),
           ('apagado', 'Correo a clientes apagado'), ('fallo', 'No se pudo mandar'), ('no_aplica', 'No aplica')]
-ORIGENES = [('telegram', 'Telegram'), ('panel', 'Conversaciones'), ('inicio', 'Inicio'), ('brian', 'Brian o MCP')]
+ORIGENES = [('telegram', 'Telegram'), ('panel', 'Conversaciones'), ('inicio', 'Inicio'), ('brian', 'Brian o MCP'),
+            ('sistema', 'Salió solo')]
 MAX_TELEGRAM = 4000
 # El comprobante que trae el traspaso: el último archivo de la clienta de este rato (no una foto de hace días).
 RECIENTE = timedelta(hours=2)
@@ -743,12 +745,16 @@ class DcasaConversacionPago(models.Model):
         return self.env['dcasa.pago.validacion'].sudo().search(
             [('conversacion_id', '=', self.id), ('estado', '=', 'pendiente')], limit=1)
 
+    def _ultima_validacion(self):
+        self.ensure_one()
+        return self.env['dcasa.pago.validacion'].sudo().search(
+            [('conversacion_id', '=', self.id)], order='id desc', limit=1)
+
     def _compra_en_marcha(self):
         """Con un comprobante recibido no toca seguimiento, salvo que el equipo haya dicho que ese pago no llegó."""
         if super()._compra_en_marcha():
             return True
-        ultima = self.env['dcasa.pago.validacion'].sudo().search(
-            [('conversacion_id', '=', self.id)], order='id desc', limit=1)
+        ultima = self._ultima_validacion()
         if ultima:
             return ultima.estado != 'no_llego'
         etiqueta = self.env.ref('dcasa_conversaciones.etiqueta_comprobante', raise_if_not_found=False)
@@ -786,12 +792,21 @@ class DcasaConversacionPago(models.Model):
         validacion, _nueva = self.env['dcasa.pago.validacion']._abrir(self, mensaje)
         con_validacion = self.with_context(**{CLAVE_VALIDACION: validacion})
         resultado = super(DcasaConversacionPago, con_validacion)._pasar_a_vendedora(motivo, urgencia)
+        self._poner_aviso_del_comprobante(validacion)
+        return resultado
+
+    def _poner_aviso_del_comprobante(self, validacion):
+        """El aviso con los botones en el hilo, y el de Telegram a quien valida."""
         aviso = self._aviso(armar(self.env._('🧾 Comprobante de pago por validar.'), validacion._texto_de_la_venta()))
         aviso.with_context(**{CLAVE_SISTEMA: True}).sudo().write({'validacion_pago_id': validacion.id})
         validacion.sudo().aviso_id = aviso
         self._notificar_panel('mensaje', aviso)
         self._avisar_a_quien_valida(validacion)
-        return resultado
+
+    def _abrir_comprobante(self, mensaje):
+        validacion, nueva = self.env['dcasa.pago.validacion']._abrir(self, mensaje)
+        if nueva:
+            self._poner_aviso_del_comprobante(validacion)
 
     def _avisar_a_quien_valida(self, validacion):
         """Si el aviso del traspaso le llegó solo a quien no valida (la vendedora de turno), Caja y Gerencia con
@@ -892,6 +907,9 @@ class DcasaConversacionPago(models.Model):
                     pendiente = self._validacion_pendiente()
                     if pendiente:
                         pendiente._sumar_comprobante(mensaje)
+                    elif self.sudo().estado != 'bot' and self._ultima_validacion().estado == 'quitado':
+                        # Se quitó de la lista y la atiende una persona (el asistente no la va a pasar): vuelve a salir.
+                        self._abrir_comprobante(mensaje)
             except Exception:   # noqa: BLE001 — nunca rompe el registro del mensaje
                 _logger.exception('Juan: no se pudo sumar el comprobante a la conversación %s', self.id)
         return resultado

@@ -527,20 +527,32 @@ class BrianHerramientasVentas(models.AbstractModel):
     @herramienta(
         nombre='crear_cotizacion',
         descripcion='Crea una cotización en borrador para un cliente con uno o varios productos '
-                    '(«lineas»: «SOF-001 x 2; MES-003 x 1»).',
+                    '(«lineas»: «SOF-001 x 2; MES-003 x 1»). Si ya tiene una abierta, lo dice: el mismo pedido se '
+                    'corrige en esa.',
         parametros={
             'cliente': {'type': 'string', 'description': 'Nombre, celular o RUC del cliente, p. ej. «6123-4567».'},
             'producto': PARAM_PRODUCTO, 'cantidad': PARAM_CANTIDAD, 'precio': PARAM_PRECIO,
             'lineas': c.PARAM_LINEAS,
+            'aparte': {'type': 'boolean', 'description': 'true solo si te dijeron que es OTRA compra, además de la '
+                                                         'cotización que ya tiene abierta.'},
         },
         requeridos=['cliente'],
         nivel='construccion', categoria='ventas', grupos=VENDEDOR,
         ejemplos=['cotiza 2 sillas SIL-010 para Ana Gómez',
                   'cotiza a 6123-4567 el SOF-001 y 2 MES-003 → lineas=«SOF-001 x 1; MES-003 x 2»'],
     )
-    def _h_crear_cotizacion(self, cliente, producto=None, cantidad=1, precio=None, lineas=None):
+    def _h_crear_cotizacion(self, cliente, producto=None, cantidad=1, precio=None, lineas=None, aparte=False):
         partner = self._b_contacto(cliente)
         items = self._b_productos_de(producto, cantidad, precio, lineas)
+        # Una cotización por pedido (el dueño, 2026-12-24): el mismo pedido se corrige, no se hace otra.
+        abiertas = self.env['sale.order']._dcasa_abiertas_de(partner)
+        if abiertas and aparte is not True:
+            raise BrianError(
+                f'{partner.display_name} ya tiene abierta '
+                + ', '.join(f'{orden.name} (${orden.amount_total:,.2f})' for orden in abiertas)
+                + '. No creé otra. Si es el mismo pedido, corrígela con agregar_linea_cotizacion y '
+                  'quitar_linea_cotizacion (conserva su número y su enlace de pago). Si es otra compra, vuelve a '
+                  'llamar a crear_cotizacion con aparte=true.')
         orden = self.env['sale.order'].create({'partner_id': partner.id})
         for variante, cant, prec in items:
             self._b_linea_venta(orden, variante, cant, prec)

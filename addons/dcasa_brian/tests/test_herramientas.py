@@ -58,12 +58,14 @@ class TestHerramientas(TransactionCase):
                 continue
             # «Siempre a la vista» (2026-12-17): ``ensenar_a_caleb`` y ``cambiar_conocimiento`` llevan un sexto
             # parámetro, un true/false opcional, porque Gerencia marca la entrada en el mismo paso en que la escribe o
-            # la corrige. Solo esas dos y solo seis; las demás siguen en cinco.
-            maximo = 6 if nombre in ('ensenar_a_caleb', 'cambiar_conocimiento') else 5
-            self.assertLessEqual(len(spec['parametros']), maximo, nombre)
-            if maximo == 6:
-                self.assertEqual(spec['parametros']['siempre_a_la_vista']['type'], 'boolean', nombre)
-                self.assertNotIn('siempre_a_la_vista', spec.get('requeridos') or [], nombre)
+            # la corrige. ``crear_cotizacion`` (2026-12-24), otro true/false opcional: «es otra compra», para no hacer
+            # dos cotizaciones de un pedido. Solo esas tres y solo seis; las demás siguen en cinco.
+            sexto = {'ensenar_a_caleb': 'siempre_a_la_vista', 'cambiar_conocimiento': 'siempre_a_la_vista',
+                     'crear_cotizacion': 'aparte'}.get(nombre)
+            self.assertLessEqual(len(spec['parametros']), 6 if sexto else 5, nombre)
+            if sexto:
+                self.assertEqual(spec['parametros'][sexto]['type'], 'boolean', nombre)
+                self.assertNotIn(sexto, spec.get('requeridos') or [], nombre)
             self.assertEqual(nombre, nombre.lower(), nombre)
             # Las herramientas de Juan (``juan_*``, solo para su usuario técnico) comparten el registro. Una cotización
             # lleva varios productos: su única lista de líneas (``juan_cotizar.lineas``) es la excepción; el Worker de
@@ -156,6 +158,17 @@ class TestHerramientas(TransactionCase):
         datos = self.ok(self.ejecutar(self.gerente, 'agregar_linea_cotizacion', {
             'venta': numero, 'producto': 'Brianzeta Mesa Roble', 'precio': 25}))
         self.assertEqual(datos['lineas'][-1]['precio'], '$25.00')
+
+    def test_si_ya_tiene_una_abierta_no_crea_otra_sin_que_se_lo_digan(self):
+        """Una cotización por pedido (el dueño, 2026-12-24)."""
+        pedido = {'cliente': 'Brianzeta Cliente Uno', 'producto': 'BRN-SOF'}
+        numero = self.ok(self.ejecutar(self.vendedor, 'crear_cotizacion', pedido))['numero']
+        respuesta = self.ejecutar(self.vendedor, 'crear_cotizacion', pedido)
+        self.assertFalse(respuesta['ok'])
+        for frase in (numero, 'No creé otra', 'agregar_linea_cotizacion', 'aparte=true'):
+            self.assertIn(frase, respuesta['error'])
+        otra = self.ok(self.ejecutar(self.vendedor, 'crear_cotizacion', {**pedido, 'aparte': True}))
+        self.assertNotEqual(otra['numero'], numero)
 
     def test_whatsapp_devuelve_enlace(self):
         datos = self.ok(self.ejecutar(self.vendedor, 'crear_cotizacion', {

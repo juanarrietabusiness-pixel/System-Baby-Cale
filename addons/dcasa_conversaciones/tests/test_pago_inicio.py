@@ -35,7 +35,7 @@ class TestPagosEnElInicio(PagoCase):
         self.assertEqual(self.env['dcasa.tablero'].with_user(self.caja)._pagos_por_validar()['cantidad'],
                          self.env['dcasa.pago.validacion'].search_count([('estado', '=', 'pendiente')]))
         for llamada in (lambda i: i.inicio_si_entro(validacion.id, 901.0), lambda i: i.inicio_no_entro(validacion.id),
-                        lambda i: i.inicio_abrir(validacion.id)):
+                        lambda i: i.inicio_abrir(validacion.id), lambda i: i.inicio_quitar(validacion.id)):
             with self.assertRaises(AccessError):
                 llamada(self.inicio(self.vendedora))
         self.assertEqual(validacion.estado, 'pendiente')
@@ -105,6 +105,87 @@ class TestPagosEnElInicio(PagoCase):
 
 
 @tagged('post_install', '-at_install')
+class TestSalirDeLaLista(PagoCase):
+    """«Quitar de la lista» y lo resuelto sale solo (el dueño, 2026-12-24). Pasó con S00065, que se canceló y se rehizo
+    como S00066: la tarjeta se quedaba en el Inicio."""
+
+    def inicio(self, usuario=None):
+        return self.env['dcasa.pago.validacion'].with_user(usuario or self.caja)
+
+    def esta(self, validacion):
+        return validacion.id in [f['id'] for f in self.inicio().inicio_pagos()['filas']]
+
+    def pagar_a_mano(self, orden):
+        orden = orden.sudo()
+        orden.action_confirm()
+        factura = orden._create_invoices()
+        factura.action_post()
+        diario = self.env['account.journal'].sudo().search([('type', 'in', ('bank', 'cash'))], limit=1)
+        self.env['account.payment.register'].sudo().with_context(
+            active_model='account.move', active_ids=factura.ids).create({'journal_id': diario.id})._create_payments()
+
+    def test_quitar_no_factura_no_cobra_no_escribe_y_guarda_la_foto(self):
+        orden = self.cotizacion()
+        validacion = self.traspaso()
+        fotos, mensajes, estado = validacion.mensaje_ids.adjunto_ids, self.mensajes_del_bot(), self.conv.estado
+        self.assertTrue(fotos)
+        respuesta = self.inicio().inicio_quitar(validacion.id)
+        self.assertIn('Se quitó de la lista', respuesta['texto'])
+        self.assertFalse(self.esta(validacion))
+        self.assertEqual((validacion.estado, validacion.origen, validacion.resuelta_por),
+                         ('quitado', 'inicio', self.caja))
+        self.assertTrue(validacion.resuelta_el, 'queda cuándo')
+        self.assertIn('Caja Toque quitó', orden.message_ids[0].body)
+        self.assertIn(orden.state, ('draft', 'sent'))
+        self.assertFalse(self.facturas(orden))
+        self.assertEqual(self.mensajes_del_bot(), mensajes, 'no se le escribe a la clienta')
+        self.assertEqual(fotos.exists(), fotos)
+        self.assertEqual(self.conv.estado, estado, 'quien la atiende sigue igual')
+        columnas = self.inicio().inicio_pagos()
+        for columna in ('validados', 'rechazados'):
+            self.assertNotIn(validacion.id, [f['id'] for f in columnas[columna]['filas']])
+        self.assertTrue(self.inicio().inicio_quitar(validacion.id)['repetido'], 'un segundo toque no repite nada')
+
+    def test_se_quita_tambien_la_que_no_se_puede_validar_desde_ahi(self):
+        validacion = self.traspaso()      # sin cotización
+        self.inicio().inicio_quitar(validacion.id)
+        self.assertEqual(validacion.estado, 'quitado')
+
+    def test_si_manda_otro_comprobante_vuelve_a_salir(self):
+        self.cotizacion()
+        validacion = self.traspaso()
+        self.conv.sudo().write({'estado': 'humano', 'asignada_a': self.vendedora.id})
+        self.inicio().inicio_quitar(validacion.id)
+        self.comprobante()
+        nueva = self.conv._validacion_pendiente()
+        self.assertTrue(nueva)
+        self.assertNotEqual(nueva, validacion)
+        self.assertTrue(self.esta(nueva))
+
+    def test_la_cancelada_que_se_rehizo_y_se_pago_sale_sola(self):
+        vieja = self.cotizacion()
+        validacion = self.traspaso()
+        vieja.sudo()._action_cancel()
+        nueva = vieja.sudo().copy()
+        self.assertTrue(self.esta(validacion), 'la nueva todavía no está pagada: sigue esperando')
+        self.assertEqual(self.env['dcasa.pago.validacion']._cron_sacar_resueltos(), 0)
+        self.pagar_a_mano(nueva)
+        self.assertFalse(self.esta(validacion), 'ya no se pinta, sin esperar al mantenimiento')
+        self.assertGreaterEqual(self.env['dcasa.pago.validacion']._cron_sacar_resueltos(), 1)
+        self.assertEqual((validacion.estado, validacion.origen), ('quitado', 'sistema'))
+        self.assertIn(f'{nueva.name}, ya está pagada', validacion.resultado)
+
+    def test_la_que_ya_se_pago_por_otro_lado_sale_sola(self):
+        orden = self.cotizacion()
+        validacion = self.traspaso()
+        self.assertTrue(self.esta(validacion))
+        self.pagar_a_mano(orden)
+        self.assertFalse(self.esta(validacion))
+        self.env['dcasa.conversacion']._cron_mantenimiento()
+        self.assertEqual(validacion.estado, 'quitado')
+
+
+@tagged('post_install', '-at_install')
 class TestPagosEnElInicioNavegador(HttpCase, PagoCase):
 
     def preparar(self):
@@ -134,6 +215,19 @@ class TestPagosEnElInicioNavegador(HttpCase, PagoCase):
         """)
         self.env.invalidate_all()
         self.assertEqual((validacion.estado, len(self.facturas(orden))), ('pagado', 1))
+
+    def test_quitar_de_la_lista_pide_confirmar(self):
+        orden, validacion = self.preparar()
+        self.recorrer('390x844', """
+            const pago = await esperar(() => document.querySelector('.o_dcasa_pagos .o_dcasa_pago'), 'el pago');
+            pago.querySelector('.o_dcasa_pago_quitar').click();
+            const si = await esperar(() => document.querySelector('.o_dcasa_pago_quitar_ya'), 'que pida confirmar');
+            exigir(document.documentElement.scrollWidth <= window.innerWidth + 1, 'se sale de la pantalla');
+            si.click();
+            await esperar(() => document.querySelector('.o_dcasa_pagos .o_dcasa_vacio'), 'que ya no quede ninguno');
+        """)
+        self.env.invalidate_all()
+        self.assertEqual((validacion.estado, len(self.facturas(orden))), ('quitado', 0))
 
     def test_en_la_computadora_se_arrastra_y_pide_confirmar(self):
         orden, validacion = self.preparar()

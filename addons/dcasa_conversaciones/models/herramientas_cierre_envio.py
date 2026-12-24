@@ -144,7 +144,7 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         de una persona o «Retiro en tienda»), ``sumado`` (lo puse ahora, con ``tipo``), ``falta`` (no se sabe a dónde
         va, o ese lugar ya no tiene precio para la clienta) o ``no_se_pudo`` (con ``motivo``)."""
         orden = orden.sudo()
-        if orden._dcasa_envio_lineas():
+        if orden._dcasa_envio_lineas() and not self._j_envio_cambio(conv, orden):
             return {'estado': 'ya'}
         tipo, eleccion = self._j_envio_elegido(conv)
         if tipo == 'lugar':
@@ -163,10 +163,30 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
             return self._j_poner_envio_del_equipo(conv, orden)
         if not puesto['puesto']:
             return {'estado': 'no_se_pudo', 'motivo': puesto['motivo']}
+        if puesto.get('ya_estaba'):
+            return {'estado': 'ya'}
         conv._aviso(self.env._('🚚 El asistente sumó a la cotización %(n)s el envío que ya le había dado a la clienta '
                                '(total %(total)s): la cotización lleva siempre el envío.',
                                n=orden.name, total=dinero(orden.amount_total)))
         return {'estado': 'sumado', 'tipo': tipo}
+
+    @api.model
+    def _j_envio_cambio(self, conv, orden):
+        """¿La clienta escogió otro lugar DESPUÉS de que el sistema puso el envío de esta cotización? (Pidió cambiar el
+        envío y el asistente no llamó a ``agregar_envio``: cobraría el de antes.) El que puso una persona no se toca."""
+        lineas = orden._dcasa_envio_lineas()
+        del_sistema = lineas.filtered(lambda linea: linea.dcasa_envio_lugar_id or linea.dcasa_envio_agencia)
+        if not del_sistema or any(linea._dcasa_envio_ajeno() for linea in orden.order_line):
+            return False
+        accion = self.env['brian.accion'].sudo().search([
+            ('herramienta', 'in', HERRAMIENTAS_DEL_LUGAR), ('dcasa_conversacion_id', '=', conv.id),
+            ('estado', '=', 'hecha')], order='id desc', limit=1)
+        if not accion or accion.create_date <= max(del_sistema.mapped('write_date')):
+            return False
+        tipo, eleccion = self._j_envio_elegido(conv)
+        if tipo == 'lugar':
+            return eleccion not in del_sistema.dcasa_envio_lugar_id
+        return tipo == 'agencia'
 
     @api.model
     def _j_envio_del_equipo(self, conv):
@@ -339,15 +359,10 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
                                    monto=dinero(monto), n=orden.name, total=datos['total_texto']))
         if orden.state == 'draft':
             orden.sudo().action_quotation_sent()
-        pago = self._j_pago_con_el_resumen(conv, orden, datos)
-        if pago:
-            respuesta['pago'] = pago
         respuesta['instruccion'] = (
             'Dile la frase del envío (puedes acortarla, sin cambiar ninguna cifra) y después el resumen '
-            '(«resumen_para_el_cliente») tal cual'
-            + (', y al final del mismo mensaje la frase de «pago» (el enlace de Yappy y el total exacto).' if pago
-               else '.')
-            + ' Es una cotización: no es una venta ni reserva nada.')
+            '(«resumen_para_el_cliente») tal cual. Es una cotización: no es una venta ni reserva nada.')
+        self._j_pedir_confirmacion(conv, orden, respuesta)
         return respuesta
 
     # ------------------------------------------------------------------
@@ -399,12 +414,11 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
     )
     def _juan_pagar_con_tarjeta(self, cotizacion=None):
         conv = self._j_conversacion()
-        abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1)
+        abiertas = self._j_abiertas_por_cobrar(conv, limite=MAX_COTIZACIONES + 1)
         if not abiertas:
-            if self._j_cotizacion_de_la_conversacion(conv, estados=('sale',)):
-                return {'estado': 'ya_confirmada',
-                        'instruccion': 'Su compra ya está confirmada: el cobro lo coordina una persona. No des ningún '
-                                       'enlace ni total. ' + A_VENDEDORA}
+            compra = self._j_compra_de_ahora(conv) or self._j_cotizacion_de_la_conversacion(conv, estados=('sale',))
+            if compra:
+                return self._j_ya_pago(compra)
             return {'estado': 'sin_cotizacion',
                     'instruccion': 'Todavía no hay una cotización abierta en esta conversación: no des ningún enlace '
                                    'ni total. Confirma los productos, la talla, la cantidad y a dónde se entrega, arma '
@@ -412,8 +426,7 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         orden, no = self._j_pago_cotizacion_elegida(abiertas, cotizacion, herramienta='pagar_con_tarjeta')
         if no:
             return no
-        envio = self._j_asegurar_envio(conv, orden)
-        if envio['estado'] in ('falta', 'no_se_pudo'):
+        if self._j_asegurar_envio(conv, orden)['estado'] in ('falta', 'no_se_pudo'):
             return self._j_sin_envio('pagar_con_tarjeta')
         if not self._j_tarjeta_disponible(orden):
             return {'estado': 'sin_tarjeta',
@@ -421,13 +434,19 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
                                    'de pago con tarjeta. Invítala con calidez a comprar en nuestra tienda en línea con '
                                    'el enlace del producto (el url de buscar_productos o ver_producto) y recuérdale '
                                    'que por aquí puede pagar con Yappy (enlace_de_pago) o por transferencia.'}
+        falta = self._j_falta_para_la_tarjeta(conv, orden) or self._j_falta_confirmar(conv, orden, 'pagar_con_tarjeta')
+        if falta:
+            return falta
+        cobro = self._j_cobro_en_linea(conv, orden)      # el mismo enlace propio que da ``enlace_de_pago``
+        if cobro:
+            return self._j_dar_cobro(conv, orden, cobro)
         enlace = self._j_enlace_del_portal(orden)
         total = dinero(orden.amount_total)
         conv._recordatorio_pago_cancelar(self.env._('pidió pagar con tarjeta: se le dio el enlace de su cotización'))
         conv._aviso(self.env._('💳 El asistente le dio a la clienta el enlace de su cotización %(n)s para pagarla con '
                                'tarjeta (%(total)s). Si paga, la pasarela lo registra en la venta.',
                                n=orden.name, total=total))
-        respuesta = {
+        return {
             'estado': 'listo', 'enlace': enlace, 'cotizacion': orden.name, 'total': round(orden.amount_total, 2),
             'total_texto': total, 'envio_incluido': True,
             'frase_para_el_cliente': (f'Para pagar con tarjeta, abra este enlace de su pedido {orden.name}: {enlace} '
@@ -436,13 +455,6 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
             'instruccion': ('Dale la frase con el enlace tal cual (no lo cambies, no lo acortes y no escribas otro). '
                             'Puedes acortar el resto, sin cambiar el total.' + NUNCA_CONFIRMES),
         }
-        if envio['estado'] == 'sumado':
-            datos = self._j_cotizacion_como_dict(orden)
-            respuesta['resumen_para_el_cliente'] = self._j_resumen_de_cotizacion(datos)
-            respuesta['respaldo_envio'] = self._j_respaldo_de_la_cotizacion(orden)
-            respuesta['instruccion'] += (' Le sumé el envío que ya le habías dado: antes de la frase, mándale el '
-                                         'resumen («resumen_para_el_cliente») tal cual.')
-        return respuesta
 
     # ------------------------------------------------------------------
     # Brian y MCP: el envío por agencia y el envío que pone una persona

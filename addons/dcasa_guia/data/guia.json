@@ -2991,9 +2991,9 @@
    "categoria": "tienda",
    "grupo": "Conversaciones",
    "titulo": "Validar los pagos de Yappy desde el Inicio",
-   "logras": "En el Inicio, «Pagos por validar» junta los comprobantes que mandaron las clientas y faltan por revisar: quién es, su cotización, el total, cuánto lleva esperando y la captura. Si el dinero entró a la cuenta, tocas «Sí entró» (o arrastras la tarjeta) y queda la venta confirmada, facturada y pagada, y a la clienta le llega su comprobante. Si no entró, «No entró».",
+   "logras": "En el Inicio, «Pagos por validar» junta los comprobantes que mandaron las clientas y faltan por revisar: quién es, su cotización, el total, cuánto lleva esperando y la captura. Si el dinero entró a la cuenta, tocas «Sí entró» (o arrastras la tarjeta) y queda la venta confirmada, facturada y pagada, y a la clienta le llega su comprobante. Si no entró, «No entró». Si ese comprobante ya se resolvió por otro lado, «Quitar de la lista».",
    "destino": null,
-   "nota": "Lo ve quien factura y cobra. Es lo mismo que «Pago correcto» y «No llegó» de la conversación y de Telegram: lo que resuelves en un lado queda resuelto en todos. Mira siempre tu cuenta de Yappy antes de tocar «Sí entró»: una captura no es dinero.",
+   "nota": "Lo ve quien factura y cobra. Es lo mismo que «Pago correcto» y «No llegó» de la conversación y de Telegram: lo que resuelves en un lado queda resuelto en todos. «Quitar de la lista» no factura, no cobra, no le escribe a la clienta ni borra la foto: queda quién lo quitó y cuándo, y si manda otro comprobante vuelve a salir. Lo que ya quedó pagado por otro lado sale solo. Mira siempre tu cuenta de Yappy antes de tocar «Sí entró»: una captura no es dinero.",
    "brian": "¿Qué pagos están por revisar?",
    "palabras": [
     "pagos por validar",
@@ -3002,6 +3002,7 @@
     "captura",
     "sí entró",
     "no entró",
+    "quitar de la lista",
     "inicio",
     "dashboard"
    ]
@@ -3015,7 +3016,7 @@
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
    },
-   "nota": "En Ajustes de Juan eliges si el botón sale, cuántas horas vale el enlace (de fábrica, 8) y si se frena el pago cuando ya no alcanza la mercancía. Si el enlace vence, la página se lo dice a la clienta y no la deja pagar; con sacar otro se renueva. El enlace fijo de Yappy no vence.",
+   "nota": "En Ajustes de Juan eliges si el botón sale, cuántas horas vale el enlace (de fábrica, 8) y si se frena el pago cuando ya no alcanza la mercancía. Si el enlace vence, la página se lo dice a la clienta y no la deja pagar; con sacar otro se renueva. El enlace fijo de Yappy no vence. «El asistente da el enlace propio», ahí mismo, decide si el asistente manda este enlace o el fijo de Yappy. Cuando una clienta paga en línea, la venta se confirma y se factura sola, y a quien la atiende le llega el aviso para despachar.",
    "brian": "Dame el enlace para que pague la S00042",
    "palabras": [
     "enlace de pago",
@@ -3031,7 +3032,7 @@
    "categoria": "tienda",
    "grupo": "Conversaciones",
    "titulo": "Poner el enlace de pago de Yappy y la cuenta para transferencia que da el asistente",
-   "logras": "Pegas en Ajustes de Juan, en «Enlace de pago (Yappy comercial)», el enlace de cobro de su Yappy comercial. Cuando una clienta quiere comprar, el asistente le da el total de su cotización y ese enlace, y le pide la captura del comprobante. Si no puede o no quiere pagar con Yappy, o pide transferencia, le da lo que escribas en «Datos para transferencia» (banco, tipo de cuenta, número y titular), tal cual y con el mismo total.",
+   "logras": "Pegas en Ajustes de Juan, en «Enlace de pago (Yappy comercial)», el enlace de cobro de su Yappy comercial. Cuando una clienta quiere comprar, el asistente le da el total de su cotización y ese enlace, y le pide la captura del comprobante. Con «El asistente da el enlace propio» encendido y Yappy directo o Tilopay funcionando, le da mejor el enlace de su propia cotización, que ya lleva el monto exacto y no necesita captura. Siempre le confirma primero producto, talla, envío y total. Si no puede o no quiere pagar con Yappy, o pide transferencia, le da lo que escribas en «Datos para transferencia» (banco, tipo de cuenta, número y titular), tal cual y con el mismo total.",
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
    },

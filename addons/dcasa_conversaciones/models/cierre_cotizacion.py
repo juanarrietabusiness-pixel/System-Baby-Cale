@@ -204,7 +204,7 @@ class SaleOrderCierre(models.Model):
             (lambda: not ajustes.canal_activo(conv.canal), 'sin_aviso', 'el asistente está apagado'),
             (lambda: conv.estado != 'bot', 'sin_aviso', 'la atiende una persona'),
             (lambda: conv.traspaso_sin_atender_desde, 'sin_aviso', 'el asistente se la pasó a una vendedora'),
-            (lambda: not ajustes._enlace_pago_yappy(), 'sin_aviso', 'no hay enlace de pago en Ajustes de Juan'),
+            (lambda: not orden._dcasa_se_puede_cobrar(ajustes), 'sin_aviso', 'no hay con qué cobrarle en línea'),
             (lambda: Mensaje.search_count([('conversacion_id', '=', conv.id), ('autor', '=', 'vendedora'),
                                            ('direccion', '=', 'saliente'), ('ts', '>=', desde)], limit=1),
              'sin_aviso', 'alguien del equipo le escribió'),
@@ -265,11 +265,22 @@ class SaleOrderCierre(models.Model):
     # El último aviso
     # ------------------------------------------------------------------
 
+    def _dcasa_se_puede_cobrar(self, ajustes):
+        """¿Hay un enlace con que cobrarle ESTA cotización? Aquí, el fijo de Yappy de Ajustes de Juan."""
+        return bool(ajustes._enlace_pago_yappy())
+
+    def _dcasa_enlace_para_el_aviso(self, ajustes):
+        return ajustes._enlace_pago_yappy()
+
+    def _dcasa_como_pagar(self, total, enlace):
+        """«el total es $X y lo puede pagar en…», para el último aviso y el recordatorio."""
+        return self.env._('el total es %(total)s y lo puede pagar con Yappy en este enlace: %(enlace)s. Al terminar, '
+                          'envíenos por aquí la captura del comprobante.', total=total, enlace=enlace)
+
     def _dcasa_texto_del_aviso_de_cierre(self, total, enlace):
-        """Corto, cálido, de usted y sin presión; el total lo calcula Odoo y el enlace es el de Ajustes de Juan."""
+        """Corto, cálido, de usted y sin presión; el total y el enlace salen de Odoo."""
         self.ensure_one()
-        pagar = self.env._('el total es %(total)s y lo puede pagar con Yappy en este enlace: %(enlace)s. Al terminar, '
-                           'envíenos por aquí la captura del comprobante.', total=total, enlace=enlace)
+        pagar = self._dcasa_como_pagar(total, enlace)
         if self.dcasa_fecha_pago_acordada:
             return self.env._('¡Hola! 👼🏻 Como quedamos, le escribo por su pedido %(n)s: %(pagar)s Cualquier duda, '
                               'con gusto le ayudo.', n=self.name, pagar=pagar)
@@ -288,7 +299,7 @@ class SaleOrderCierre(models.Model):
         accion, _motivo = orden._dcasa_aviso_de_cierre_motivo(conv, ahora, ajustes, sumar_envio=True)
         if accion:
             return False      # esperar: en la próxima hora; sin aviso: lo dice la nota al cancelarla
-        total, enlace = dinero(orden.amount_total), ajustes._enlace_pago_yappy()
+        total, enlace = dinero(orden.amount_total), orden._dcasa_enlace_para_el_aviso(ajustes)
         conv._dcasa_escribir_como_asistente(orden._dcasa_texto_del_aviso_de_cierre(total, enlace))
         # Lo que se le dio, como el enlace de pago (para lo que siga en el chat), sin otro recordatorio encima.
         conv.sudo().write({'pago_enlace_dado_el': ahora, 'pago_enlace_orden_id': orden.id, 'pago_enlace_total': total,

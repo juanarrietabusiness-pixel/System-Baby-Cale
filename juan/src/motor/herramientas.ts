@@ -81,7 +81,7 @@ export class RegistroDelTurno {
   cotizacionPreparada = false;
   /** Odoo dijo en este turno que hay productos así que se venden sin estar publicados en la tienda en línea: negarlos es falso. */
   haySinPublicar = false;
-  /** Los enlaces del portal (pagar con tarjeta) que devolvió `pagar_con_tarjeta` en este turno: los únicos que la guardia deja salir. */
+  /** Los enlaces del portal que devolvió `enlace_de_pago` o `pagar_con_tarjeta` en este turno: los únicos que la guardia deja salir. */
   readonly enlacesPortal: string[] = [];
   /** Lo que la herramienta de envíos respaldó en este turno: cada lugar con sus cifras y su papel, y el total si sumó el envío. */
   readonly envio: { lugares: LugarDeEnvio[]; total: number | null } = { lugares: [], total: null };
@@ -227,6 +227,9 @@ export const ARMAN_LA_COTIZACION: ReadonlySet<string> = new Set(["cotizar", "agr
 /** Las que traen el resumen de la cotización con el enlace de pago en `pago` (el de Yappy de la configuración, o nada). */
 export const TRAEN_EL_PAGO_DEL_RESUMEN: ReadonlySet<string> = new Set(["cotizar", "agregar_envio", "envio_por_agencia"]);
 
+/** La página de UN pedido en el portal de Odoo. */
+const RUTA_DE_UN_PEDIDO = /^https:\/\/[^/]+\/my\/orders\/\d+\?/;
+
 const SIN_ENLACE_DE_PAGO = {
   estado: "sin_enlace",
   instruccion:
@@ -239,14 +242,31 @@ const SIN_DATOS_DE_TRANSFERENCIA = {
     "No hay datos para transferencia que se puedan dar ahora: no des ningún número de cuenta ni dato bancario. La transferencia la coordina una vendedora: llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.",
 };
 
+/** ¿Es un enlace del portal de la tienda como los arma Odoo: https, con la llave de acceso de esa cotización? */
+function esEnlaceDelPortal(enlace: string): boolean {
+  try {
+    const u = new URL(enlace);
+    return u.protocol === "https:" && !!u.searchParams.get("access_token") && !/\s/.test(enlace);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * `enlace_de_pago`: el enlace que devuelve Odoo tiene que ser exactamente el de la configuración (Ajustes de Juan, ya validado:
- * `config.enlaceDeYappy`). Si no coincide (o el Worker no tiene ninguno), al modelo no le llega ni el enlace ni la frase: cobra una
- * vendedora. Así un enlace cambiado en un solo lado nunca sale.
+ * `enlace_de_pago`: o el enlace propio de SU cotización (el portal de la tienda con su llave, 2026-12-24: cobra el total exacto; se anota en
+ * el registro del turno, como el de tarjeta), o el fijo de Yappy, que tiene que ser exactamente el de la configuración (Ajustes de Juan, ya
+ * validado: `config.enlaceDeYappy`). Si no es ninguno de los dos, al modelo no le llega ni el enlace ni la frase: cobra una vendedora. Así
+ * un enlace cambiado en un solo lado nunca sale.
  */
-export function conElEnlaceDePago(resultado: unknown, configurado: string | undefined): unknown {
+export function conElEnlaceDePago(resultado: unknown, configurado: string | undefined, reg?: RegistroDelTurno): unknown {
   if (!esObjeto(resultado) || !("enlace" in resultado)) return resultado;
-  return configurado && resultado.enlace === configurado ? resultado : { ...SIN_ENLACE_DE_PAGO };
+  if (configurado && resultado.enlace === configurado) return resultado;
+  const enlace = typeof resultado.enlace === "string" ? resultado.enlace.trim() : "";
+  if (reg && resultado.modo === "en_linea" && RUTA_DE_UN_PEDIDO.test(enlace) && esEnlaceDelPortal(enlace)) {
+    reg.enlacesPortal.push(enlace);
+    return resultado;
+  }
+  return { ...SIN_ENLACE_DE_PAGO };
 }
 
 /**
@@ -283,14 +303,7 @@ const SIN_ENLACE_DE_TARJETA = {
 export function conElEnlaceDelPortal(resultado: unknown, reg: RegistroDelTurno): unknown {
   if (!esObjeto(resultado) || !("enlace" in resultado)) return resultado;
   const enlace = typeof resultado.enlace === "string" ? resultado.enlace.trim() : "";
-  let bueno = false;
-  try {
-    const u = new URL(enlace);
-    bueno = u.protocol === "https:" && !!u.searchParams.get("access_token") && !/\s/.test(enlace);
-  } catch {
-    bueno = false;
-  }
-  if (!bueno) return { ...SIN_ENLACE_DE_TARJETA };
+  if (!esEnlaceDelPortal(enlace)) return { ...SIN_ENLACE_DE_TARJETA };
   reg.enlacesPortal.push(enlace);
   return resultado;
 }
@@ -909,7 +922,7 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         if (def.nombre === "agregar_envio") resultado = tomarDocumentoDeLaCotizacion(resultado, registro, true);
         if (def.nombre === "enlace_de_ubicacion") resultado = tomarBotonDeUbicacion(resultado, registro, otraCasa);
         if (noEstaAhi) resultado = sinLaUbicacionDeAntes(resultado);
-        if (def.nombre === "enlace_de_pago") resultado = conElEnlaceDePago(resultado, op.enlacePago);
+        if (def.nombre === "enlace_de_pago") resultado = conElEnlaceDePago(resultado, op.enlacePago, registro);
         if (TRAEN_EL_PAGO_DEL_RESUMEN.has(def.nombre)) resultado = conElPagoDelResumen(resultado, op.enlacePago);
         if (def.nombre === "pagar_con_tarjeta") resultado = conElEnlaceDelPortal(resultado, registro);
         if (def.nombre === "datos_de_transferencia") resultado = conLosDatosDeTransferencia(resultado, op.datosTransferencia);
