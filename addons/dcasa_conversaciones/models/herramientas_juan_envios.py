@@ -525,7 +525,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             return sin_precio
         # El destino se pone DESPUÉS de revisar el precio: los gemelos (I4) se comparan con el nombre de la tabla.
         tarjeta = motor_tarjeta.con_destino(tarjeta, destino)
-        abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1) if conv \
+        abiertas = self._j_abiertas_por_cobrar(conv, limite=MAX_COTIZACIONES + 1) if conv \
             else self.env['sale.order']
         # Con más de una cotización abierta no se sabe de cuál habla el cliente: la promoción se dice con sus
         # condiciones (sin «tu compra pasa de…») y, para sumar el envío, se le pregunta a cuál (I6).
@@ -634,7 +634,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         ``cotizar`` lo suma solo."""
         nombre, monto = agencia
         destino = ' '.join(str(destino or '').split())[:MAX_LUGAR]
-        abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1) if conv \
+        abiertas = self._j_abiertas_por_cobrar(conv, limite=MAX_COTIZACIONES + 1) if conv \
             else self.env['sale.order']
         orden = abiertas if len(abiertas) == 1 else abiertas.browse()
         lleva_itbms = (orden or self.env['sale.order'])._dcasa_envio_lleva_itbms()
@@ -1225,7 +1225,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         nombre=PREFIJO + 'agregar_envio',
         descripcion='Pone el envío (y su promoción) en la cotización de ESTA conversación con el lugar_id de '
                     'cotizar_envio, sin preguntar: la cotización lleva siempre el envío. Devuelve el resumen con el '
-                    'total y el enlace de pago. El PDF solo si lo pide (con_pdf).',
+                    'total para que lo confirme. El PDF solo si lo pide (con_pdf).',
         parametros={
             'lugar_id': {'type': 'integer', 'description': 'El lugar_id que devolvió cotizar_envio.'},
             'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número '
@@ -1281,11 +1281,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             'frase_para_el_cliente': (f'{listo} {datos["frase_para_el_cliente"]} El total de la cotización queda en '
                                       f'{cotizacion["total_texto"]}.'),
         }
-        # El resumen corto (pedido del jefe, 2026-12-04, 1.1): con el envío ya sumado, con el enlace de pago.
+        # El resumen corto (pedido del jefe, 2026-12-04, 1.1), para que lo confirme antes de pagar.
         respuesta['resumen_para_el_cliente'] = self._j_resumen_de_cotizacion(cotizacion)
-        pago = self._j_pago_con_el_resumen(conv, orden, cotizacion)
-        if pago:
-            respuesta['pago'] = pago
         if con_pdf is not True:
             conv._aviso(self.env._('El asistente sumó el envío a %(lugar)s a la cotización %(n)s (total %(total)s) '
                                    'y le manda el resumen a la clienta. Está en Ventas sin confirmar.',
@@ -1294,11 +1291,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
                 orden.sudo().action_quotation_sent()
             respuesta['instruccion'] = (
                 'Dile al cliente la frase del envío (puedes acortarla, sin cambiar ninguna cifra ni la condición), '
-                'después el resumen («resumen_para_el_cliente») tal cual'
-                + (' y, al final del mismo mensaje, la frase de «pago» (el enlace de Yappy y el total exacto).'
-                   if pago else '.')
-                + ' No le mandes ni le prometas un PDF: solo si lo pide, con con_pdf=true. Es una cotización: no es '
-                  'una venta ni reserva nada. ' + FECHA_DE_ENTREGA)
+                'después el resumen («resumen_para_el_cliente») tal cual. No le mandes ni le prometas un PDF: solo si '
+                'lo pide, con con_pdf=true. Es una cotización: no es una venta ni reserva nada. ' + FECHA_DE_ENTREGA)
+            self._j_pedir_confirmacion(conv, orden, respuesta)
             return respuesta
         pdf = self._j_pdf_de_cotizacion(orden)
         if not pdf:
@@ -1315,9 +1310,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             orden.sudo().action_quotation_sent()
         respuesta['instruccion'] = ('Dile al cliente la frase tal cual (puedes acortarla, sin cambiar ninguna cifra) y '
                                     'que el PDF va adjunto. Es una cotización: no es una venta ni reserva nada. '
-                                    + FECHA_DE_ENTREGA
-                                    + (' Al final del mismo mensaje, la frase de «pago» (el enlace de Yappy y el '
-                                       'total exacto).' if pago else ''))
+                                    + FECHA_DE_ENTREGA)
+        self._j_pedir_confirmacion(conv, orden, respuesta)
         return respuesta
 
     @api.model
@@ -1340,9 +1334,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         """``(orden, None)`` con la cotización abierta a la que se suma el envío, o ``(vacía, respuesta)`` si no hay,
         ya está confirmada, el número no es de las suyas o hay varias y no dijo cuál (I6)."""
         Orden = self.env['sale.order']
-        abiertas = self._j_cotizaciones_de_la_conversacion(conv)
+        abiertas = self._j_abiertas_por_cobrar(conv)
         if not abiertas:
-            if self._j_cotizacion_de_la_conversacion(conv, estados=('sale',)):
+            if self._j_compra_de_ahora(conv) or self._j_cotizacion_de_la_conversacion(conv, estados=('sale',)):
                 return Orden, _no_sumado('confirmada', 'La compra de este cliente ya está confirmada: el envío lo '
                                                        'agrega una vendedora. ' + A_VENDEDORA)
             return Orden, _no_sumado('sin_cotizacion', 'No hay una cotización abierta en esta conversación: cuando '

@@ -29,6 +29,7 @@ export class DialogoCotizacion extends Component {
             buscado: false,
             buscando: false,
             lineas: [], // [{ variante_id, nombre, precio_texto, cantidad }]
+            abierta: null, // la que ya tiene: { id, nombre, total } (una cotización por pedido)
             ocupado: false,
         });
         this.refPanel = useRef("panel");
@@ -104,8 +105,7 @@ export class DialogoCotizacion extends Component {
         }
     }
 
-    abrirEnOdoo() {
-        const c = this.cotizacion;
+    abrirEnOdoo(c = this.cotizacion) {
         if (c) {
             this.cerrar();
             this.action.doAction({
@@ -142,6 +142,7 @@ export class DialogoCotizacion extends Component {
 
     empezarOtra() {
         this.local.modo = "crear";
+        this.local.abierta = null;
         this.local.lineas = [];
         this.local.consulta = "";
         this.local.productos = [];
@@ -149,6 +150,7 @@ export class DialogoCotizacion extends Component {
     }
 
     volver() {
+        this.local.abierta = null;
         this.local.modo = "ver";
     }
 
@@ -210,15 +212,21 @@ export class DialogoCotizacion extends Component {
         }
     }
 
-    async crearBorrador() {
+    /** `aparte`: la persona dijo que es otra compra. Si no, y ya tiene una abierta, el servidor no crea otra. */
+    async crearBorrador(aparte = false) {
         if (!this.local.lineas.length || this.local.ocupado) {
             return;
         }
         this.local.ocupado = true;
         try {
             const r = await this.almacen.crearCotizacion(
-                this.local.lineas.map((l) => ({ variante_id: l.variante_id, cantidad: l.cantidad }))
+                this.local.lineas.map((l) => ({ variante_id: l.variante_id, cantidad: l.cantidad })),
+                aparte
             );
+            this.local.abierta = r.abierta || null;
+            if (r.abierta) {
+                return;
+            }
             this.local.cotizaciones = [r.cotizacion, ...this.local.cotizaciones];
             this.elegir(r.cotizacion.id);
             this.local.modo = "ver";

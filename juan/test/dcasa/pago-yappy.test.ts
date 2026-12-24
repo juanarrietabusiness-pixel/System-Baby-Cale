@@ -104,16 +104,75 @@ describe("enlace_de_pago en el chat", () => {
     expect(enlacesDePagoAjenos("Véalo aquí: https://babycaleb.com/shop/panal-talla-m-12", ENLACE)).toEqual([]);
   });
 
-  it("está en el contrato y en el prompt, con el cierre por Yappy", () => {
+  it("está en el contrato y en el prompt, con el resumen confirmado antes del enlace", () => {
     expect(HERRAMIENTAS_DEL_CONTRATO).toContain("enlace_de_pago");
     const p = promptEstable(CONFIG_POR_DEFECTO);
-    expect(p).toContain("8. enlace_de_pago: el enlace de pago de Yappy de la tienda y el total exacto a pagar");
-    expect(p).toMatch(/Cerrar la venta .*\(1\) confirma los productos, la talla y la cantidad; \(2\) confirma a dónde se entrega .*\(3\) arma la cotización con cotizar y cotiza el envío con cotizar_envio \(o envio_por_agencia\): el envío va siempre en la cotización; \(4\) mándale el resumen con el total exactamente como lo da la herramienta y, en el mismo mensaje, la frase de pago con el enlace de Yappy/);
+    expect(p).toContain("8. enlace_de_pago: el enlace para pagar SU cotización y el total exacto a pagar");
+    expect(p).toMatch(/Cerrar la venta .*\(1\) confirma los productos, la talla y la cantidad; \(2\) confirma a dónde se entrega .*\(3\) arma la cotización con cotizar y cotiza el envío con cotizar_envio \(o envio_por_agencia\): el envío va siempre en la cotización; \(4\) mándale el resumen con el producto, la talla, el envío y el total exactamente como lo da la herramienta y pregúntale si todo está correcto, todavía sin ningún enlace/);
     // Con tarjeta (2026-12-08): el enlace de SU cotización, solo de pagar_con_tarjeta; la tienda en línea si no cobra con tarjeta.
-    expect(p).toMatch(/Formas de pago: por defecto, solo Yappy con el enlace de enlace_de_pago; no le enumeres otras\. Solo si no puede o no quiere pagar con Yappy, o pide otra forma: para transferir, llama a datos_de_transferencia[^\n]*si pide pagar con tarjeta, llama a pagar_con_tarjeta y dale su frase con el enlace de SU pedido tal cual \(si dice que la tienda no cobra con tarjeta, invítala a la tienda en línea con el enlace del producto/);
+    expect(p).toMatch(/Formas de pago: por defecto, solo el enlace de enlace_de_pago; no le enumeres otras\. Solo si no puede o no quiere pagar por ahí, o pide otra forma: para transferir, llama a datos_de_transferencia[^\n]*si pide pagar con tarjeta, llama a pagar_con_tarjeta y dale su frase con el enlace de SU pedido tal cual \(si dice que la tienda no cobra con tarjeta, invítala a la tienda en línea con el enlace del producto/);
     expect(p).not.toContain("No cierras ventas ni cobras");
     expect(p).toContain("No confirmas pagos ni despachas pedidos");
     expect(p).toMatch(/Cuando el cliente quiere comprar, cierras tú la venta/);
+  });
+});
+
+describe("el enlace propio de la cotización (2026-12-24)", () => {
+  const PROPIO = "https://tienda.example/my/orders/42?access_token=0f0e0d0c-1111-2222-3333-444455556666&allow_payment=yes";
+  const EN_LINEA = {
+    ...RESULTADO_LISTO,
+    modo: "en_linea",
+    enlace: PROPIO,
+    frase_para_el_cliente: `El total de su pedido (S00042) es $52.75, con el envío. Lo puede pagar en línea con Yappy o tarjeta en este enlace: ${PROPIO} El enlace ya lleva el monto exacto y vale por 8 horas.`,
+    instruccion: "Dale la frase con el enlace tal cual.",
+  };
+
+  it("sale tal cual, con su total y su vigencia, aunque haya un enlace fijo de Yappy en la configuración", async () => {
+    const m = crearMundo({ config: { enlace_pago_yappy: ENLACE } });
+    conEnlace(m, EN_LINEA);
+    m.guion([{ llamadas: [{ nombre: "enlace_de_pago", args: {} }] }, { texto: EN_LINEA.frase_para_el_cliente }]);
+    await m.conversar("sí, todo correcto");
+    const dicho = m.canal.textos.join("\n");
+    expect(dicho).toContain(PROPIO);
+    expect(dicho).toContain("$52.75");
+    expect(dicho).toContain("vale por 8 horas");
+    expect(dicho).not.toContain(ENLACE);
+  });
+
+  it("solo la página de un pedido, por https y con su llave; otro enlace no le llega al modelo", () => {
+    const reg = new RegistroDelTurno();
+    expect(conElEnlaceDePago(EN_LINEA, ENLACE, reg)).toBe(EN_LINEA);
+    expect(reg.enlacesPortal).toEqual([PROPIO]);
+    const malos = [
+      PROPIO.replace("https", "http"),
+      "https://tienda.example/my/orders/42",
+      "https://estafa.example/pagar?access_token=x",
+      "https://tienda.example/my/invoices/42?access_token=x",
+      OTRO,
+    ];
+    for (const enlace of malos) {
+      const otro = new RegistroDelTurno();
+      expect(conElEnlaceDePago({ ...EN_LINEA, enlace }, ENLACE, otro)).toMatchObject({ estado: "sin_enlace" });
+      expect(otro.enlacesPortal).toEqual([]);
+    }
+    // Sin decir que es el propio de la cotización, vale la regla de siempre: solo el de la configuración.
+    expect(conElEnlaceDePago({ ...EN_LINEA, modo: "yappy" }, ENLACE, new RegistroDelTurno())).toMatchObject({ estado: "sin_enlace" });
+  });
+
+  it("falta confirmar: el modelo recibe el resumen y ningún enlace", async () => {
+    const m = crearMundo({ config: { enlace_pago_yappy: ENLACE } });
+    conEnlace(m, { estado: "falta_confirmar", cotizacion: "S00042", resumen_para_el_cliente: "Total: $52.75", instruccion: "Mándale el resumen y espera su sí." });
+    const g = m.guion([{ llamadas: [{ nombre: "enlace_de_pago", args: {} }] }, { texto: "¿Me confirma que todo está correcto?" }]);
+    await m.conversar("¿cómo pago?");
+    expect(JSON.stringify(g.doGenerateCalls.at(-1)?.prompt ?? [])).toContain("falta_confirmar");
+    expect(m.canal.textos.join("\n")).not.toContain("http");
+  });
+
+  it("el prompt: enlace vencido, cambios después de pagar y compra aparte", () => {
+    const p = promptEstable(CONFIG_POR_DEFECTO);
+    expect(p).toContain("Si el enlace venció, no le abre o dice que ya pagó, llama otra vez a enlace_de_pago");
+    expect(p).toContain("Si ya pagó y quiere cambiar algo de esa compra, no cambies ni cobres nada: pásala a una vendedora");
+    expect(p).toContain("si es otra compra aparte, cotízala con compra_aparte=true");
   });
 });
 

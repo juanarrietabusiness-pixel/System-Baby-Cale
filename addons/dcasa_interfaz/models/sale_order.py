@@ -34,6 +34,12 @@ class SaleOrder(models.Model):
         'Pedido que parece repetido', compute='_compute_dcasa_posible_repetido',
         help='Otros pedidos de este cliente, del mismo día y por el mismo total, que no están cancelados.')
 
+    # Una cotización por pedido (el dueño, 2026-12-24: S00170 y S00171 eran la misma compra, y el comprobante quedó
+    # en la que no era): si la clienta ya tiene otra abierta, se dice antes de seguir con esta.
+    dcasa_otra_abierta = fields.Char(
+        'Otra cotización abierta', compute='_compute_dcasa_otra_abierta',
+        help='Las otras cotizaciones de este cliente que siguen abiertas y vigentes, con su total.')
+
     dcasa_fecha_venta = fields.Date(
         'Día de la venta', compute='_compute_dcasa_fecha_venta', store=True, index=True, copy=False,
         help='El día en que el pedido quedó facturado por completo: la fecha de su última factura publicada. '
@@ -97,6 +103,31 @@ class SaleOrder(models.Model):
             ('date_order', '>=', inicio), ('date_order', '<', inicio + timedelta(days=1))])
         total = float_round(self.amount_total, precision_digits=2)
         return otros.filtered(lambda o: float_round(o.amount_total, precision_digits=2) == total)
+
+    @api.depends('partner_id', 'state')
+    def _compute_dcasa_otra_abierta(self):
+        for orden in self:
+            otras = orden._dcasa_abiertas_de(orden.partner_id, menos=orden._origin) \
+                if orden.state in ('draft', 'sent') else self.browse()
+            orden.dcasa_otra_abierta = ', '.join(
+                f'{otra.name} (${otra.amount_total:,.2f})' for otra in otras) or False
+
+    @api.model
+    def _dcasa_abiertas_de(self, partner, menos=None, limite=5):
+        """Las cotizaciones abiertas y vigentes de esa clienta, la más nueva primero: no los carritos de la tienda en
+        línea ni las que ya se pagaron. Con sudo (para avisar aunque la tenga otra persona): solo se usan su número y su
+        total."""
+        if not partner:
+            return self.browse()
+        dominio = [
+            ('id', 'not in', menos.ids if menos else []), ('state', 'in', ('draft', 'sent')), ('amount_total', '>', 0),
+            ('partner_id', 'child_of', partner.sudo().commercial_partner_id.ids),
+            ('transaction_ids', 'not any', [('state', 'in', ('authorized', 'done'))]),
+            '|', ('validity_date', '=', False),
+            ('validity_date', '>=', _dia_en_panama(fields.Datetime.now()))]
+        if 'website_id' in self._fields:
+            dominio.append(('website_id', '=', False))
+        return self.sudo().search(dominio, order='id desc', limit=limite)
 
     @api.model
     def _dcasa_pedidos_repetidos(self, desde):

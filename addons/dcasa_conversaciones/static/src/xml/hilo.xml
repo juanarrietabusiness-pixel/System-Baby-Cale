@@ -18,6 +18,7 @@
                     <span t-if="m.validacion_pago.comprobantes > 1" class="o_dcj_pago_nota"><t t-out="m.validacion_pago.comprobantes"/> comprobantes</span>
                 </t>
                 <span t-elif="m.validacion_pago.estado === 'pagado'" class="o_dcj_pago_nota">✅ Pago validado</span>
+                <span t-elif="m.validacion_pago.estado === 'quitado'" class="o_dcj_pago_nota">🗂️ Quitado de la lista</span>
                 <span t-else="" class="o_dcj_pago_nota">❌ El pago no llegó</span>
             </div>
         </div>

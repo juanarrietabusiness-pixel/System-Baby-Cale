@@ -281,12 +281,12 @@ describe("el prompt: cerrar con «sí» o «dale», contra entrega y la quincena
   const p = promptEstable(CONFIG_POR_DEFECTO);
 
   it("con «sí», «dale» o «¿cómo pago?» después del resumen: el total y el enlace en el mismo mensaje", () => {
-    expect(p).toContain("si después del resumen dice «sí», «dale», «listo» o «¿cómo pago?», llama a enlace_de_pago y dale en ese mismo mensaje el total y el enlace, sin otra pregunta antes");
+    expect(p).toContain("si después del resumen dice «sí», «dale», «listo» o «¿cómo pago?», llama a enlace_de_pago y dale en ese mismo mensaje su frase con el total y el enlace, sin otra pregunta antes (si la herramienta dice que falta confirmar, mándale ese resumen y espera su sí)");
     expect(p).toContain("Cliente: dale\nTú (después del resumen, con enlace_de_pago en ese mismo turno): [frase_para_el_cliente con el total y el enlace]");
   });
 
-  it("contra entrega no: se paga antes por Yappy, con el enlace", () => {
-    expect(p).toContain("Si pide pagar contra entrega: aquí el pedido se paga antes, por Yappy: dale el total y el enlace con enlace_de_pago.");
+  it("contra entrega no: se paga antes, con el enlace", () => {
+    expect(p).toContain("Si pide pagar contra entrega: aquí el pedido se paga antes: dale el total y el enlace con enlace_de_pago.");
   });
 
   it("la quincena: pagar ya o ese día, se anota la fecha y nunca se pide un abono", () => {

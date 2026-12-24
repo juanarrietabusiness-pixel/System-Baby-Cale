@@ -71,8 +71,9 @@ class TestEnvioSiempreEnLaCotizacion(CierreEnvioCase):
         self.assertEqual(self.envio_de(orden).dcasa_envio_lugar_id, self.costa)
         self.assertTrue(datos['cotizacion']['envio'])
         self.assertIn('Costa Inventada', datos['resumen_para_el_cliente'])
-        self.assertEqual(datos['pago']['enlace'], ENLACE, 'con el envío, el enlace en el mismo mensaje')
-        self.assertEqual(datos['pago']['total_texto'], datos['cotizacion']['total_texto'])
+        self.assertIn('pregunta_para_confirmar', datos, 'con el envío, que confirme antes de cobrar')
+        self.assertNotIn(ENLACE, json.dumps(datos))
+        self.assertEqual(self.pedir_pago()['total'], datos['cotizacion']['total'])
         self.assertIn('se sumó solo', datos['instruccion'])
         self.assertIn('no le preguntes si lo sumas', datos['instruccion'])
         respaldo = datos['respaldo_envio']
@@ -113,9 +114,9 @@ class TestEnvioSiempreEnLaCotizacion(CierreEnvioCase):
         self.assertEqual(self.salida('enlace_de_pago', {})['estado'], 'sin_envio')
         self.ajustes.cotizar_envios = True
         datos = self.salida('enlace_de_pago', {})
-        self.assertEqual(datos['estado'], 'listo')
+        self.assertEqual(datos['estado'], 'falta_confirmar', 'recién sumado: primero el resumen con el envío')
         self.assertEqual(self.envio_de(orden).dcasa_envio_lugar_id, self.costa)
-        self.assertIn('resumen_para_el_cliente', datos, 'recién sumado: primero el resumen con el envío')
+        self.assertIn('Costa Inventada', datos['resumen_para_el_cliente'])
         self.assertTrue(datos['respaldo_envio']['lugares'])
 
     def test_la_fecha_de_pago_suma_el_envio_que_ya_se_dio(self):
@@ -161,7 +162,7 @@ class TestEnvioPorAgencia(CierreEnvioCase):
         self.assertIn('Pueblo Simulado', envio.name)
         self.assertNotIn('casa 45', envio.name, 'nunca la dirección exacta')
         self.assertFalse(orden.order_line.filtered('dcasa_promocion_envio_id'), 'la promoción es de la tabla')
-        self.assertEqual(cotizada['pago']['enlace'], ENLACE)
+        self.assertEqual(self.pedir_pago()['enlace'], ENLACE)
         self.assertIn(AGENCIA, json.dumps(cotizada['respaldo_envio'], ensure_ascii=False))
 
     def test_con_la_cotizacion_lo_suma_con_el_resumen_y_el_pago(self):
@@ -171,7 +172,7 @@ class TestEnvioPorAgencia(CierreEnvioCase):
         self.assertEqual((datos['estado'], datos['sumado'], datos['ya_estaba']), ('sumado', True, False))
         self.assertEqual(datos['cotizacion']['numero'], orden.name)
         self.assertIn(AGENCIA, datos['resumen_para_el_cliente'])
-        self.assertEqual(datos['pago']['total_texto'], datos['cotizacion']['total_texto'])
+        self.assertEqual(self.pedir_pago()['total'], datos['cotizacion']['total'])
         self.assertEqual(datos['respaldo_envio']['total'], round(orden.amount_total, 2))
         self.assertTrue(self.avisos('🚚'))
         otra_vez = self.agencia()
@@ -248,7 +249,7 @@ class TestPagarConTarjeta(CierreEnvioCase):
             orden = self.pedido_completo()
             orden.sudo().action_confirm()
             datos = self.tarjeta()
-        self.assertEqual(datos['estado'], 'ya_confirmada')
+        self.assertEqual(datos['estado'], 'ya_pago')
         self.assertIn('pasar_a_vendedora', datos['instruccion'])
         self.assertNotIn('enlace', datos)
 
@@ -257,7 +258,8 @@ class TestPagarConTarjeta(CierreEnvioCase):
         self.envio_a(self.costa)
         with patch(TARJETA, return_value=True):
             datos = self.tarjeta()
-        self.assertEqual(datos['estado'], 'listo')
+            self.assertEqual(self.pedir_pago('pagar_con_tarjeta')['estado'], 'listo')
+        self.assertEqual(datos['estado'], 'falta_confirmar')
         self.assertIn('Costa Inventada', datos['resumen_para_el_cliente'])
         self.assertTrue(datos['respaldo_envio']['lugares'])
 
@@ -321,7 +323,7 @@ class TestEnvioPorBrian(CierreEnvioCase):
         self.assertTrue(self.avisos('Pueblo Lejano'), 'el equipo lo ve en el hilo')
         self.assertIn('Pueblo Lejano', self.notas(orden))
         # El asistente lo respeta: con ese envío da el total y no lo cambia.
-        datos = self.salida('enlace_de_pago', {})
+        datos = self.pedir_pago()
         self.assertEqual((datos['estado'], datos['total']), ('listo', round(orden.amount_total, 2)))
         self.assertEqual(self.sumar(self.costa)['motivo'], 'ya_tiene_envio', 'Juan no cambia el de la persona')
         self.assertEqual(self.envio_de(orden).price_unit, 12.5)
@@ -434,7 +436,7 @@ class TestEnvioQueDioElEquipo(CierreEnvioCase):
         self.assertEqual((envio.price_unit, envio.name), (9.0, 'Envío a domicilio: Pueblo Lejano'))
         self.assertFalse(envio.dcasa_envio_lugar_id or envio.dcasa_envio_agencia, 'es de la persona: no se cambia solo')
         self.assertTrue(datos['cotizacion']['envio'])
-        self.assertEqual(datos['pago']['total_texto'], datos['cotizacion']['total_texto'], 'productos más envío')
+        self.assertEqual(self.pedir_pago()['total'], datos['cotizacion']['total'], 'productos más envío')
         self.assertEqual(datos['cotizacion']['total'], round(orden.amount_total, 2))
         self.assertEqual(datos['respaldo_envio']['total'], round(orden.amount_total, 2), 'para la guardia del Worker')
         self.assertTrue(self.avisos('el envío que el equipo le dio'), 'el equipo lo ve en el hilo')

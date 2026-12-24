@@ -33,9 +33,13 @@ COTIZACION = ('draft', 'sent')
 SOLO_EL_SISTEMA = 'base.group_system'
 
 
+def en_panama(momento):
+    return pytz.utc.localize(momento).astimezone(ZONA_PANAMA)
+
+
 def hora_bonita(momento):
     """``2026-12-22 23:15:00`` (UTC, como lo guarda Odoo) → «11:15 p. m.» en Panamá."""
-    local = pytz.utc.localize(momento).astimezone(ZONA_PANAMA)
+    local = en_panama(momento)
     hora = local.hour % 12 or 12
     return f"{hora}:{local.minute:02d} {'a. m.' if local.hour < 12 else 'p. m.'}"
 
@@ -43,8 +47,7 @@ def hora_bonita(momento):
 def dia_y_hora(momento, ahora=None):
     """«hoy a las 6:15 p. m.», «mañana a las 2:00 a. m.» o «el 24/12/2026 a las 9:00 a. m.», en Panamá."""
     ahora = ahora or fields.Datetime.now()
-    dia = pytz.utc.localize(momento).astimezone(ZONA_PANAMA).date()
-    hoy = pytz.utc.localize(ahora).astimezone(ZONA_PANAMA).date()
+    dia, hoy = en_panama(momento).date(), en_panama(ahora).date()
     if dia == hoy:
         cuando = 'hoy'
     elif dia == hoy + timedelta(days=1):
@@ -232,11 +235,39 @@ class SaleOrderEnlaceVigencia(models.Model):
             cuando=dia_y_hora(self.sudo().dcasa_enlace_vence))
 
     @api.private
-    def _dcasa_enlace_puede_abrir_pago(self):
-        """La puerta del pago en línea de esta venta: ``None`` si se puede abrir, o el mensaje para el cliente."""
+    def _dcasa_enlace_ya_cobrada(self):
+        """Por qué no se cobra otra vez (o ``None``): ya entró el pago, o hay un comprobante por validar."""
         self.ensure_one()
+        orden = self.sudo()
+        pagado = orden.currency_id.compare_amounts(orden.amount_total, 0) > 0 and \
+            orden.currency_id.compare_amounts(orden.amount_paid, orden.amount_total) >= 0
+        facturas = orden.invoice_ids.filtered(lambda f: f.move_type == 'out_invoice' and f.state == 'posted')
+        if pagado or orden.transaction_ids.filtered(lambda tx: tx.state in ('authorized', 'done')) or (
+                facturas and all(f.payment_state in ('paid', 'in_payment') for f in facturas)
+                and orden.invoice_status != 'to invoice'):
+            return self.env._('El pedido %s ya está pagado. No se le cobró otra vez.', orden.name)
+        if orden.dcasa_validacion_pago_ids.filtered(lambda v: v.estado == 'pendiente'):
+            return self.env._('Ya recibimos su comprobante del pedido %s y lo estamos revisando. No se le cobró otra '
+                              'vez.', orden.name)
+        return None
+
+    @api.private
+    def _dcasa_enlace_puede_abrir_pago(self, monto=None):
+        """La puerta del pago en línea de esta venta: ``None`` si se puede abrir, o el mensaje para el cliente.
+        ``monto``: lo que la página abierta quiere cobrar; si la cotización cambió después, no se cobra lo viejo."""
+        self.ensure_one()
+        orden = self.sudo()
+        if orden.state == 'cancel':
+            return self.env._('El pedido %s se canceló. Escríbanos y le ayudamos. No se le cobró nada.', orden.name)
+        cobrada = self._dcasa_enlace_ya_cobrada()
+        if cobrada:
+            return cobrada
         if self._dcasa_enlace_vencido():
             return self._dcasa_enlace_mensaje_vencido()
+        if monto is not None and orden.dcasa_enlace_vence and orden.state in COTIZACION and \
+                orden.currency_id.compare_amounts(monto, orden.amount_total):
+            return self.env._('Su pedido %s cambió después de abrir esta página. Vuelva a cargarla para ver el total '
+                              'nuevo. No se le cobró nada.', orden.name)
         faltan = self._dcasa_enlace_frenar_agotados()
         if faltan:
             return self._dcasa_enlace_mensaje_agotado(faltan)

@@ -7,7 +7,8 @@
  * **Lista o columnas.** En la computadora se puede ver en columnas («Por validar» · «Validados» · «Rechazados», lo
  * resuelto de hoy) y arrastrar una tarjeta que espera: soltarla en «Validados» es tocar «Sí entró» y en «Rechazados»,
  * «No entró». Nada se registra hasta confirmar; «Volver» la devuelve. Lo ya resuelto no se arrastra (no existe una
- * reversa del pago). En el celular no hay columnas: la lista y los botones.
+ * reversa del pago). «Quitar de la lista» es para el que ya se resolvió por otro lado: no factura, no cobra ni escribe.
+ * En el celular no hay columnas: la lista y los botones.
  */
 import { Component, onWillUnmount, useState } from "@odoo/owl";
 import { browser } from "@web/core/browser/browser";
@@ -37,7 +38,7 @@ export class PagosPorValidar extends Component {
         this.action = useService("action");
         this.aviso = useService("notification");
         this.ui = useState(useService("ui"));
-        // `abierto`: el pago que se está contestando y qué se tocó ("si" o "no"); los dos piden confirmar.
+        // `abierto`: el pago que se está contestando y qué se tocó ("si", "no" o "quitar"); los tres piden confirmar.
         // `soltado`: la columna donde se soltó ese pago (espera su confirmación ahí). `arrastrando` y `sobre`: solo
         // mientras se arrastra.
         this.state = useState({
@@ -162,6 +163,10 @@ export class PagosPorValidar extends Component {
 
     noEntro(fila) {
         return this.contestar("inicio_no_entro", [fila.id]);
+    }
+
+    quitar(fila) {
+        return this.contestar("inicio_quitar", [fila.id]);
     }
 
     async contestar(metodo, argumentos) {

@@ -494,7 +494,7 @@ export function enlacesDePagoAjenos(texto: string, permitido?: string): string[]
 }
 
 // El enlace de una cotización o una factura en la tienda en línea, con su llave de acceso (pagar con tarjeta, 2026-12-08): solo sale el que
-// devolvió `pagar_con_tarjeta` en este turno (`ctx.enlacesPortal`), tal cual. Uno escrito por la IA o de otra conversación abre otra compra.
+// devolvió `enlace_de_pago` o `pagar_con_tarjeta` en este turno (`ctx.enlacesPortal`), tal cual. Uno escrito por la IA o de otra conversación abre otra compra.
 // Una persona del equipo (`escribePersona`) sí puede compartir el enlace de una cotización desde Odoo.
 const RUTA_DEL_PORTAL = /^\/(?:my\/(?:orders|invoices)|payment\/pay|invoice\/pay|shop\/payment)(?:\/|$|\?)/i;
 
@@ -1529,7 +1529,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
       "«Pampers» por pañales, ofrécele lo que encontró; si dijo que hay sin publicar en la tienda en línea, di que sí lo trabajamos y que una " +
       "vendedora le confirma modelos y precios, sin dar ninguno, y pásale la conversación)",
     enlace_de_pago:
-      "un enlace de pago que no es el de la tienda (los únicos son el que devuelve enlace_de_pago y, para pagar con tarjeta, el que devuelve " +
+      "un enlace de pago que no es el de la tienda (los únicos son el que devuelve enlace_de_pago o, para pagar con tarjeta, " +
       "pagar_con_tarjeta en esta respuesta, tal cual)",
     cuenta_bancaria:
       "un número de cuenta que no es el de la tienda o con algún dígito cambiado (los únicos datos de cuenta son los que devuelve " +

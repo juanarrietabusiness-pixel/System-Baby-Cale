@@ -45,6 +45,8 @@ from . import herramientas_instagram
 from . import herramientas_cierre
 # El envío siempre en la cotización, el envío por agencia y el pago con tarjeta (pedido del jefe, 2026-12-04 y 08).
 from . import herramientas_cierre_envio
+# Una cotización por pedido y nada se cobra sin que la clienta lo confirme (el dueño, 2026-12-24).
+from . import cobro_del_pedido
 # Brian/MCP carga los contactos del CRM viejo sin duplicar (2026-12-02).
 from . import herramientas_importar_contactos
 # «Volver a pedir»: el asistente le escribe a quien compró, a los 20 días del pago (2026-12-02).

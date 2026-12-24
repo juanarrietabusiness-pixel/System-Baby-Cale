@@ -9,7 +9,7 @@ import logging
 from datetime import date
 from unittest.mock import patch
 
-from odoo import Command
+from odoo import Command, fields
 from odoo.addons.dcasa_envios.tests.common import importar
 from odoo.tests import new_test_user, tagged
 
@@ -77,6 +77,24 @@ class EnviosJuanCase(CotizarCase):
         """Como Juan: primero le da el precio al cliente (cotizar_envio) y, si dice que sí, lo suma (agregar_envio)."""
         self.envio_a(lugar, conv=conv)
         return self.agregar(lugar, conv=conv, **argumentos)
+
+    def confirma(self, texto='Sí, todo correcto', conv=None):
+        """La clienta contesta después de ver el resumen (y se queda callada: no está escribiendo ahora mismo)."""
+        conv = (conv or self.conv).sudo()
+        antes = conv.ultimo_mensaje_cliente
+        self.registrar(texto, id_externo=conv.id_externo, ts=fields.Datetime.now())
+        conv.ultimo_mensaje_cliente = antes
+
+    def pedir_pago(self, herramienta='enlace_de_pago', conv=None, **argumentos):
+        """Como Juan (2026-12-24): si todavía no confirmó el resumen se lo pregunta, ella dice que sí y vuelve a pedir
+        con qué paga."""
+        datos = self.salida(herramienta, argumentos, conv=conv)
+        if datos.get('estado') == 'falta_confirmar':
+            self.assertNotIn('enlace', datos)
+            self.assertIn('Total: ', datos['resumen_para_el_cliente'])
+            self.confirma(conv=conv)
+            datos = self.salida(herramienta, argumentos, conv=conv)
+        return datos
 
 
 @tagged('post_install', '-at_install')

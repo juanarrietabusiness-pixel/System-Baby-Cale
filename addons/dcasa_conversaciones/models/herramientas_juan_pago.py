@@ -5,8 +5,10 @@ Solo si no puede o no quiere pagar con Yappy, o pide transferencia (decisión de
 los datos de la cuenta? → Sí puede»), los datos para transferencia de Ajustes de Juan (o, con tarjeta, la tienda en
 línea).
 
-* ``enlace_de_pago`` (Juan): el enlace de Ajustes de Juan (``enlace_pago_yappy``, solo ``https://link.yappy.com.pa/…``)
-  y el TOTAL de la cotización abierta de ESTA conversación, calculado por Odoo: siempre productos más envío (decisión
+* ``enlace_de_pago`` (Juan): el enlace propio de su cotización, que cobra el total exacto (``dcasa_enlace_pago``), o,
+  sin pasarela, el fijo de Ajustes de Juan (``enlace_pago_yappy``, solo ``https://link.yappy.com.pa/…``), y el TOTAL de
+  la cotización abierta de ESTA conversación, calculado por Odoo. Solo después de que la clienta confirmó el resumen
+  (``cobro_del_pedido.py``, 2026-12-24). El total es siempre productos más envío (decisión
   del dueño, 2026-12-08). Si el envío ya se eligió y no está, se suma solo; si no se sabe a dónde va, ningún total
   (``sin_envio``). El modelo de IA nunca calcula nada. Sin cotización: que confirme productos, talla, cantidad y
   ubicación y la arme. Sin enlace configurado: cobra una vendedora, como antes.
@@ -56,9 +58,9 @@ class BrianHerramientasJuanPago(models.AbstractModel):
 
     @herramienta(
         nombre=PREFIJO + 'enlace_de_pago',
-        descripcion='Para cerrar la venta: el enlace de pago de Yappy de la tienda y el total exacto de la cotización '
-                    'de ESTA conversación (productos más envío). Úsala cuando el cliente ya confirmó lo que lleva y '
-                    'quiere pagar. Esas cifras y ese enlace solo salen de aquí.',
+        descripcion='Para cerrar la venta: el enlace para pagar la cotización de ESTA conversación y su total exacto '
+                    '(productos más envío). Úsala cuando ya confirmó el resumen, si el enlace venció o si dice que ya '
+                    'pagó. Solo salen de aquí.',
         parametros={
             'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número de '
                                                             'la que va a pagar (p. ej. S00042).'},
@@ -68,22 +70,13 @@ class BrianHerramientasJuanPago(models.AbstractModel):
     )
     def _juan_enlace_de_pago(self, cotizacion=None):
         conv = self._j_conversacion()
-        enlace = self.env['dcasa.juan.ajustes'].obtener()._enlace_pago_yappy()
-        if not enlace:
-            return {
-                'estado': 'sin_enlace',
-                'instruccion': 'Todavía no hay un enlace de pago configurado: no des ningún enlace de pago. Si pide '
-                               'pagar por transferencia, llama a datos_de_transferencia; si no, el cobro lo hace una '
-                               'vendedora. ' + A_VENDEDORA,
-            }
-        abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1)
+        if not self._j_hay_como_cobrar():
+            return self._j_sin_enlace()
+        abiertas = self._j_abiertas_por_cobrar(conv, limite=MAX_COTIZACIONES + 1)
         if not abiertas:
-            if self._j_cotizacion_de_la_conversacion(conv, estados=('sale',)):
-                return {
-                    'estado': 'ya_confirmada',
-                    'instruccion': 'Su compra ya está confirmada: el cobro lo coordina una vendedora. No des ningún '
-                                   'enlace ni total. ' + A_VENDEDORA,
-                }
+            compra = self._j_compra_de_ahora(conv) or self._j_cotizacion_de_la_conversacion(conv, estados=('sale',))
+            if compra:
+                return self._j_ya_pago(compra)
             return {
                 'estado': 'sin_cotizacion',
                 'instruccion': 'Todavía no hay una cotización abierta en esta conversación: no des ningún enlace ni '
@@ -95,42 +88,31 @@ class BrianHerramientasJuanPago(models.AbstractModel):
         if no:
             return no
         # El total es siempre productos más envío (decisión del dueño, 2026-12-08): sin el envío, ningún total.
-        envio = self._j_asegurar_envio(conv, orden)
-        if envio['estado'] in ('falta', 'no_se_pudo'):
+        if self._j_asegurar_envio(conv, orden)['estado'] in ('falta', 'no_se_pudo'):
             return self._j_sin_envio('enlace_de_pago')
-        con_envio = True
-        total_texto = dinero(orden.amount_total)
-        datos = {
-            'estado': 'listo',
-            'enlace': enlace,
-            'cotizacion': orden.name,
-            'total': round(orden.amount_total, 2),
-            'total_texto': total_texto,
-            'envio_incluido': con_envio,
-            'frase_para_el_cliente': (f'El total de su pedido ({orden.name}) es {total_texto}. Para pagar con Yappy, '
-                                      f'abra este enlace: {enlace}, ponga exactamente {total_texto} y, al terminar, '
-                                      'envíenos por aquí la captura del comprobante.'),
-            'instruccion': INSTRUCCION_PAGO + ' Puedes acortar la frase, sin cambiar el total ni el enlace.'
-                           + OTRAS_FORMAS + NUNCA_CONFIRMES,
-        }
-        self._j_con_el_envio_recien_sumado(datos, envio, orden)
-        conv._aviso(self.env._('💳 El asistente le dio el enlace de pago de Yappy por %(total)s (cotización %(n)s). '
-                               'Falta la captura del comprobante.', total=total_texto, n=orden.name))
-        # UN recordatorio con este mismo total y este mismo enlace, si no manda el comprobante (recordatorio_pago.py).
-        conv._recordatorio_pago_programar(orden, total_texto, enlace)
-        return datos
+        falta = self._j_falta_confirmar(conv, orden, 'enlace_de_pago')
+        if falta:
+            return falta
+        return self._j_dar_cobro(conv, orden, self._j_cobro(conv, orden))
 
     @api.model
-    def _j_con_el_envio_recien_sumado(self, respuesta, envio, orden):
-        """Si el envío se acaba de sumar (ya se lo había dado y la cotización no lo llevaba), la respuesta trae el
-        resumen nuevo y su respaldo para la guardia del Worker: la clienta ve el envío antes del total."""
-        if envio['estado'] != 'sumado':
-            return
-        datos = self._j_cotizacion_como_dict(orden)
-        respuesta['resumen_para_el_cliente'] = self._j_resumen_de_cotizacion(datos)
-        respuesta['respaldo_envio'] = self._j_respaldo_de_la_cotizacion(orden)
-        respuesta['instruccion'] += (' Le sumé a la cotización el envío que ya le habías dado: antes de la frase, '
-                                     'mándale el resumen («resumen_para_el_cliente») tal cual.')
+    def _j_dar_cobro(self, conv, orden, cobro):
+        """Lo que recibe el asistente para que la clienta pague (``_j_cobro``), con su aviso y su recordatorio."""
+        if cobro.get('no'):
+            return cobro['no']
+        total_texto = self._j_total_texto(orden)
+        conv._aviso(cobro['aviso'])
+        # UN recordatorio con este mismo total y este mismo enlace, si no paga (recordatorio_pago.py).
+        conv._recordatorio_pago_programar(orden, total_texto, cobro['enlace'])
+        return {
+            'estado': 'listo', 'modo': cobro['modo'], 'enlace': cobro['enlace'], 'cotizacion': orden.name,
+            'total': round(orden.amount_total, 2), 'total_texto': total_texto, 'envio_incluido': True,
+            'frase_para_el_cliente': cobro['frase'], 'instruccion': cobro['instruccion'],
+        }
+
+    @api.model
+    def _j_total_texto(self, orden):
+        return dinero(orden.sudo().amount_total)
 
     @api.model
     def _j_pago_cotizacion_elegida(self, abiertas, cotizacion, herramienta='enlace_de_pago', que='enlace'):
@@ -187,14 +169,11 @@ class BrianHerramientasJuanPago(models.AbstractModel):
                 'instruccion': 'Todavía no hay datos para transferencia configurados: no des ningún número de cuenta '
                                'ni dato bancario; la transferencia la coordina una vendedora. ' + A_VENDEDORA,
             }
-        abiertas = self._j_cotizaciones_de_la_conversacion(conv, limite=MAX_COTIZACIONES + 1)
+        abiertas = self._j_abiertas_por_cobrar(conv, limite=MAX_COTIZACIONES + 1)
         if not abiertas:
-            if self._j_cotizacion_de_la_conversacion(conv, estados=('sale',)):
-                return {
-                    'estado': 'ya_confirmada',
-                    'instruccion': 'Su compra ya está confirmada: el cobro lo coordina una vendedora. No des ningún '
-                                   'dato de cuenta ni total. ' + A_VENDEDORA,
-                }
+            compra = self._j_compra_de_ahora(conv) or self._j_cotizacion_de_la_conversacion(conv, estados=('sale',))
+            if compra:
+                return self._j_ya_pago(compra)
             self._j_transferencia_sin_recordatorio(conv)
             conv._aviso(self.env._('🏦 El asistente le dio los datos para transferencia (todavía sin cotización).'))
             return {
@@ -231,7 +210,9 @@ class BrianHerramientasJuanPago(models.AbstractModel):
                                'escoger, pregúntale cuál prefiere): el envío se suma solo. Después vuelve a llamar a '
                                'datos_de_transferencia para darle el total.' + NUNCA_CONFIRMES,
             }
-        con_envio = True
+        falta = self._j_falta_confirmar(conv, orden, 'datos_de_transferencia')
+        if falta:
+            return falta
         total_texto = dinero(orden.amount_total)
         respuesta = {
             'estado': 'listo',
@@ -239,13 +220,12 @@ class BrianHerramientasJuanPago(models.AbstractModel):
             'cotizacion': orden.name,
             'total': round(orden.amount_total, 2),
             'total_texto': total_texto,
-            'envio_incluido': con_envio,
+            'envio_incluido': True,
             'frase_para_el_cliente': (f'El total de su pedido ({orden.name}) es {total_texto}. Puede transferirlo a '
                                       f'esta cuenta:\n{datos}\nPor favor, transfiera exactamente {total_texto} y, al '
                                       'terminar, envíenos por aquí la captura del comprobante.'),
             'instruccion': INSTRUCCION_TRANSFERENCIA + NUNCA_CONFIRMES,
         }
-        self._j_con_el_envio_recien_sumado(respuesta, envio, orden)
         self._j_transferencia_sin_recordatorio(conv)
         orden._dcasa_marcar_datos_de_pago()   # un archivo después puede ser el comprobante (cierre_cotizacion.py)
         conv._aviso(self.env._('🏦 El asistente le dio los datos para transferencia por %(total)s (cotización %(n)s). '
