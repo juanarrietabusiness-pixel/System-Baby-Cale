@@ -26,6 +26,7 @@ mensaje hace de último aviso) y la cotización no se cancela hasta ``cotizacion
 Si en ``DIAS_PARA_EL_AVISO`` días desde su día no se pudo, ya no se le escribe (un mensaje viejo confunde más que
 ayuda) y se cancela sin aviso. Nada de esto toca las cotizaciones de las vendedoras ni las de la web.
 """
+import calendar
 import logging
 from datetime import datetime, timedelta
 
@@ -69,6 +70,15 @@ def leer_fecha(valor):
         except ValueError:
             continue
     return None
+
+
+def proxima_quincena(hoy):
+    """El próximo día de quincena después de ``hoy``: el 15 y el 30 (o el último del mes si no tiene 30)."""
+    ultimo = calendar.monthrange(hoy.year, hoy.month)[1]
+    for dia in (15, min(30, ultimo)):
+        if hoy.day < dia:
+            return hoy.replace(day=dia)
+    return (hoy.replace(day=1) + timedelta(days=32)).replace(day=15)
 
 
 class SaleOrderCierre(models.Model):

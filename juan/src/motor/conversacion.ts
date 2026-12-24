@@ -19,7 +19,7 @@ import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sin
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
 import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
-import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
+import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { analizar, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
@@ -486,7 +486,7 @@ export interface SolicitudEnviar {
 export interface SolicitudSeguimiento {
   conversacion_id: number;
   numero: number;
-  contexto?: { interes?: string; ultimo_mensaje_ts?: string | number };
+  contexto?: { interes?: string; ultimo_mensaje_ts?: string | number; otro_dia?: boolean };
 }
 
 export type ResultadoSeguimiento =
@@ -3257,16 +3257,19 @@ export class MotorConversacion {
     if (!canalId) return { ok: false, error: "conversación desconocida para este Worker" };
     if (!cfg.bot_activo_global || !canalActivo(cfg, canalId)) return { ok: true, resultado: "pospuesto", motivo: "el bot está apagado" };
 
-    const cierra = async (resultado: "descartado", motivo: string): Promise<ResultadoSeguimiento> => {
-      await this.deps.odoo.seguimientoHecho({ conversacion_id: s.conversacion_id, numero, resultado, motivo }).catch((e) => this.log("warn", "seguimiento/hecho", String(e)));
+    const cierra = async (resultado: "descartado", motivo: string, otroDia?: string): Promise<ResultadoSeguimiento> => {
+      await this.deps.odoo.seguimientoHecho({ conversacion_id: s.conversacion_id, numero, resultado, motivo, ...(otroDia === undefined ? {} : { otro_dia: otroDia }) }).catch((e) => this.log("warn", "seguimiento/hecho", String(e)));
       return { ok: true, resultado, motivo };
     };
 
+    // Es el del día que dijo la clienta («compro el viernes»): un «no, gracias» de antes no lo frena; un «no me escriban», sí.
+    const delDia = s.contexto?.otro_dia === true;
+    const frenado = () => this.kv.bandera("no_escribir") || (this.kv.bandera("sin_seguimiento") && !delDia);
     const clave = `${numero}:${s.contexto?.ultimo_mensaje_ts ?? ""}`;
     if (this.deps.sql.uno("SELECT 1 AS x FROM seguimientos WHERE clave = ?", clave)) {
       return { ok: true, resultado: "descartado", motivo: "ya se envió este seguimiento" };
     }
-    if (this.kv.bandera("sin_seguimiento")) return cierra("descartado", this.porQueSinSeguimiento());
+    if (frenado()) return cierra("descartado", this.porQueSinSeguimiento());
 
     const visto = s.contexto?.ultimo_mensaje_ts !== undefined ? aMsDeContexto(s.contexto.ultimo_mensaje_ts) : null;
     const ultimoCliente = this.kv.numero("ultimo_cliente_ts");
@@ -3321,6 +3324,7 @@ export class MotorConversacion {
           nombreCliente: this.kv.texto("nombre") ?? undefined,
           catalogoVisto: catalogoEnTexto(catalogoDelSeguimiento),
           peso: pesosDelSeguimiento.map((p) => pesoLegible(p)).join(" y "),
+          delDia,
         }),
         sistemaDinamico: "Redacta el mensaje de seguimiento ahora.",
         mensajes: [{ role: "user", content: conversacionDelSeguimiento(filasDelSeguimiento, cfg.horario.zona, ahora, numero) }],
@@ -3334,6 +3338,9 @@ export class MotorConversacion {
     const modelo = r.usado.modelo;
     await this.anotarGasto(mes, modelo, r.salida.uso, cfg);
 
+    // Dijo que compra otro día: hoy no se le escribe; Odoo anota el día (o los de Ajustes, si no dijo cuál) y ese día lo pide.
+    const otroDia = delDia ? null : new RegExp(`${OTRO_DIA.replace("_", "[ _]?")}\\W*(\\d{4}-\\d{2}-\\d{2})?`, "i").exec(r.salida.texto);
+    if (otroDia) return cierra("descartado", "dijo que compra otro día", otroDia[1] ?? "");
     // La conversación muestra que ya compró, que dijo que no o que espera al equipo: no se le escribe. El motivo no puede sonar a «no lo
     // contacten»: Odoo marcaría la ficha para siempre (`MOTIVOS_DE_BAJA`).
     if (new RegExp(NO_ESCRIBIR.replace("_", "[ _]?"), "i").test(r.salida.texto)) return cierra("descartado", "por lo que dice la conversación, no toca escribirle");
@@ -3389,7 +3396,7 @@ export class MotorConversacion {
     // Otra vez, justo antes de enviar (issue #24): mientras la IA redactaba, el cliente pudo escribir o pedir que no le escriban.
     const ultimoAhora = this.kv.numero("ultimo_cliente_ts");
     if (ultimoAhora !== null && ultimoAhora > Math.max(visto ?? 0, ultimoCliente ?? 0) + 1000) return cierra("descartado", "el cliente ya volvió a escribir");
-    if (this.kv.bandera("sin_seguimiento")) return cierra("descartado", this.porQueSinSeguimiento());
+    if (frenado()) return cierra("descartado", this.porQueSinSeguimiento());
     // Si la redacción tardó más que el reclamo, otro pedido pudo enviarlo mientras tanto.
     if (this.deps.sql.uno("SELECT 1 AS x FROM seguimientos WHERE clave = ?", clave)) return { ok: true, resultado: "descartado", motivo: "ya se envió este seguimiento" };
     // Candado (3.4): el mismo texto que el bot acaba de mandar no sale otra vez.

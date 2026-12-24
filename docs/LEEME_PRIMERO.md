@@ -117,6 +117,14 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-23: «agotado», venta cerrada desde el teléfono y «compro otro día». Odoo y Caleb
+
+- Un producto oculto en la web y en 0 (conversación 528, Dany Baby) es `agotado`: Caleb lo dice y ofrece otra cosa, sin
+  pasar a una vendedora. Con existencias sigue `hay_sin_publicar`. Vale para buscar, ver por código y cotizar.
+- Conversación 180: si el equipo contesta desde el teléfono que ya quedó y se lo envían, no sale el seguimiento.
+- «Compro el viernes / en la quincena / más adelante»: se anota y se le escribe ese día (o a los 7 días) una sola vez.
+  Detalle en `docs/JUAN.md`, regla 10. Los días se ven con `ver_seguimientos` y se cambian con `cambiar_dias_de_mas_adelante`.
+
 ### 2026-12-23: auditoría de Caleb (precios inventados, trato seco, direcciones y seguimientos). PR #21
 
 El dueño pidió averiguar por qué Caleb inventa precios, suena tosco y suelta la venta. Revisadas las conversaciones de

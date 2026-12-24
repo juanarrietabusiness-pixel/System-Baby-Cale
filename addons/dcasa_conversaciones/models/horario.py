@@ -291,6 +291,11 @@ _SOLO_CORTESIA = re.compile(rf'{_CORTESIA}(?:\s+(?:y\s+)?{_CORTESIA})*')
 _SE_ENTREGO = re.compile(
     r'(?:su\s+(?:pedido|orden)\s+)?(?:ya\s+)?(?:fue\s+|esta\s+|quedo\s+)?(?:entregad|enviad|despachad)[oa]s?\b'
     r'(?!.*\b(?:cotizacion|enlace|link|fotos?|factura|correo|informacion|datos|catalogo|ubicacion|imagen|precios?)\b)')
+_SE_ENVIA = re.compile(
+    r'\bse\s+l[oa]s?\s+(?:enviamos|mandamos|llevamos|entregamos|estamos\s+(?:enviando|mandando|llevando))\b')
+# «Si paga hoy se lo enviamos mañana» todavía es una venta pendiente.
+_CON_CONDICION = re.compile(r'\b(?:si|cuando|apenas|al|una\s+vez|en\s+cuanto|despues|luego|cotizacion|enlace|link'
+                            r'|fotos?|factura|informacion|datos|catalogo|precios?)\b')
 
 
 def _solo_letras(texto):
@@ -310,3 +315,10 @@ def avisa_que_se_entrego(texto):
     enviado»). En medio de una frase («será enviado mañana») o si lo enviado es otra cosa (la cotización), no cuenta."""
     limpio = _solo_letras(texto)
     return '?' not in limpio and bool(_SE_ENTREGO.match(limpio))
+
+
+def avisa_que_se_envia(texto):
+    """True si el equipo quedó en mandarle el pedido («ya quedó, se lo enviamos mañana»): la venta está cerrada. Con una
+    condición («si paga hoy, se lo enviamos mañana»), no cuenta."""
+    limpio = _solo_letras(texto)
+    return '?' not in limpio and bool(_SE_ENVIA.search(limpio)) and not _CON_CONDICION.search(limpio)

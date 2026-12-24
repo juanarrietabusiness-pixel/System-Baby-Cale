@@ -58,6 +58,7 @@ from . import (
     test_reglas_clientes,
     test_ronda8_conversaciones,
     test_seguimiento,
+    test_otro_dia,
     test_seguridad,
     test_telegram_consola,
     test_origen_chatbot,

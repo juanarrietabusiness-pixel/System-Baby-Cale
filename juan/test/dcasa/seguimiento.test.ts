@@ -145,6 +145,51 @@ describe("cuándo NO se envía (y qué se le dice a Odoo)", () => {
     expect(m.odoo.hechos).toEqual([expect.objectContaining({ numero: 1, resultado: "descartado" })]);
   });
 
+  it("el equipo cerró la venta desde el teléfono: el modelo ve su mensaje y no sale nada (conversación 180)", async () => {
+    const m = crearMundo();
+    await conversacionInteresada(m);
+    await m.pasar(3600_000);
+    await m.escribir("Ya quedó, se lo enviamos mañana", { propio: true });
+    await m.pasar(4 * 3600_000);
+    const antes = m.canal.textos.length;
+    const g = m.guion([{ texto: "NO_ESCRIBIR" }]);
+    const r = await pedir(m, m.ahora());
+    expect(g.prompts()[0]).toContain("Ya quedó, se lo enviamos mañana");
+    expect(g.prompts()[0]).toMatch(/el equipo quedó en enviárselo/);
+    expect(r).toMatchObject({ resultado: "descartado" });
+    expect(m.canal.textos).toHaveLength(antes);
+  });
+
+  it.each([["OTRO_DIA: 2026-12-30", "2026-12-30"], ["OTRO_DIA", ""]])("dijo que compra otro día (%s): hoy no sale y Odoo recibe el día", async (texto, otro_dia) => {
+    const m = crearMundo();
+    m.guion([{ texto: "Con gusto." }]);
+    await m.conversar("por ahora no, compro otro día");
+    const ultimo = m.ahora();
+    await m.pasar(5 * 3600_000);
+    const antes = m.canal.textos.length;
+    m.guion([{ texto }]);
+    expect(await pedir(m, ultimo)).toMatchObject({ resultado: "descartado" });
+    expect(m.canal.textos).toHaveLength(antes);
+    expect(m.odoo.hechos.at(-1)).toMatchObject({ numero: 1, resultado: "descartado", otro_dia });
+  });
+
+  it("llegó el día que dijo: se le escribe aunque antes dijera «no, gracias»; con «no me escriban», no", async () => {
+    for (const [dijo, resultado] of [["no, gracias", "enviado"], ["no me escriban más", "descartado"]] as const) {
+      const m = crearMundo();
+      m.guion([{ texto: "Con gusto." }]);
+      await m.conversar(dijo);
+      const ultimo = m.ahora();
+      await m.pasar(5 * 3600_000);
+      const g = m.guion([{ texto: SEGUIMIENTO_1 }]);
+      const r = await m.motor.seguimiento({ conversacion_id: 12, numero: 1, contexto: { interes: "cama", ultimo_mensaje_ts: new Date(ultimo).toISOString(), otro_dia: true } });
+      expect(r).toMatchObject({ resultado });
+      if (resultado === "enviado") {
+        expect(g.prompts()[0]).toMatch(/ese día es hoy/);
+        expect(g.prompts()[0]).not.toContain("OTRO_DIA");
+      }
+    }
+  });
+
   it("un «no, gracias» no se le dice a Odoo como «no lo contacten» (marcaría la ficha para siempre)", async () => {
     const m = crearMundo();
     m.guion([{ texto: "Con gusto, aquí estamos." }]);

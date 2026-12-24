@@ -390,6 +390,10 @@ class JuanAjustes(models.Model):
     seguimiento_segundo_dias = fields.Float(
         'Segundo seguimiento (días)', default=5.0,
         help='Días después del primer seguimiento, si sigue sin responder.')
+    seguimiento_mas_adelante_dias = fields.Integer(
+        'Si dice «más adelante» (días)', default=7, tracking=True,
+        help='A quien dice que compra «luego» o «más adelante» sin decir qué día, el asistente le escribe una sola vez '
+             'a estos días. Si dice el día, le escribe ese día. 0 = no se le escribe.')
     seguimiento_solo_horario_laboral = fields.Boolean(
         'Solo en horario laboral', default=True,
         help='Si le toca fuera del horario laboral, espera al siguiente horario laboral.')
@@ -781,7 +785,7 @@ class JuanAjustes(models.Model):
                 raise ValidationError(self.env._('Marca al menos un día de atención.'))
 
     @api.constrains('seguimiento_primero_horas', 'seguimiento_segundo_dias', 'seguimiento_maximo',
-                    'seguimiento_atraso_maximo_horas')
+                    'seguimiento_atraso_maximo_horas', 'seguimiento_mas_adelante_dias')
     def _check_seguimiento(self):
         for registro in self:
             if registro.seguimiento_primero_horas < 0 or registro.seguimiento_segundo_dias < 0:
@@ -789,6 +793,8 @@ class JuanAjustes(models.Model):
             if not 0 <= registro.seguimiento_atraso_maximo_horas <= 72:
                 raise ValidationError(self.env._(
                     'El atraso máximo de un seguimiento es de 0 (mandarlo igual) a 72 horas.'))
+            if not 0 <= registro.seguimiento_mas_adelante_dias <= 60:
+                raise ValidationError(self.env._('Los días de «más adelante» van de 0 (no escribirle) a 60.'))
             if not 0 <= registro.seguimiento_maximo <= 2:
                 raise ValidationError(self.env._(
                     'El seguimiento admite como máximo 2 mensajes (decisión de la dueña): pon 0, 1 o 2.'))

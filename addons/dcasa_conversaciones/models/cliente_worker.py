@@ -116,10 +116,12 @@ class JuanCliente(models.AbstractModel):
 
     @api.private
     @api.model
-    def pedir_seguimiento(self, conversacion_id, canal, id_externo, numero, interes=None, ultimo_mensaje_ts=None):
+    def pedir_seguimiento(self, conversacion_id, canal, id_externo, numero, interes=None, ultimo_mensaje_ts=None,
+                          otro_dia=False):
         return self._llamar('POST', '/odoo/seguimiento', {
             'conversacion_id': conversacion_id, 'canal': canal, 'id_externo': id_externo, 'numero': numero,
-            'contexto': {'interes': interes or '', 'ultimo_mensaje_ts': ultimo_mensaje_ts},
+            'contexto': {'interes': interes or '', 'ultimo_mensaje_ts': ultimo_mensaje_ts,
+                         **({'otro_dia': True} if otro_dia else {})},
         })
 
     @api.private

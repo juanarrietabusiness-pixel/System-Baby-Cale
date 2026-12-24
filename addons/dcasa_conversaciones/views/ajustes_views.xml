@@ -86,6 +86,7 @@
                         <group string="Seguimiento a quien no volvió a escribir">
                             <field name="seguimiento_primero_horas"/>
                             <field name="seguimiento_segundo_dias"/>
+                            <field name="seguimiento_mas_adelante_dias"/>
                             <field name="seguimiento_maximo"/>
                             <field name="seguimiento_solo_horario_laboral"/>
                             <field name="seguimiento_atraso_maximo_horas"/>

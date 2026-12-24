@@ -40,7 +40,10 @@ describe("el seguimiento no repite algo que el asistente ya dijo, aunque no sea 
 
 describe("no quiere seguimiento: el «gracias de todas maneras» (180)", () => {
   it("se apaga el seguimiento", () => {
-    for (const t of ["No me funciona así, pero gracias de todas maneras", "gracias de todos modos", "Lo voy a dejar por ahora"]) expect(noQuiereSeguimiento(t), t).toBe(true);
+    for (const t of ["No me funciona así, pero gracias de todas maneras", "gracias de todos modos", "no gracias, ya compré en otro lado por ahora"]) expect(noQuiereSeguimiento(t), t).toBe(true);
+  });
+  it("no se apaga con un «por ahora no» o un «otro día»: Odoo lo anota (2026-12-23)", () => {
+    for (const t of ["Lo voy a dejar por ahora", "No, gracias, compro otro día", "por el momento no me interesa"]) expect(noQuiereSeguimiento(t), t).toBe(false);
   });
   it("no se apaga por un reclamo o una duda", () => {
     for (const t of ["el enlace no me funciona", "gracias, ¿y la talla M?", "no me sirve la S, ¿tiene M?"]) expect(noQuiereSeguimiento(t), t).toBe(false);

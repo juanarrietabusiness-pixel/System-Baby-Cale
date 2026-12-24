@@ -552,6 +552,8 @@ class DcasaConversacion(models.Model):
             if self.estado == 'cerrada':
                 valores['estado'] = 'bot'
                 self._aviso(self.env._('La conversación estaba cerrada y se reabrió porque el cliente escribió.'))
+            if self._llego_el_otro_dia(mensaje.ts, ajustes.horario()):
+                valores.update({'escribirle_el': False, 'escribirle_desde': False})   # escribió ella ese día
             if H.pide_no_contactar(mensaje.texto):
                 self._marcar_no_contactar(self.env._('El cliente pidió que no lo contactemos.'))
         elif sin_toma:
@@ -582,7 +584,7 @@ class DcasaConversacion(models.Model):
         if partner and not partner.dcasa_no_contactar:
             partner.write({'dcasa_no_contactar': True})
             self.sudo().message_post(body=escape(motivo), subtype_xmlid='mail.mt_note')
-        self.sudo().write({'seguimiento_proximo': False})
+        self.sudo().write({'seguimiento_proximo': False, 'escribirle_el': False, 'escribirle_desde': False})
 
     # ------------------------------------------------------------------
     # Seguimiento: Odoo decide quién y cuándo
@@ -602,10 +604,18 @@ class DcasaConversacion(models.Model):
         if cliente and self.env['sale.order'].sudo().search_count(
                 [('partner_id', 'child_of', cliente.id), ('state', '=', 'sale')], limit=1):
             return True
-        del_equipo = self.env['dcasa.mensaje'].sudo().search(
-            [('conversacion_id', '=', self.id), ('autor', '=', 'vendedora')], order='ts desc, id desc',
-            limit=MENSAJES_DEL_EQUIPO)
-        return any(H.avisa_que_se_entrego(m.texto) for m in del_equipo)
+        return self._equipo_cerro_el_pedido()
+
+    def _equipo_cerro_el_pedido(self, desde=None):
+        """¿Alguien del equipo escribió (también desde el teléfono) que su pedido salió, se entregó o queda en
+        mandárselo?"""
+        self.ensure_one()
+        dominio = [('conversacion_id', '=', self.id), ('autor', '=', 'vendedora')]
+        if desde:
+            dominio.append(('ts', '>=', desde))
+        del_equipo = self.env['dcasa.mensaje'].sudo().search(dominio, order='ts desc, id desc',
+                                                             limit=MENSAJES_DEL_EQUIPO)
+        return any(H.avisa_que_se_entrego(m.texto) or H.avisa_que_se_envia(m.texto) for m in del_equipo)
 
     def _motivo_por_compra(self):
         self.ensure_one()
@@ -643,17 +653,18 @@ class DcasaConversacion(models.Model):
             return 'pidió que no lo contacten'
         if not self.ultimo_mensaje_cliente:
             return 'la persona nunca escribió'
-        if self.ultimo_mensaje_autor != 'bot':
+        otro_dia = bool(self.escribirle_el)   # «compro el viernes» (``conversacion_otro_dia.py``)
+        if not otro_dia and self.ultimo_mensaje_autor != 'bot':
             return 'el último mensaje no es del asistente'
         if self.seguimientos_enviados >= ajustes.seguimiento_maximo:
             return 'ya recibió todos los seguimientos'
         por_persona = self._motivo_por_persona(ajustes)
         if por_persona:
             return por_persona
-        por_compra = self._motivo_por_compra()
+        por_compra = self._motivo_del_otro_dia() if otro_dia else self._motivo_por_compra()
         if por_compra:
             return por_compra
-        if not self._con_intencion_de_compra():
+        if not otro_dia and not self._con_intencion_de_compra():
             return 'no mostró intención de compra'
         return None
 
@@ -699,7 +710,11 @@ class DcasaConversacion(models.Model):
             proximo = False
             if conv.seguimiento_pedido_en:
                 proximo = False   # ya hay uno en camino: el aviso del Worker lo cierra
-            elif conv._motivo_sin_seguimiento(ahora, ajustes) is None:
+            elif conv._motivo_sin_seguimiento(ahora, ajustes) is not None:
+                proximo = False
+            elif conv.escribirle_el:
+                proximo = conv._hora_del_otro_dia(horario, regla.solo_horario_laboral) or False
+            else:
                 base = max(conv.ultima_actividad, desde) if desde and conv.ultima_actividad else (
                     conv.ultima_actividad or desde)
                 proximo = H.proximo_seguimiento(
@@ -762,6 +777,8 @@ class DcasaConversacion(models.Model):
         """Salta el atrasado y, si el siguiente también venció durante la misma caída, lo salta también (si no, salía en
         esta misma vuelta del cron). El siguiente hereda el atraso: no cuenta como «programado tarde»."""
         self.ensure_one()
+        if self.escribirle_el and H.a_local(ahora, ajustes.horario()).date() <= self.escribirle_el:
+            return False   # el del día que dijo la clienta vale ese día entero
         saltado = False
         for __ in range(max(ajustes.seguimiento_maximo, 1)):   # cada vuelta suma uno: no da más vueltas que el máximo
             if not self.seguimiento_proximo or self.seguimiento_proximo >= limite:
@@ -771,7 +788,10 @@ class DcasaConversacion(models.Model):
                 break
             numero = self.seguimientos_enviados + 1
             tocaba = H.texto_fecha_hora(self.seguimiento_proximo, ajustes.horario())
-            self.write({'seguimientos_enviados': numero, 'seguimiento_proximo': False, 'seguimiento_reintentos': 0})
+            if self.escribirle_el:
+                numero = max(ajustes.seguimiento_maximo, numero)   # era uno solo: pasado el día, no sale ninguno
+            self.write({'seguimientos_enviados': numero, 'seguimiento_proximo': False, 'seguimiento_reintentos': 0,
+                        'escribirle_el': False, 'escribirle_desde': False})
             self.message_post(body=escape(self.env._(
                 'Seguimiento n.º %(n)s no se envió: le tocaba el %(cuando)s y pasaron más de %(h)s horas sin poder '
                 'mandarlo (por ejemplo, el sistema estuvo detenido o el asistente apagado). No se manda tarde.',
@@ -804,7 +824,8 @@ class DcasaConversacion(models.Model):
         self.write({'seguimiento_pedido_en': ahora, 'seguimiento_numero_pedido': numero, 'seguimiento_proximo': False})
         transaccion.confirmar(self.env)
         respuesta = self.env['dcasa.juan.cliente'].pedir_seguimiento(
-            self.id, self.canal, self.id_externo, numero, interes=interes, ultimo_mensaje_ts=ultimo_mensaje)
+            self.id, self.canal, self.id_externo, numero, interes=interes, ultimo_mensaje_ts=ultimo_mensaje,
+            otro_dia=bool(self.escribirle_el))
         # Mientras esperaba, esta transacción volvió a abrirse (al leer la dirección del Worker) con una «foto» ANTERIOR
         # a lo que el Worker confirmó: se cierra y se lee todo de nuevo, o se vería (y se pisaría) el estado viejo.
         transaccion.confirmar(self.env)
@@ -844,8 +865,9 @@ class DcasaConversacion(models.Model):
                                                   order='ts desc, id desc', limit=1)
         return (ultimo.texto or '')[:200]
 
-    def _seguimiento_hecho(self, numero, resultado, motivo=None):
-        """El Worker confirmó que envió (o descartó) el seguimiento ``numero``. Idempotente."""
+    def _seguimiento_hecho(self, numero, resultado, motivo=None, otro_dia=None):
+        """El Worker confirmó que envió (o descartó) el seguimiento ``numero``. Idempotente. ``otro_dia``: lo descartó
+        porque la clienta dijo que compra otro día («AAAA-MM-DD», o vacío si no dijo cuál)."""
         self.ensure_one()
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         ahora = fields.Datetime.now()
@@ -861,12 +883,20 @@ class DcasaConversacion(models.Model):
             _logger.info('Juan: aviso tardío del seguimiento n.º %s de la conversación %s: el cliente ya reinició el '
                          'ciclo, no lo cierra.', numero, self.id)
             return {'repetido': True, 'tardio': True}
+        # ¿Era el del día que dijo la clienta? Es uno solo: salga o no, se cierra.
+        del_dia = pedido and bool(self.escribirle_el)
+        sin_dia = {'escribirle_el': False, 'escribirle_desde': False} if del_dia else {}
+        if resultado != 'enviado' and self.escribirle_el and not pedido:
+            return {'repetido': True}   # ya quedó anotado el día: un aviso repetido no lo cierra
+        if resultado != 'enviado' and otro_dia is not None and not del_dia \
+                and self._anotar_otro_dia(otro_dia):
+            return {'repetido': False}
         if resultado == 'enviado':
             if numero <= self.seguimientos_enviados:
                 return {'repetido': True}
-            self.write({'seguimientos_enviados': numero, 'ultimo_seguimiento_en': ahora,
-                        'seguimiento_pedido_en': False, 'seguimiento_numero_pedido': 0,
-                        'seguimiento_reintentos': 0})
+            self.write({'seguimientos_enviados': max(ajustes.seguimiento_maximo, numero) if del_dia else numero,
+                        'ultimo_seguimiento_en': ahora, 'seguimiento_pedido_en': False,
+                        'seguimiento_numero_pedido': 0, 'seguimiento_reintentos': 0, **sin_dia})
             texto = self.env._('Seguimiento n.º %s enviado.', numero)
             self._aviso(texto)
         else:
@@ -874,7 +904,7 @@ class DcasaConversacion(models.Model):
             if self.seguimientos_enviados >= ajustes.seguimiento_maximo and not self.seguimiento_pedido_en:
                 return {'repetido': True}
             self.write({'seguimientos_enviados': max(ajustes.seguimiento_maximo, numero), 'seguimiento_proximo': False,
-                        'seguimiento_pedido_en': False, 'seguimiento_numero_pedido': 0})
+                        'seguimiento_pedido_en': False, 'seguimiento_numero_pedido': 0, **sin_dia})
             texto = self.env._('Seguimiento n.º %s descartado por el Worker.', numero)
             if any(clave in motivo.lower() for clave in MOTIVOS_DE_BAJA):
                 self._marcar_no_contactar(
