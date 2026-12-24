@@ -117,6 +117,12 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-24: las cuatro mejoras de D'CASA, EN PRODUCCIÓN (PR #23)
+
+- `app_version` `4d66b6298fa3ec2abd8826ed244be8f6f752f5a6`, `imagen_digest`
+  `sha256:1ea59956d747f7a1950b941fa1114b3cf915dac10f0edf3841e3696fc1e3e8a7`. Desplegar 51530403246, con respaldo previo;
+  `/dcasa/salud` en orden. `juan/` no cambió. Abajo, cada entrega.
+
 ### 2026-12-24: mejoras de D'CASA, entrega 4: comprar en la web sin cuenta. Solo Odoo
 
 - `compra_sin_cuenta.py` (en `dcasa_contactos` y `website_dcasa`, docs/CONTACTOS.md): el celular o correo que ya es de una
