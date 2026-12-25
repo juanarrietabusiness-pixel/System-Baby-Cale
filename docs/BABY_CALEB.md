@@ -856,5 +856,5 @@ del puente. Ya en uso en la cuenta y **no se tocan**: `babycaleb-web`, `babycale
 - Nombres configurables de los asistentes (Juan, Brian, Sofía, Camila, Andrés).
 - `CLAUDE.md`, `docs/LEEME_PRIMERO.md` (bitácora), `docs/PRIORIDADES.md`, `docs/historico/` y `docs/gerencia/` siguen siendo
   los de D'CASA: se reescriben para Baby Caleb cuando el dueño lo pida (`docs/REPLICAR.md` §4.3).
-- `.github/versiones_estables.json` y `volver-a-estable.yml` apuntan a imágenes de D'CASA que no existen en esta cuenta: **no
-  usar ese botón** hasta tener la primera versión estable propia (`docs/REPLICAR.md` §4.3).
+- El botón «Volver a una versión estable» ya tiene la primera versión propia, la Estable 1 (`docs/VERSIONES_ESTABLES.md`).
+  Falta ensayarla en staging.

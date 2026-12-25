@@ -102,7 +102,7 @@ cd edge && npm ci && npm test && npm run typecheck     # igual en juan/ y puente
   y *squash* → *Desplegar* desde `main` con la imagen y el SHA probados en staging → *Desplegar Juan* solo si cambió
   `juan/`. Paso a paso: [docs/DESPLIEGUE.md › La receta de producción](docs/DESPLIEGUE.md#la-receta-de-producción).
 - **Volver atrás:** *Desplegar* con la versión buena anterior, restaurando antes la base
-  ([docs/OPERACION.md](docs/OPERACION.md)); ojo con las versiones estables viejas ([docs/VERSIONES_ESTABLES.md](docs/VERSIONES_ESTABLES.md)).
+  ([docs/OPERACION.md](docs/OPERACION.md)); la versión estable guardada está en [docs/VERSIONES_ESTABLES.md](docs/VERSIONES_ESTABLES.md).
 
 Antes de desplegar, leer [docs/CONTEXTO_AGENTICO.md](docs/CONTEXTO_AGENTICO.md).
 

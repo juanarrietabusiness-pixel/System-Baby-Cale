@@ -51,8 +51,8 @@ Puesta al día el 2026-11-06. Es el camino que se usó en los despliegues a prod
 a correr todas las pruebas sobre `main` (otra imagen, otro SHA) y despliega solo `dcasa` (no Juan); desde otra rama falla
 a propósito. No es la que se usa: tarda más y no despliega la imagen que ya se vio en staging.
 
-**Volver atrás:** §5 y [VERSIONES_ESTABLES.md](VERSIONES_ESTABLES.md) (ojo: las estables 1 y 2 son anteriores al dominio
-propio y a 8 módulos).
+**Volver atrás:** §5 y [VERSIONES_ESTABLES.md](VERSIONES_ESTABLES.md) (la Estable 1 de
+Baby Caleb está sin ensayar).
 
 ## 1. El camino de un cambio hasta producción
 
