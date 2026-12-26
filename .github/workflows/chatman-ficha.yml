@@ -1,0 +1,55 @@
+name: Ficha para Chatman
+
+# Manda a Chatman (el lugar común de los sistemas hermanos) qué tiene Baby Caleb: nombres de módulos, archivos y
+# herramientas (con su descripción), versiones, huellas y los identificadores y fechas de los últimos cambios. Ni el
+# código, ni datos de clientes, ni ventas.
+#
+# Decisión del dueño (2026-12-25): SIN el historial de fallas. Por eso no lleva «--contexto», que mandaría entero
+# docs/CONTEXTO_AGENTICO.md, donde se citan casos del negocio. No agregarlo sin su «sí».
+#
+# Solo corre si existe la variable CHATMAN_URL (Settings › Secrets and variables › Actions):
+#   Secrets    CHATMAN_LLAVE    la llave de este sistema (la da el panel de Chatman)
+#   Variables  CHATMAN_URL      la dirección de Chatman, sin barra al final
+# Para apagarlo: borrar la variable CHATMAN_URL. Si Chatman no responde, este flujo queda en rojo y ya: no frena ni las
+# pruebas ni el despliegue.
+
+on:
+  push:
+    branches: [main]
+  # Una vez al día: un commit con «[skip ci]» no dispara el envío de arriba.
+  schedule:
+    - cron: "41 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ficha-chatman
+  cancel-in-progress: true
+
+jobs:
+  ficha:
+    name: Mandar la ficha
+    if: vars.CHATMAN_URL != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      # El guion se toma de un commit fijo de Chatman: cambiarlo es una decisión, nunca pasa solo.
+      CHATMAN_COMMIT: cb270cf698fe9d201ac375389b2ad8b5351e0450
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Con menos historia Chatman no puede comprobar los commits que citan los agentes.
+          fetch-depth: 300
+          persist-credentials: false
+      - name: Traer el guion de la ficha
+        run: |
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/dcasapty/Chatman/${CHATMAN_COMMIT}/cliente/ficha_chatman.py" \
+            -o "$RUNNER_TEMP/ficha_chatman.py"
+      - name: Mandar la ficha
+        env:
+          CHATMAN_LLAVE: ${{ secrets.CHATMAN_LLAVE }}
+          CHATMAN_URL: ${{ vars.CHATMAN_URL }}
+        run: |
+          python3 "$RUNNER_TEMP/ficha_chatman.py" --sistema caleb --repo . --enviar "${CHATMAN_URL%/}/ingesta"
