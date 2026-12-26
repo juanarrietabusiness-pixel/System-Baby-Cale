@@ -16,7 +16,12 @@ name: Ficha para Chatman
 on:
   push:
     branches: [main]
-  # Una vez al día: un commit con «[skip ci]» no dispara el envío de arriba.
+  # Un cambio unido con «[skip ci]» no dispara el envío de arriba: lo cubre el despliegue que viene después.
+  workflow_run:
+    workflows: ["Desplegar", "Desplegar Juan"]
+    types: [completed]
+    branches: [main]
+  # Y una vez al día, por si algo quedó sin mandar.
   schedule:
     - cron: "41 9 * * *"
   workflow_dispatch:

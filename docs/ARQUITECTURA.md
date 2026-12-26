@@ -397,7 +397,7 @@ En `puente-wa/wrangler.jsonc`: `PUENTE_ACTIVO`, `PUENTE_BASE_URL`, `MEDIOS_HOSTS
 | `volver-a-estable.yml` | A mano | Despliega un commit e imagen de `.github/versiones_estables.json` ([VERSIONES_ESTABLES.md](VERSIONES_ESTABLES.md)). |
 | `preview.yml` | Solo a mano | La imagen con datos de demostración y un túnel temporal (hasta 60 min); capturas en `capturas-del-sitio`. No toca ningún entorno. |
 | `up-media.yml` | Push a `main` en `up media/**`, o a mano | Procesa fotos y Excel, prueba `dcasa_catalogo`, hace commit a `main` y despliega **a staging**. |
-| `chatman-ficha.yml` | Push a `main`, una vez al día y a mano (solo si existe la variable `CHATMAN_URL`) | Manda a Chatman la ficha técnica: módulos, herramientas, versiones y cambios. Sin el historial de fallas (decisión del dueño, 2026-12-25). No despliega nada. |
+| `chatman-ficha.yml` | Push a `main`, después de *Desplegar* y *Desplegar Juan*, una vez al día y a mano (solo si existe la variable `CHATMAN_URL`) | Manda a Chatman la ficha técnica: módulos, herramientas, versiones y cambios. Sin el historial de fallas (decisión del dueño, 2026-12-25). No despliega nada. |
 | `limpiar-artefactos.yml` | A mano | Borra copias viejas de la imagen en los artefactos de Actions. |
 | `.github/dependabot.yml` | Lunes | Actualizaciones de acciones, de `edge/` y de la imagen base (nunca PostgreSQL mayor). |
 
