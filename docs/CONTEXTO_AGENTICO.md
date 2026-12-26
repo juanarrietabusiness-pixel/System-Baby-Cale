@@ -1854,6 +1854,9 @@ provocan a propósito: ruido). El resultado real está en la línea `✖ Fallaro
   venta (`FOR KEY SHARE`), que no choca con quien la corrige. Se comprobó con dos conexiones: sin esto, los dos terminaban sin error.
 - **`write_uid` de las líneas no ve lo que una persona borró** ni la lista de precios que cambió: para eso, `dcasa_tocada_por_id`.
 - **Las piezas de un combo nacen en +1, +2 de su combo**: con el envío ya puesto, o con dos combos, se intercalan en el PDF.
+- **Heredar `create` o `write` de un modelo obliga a anotarlo en `LISTA_BLANCA`** (`dcasa_base/tests/test_superficie_rpc.py`), con su
+  motivo. Las pruebas del módulo solo no lo ven: es de `dcasa_base`. Tumbó el CI 51980006623 (1 de 9.412) tras 55 minutos; correr
+  también esa prueba antes de lanzarlo.
 
 ### Lo que enseñó la ronda del 19 al 20 de noviembre (facturas, ventas por día, portada, Tilopay, comisión web)
 

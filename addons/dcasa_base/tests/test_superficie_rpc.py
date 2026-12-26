@@ -1155,6 +1155,13 @@ LISTA_BLANCA = {
     ('dcasa_conversaciones', 'sale.order', 'action_draft'):
         OVERRIDE + ' Reabrir («Establecer como cotización») corre como el usuario; luego solo renueva el «válida '
                    'hasta» de las del chatbot y de la web.',
+    # Apartar la cotización al cobrarla (2026-12-26): el sudo solo «toca» la fila del pedido, sin cambiar ningún dato.
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'create'):
+        OVERRIDE + ' Crea con el ACL (nadie puede por RPC: solo lectura) y DESPUÉS aparta la cotización.',
+    ('dcasa_conversaciones', 'dcasa.pago.validacion', 'write'):
+        OVERRIDE + ' Escribe con el ACL (nadie puede por RPC: solo lectura) y DESPUÉS aparta la cotización.',
+    ('dcasa_conversaciones', 'payment.transaction', 'create'):
+        OVERRIDE + ' Crea con el ACL de quien llama y DESPUÉS aparta la cotización del asistente.',
     ('dcasa_conversaciones', 'dcasa.pago.validacion', 'inicio_pagos'):
         'API de «Pagos por validar» del Inicio: exige poder facturar y cobrar en el servidor (_para_inicio) ANTES de '
         'leer con sudo.',
