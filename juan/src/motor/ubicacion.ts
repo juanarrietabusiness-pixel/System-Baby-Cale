@@ -7,6 +7,7 @@
 // la tienda).
 
 import { CORCHETES, CORCHETES_QUE_CIERRAN, neutralizarEtiquetas } from "../dcasa/sensibles";
+import { recortar } from "../dcasa/texto";
 import type { UbicacionLocal } from "./almacen";
 import { acotar } from "./herramientas";
 
@@ -83,7 +84,7 @@ export function notaDeUbicacion(u: UbicacionLocal): string {
  */
 export function bloqueDeEnvioPorUbicacion(envios: readonly unknown[]): string {
   if (envios.length === 0) return "";
-  const datos = envios.map((e) => (JSON.stringify(e) ?? "").slice(0, 2500)).join("\n");
+  const datos = envios.map((e) => recortar(JSON.stringify(e) ?? "", 2500)).join("\n");
   return (
     "\n<envio_por_ubicacion>\n" +
     "La clienta compartió su ubicación de entrega y el sistema ya la guardó y consultó cotizar_envio con ese punto (no ves las coordenadas ni las necesitas). " +

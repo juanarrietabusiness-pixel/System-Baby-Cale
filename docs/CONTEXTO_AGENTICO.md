@@ -2955,6 +2955,22 @@ dos más sobre los arreglos. Lo que conviene llevarse:
   frecuentes las listas largas, y ahí apareció un hueco que ya existía. Al pedirle al modelo un formato nuevo, probar la
   guardia con ese formato y cifras malas.
 
+## Lo que enseñaron el emoji partido y el razonamiento interno (2026-12-24)
+
+Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso real de Baby Caleb a la vista.
+
+- **`slice` puede partir un emoji.** Ocupa dos unidades: la mitad suelta viaja como «\ud83d» y Meta rechaza la petición
+  entera («unexpected end of hex escape»); reintentar manda lo mismo y la clienta se queda sin respuesta. Todo recorte de un
+  texto libre usa `recortar` (`dcasa/texto.ts`) y `conTextoEntero` (`motor/texto-entero.ts`) limpia cada petición en la última
+  puerta. **Toda llamada nueva a `generateText` lleva el modelo envuelto con `conTextoEntero`.**
+- **El texto del último paso no siempre es la respuesta.** Si el tope de pasos corta cuando el modelo aún llamaba
+  herramientas, ese texto es su preámbulo. `respuestaDelPaso` lo descarta y el turno se cierra con una vuelta sin
+  herramientas, también en la pasada de corrección. Si ni así escribe, sale el primer borrador reparado.
+- **La guardia `narra_su_trabajo` es estrecha a propósito:** pide algo interno (la ficha, el catálogo, una herramienta) o
+  hablar de la clienta en tercera persona. «El equipo lo revisa y se lo confirma» tiene que pasar. No mira lo que una persona
+  escribió a mano (`escritoAMano`), pero sí el borrador de «Sugerir», que lo redacta el modelo.
+- **La regla del prompt describe lo que no se escribe, sin citar frases:** el modelo copia los ejemplos.
+
 ## Lo que enseñó traer lo nuevo de D'CASA (2026-12-24)
 
 - **Mezclar las dos ramas enteras no sirve:** choca en decenas de archivos y trae subsistemas repetidos. Sirve ir por

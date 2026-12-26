@@ -1303,3 +1303,20 @@ describe("rv: el modelo no puede afirmar que sumó el envío o cambió el carrit
     expect(bloquesDe(r, "whatsapp")).toHaveLength(1);
   });
 });
+
+describe("la tienda no muestra lo que el modelo escribe para sí mismo (2026-12-24)", () => {
+  it("si gasta sus pasos consultando, el texto de ese paso no es la respuesta: contesta con responder_tienda", async () => {
+    const consultando = { ...buscar(), texto: "Un segundito, ya casi lo tengo." } as PasoDelGuion;
+    const m = montar({ pasos: [...Array.from({ length: 5 }, () => consultando), responder({ texto: "Con gusto, estas son las opciones.", productos: [456] })] });
+    const r = ok(await m.pedir({ texto: "busco un colchón queen" }));
+    expect(m.guion.doGenerateCalls.length).toBe(6);
+    expect(textos(r)).toEqual(["Con gusto, estas son las opciones."]);
+  });
+
+  it("si la respuesta cuenta sus pasos, se le pide otra", async () => {
+    const m = montar({ pasos: [responder({ texto: "Reviso el catálogo antes de contestarle." }), responder({ texto: "Con gusto le ayudo. ¿Qué busca?" })] });
+    const r = ok(await m.pedir({ texto: "hola" }));
+    expect(m.guion.prompts()[1]).toContain("contar tus pasos");
+    expect(textos(r)).toEqual(["Con gusto le ayudo. ¿Qué busca?"]);
+  });
+});

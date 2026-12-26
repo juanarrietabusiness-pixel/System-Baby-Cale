@@ -18,6 +18,9 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
   Ataque, versión propia; 4) comprar en la web sin cuenta aunque el celular ya sea de una ficha. Falta del dueño: la lista
   de choferes, si se enciende el correo «en camino» y, si la quiere, la entrada con Google.
 
+- **Caleb: emojis partidos y razonamiento interno.** Programado y probado, sin desplegar: espera el «sí» del dueño (ver la
+  bitácora).
+
 ## Estado al 2026-12-23
 
 - **Caleb: las 13 correcciones de la auditoría.** Aprobadas por el dueño (PR #21, ver la bitácora). Después de desplegar:

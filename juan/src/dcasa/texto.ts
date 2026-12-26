@@ -40,3 +40,15 @@ export function escaparRegex(t: string): string {
 export function porcentajesDeTexto(texto: string): number[] {
   return [...texto.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map((m) => Number(m[1].replace(",", "."))).filter((n) => Number.isFinite(n));
 }
+
+/** Quita las mitades de emoji sueltas (un par sustituto partido por un recorte). Un emoji entero no se toca. */
+export function sinMitadesDeEmoji(t: string): string {
+  return t.replace(/\p{Surrogate}/gu, "");
+}
+
+/** Las primeras `max` letras sin partir un emoji por la mitad: el que no cabe entero se queda fuera. */
+export function recortar(t: string, max: number): string {
+  if (t.length <= max) return t;
+  const corte = t.slice(0, max);
+  return /[\ud800-\udbff]$/.test(corte) ? corte.slice(0, -1) : corte;
+}

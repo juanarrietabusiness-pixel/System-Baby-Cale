@@ -117,6 +117,15 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-24: emojis partidos y razonamiento interno. Solo Caleb, SIN desplegar
+
+- Dos arreglos que D'CASA ya tenía y aquí faltaban: un recorte que partía un emoji hacía que Meta rechazara la petición
+  entera, y el texto que el modelo escribía mientras consultaba podía salirle a la clienta. Detalle en
+  [CONTEXTO_AGENTICO.md](CONTEXTO_AGENTICO.md). Pruebas: `juan/test/motor/emoji-partido.test.ts` y
+  `juan/test/dcasa/fuga-razonamiento.test.ts`.
+- Falta el «sí» del dueño. Solo cambia `juan/`: staging con `desplegar_en=solo-juan-staging` y producción con «Desplegar
+  Juan», sin tocar Odoo.
+
 ### 2026-12-24: el enlace de pago nunca falta (conversación 487). Solo Caleb
 En la compra de prueba del dueño, tras cambiar la talla salió «Aquí está el enlace para pagar:» sin enlace: el modelo lo copió del
 chat sin llamar a `enlace_de_pago` y la guardia lo quitó. Ahora el Worker lo pide por él. No cambia Odoo.

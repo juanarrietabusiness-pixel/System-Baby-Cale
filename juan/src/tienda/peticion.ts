@@ -2,6 +2,7 @@
 // se limpia y nunca llega como orden al modelo. La ubicación (y su precisión) se usa solo en el turno en que llega: este objeto no se
 // guarda.
 
+import { recortar } from "../dcasa/texto";
 import { TIPOS_DE_PAGINA, type DatosDeLaPagina, type LineaDelCarrito, type TipoDePagina } from "./prompt";
 
 /** El tope del contrato: el visitante escribe hasta 500 letras por mensaje. */
@@ -68,7 +69,7 @@ const entero = (v: unknown, min: number, max: number): number | null => (typeof 
 /** Un texto corto de la página (nombre de una línea del carrito, categoría): sin controles ni saltos, recortado. */
 export function textoCorto(v: unknown, max: number): string {
   if (typeof v !== "string") return "";
-  return v.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  return recortar(v.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim(), max);
 }
 
 /** El texto del visitante: sin controles (los saltos de línea sí), recortado. `null` = más largo que el tope. */

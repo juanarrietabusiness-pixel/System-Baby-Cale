@@ -82,6 +82,7 @@ export function contextoDeRevision(p: PeticionRevisar, cfg: Config): ContextoRev
     nombresHerramientas: [...HERRAMIENTAS_DEL_CONTRATO, ...NOMBRES_DE_HERRAMIENTAS_LOCALES],
     textoDelPrompt: promptParaFugas(cfg),
     escribePersona: p.autor === "persona",
+    escritoAMano: p.autor === "persona",
     marca: marcaDe(cfg.nombre_publico),
     enlacePago: cfg.enlace_pago_yappy,
     datosTransferencia: cfg.datos_transferencia,
