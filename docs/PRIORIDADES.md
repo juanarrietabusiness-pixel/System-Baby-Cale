@@ -12,8 +12,8 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
 ## Estado al 2026-12-26
 
-- **Corregir una cotización sin chocar con su pago** (2026-12-26): programado en `claude/trusting-franklin-njkb3m`. Falta el CI
-  completo y el «sí» del dueño para unirlo y publicarlo (ver la bitácora).
+- **Corregir una cotización sin chocar con su pago** (2026-12-26): en staging desde `claude/trusting-franklin-ijfx3s`, con el
+  CI completo en verde. Falta el «sí» del dueño para unirlo y publicarlo (ver la bitácora).
 
 ## Estado al 2026-12-24
 
