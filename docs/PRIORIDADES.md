@@ -10,6 +10,11 @@ la producción. Apruébalo y punto.»); la revisión adversarial no se salta (re
 **Excepción desde el 2026-11-20: todo cambio de diseño se le muestra en capturas antes/después y espera su «sí»** («antes de cualquier cosa o
 cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
+## Estado al 2026-12-26
+
+- **Corregir una cotización sin chocar con su pago** (2026-12-26): programado en `claude/trusting-franklin-njkb3m`. Falta el CI
+  completo y el «sí» del dueño para unirlo y publicarlo (ver la bitácora).
+
 ## Estado al 2026-12-24
 
 - **Una cotización por pedido y cobro con su enlace propio** (2026-12-24): falta la compra de prueba del dueño y revisar las

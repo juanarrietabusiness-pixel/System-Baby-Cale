@@ -153,11 +153,13 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
             tarjeta = self._j_envio_tarjeta(eleccion)
             if self._j_envio_sin_precio_para_el_cliente(tarjeta):
                 return {'estado': 'falta'}
+            orden._dcasa_apartar_cotizacion()   # el envío cambia el total: que no se cruce con su pago
             puesto = orden._dcasa_envio_poner(eleccion, tarjeta['total'])
         elif tipo == 'agencia':
             agencia = self.env['dcasa.juan.ajustes'].obtener()._envio_agencia()
             if not agencia:
                 return {'estado': 'falta'}
+            orden._dcasa_apartar_cotizacion()
             puesto = orden._dcasa_envio_agencia_poner(agencia[0], eleccion, agencia[1])
         else:
             return self._j_poner_envio_del_equipo(conv, orden)
@@ -220,6 +222,7 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         if not transportista:
             return {'estado': 'no_se_pudo', 'motivo': 'sin_transportista'}
         monto, lugar = dicho
+        orden._dcasa_apartar_cotizacion()
         orden.with_context(**{PONIENDO_ENVIO: PONIENDO}).set_delivery_line(transportista, monto)
         envio = orden.order_line.filtered(lambda linea: linea.is_delivery and not linea.display_type)[-1:]
         donde = R.quitar_direccion_exacta(' '.join(lugar.split()))[:MAX_LUGAR]
@@ -340,6 +343,7 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
                                    'cotización: cuando la armes con cotizar, este envío se suma solo.'}
         if no:
             return no
+        orden._dcasa_apartar_cotizacion()
         puesto = orden._dcasa_envio_agencia_poner(nombre, destino, monto)
         if not puesto['puesto']:
             porque = {'ajeno': 'Esa cotización ya tiene un envío que puso una persona del equipo: no lo cambio. ',

@@ -53,10 +53,13 @@ from contextlib import contextmanager
 from datetime import timedelta
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
 from odoo.modules import module as modulo_odoo
+from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 _logger = logging.getLogger(__name__)
+# En el contexto: quien llama repite la petición entera si choca con otra transacción (``_repetir_si_choca``).
+CLAVE_REPETIR = 'brian_repetir_si_choca'
 
 NIVELES = ('lectura', 'construccion', 'sensible')
 
@@ -493,6 +496,15 @@ class BrianHerramientas(models.AbstractModel):
             raise
 
     @api.model
+    def _repetir_si_choca(self, spec, error):
+        """¿El error es un choque entre dos transacciones y quien llama repite la petición entera? Solo la API de Juan
+        lo pide (``CLAVE_REPETIR`` en el contexto): su petición es UNA herramienta, y al subir el error Odoo la repite
+        con una foto nueva de la base. En el chat y Telegram repetir volvería a correr todo el turno: ahí se sigue
+        contestando con un error. Una herramienta que ``confirma`` nunca se repite: su mensaje ya pudo salir."""
+        return bool(self.env.context.get(CLAVE_REPETIR) and not spec.get('confirma')
+                    and isinstance(error, (ConcurrencyError, *PG_CONCURRENCY_EXCEPTIONS_TO_RETRY)))
+
+    @api.model
     def _correr(self, spec, argumentos, accion):
         metodo = getattr(self, spec['metodo'])
         inicio = time.monotonic()
@@ -518,6 +530,8 @@ class BrianHerramientas(models.AbstractModel):
             return {'ok': False, 'error': f'Parámetros inválidos para «{spec["nombre"]}». '
                                           f'Sus parámetros son: {describir_parametros(spec)}.'}
         except Exception as error:  # noqa: BLE001 — nunca se cae la conversación
+            if self._repetir_si_choca(spec, error):
+                raise
             _logger.exception('Brian: fallo en la herramienta %s', spec['nombre'])
             accion.marcar('error', error=repr(error), duracion_ms=ms())
             return {'ok': False, 'error': 'Ocurrió un error inesperado; quedó registrado para revisarlo. '

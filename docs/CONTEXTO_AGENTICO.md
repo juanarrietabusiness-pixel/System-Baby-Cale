@@ -1843,6 +1843,18 @@ provocan a propósito: ruido). El resultado real está en la línea `✖ Fallaro
     pantalla `.o_dcj_p.o_action` lleva a propósito una barra de desplazamiento fina que el `PREPARAR` de la prueba no
     alcanza a esconder: a 390 px sale en Conexiones (en un teléfono real va encima del contenido).
 
+### Lo que enseñó apartar la cotización al corregirla y cobrarla (2026-12-26)
+
+- **Un candado no sirve si alguien se traga el choque.** `_servir` (la API de Juan) deja subir «could not serialize» para que Odoo
+  repita la petición, pero `brian.herramientas._correr` lo atrapaba antes con su `except Exception` y contestaba «error
+  inesperado»: ninguna herramienta del asistente se repetía. Ahora la API manda `CLAVE_REPETIR` y el error sube. En el chat y
+  Telegram no (se repetiría todo el turno), ni en una herramienta que `confirma` (su mensaje ya pudo salir). Lo mismo en
+  `_avisar_archivos_del_cliente`: se habría perdido el comprobante.
+- **El candado lo ponen los dos lados, con un `UPDATE` que no cambia nada.** Crear una `payment.transaction` solo toma la llave de la
+  venta (`FOR KEY SHARE`), que no choca con quien la corrige. Se comprobó con dos conexiones: sin esto, los dos terminaban sin error.
+- **`write_uid` de las líneas no ve lo que una persona borró** ni la lista de precios que cambió: para eso, `dcasa_tocada_por_id`.
+- **Las piezas de un combo nacen en +1, +2 de su combo**: con el envío ya puesto, o con dos combos, se intercalan en el PDF.
+
 ### Lo que enseñó la ronda del 19 al 20 de noviembre (facturas, ventas por día, portada, Tilopay, comisión web)
 
 Seis piezas en paralelo, cada una con su revisor independiente (las pruebas del revisor se copian al módulo y no se debilitan).

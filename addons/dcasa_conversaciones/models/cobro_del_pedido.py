@@ -11,6 +11,8 @@ pedido y comprobantes que no cuadraban. Las reglas que comparten las herramienta
   (``_dcasa_cobro_en_marcha``), el asistente no la cambia, no la vuelve a cobrar ni arma otra en silencio: un cambio
   lo resuelve una persona; una compra aparte se cotiza con ``compra_aparte=true``. Una foto o un archivo, solo, ya no
   cuenta como pago: la cotización se sigue corrigiendo.
+* **Corregir y cobrar no se cruzan.** Quien corrige y quien cobra apartan la cotización (``_dcasa_apartar_cotizacion``):
+  el segundo repite su petición y ve lo que hizo el primero (2026-12-26).
 * **La de una persona es de esa persona.** Si el equipo ya le armó una cotización en esa conversación, el asistente no
   arma otra al lado.
 """
@@ -53,6 +55,23 @@ class SaleOrderCobroDelPedido(models.Model):
         return hashlib.sha256(json.dumps([lineas, round(orden.amount_total, 2)]).encode()).hexdigest()[:32]
 
     @api.private
+    def _dcasa_apartar_cotizacion(self):
+        """Que corregir la cotización y cobrarla no pasen a la vez sin verse. Lo llaman los dos lados: el asistente
+        antes de cambiarla, y el pago en línea y el comprobante al nacer. «Toca» la fila (un ``UPDATE`` que no cambia
+        nada): el segundo espera al primero y PostgreSQL le contesta «no pude serializar»; Odoo repite su petición
+        entera con una foto nueva, que ya ve lo que hizo el otro. Un ``SELECT … FOR UPDATE`` no sirve: Odoo corre en
+        REPEATABLE READ y quien esperó seguiría mirando la foto vieja."""
+        abiertas = self.sudo().filtered(lambda orden: orden.state in ('draft', 'sent'))
+        if abiertas:
+            self.env.cr.execute('UPDATE sale_order SET write_date = write_date WHERE id IN %s', [tuple(abiertas.ids)])
+
+    @staticmethod
+    def _dcasa_cobro_abriendose(tx):
+        """Yappy: la orden ya está guardada y se está llamando a Yappy; la transacción sigue en borrador hasta que
+        contesta (``dcasa_pago_yappy``). El botón se abre con el total de ese momento."""
+        return tx.state == 'draft' and 'dcasa_yappy_orden' in tx._fields and bool(tx.dcasa_yappy_orden)
+
+    @api.private
     def _dcasa_cobro_en_marcha(self):
         """``'pagada'``, ``'en_proceso'`` (un pago en línea abierto), ``'comprobante'`` (uno por validar) o ``''``."""
         self.ensure_one()
@@ -61,11 +80,26 @@ class SaleOrderCobroDelPedido(models.Model):
         if estados & {'authorized', 'done'} or orden.order_line.invoice_lines.move_id.filtered(
                 lambda factura: factura.state != 'cancel'):
             return 'pagada'
-        if estados:
+        if estados or orden.transaction_ids.filtered(self._dcasa_cobro_abriendose):
             return 'en_proceso'
         if orden.dcasa_validacion_pago_ids.filtered(lambda validacion: validacion.estado == 'pendiente'):
             return 'comprobante'
         return ''
+
+
+class PaymentTransactionCobroDelPedido(models.Model):
+    _inherit = 'payment.transaction'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        """El pago en línea de una cotización del asistente la aparta (``_dcasa_apartar_cotizacion``). Los pedidos de la
+        tienda no: nadie los corrige por el chat."""
+        transacciones = super().create(vals_list)
+        asistente = self.env.ref('dcasa_conversaciones.user_juan', raise_if_not_found=False)
+        if asistente:
+            transacciones.sudo().sale_order_ids.filtered(
+                lambda orden: orden.create_uid.id == asistente.id)._dcasa_apartar_cotizacion()
+        return transacciones
 
 
 class BrianHerramientasCobroDelPedido(models.AbstractModel):

@@ -117,6 +117,16 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-26: corregir una cotización no choca con su pago. EN LA RAMA, sin unir ni desplegar. Solo Odoo
+Rama `claude/trusting-franklin-njkb3m`. Lo aprobó Abrinay en Chatman (propuesta 11), solo hasta programarlo: **unirlo y
+publicarlo pide otro «sí», también el del dueño de Baby Caleb (toca cobros)**.
+- El asistente aparta la cotización antes de corregirla o de sumarle el envío; el pago en línea y el comprobante, al nacer. El que
+  llega segundo repite su petición y ve lo que hizo el primero (`_dcasa_apartar_cotizacion`, `cobro_del_pedido.py`).
+- Mientras se abre el cobro de Yappy ya no se corrige. La que tocó una persona se reconoce también cuando borró una línea o
+  cambió la lista de precios. Las piezas de un combo van debajo de su combo y el envío al final.
+- Prueba: `test_corregir_y_cobrar.py`. Falta: CI completo, y no cubre a la clienta que está en la página de Tilopay sin haber pagado
+  (si se corrige en ese rato, su pago queda para que lo mire Caja, como hoy).
+
 ### 2026-12-24: el enlace de pago nunca falta (conversación 487). Solo Caleb
 En la compra de prueba del dueño, tras cambiar la talla salió «Aquí está el enlace para pagar:» sin enlace: el modelo lo copió del
 chat sin llamar a `enlace_de_pago` y la guardia lo quitó. Ahora el Worker lo pide por él. No cambia Odoo.
