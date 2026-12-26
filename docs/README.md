@@ -18,7 +18,7 @@
 | Retomar el trabajo sin empezar de cero (cómo se trabaja, qué necesita mi «sí», bitácora de sesiones) | [LEEME_PRIMERO.md](LEEME_PRIMERO.md) |
 | Saber cómo está todo hoy, qué sigue y en qué orden, y **qué me falta decidir o hacer** | [PRIORIDADES.md](PRIORIDADES.md) |
 | Qué falló antes, por qué y cómo se arregló (incidentes, despliegues, CI, trampas) | [CONTEXTO_AGENTICO.md](CONTEXTO_AGENTICO.md) |
-| A qué versión segura volver si algo se rompe, y cómo (ojo: las dos guardadas son viejas) | [VERSIONES_ESTABLES.md](VERSIONES_ESTABLES.md) |
+| A qué versión segura volver si algo se rompe, y cómo (la Estable 1 está sin ensayar) | [VERSIONES_ESTABLES.md](VERSIONES_ESTABLES.md) |
 | Operar el sitio: costos, respaldos, qué hacer si se cae, cómo subir fotos | [OPERACION.md](OPERACION.md) |
 | Usar el Escáner de códigos de barras y las etiquetas | [BARRAS.md](BARRAS.md) |
 | Dar de baja mermas, daños, muestras y regalos; ver la bitácora de bodega; encender las alertas de bodega por Telegram | [EXISTENCIAS.md](EXISTENCIAS.md) |

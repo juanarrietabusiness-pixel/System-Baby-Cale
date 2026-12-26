@@ -1,30 +1,9 @@
 {
-  "estable-4": {
-    "desde": "2026-11-09 23:26 UTC (Desplegar 63); Juan hasta Desplegar Juan 20 (2026-11-11 02:21 UTC)",
-    "que_trae": "Todo hasta el enlace para choferes, «Colchones» → WhatsApp y Dependabot (#100); Juan con WhatsApp oficial (131070 resuelto, pide el control y anota el fbtrace_id), Messenger e Instagram con fotos; sana y confirmada en producción por la dueña el 2026-11-11",
-    "codigo": "main c378382 (PR #107); Odoo y el borde = 3e2ccfc (PR #100), sin cambios hasta c378382",
-    "app_version": "3e2ccfc3e9d14161d12003d52267466edfd8b028",
-    "imagen_digest": "sha256:acda72c1f49c6cafc83c79ec2cba0a2e0c1930f123d733a8f3c8e147d7f157ab"
-  },
-  "estable-3": {
-    "desde": "2026-11-05 21:45 UTC (Desplegar 47)",
-    "que_trae": "Todo hasta Sofía con «Guarda sus datos» y «Guardar y responderle», el dominio dcasapty.com con sus rutas, Juan por WhatsApp oficial y los módulos de Meta, correo y marketing; sana y confirmada en producción",
-    "codigo": "main 700c34a (PR #76)",
-    "app_version": "e97958e018477297f0aca13a49650c4a885f6248",
-    "imagen_digest": "sha256:aa3c4c06cb2b6247af7ca127893e76ca9200f4193316bce7b341e8f30e7262bd"
-  },
   "estable-1": {
-    "desde": "2026-10-16 07:27 UTC (Desplegar 9)",
-    "que_trae": "Etapas 1 y 2 y el arreglo del arranque (#97); la dueña confirmó Inicio y conversaciones",
-    "codigo": "estable-2026-10-16",
-    "app_version": "3570c3a12e5563621be5ef835837a223904b06c5",
-    "imagen_digest": "sha256:4e9b915580dd3d346c2d8ec7f3b2b02809c13172e02fd6e9c392b34c239bc2e3"
-  },
-  "estable-2": {
-    "desde": "2026-10-16 15:11 UTC (Desplegar 11)",
-    "que_trae": "Etapa 3, prueba de humo del arranque, Conversaciones #25, botón para volver, Inicio con cotizaciones y entregas arriba y cifras que cuadran con Contabilidad; la dueña confirmó que se ve bien",
-    "codigo": "estable-2026-10-16-2",
-    "app_version": "9be426a46e15ac124f991648289b41643cf2bfee",
-    "imagen_digest": "sha256:876ca5f5c7f14a6fea91d4b0fb0e4f88be485aba5b167cc3566289fb1ac4f078"
+    "desde": "2026-12-24 18:20 UTC (Desplegar 31); Caleb en Desplegar Juan 22 (2026-12-24 18:04 UTC)",
+    "que_trae": "Todo hasta «una cotización por pedido» y el cobro con el enlace propio de cada cotización (#27). Despliegue sano, con la espera de 600 s; falta ensayar la vuelta en staging",
+    "codigo": "main 5fbf6fef (PR #27); mismo contenido que 4913e4a8",
+    "app_version": "4913e4a8a5eaaaf4ca89c1a8966c4583b26e586a",
+    "imagen_digest": "sha256:3c03a2516f25e7c00260b38a92b438080498159c7aef18d09c7ecbd9e52364bf"
   }
 }
