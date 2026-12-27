@@ -3036,6 +3036,7 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   del asistente. Todo lo que baje o suba el total de una cotización tiene que preguntar eso primero.
 - **La otra mitad:** quitarlo sube el total. Un código que vencía o se cancelaba con el pago en marcha cambiaba la venta, y con el
   premio vencido la venta pagada no se podía confirmar. Ahora el código no vence ni se cancela hasta que el pago termine, y no se
-  abre un cobro con un premio que ya no vale. Cancelar el pedido entero sí devuelve los puntos, como siempre.
+  abre un cobro con un premio que ya no vale. En el mostrador, borrar la línea a mano no pasaba por el canje: lo frena el `unlink`
+  de la línea, salvo que el premio ya haya vencido (si no, la venta pagada quedaría trabada). Cancelar el pedido entero sí devuelve los puntos, como siempre.
 - **Trampa del primer arreglo:** en el carrito, el freno saltaba después de `_pedir` y dejaba los puntos reservados sin premio
   puesto (el controlador atrapa el error y la petición se guarda). Se mira antes de pedir.

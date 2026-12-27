@@ -112,3 +112,24 @@ class TestPremioConUnPagoEnMarcha(SociosCommon):
         self.canje.sudo().estado = 'vencido'
         self.assertIsNone(self.orden._dcasa_limpiar_premios_web())
         self.assertEqual(self.orden.amount_total, self.total)
+
+    def test_en_el_mostrador_no_se_quita_la_linea_mientras_se_paga(self):
+        self.cobrar_premio()
+        self.total = self.orden.amount_total
+        pago = self.pago('pending')
+        linea = self.orden._dcasa_lineas_premio()
+        with self.assertRaisesRegex(UserError, 'pago en línea'):
+            linea.unlink()
+        with self.assertRaisesRegex(UserError, 'pago en línea'):
+            self.orden.write({'order_line': [Command.delete(linea.id)]})
+        self.assertEqual(self.orden.amount_total, self.total)
+        pago.state = 'cancel'
+        linea.unlink()
+        self.assertEqual(self.canje.estado, 'solicitado', 'el código vale para otra venta')
+
+    def test_un_premio_ya_vencido_se_puede_quitar_aunque_haya_un_pago(self):
+        self.cobrar_premio()
+        self.pago('done')
+        self.canje.sudo().estado = 'vencido'
+        self.orden._dcasa_lineas_premio().unlink()
+        self.assertEqual(self.orden.amount_total, self.total)

@@ -119,6 +119,17 @@ class SaleOrderCobroDelPedido(models.Model):
         return super()._dcasa_limpiar_premios_web()
 
 
+class SaleOrderLineCobroDelPedido(models.Model):
+    _inherit = 'sale.order.line'
+
+    def unlink(self):
+        """En el mostrador, quitar a mano la línea del premio no pasa por el canje (lo vio D'CASA). Solo frena
+        un premio vigente: el que ya venció hay que poder quitarlo, o la venta pagada no se confirmaría nunca."""
+        self.filtered(lambda linea: linea.dcasa_canje_id.sudo().estado == 'solicitado'
+                      ).order_id._dcasa_exigir_premio_libre()
+        return super().unlink()
+
+
 class PaymentTransactionCobroDelPedido(models.Model):
     _inherit = 'payment.transaction'
 
