@@ -493,6 +493,10 @@ class SociosDcasa(http.Controller):
     def carrito_quitar(self, **kwargs):
         orden = request.cart
         if orden and orden._dcasa_lineas_premio():
-            orden._dcasa_quitar_puntos_web()
-            self._avisar('Quitaste el premio del carrito: tus puntos volvieron.', 'success')
+            try:
+                orden._dcasa_quitar_puntos_web()
+            except UserError as error:   # ya se está pagando
+                self._avisar(error.args[0], 'danger')
+            else:
+                self._avisar('Quitaste el premio del carrito: tus puntos volvieron.', 'success')
         return request.redirect('/shop/cart')
