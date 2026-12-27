@@ -789,6 +789,11 @@ class TestElBotonDeYappyEnElNavegador(PagoVisualDatos, ChromeMovilCase):
                 if historial['entries'][historial['currentIndex']]['url'].endswith('/payment/status'):
                     break
                 time.sleep(0.1)
+            # Que termine el pedido de traducciones de la página nueva (Odoo lo hace por detrás, aun ya lista): si se
+            # cierra el navegador en medio, sale «Failed to fetch» y el CI queda en rojo con todas las pruebas pasadas.
+            self.assertTrue(browser._wait_ready(
+                "location.pathname.endsWith('/payment/status') && document.body.getAttribute('is-ready') === 'true' && "
+                "performance.getEntriesByType('resource').some(r => r.name.includes('/website/translations'))"))
         direcciones = [entrada['url'].split('?')[0] for entrada in historial['entries']]
         self.assertTrue(direcciones[historial['currentIndex']].endswith('/payment/status'), direcciones)
         self.assertFalse([d for d in direcciones if d.endswith('/shop/payment')],
