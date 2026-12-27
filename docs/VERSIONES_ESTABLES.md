@@ -4,14 +4,16 @@ La primera versión de **Baby Caleb** a la que se puede volver si un cambio post
 arreglarlo. Las cuatro de D'CASA que venían con la copia se quitaron: sus imágenes no existen en esta cuenta. Cada vez
 que una versión queda en producción y el dueño confirma que se ve bien, se agrega aquí.
 
-> **La Estable 1 todavía no está ensayada ni confirmada por el dueño.** Antes de contar con ella, desplegarla en staging con el botón y abrir
-> Inicio, Conversaciones y una cotización.
+> **Estable 1: el botón se ensayó en staging el 2026-12-26** (run 51970891499, con respaldo previo): la versión respondió
+> sana, con la base al día y el humo bien, y siguió así 600 s. Staging ya estaba en esa misma versión: quedó probado el
+> botón y que la imagen sigue disponible, **no bajar desde una versión más nueva**. Tampoco se abrieron con usuario
+> Inicio, Conversaciones ni una cotización.
 
 ## Las versiones guardadas
 
 | Versión | Desde | Qué trae | Código | `app_version` | `imagen_digest` |
 |---|---|---|---|---|---|
-| **Estable 1** | 2026-12-24, 18:20 UTC (Desplegar 31, run 51640469131); Caleb en Desplegar Juan 22 (2026-12-24, 18:04 UTC) | Todo hasta «una cotización por pedido» y el cobro con el enlace propio de cada cotización. El despliegue terminó sano, con la espera de salud de 600 s. **Sin ensayar.** | `main` en `5fbf6fef` (PR #27) | `4913e4a8a5eaaaf4ca89c1a8966c4583b26e586a` | `sha256:3c03a2516f25e7c00260b38a92b438080498159c7aef18d09c7ecbd9e52364bf` |
+| **Estable 1** | 2026-12-24, 18:20 UTC (Desplegar 31, run 51640469131); Caleb en Desplegar Juan 22 (2026-12-24, 18:04 UTC) | Todo hasta «una cotización por pedido» y el cobro con el enlace propio de cada cotización. El despliegue terminó sano, con la espera de salud de 600 s. Botón ensayado en staging (2026-12-26). | `main` en `5fbf6fef` (PR #27) | `4913e4a8a5eaaaf4ca89c1a8966c4583b26e586a` | `sha256:3c03a2516f25e7c00260b38a92b438080498159c7aef18d09c7ecbd9e52364bf` |
 
 Qué se guarda de cada una:
 
@@ -57,7 +59,7 @@ digest de su resumen, como siempre.
 
 **Antes de necesitarlo:** ensayarlo en staging (desplegar ahí la versión estable y abrir Inicio, Conversaciones y una
 cotización). Mientras no se haya ensayado, volver puede dar sorpresas (p. ej. un módulo que la versión nueva instaló y
-la vieja no conoce). La Estable 1 no se ha ensayado.
+la vieja no conoce). De la Estable 1 falta ensayar justo eso: bajar desde una versión posterior.
 
 **Juan va aparte.** El botón vuelve Odoo y el borde (`dcasa`); el Worker de Juan (`dcasa-juan`) se despliega con
 *Desplegar Juan* desde la rama o el commit que se quiera. La versión de Juan de cada estable está en su fila («Juan

@@ -1,7 +1,7 @@
 {
   "estable-1": {
     "desde": "2026-12-24 18:20 UTC (Desplegar 31); Caleb en Desplegar Juan 22 (2026-12-24 18:04 UTC)",
-    "que_trae": "Todo hasta «una cotización por pedido» y el cobro con el enlace propio de cada cotización (#27). Despliegue sano, con la espera de 600 s; falta ensayar la vuelta en staging",
+    "que_trae": "Todo hasta «una cotización por pedido» y el cobro con el enlace propio de cada cotización (#27). Despliegue sano, con la espera de 600 s; botón ensayado en staging el 2026-12-26 (sin bajar desde una versión más nueva)",
     "codigo": "main 5fbf6fef (PR #27); mismo contenido que 4913e4a8",
     "app_version": "4913e4a8a5eaaaf4ca89c1a8966c4583b26e586a",
     "imagen_digest": "sha256:3c03a2516f25e7c00260b38a92b438080498159c7aef18d09c7ecbd9e52364bf"
