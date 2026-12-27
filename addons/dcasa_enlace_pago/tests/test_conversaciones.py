@@ -142,7 +142,7 @@ class TestEnlaceEnElNavegador(EnlaceVigenciaComun, PanelUiCase):
         self.orden.user_id = self.vendedora
         self.navegador("""
 (async () => {
-    await abrirConversacion("Karen");
+    await abrirConversacion("Mara Vigencia");   // la fila lleva el nombre de la clienta ya enlazada
     const boton = await esperar(() => document.querySelector(".o_dcj_herramienta_pago:not([disabled])"), "el botón");
     boton.click();
     (await esperar(() => document.querySelector(".o_dcj_enlace_copiar"), "la ventana")).click();

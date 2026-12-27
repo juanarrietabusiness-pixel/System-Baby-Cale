@@ -3039,3 +3039,8 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   `websocket-client`; y `PYTHON=python scripts/test.sh dcasa_ubicacion`.
 - **`is-ready` que no llega, 1 de cada ~15 veces** (visto en D'CASA): la prueba se iba del carrito al checkout a mitad de una
   descarga. `abrir_checkout` espera ahora a que el carrito termine de cargar.
+- **Lo que salió al encenderlas (21 fallas viejas de 9.413):** 12 esperaban los colores de D'CASA en «Mis entregas»; 3 no abrían Chrome porque `JuanCase` apaga `requests.get` (Odoo lo usa para hablar con su Chrome: se deja
+  pasar solo `127.0.0.1`); 1 buscaba en la bandeja a la clienta por el nombre del canal cuando ya estaba enlazada; 1 no sabía
+  de «Pagos por validar» en el Inicio; 1 se topaba con el freno de Yappy (8 por minuto, en memoria), gastado por la prueba
+  anterior. **Dos eran de verdad:** «Escribe lo que buscas» salía cortado en el menú de un celular de 360 px y la pestaña
+  «Disponibles» de los choferes quedaba a 7 px del borde en uno de 320.

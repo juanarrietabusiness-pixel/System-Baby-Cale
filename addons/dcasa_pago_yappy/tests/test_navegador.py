@@ -20,6 +20,7 @@ from odoo.addons.website_dcasa.tests.test_pago_visual import CLAVE, CORREO, Pago
 from odoo.tests import tagged
 from odoo.tests.common import ChromeBrowserException
 
+from ..controllers import main as controlador
 from .common import YappyFalso, entorno
 
 AGREGAR_AL_CARRITO = """
@@ -154,6 +155,9 @@ class TestElBotonDeYappyEnElNavegador(PagoVisualDatos, ChromeMovilCase):
 
     def setUp(self):
         super().setUp()
+        # El freno (8 cobros por minuto) vive en memoria y es de la conexión: sin vaciarlo, lo gasta la prueba anterior.
+        controlador.RITMO_DE_INICIAR.olvidar()
+        self.addCleanup(controlador.RITMO_DE_INICIAR.olvidar)
         self.addCleanup(entorno().start().stop)
 
     def _hasta_el_pago(self, browser, falla_el_script='false'):

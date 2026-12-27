@@ -619,7 +619,10 @@ class TestInicioEnElNavegador(VentasMixin, HttpCase):
             // Cotizaciones y entregas, justo debajo de los accesos y con cabecera de acento (2026-10-16): la banda
             // salvia de Baby Caleb con el número en una pastilla naranja.
             const listas = document.querySelector('.o_dcasa_listas');
-            if (document.querySelector('.o_dcasa_atajos').nextElementSibling !== listas) {
+            // Entre los accesos y ellas solo puede ir «Pagos por validar» (2026-12-23), si la persona factura y cobra.
+            let debajo = document.querySelector('.o_dcasa_atajos').nextElementSibling;
+            if (debajo && debajo.classList.contains('o_dcasa_pagos')) { debajo = debajo.nextElementSibling; }
+            if (debajo !== listas) {
                 throw new Error('las cotizaciones y las entregas van justo debajo de los accesos');
             }
             const fondo = getComputedStyle(listas.querySelector('.o_dcasa_lista_cabeza')).backgroundColor;

@@ -16,8 +16,9 @@ from odoo.tests.common import ChromeBrowser
 from ..motor import reglas
 from .common import CELULAR_LUIS, PIN, ChoferesComun
 
-AMARILLO = 'rgb(254, 208, 15)'
-AZUL = 'rgb(19, 64, 177)'
+# Los de Baby Caleb (docs/MARCA_BABY_CALEB.md): el naranja de los botones y el navy de las franjas.
+AMARILLO = 'rgb(238, 146, 74)'
+AZUL = 'rgb(27, 50, 70)'
 
 MEDIR = """(() => {
     const raiz = document.scrollingElement;
