@@ -10,6 +10,10 @@ la producción. Apruébalo y punto.»); la revisión adversarial no se salta (re
 **Excepción desde el 2026-11-20: todo cambio de diseño se le muestra en capturas antes/después y espera su «sí»** («antes de cualquier cosa o
 cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
+## Estado al 2026-12-26
+
+- **Corregir una cotización sin chocar con su pago** (2026-12-26): en producción. Falta probar a mano corregir y pagar (ver la bitácora).
+
 ## Estado al 2026-12-24
 
 - **Una cotización por pedido y cobro con su enlace propio** (2026-12-24): falta la compra de prueba del dueño y revisar las
@@ -18,8 +22,7 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
   Ataque, versión propia; 4) comprar en la web sin cuenta aunque el celular ya sea de una ficha. Falta del dueño: la lista
   de choferes, si se enciende el correo «en camino» y, si la quiere, la entrada con Google.
 
-- **Caleb: emojis partidos y razonamiento interno.** Programado y probado, sin desplegar: espera el «sí» del dueño (ver la
-  bitácora).
+- **Caleb: emojis partidos y razonamiento interno.** En la principal (PR #26, 2026-12-26). Falta verlo en una conversación real (ver la bitácora).
 
 ## Estado al 2026-12-23
 

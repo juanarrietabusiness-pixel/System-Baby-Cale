@@ -117,14 +117,25 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
-### 2026-12-24: emojis partidos y razonamiento interno. Solo Caleb, SIN desplegar
+### 2026-12-26: emojis partidos y razonamiento interno (PR #26). Solo Caleb
 
 - Dos arreglos que D'CASA ya tenía y aquí faltaban: un recorte que partía un emoji hacía que Meta rechazara la petición
   entera, y el texto que el modelo escribía mientras consultaba podía salirle a la clienta. Detalle en
   [CONTEXTO_AGENTICO.md](CONTEXTO_AGENTICO.md). Pruebas: `juan/test/motor/emoji-partido.test.ts` y
   `juan/test/dcasa/fuga-razonamiento.test.ts`.
-- Falta el «sí» del dueño. Solo cambia `juan/`: staging con `desplegar_en=solo-juan-staging` y producción con «Desplegar
-  Juan», sin tocar Odoo.
+- El dueño dijo el 2026-12-26 (11:24 p. m.): «no te detengas hasta que todos los cambios estén en producción». Solo cambia `juan/`:
+  sale con «Desplegar Juan». No se probó con un modelo real en staging antes de publicar.
+
+### 2026-12-26: corregir una cotización no choca con su pago. EN PRODUCCIÓN (PR #35, `9299a592`, 11:18 p. m.). Solo Odoo
+Rama `claude/trusting-franklin-ijfx3s` (sigue a `claude/trusting-franklin-njkb3m`). Abrinay aprobó en Chatman publicarlo (propuesta
+12) y el dueño de Baby Caleb dijo que sí el 2026-12-26. Desplegar 52055315299, con respaldo previo: sana y vigilada 600 s. CI/CD 51986883384 (`9299a592`): 9.412 pruebas de Odoo sin fallos y
+staging sano. Nadie ha probado a mano en staging corregir y pagar.
+- El asistente aparta la cotización antes de corregirla o de sumarle el envío; el pago en línea y el comprobante, al nacer. El que
+  llega segundo repite su petición y ve lo que hizo el primero (`_dcasa_apartar_cotizacion`, `cobro_del_pedido.py`).
+- Mientras se abre el cobro de Yappy ya no se corrige. La que tocó una persona se reconoce también cuando borró una línea o
+  cambió la lista de precios. Las piezas de un combo van debajo de su combo y el envío al final.
+- Prueba: `test_corregir_y_cobrar.py`. No cubre a la clienta que está en la página de Tilopay sin haber pagado
+  (si se corrige en ese rato, su pago queda para que lo mire Caja, como hoy).
 
 ### 2026-12-24: el enlace de pago nunca falta (conversación 487). Solo Caleb
 En la compra de prueba del dueño, tras cambiar la talla salió «Aquí está el enlace para pagar:» sin enlace: el modelo lo copió del

@@ -34,6 +34,7 @@ from collections import defaultdict, deque
 from urllib.parse import urlsplit
 
 from odoo import SUPERUSER_ID, fields, http
+from odoo.addons.dcasa_brian.models.registro import CLAVE_REPETIR
 from odoo.exceptions import ConcurrencyError
 from odoo.http import request
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
@@ -551,7 +552,9 @@ class JuanAPI(http.Controller):
             # Para el envío basta el barrio, el PH o el punto de referencia: el número de casa, apartamento o piso se
             # quita antes de buscar y de la auditoría (issue #25).
             argumentos = dict(argumentos, lugar=R.quitar_direccion_exacta(argumentos['lugar']))
-        resultado = entorno['brian.herramientas'].with_context(**contexto).ejecutar(
+        # Si choca con otra transacción (entra el pago mientras se corrige la cotización), el error sube y Odoo repite
+        # la petición entera (``_servir``).
+        resultado = entorno['brian.herramientas'].with_context(**contexto, **{CLAVE_REPETIR: True}).ejecutar(
             PREFIJO_HERRAMIENTA + nombre, argumentos, canal='juan', auditar=cuerpo.get('origen') != ORIGEN_TIENDA)
         if resultado.get('ok'):
             return _respuesta({'ok': True, 'resultado': resultado.get('datos') or {}})
