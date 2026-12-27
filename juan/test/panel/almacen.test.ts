@@ -406,3 +406,79 @@ describe("palomitas y reacciones en vivo (2026-11-07)", () => {
     expect(almacen.borrador.cita).toBeNull();
   });
 });
+
+describe("con la pestaña escondida", () => {
+  const ver = (estado: "visible" | "hidden") => ((globalThis as any).document = Object.assign((globalThis as any).document ?? new EventTarget(), { visibilityState: estado }));
+  const aviso = (m: ReturnType<typeof mundo>, e: object) => m.suscritos.get("dcasa_conversaciones/evento")!({ evento: "mensaje", autor: "cliente", ...e });
+  afterEach(() => delete (globalThis as any).document);
+
+  it("los avisos no piden nada; al volver se trae todo una vez y se dice quién escribió", async () => {
+    const { m, almacen } = await crear();
+    almacen.suscribir();
+    almacen.seleccionadaId = 7;
+    m.respuestas.refrescar = () => ({ lista: { conversaciones: [{ id: 9, nombre: "Ana" }], total: 1, hay_mas: false, sin_leer_total: 1 }, hilo: { mensajes: [], programados: [], hay_mas: false, conversacion: { id: 7 } } });
+    m.llamadas.length = 0;
+    ver("hidden");
+    aviso(m, { conversacion_id: 9 });
+    await vi.advanceTimersByTimeAsync(400);
+    aviso(m, { conversacion_id: 7 });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(m.llamadas).toEqual([]);
+    ver("visible");
+    await almacen.alVolverALaVista(20_000);
+    expect(m.llamadas.filter((l) => l.metodo === "refrescar")).toHaveLength(1);
+    expect(m.avisos).toEqual(["Ana escribió."]);
+    m.llamadas.length = 0;
+    await almacen.alVolverALaVista(20_000); // sin nada nuevo y recién puesta al día: no pide
+    expect(m.llamadas).toEqual([]);
+  });
+
+  it("si se esconde antes de atender el aviso, queda guardado", async () => {
+    const { m, almacen } = await crear();
+    almacen.suscribir();
+    m.llamadas.length = 0;
+    ver("visible");
+    aviso(m, { conversacion_id: 9 });
+    ver("hidden");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(m.llamadas).toEqual([]);
+    ver("visible");
+    await almacen.alVolverALaVista(20_000);
+    expect(m.llamadas.map((l) => l.metodo)).toEqual(["lista"]);
+  });
+
+  it("al reconectar escondida no pide nada, y al volver se pone al día aunque sea hace poco", async () => {
+    const { m, almacen } = await crear();
+    almacen.suscribir();
+    m.llamadas.length = 0;
+    ver("hidden");
+    m.dispara("BUS:RECONNECT");
+    (globalThis as any).window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.llamadas).toEqual([]);
+    ver("visible");
+    await almacen.alVolverALaVista(20_000);
+    expect(m.llamadas.map((l) => l.metodo)).toEqual(["lista"]);
+  });
+
+  it("Resumen, Reparto y Conexiones: el reloj solo corre a la vista y al volver se pone al día", async () => {
+    const { repetirMientrasSeVe } = (await import(/* @vite-ignore */ RUTA.replace("almacen.js", "utilidades.js"))) as { repetirMientrasSeVe: (f: () => void, ms: number) => () => void };
+    ver("visible");
+    const documento = (globalThis as any).document as EventTarget;
+    const tarea = vi.fn();
+    const detener = repetirMientrasSeVe(tarea, 60_000);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(tarea).toHaveBeenCalledTimes(2);
+    ver("hidden");
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(tarea).toHaveBeenCalledTimes(2);
+    ver("visible");
+    documento.dispatchEvent(new Event("visibilitychange"));
+    documento.dispatchEvent(new Event("visibilitychange")); // ir y volver enseguida no repite
+    expect(tarea).toHaveBeenCalledTimes(3);
+    detener();
+    await vi.advanceTimersByTimeAsync(120_000);
+    documento.dispatchEvent(new Event("visibilitychange"));
+    expect(tarea).toHaveBeenCalledTimes(3);
+  });
+});

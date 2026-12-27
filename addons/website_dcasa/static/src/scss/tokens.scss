@@ -1,0 +1,47 @@
+// Los valores de la marca, solo variables (no pinta nada): los usan dcasa.scss, los estilos internos
+// (website_dcasa.estilos_internos) y las hojas de otros módulos. Qué significa cada uno: dcasa.scss.
+
+// ---------------------------------------------------------------------------
+// Tokens de la marca (brand.json · themes/babycaleb.css · tokens.css)
+// ---------------------------------------------------------------------------
+
+$bc-bg: #F9F6ED;               // fondo de página (crema)
+$bc-surface: #F2EFE5;          // tarjetas, bandas suaves y campos sobre crema
+$bc-fg: #1B3246;               // texto, titulares, íconos y aro de foco (navy)
+$bc-muted: rgba(27, 50, 70, .7);   // texto secundario: 4.95 sobre bg, 4.80 sobre surface
+$bc-line: rgba(27, 50, 70, .12);   // filos que separan
+$bc-control: rgba(27, 50, 70, .55);   // borde de lo que se toca o se llena (3.26)
+$bc-accent: #EE924A;           // RELLENO naranja
+$bc-accent-fg: #1B3246;        // lo que va encima del naranja (5.56)
+$bc-accent-strong: #985D2F;    // texto naranja sobre bg/surface (4.90 / 4.60)
+$bc-accent-edge: #C3783D;      // bordes e íconos naranja (3.20 / 3.01)
+$bc-sage: #91C9A2;             // RELLENO verde
+$bc-sage-strong: #53735C;      // texto verde sobre bg/surface (4.92 / 4.62)
+$bc-sage-edge: #6A9376;        // bordes e íconos verdes (3.22 / 3.03)
+$bc-blanco: #FFFFFF;           // solo campos (con borde `control`) y lo que va sobre el navy
+
+// El naranja al pasar el puntero: el mismo naranja un poco más claro (en su web es `hover:opacity-90` sobre el
+// crema). La letra navy encima sube de contraste, no baja.
+$bc-accent-hover: mix($bc-accent, $bc-bg, 88%);
+
+$bc-letra: 'Montserrat', sans-serif;
+$bc-r-sm: 8px;
+$bc-r-md: 16px;                // tarjetas
+$bc-r-lg: 24px;                // tarjetas grandes y la foto del hero
+$bc-r-campo: 14px;             // campos
+$bc-pastilla: 999px;           // botones y píldoras
+$bc-sombra: 0 4px 20px -2px rgba(27, 50, 70, .05);           // shadow-soft
+$bc-sombra-alta: 0 20px 60px -25px rgba(27, 50, 70, .25);    // tarjeta al pasar el puntero
+$bc-sombra-foto: 0 30px 80px -30px rgba(27, 50, 70, .35);    // la foto del hero
+$bc-brillo: 0 0 80px -20px $bc-accent;                       // shadow-glow del botón principal
+
+// Estructura (sin cambio de marca: medidas, tiempos y capas).
+$dcasa-radius: $bc-r-md;
+$dcasa-sec: clamp(3.5rem, 6vw, 5.5rem);
+$dcasa-gutter: clamp(1.25rem, 5vw, 5rem);   // --gutter de tokens.css
+$dcasa-curva: cubic-bezier(.16, 1, .3, 1);   // --ease-out de tokens.css
+$dcasa-t-rapida: .25s;
+$dcasa-t-media: .5s;
+$dcasa-t-lenta: .8s;
+$dcasa-z-flotante: 1032;   // sobre el contenido fijo de Odoo (1030), bajo offcanvas (1045) y modales
+$dcasa-z-cta-movil: 1031;

@@ -26,7 +26,7 @@ from odoo.http import request
 
 _logger = logging.getLogger(__name__)
 
-ANCHOS = (256, 512, 1024, 1600)
+ANCHOS = (256, 384, 512, 1024, 1600)
 FORMATOS = {'webp': 'image/webp', 'jpg': 'image/jpeg'}
 CALIDAD = {'webp': 80, 'jpg': 82}
 # (modelo, campo de la URL) → campo binario de origen con el adjunto. Nada fuera de esta lista.
@@ -173,7 +173,7 @@ class Website(models.Model):
         return base and f'{base[0]}/{ancho}.{formato}?v={base[1]}'
 
     @api.model
-    def _dcasa_img_srcset(self, registro, anchos=(256, 512, 1024), formato='webp'):
+    def _dcasa_img_srcset(self, registro, anchos=(256, 384, 512, 1024), formato='webp'):
         base = self._dcasa_img_base(registro)
         if not base:
             return ''

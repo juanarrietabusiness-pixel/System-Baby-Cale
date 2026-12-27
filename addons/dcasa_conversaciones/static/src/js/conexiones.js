@@ -9,7 +9,7 @@ import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_d
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { EncabezadoJuan } from "./resumen";
-import { iconoDeCanal, mensajeDeError } from "./utilidades";
+import { iconoDeCanal, mensajeDeError, repetirMientrasSeVe } from "./utilidades";
 
 const CADA_CUANTO_REFRESCA = 30_000;
 // El QR se pide cada 2 s mientras se muestra (2026-12-02: antes 4 s y se rendía a los ~3 min). Mientras la pantalla lo
@@ -57,10 +57,10 @@ export class ConexionesJuan extends Component {
         });
         onMounted(() => {
             this.cargar();
-            this.reloj = setInterval(() => this.cargar(true), CADA_CUANTO_REFRESCA);
+            this.detenerReloj = repetirMientrasSeVe(() => this.cargar(true), CADA_CUANTO_REFRESCA);
         });
         onWillUnmount(() => {
-            clearInterval(this.reloj);
+            this.detenerReloj?.();
             this.detenerQr();
         });
         // La cuenta atrás del código se mueve cada segundo entre una pregunta y otra.

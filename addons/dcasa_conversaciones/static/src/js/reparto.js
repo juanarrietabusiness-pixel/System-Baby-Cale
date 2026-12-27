@@ -8,7 +8,7 @@ import { Component, onMounted, onWillUnmount, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { EncabezadoJuan, PERIODOS } from "./resumen";
-import { hora, horaDeLista, mensajeDeError, numero } from "./utilidades";
+import { hora, horaDeLista, mensajeDeError, numero, repetirMientrasSeVe } from "./utilidades";
 
 const MODELO = "dcasa.juan.panel";
 /** La misma clave con la que Conversaciones recuerda cuál tenía abierta: así «Abrir» deja el hilo a la vista. */
@@ -37,9 +37,9 @@ export class RepartoJuan extends Component {
         this.state = useState({ periodo: "hoy", datos: null, cargando: true, error: null, ocupado: false });
         onMounted(() => {
             this.cargar();
-            this.reloj = setInterval(() => this.cargar(true), 60_000);
+            this.detenerReloj = repetirMientrasSeVe(() => this.cargar(true), 60_000);
         });
-        onWillUnmount(() => clearInterval(this.reloj));
+        onWillUnmount(() => this.detenerReloj?.());
     }
 
     async cargar(silencioso = false) {

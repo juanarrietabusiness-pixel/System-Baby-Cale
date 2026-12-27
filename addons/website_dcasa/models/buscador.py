@@ -9,6 +9,7 @@
   («sofá») y avisaba «Su búsqueda "sofa" no coincidió con nada. Se muestran los resultados para "sofá"». Si la única
   diferencia son tildes o mayúsculas, se muestran los resultados sin ese aviso (en el catálogo, en la lista
   desplegable mientras se escribe y en la búsqueda general).
+* **Un carácter que la base no acepta** (``?search=%00``, de robots) se quita antes de buscar.
 
 La regla de las páginas sin índice es una función pura (``robots_de``): la usan la cabecera HTTP y la plantilla.
 """
@@ -30,6 +31,8 @@ _BUSQUEDA_GENERAL = re.compile(rf'^{_IDIOMA}/website/search(?:/.*)?$')
 # La lista del catálogo (no la ficha, ni el carrito): /shop, /shop/page/2, /shop/category/salas-3[/page/2].
 _LISTA_TIENDA = re.compile(rf'^{_IDIOMA}/shop(?:/category/[^/]+)?(?:/page/\d+)?/?$')
 
+_INVALIDOS = re.compile('[\x00\ud800-\udfff]')
+
 
 def robots_de(ruta, parametros):
     """``noindex`` para entrar, ``noindex, follow`` para resultados de búsqueda, ``None`` para lo demás."""
@@ -47,6 +50,12 @@ def sin_tildes(texto):
     """Minúsculas y sin tildes ni diéresis: «Sofá» → «sofa»."""
     texto = unicodedata.normalize('NFKD', str(texto or '').lower())
     return ''.join(c for c in texto if not unicodedata.combining(c))
+
+
+def sin_invalidos(texto):
+    """El texto sin lo que PostgreSQL no acepta (el carácter nulo y los medios emojis): los robots mandan
+    ``?search=%00`` y la página respondía «Error interno». Lo demás queda tal cual."""
+    return _INVALIDOS.sub('', texto) if isinstance(texto, str) else texto
 
 
 def solo_cambia_una_tilde(buscado, sugerido):
@@ -85,6 +94,7 @@ class Website(models.Model):
         return self._dcasa_whatsapp_url(f'Hola {MARCA}, busco: {termino}' if termino else None)
 
     def _search_with_fuzzy(self, search_type, search, limit, order, options):
+        search = sin_invalidos(search)
         count, results, parecido = super()._search_with_fuzzy(search_type, search, limit, order, options)
         if parecido and solo_cambia_una_tilde(search, parecido):
             # Los resultados ya son los de la palabra con tilde: solo se quita el aviso de «se muestran los de…».

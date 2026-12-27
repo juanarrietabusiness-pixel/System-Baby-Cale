@@ -159,7 +159,7 @@ class TestReponer(ReponerDatos, FacturadoCommon):
                          (5.0, 3.0, 2.0, '1 mes', 4), 'disponible 5 − 3 = 2; pedir 2 × 3 − 2')
         # Un pedido sin confirmar no compromete nada; uno cancelado tampoco.
         borrador = self.env['sale.order'].create({'partner_id': self.cliente_rep.id, 'order_line': [
-            Command.create({'product_id': self.sofa.id, 'product_uom_qty': 9})]})
+            Command.create({'product_id': self.sofa.id, 'product_uom_qty': 2})]})
         self.assertEqual(self.fila(self.calcular(), self.sofa)['por_entregar'], 3.0)
         borrador.action_confirm()
         borrador._action_cancel()

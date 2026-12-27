@@ -202,6 +202,29 @@ class TestPagoCorrecto(PagoCase):
         self.assertEqual(validacion.aviso_id.with_user(self.caja)._como_dict()['validacion_pago']['estado'], 'pagado')
         self.assertEqual(self.conv.estado, 'bot', 'nadie la atendía: vuelve al asistente')
 
+    def test_lo_apartado_para_otra_clienta_no_frena_un_pago_que_ya_entro(self):
+        """``dcasa_catalogo/models/apartados.py``: sin el pago comprobado no se confirma; con «Pago correcto», sí."""
+        orden = self.cotizacion()
+        linea = orden.order_line.filtered(lambda ln: ln.product_id.is_storable)[:1]
+        if not linea:
+            linea = orden.order_line.filtered(lambda ln: ln.product_id.type == 'consu')[:1]
+            linea.product_id.is_storable = True
+        almacen = orden.warehouse_id
+        self.env['stock.quant'].with_context(inventory_mode=True).create({
+            'product_id': linea.product_id.id, 'location_id': almacen.lot_stock_id.id,
+            'inventory_quantity': 5})._apply_inventory()
+        otra_clienta = self.env['res.partner'].create({
+            'name': 'Otra Clienta', 'phone': '6111-2233', 'email': 'otra@example.com'})
+        otra = self.env['sale.order'].create({
+            'partner_id': otra_clienta.id, 'warehouse_id': almacen.id,
+            'order_line': [(0, 0, {'product_id': linea.product_id.id, 'product_uom_qty': 5})]})
+        otra.action_confirm()
+        with self.assertRaisesRegex(UserError, 'apartada para otros pedidos'):
+            orden.action_confirm()
+        self.tocar(self.traspaso())
+        self.assertEqual(orden.state, 'sale')
+        self.assertIn(self.facturas(orden).payment_state, ('paid', 'in_payment'))
+
     def test_doble_toque_y_doble_pedido_no_facturan_dos_veces(self):
         orden = self.cotizacion()
         validacion = self.traspaso()

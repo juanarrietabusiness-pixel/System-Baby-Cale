@@ -88,7 +88,7 @@ export class DcasaConversaciones extends Component {
                 this.almacen.marcarLeida();
                 this.almacen.latido();
                 // Una pestaña escondida pudo perder avisos (el navegador la duerme): al volver se pone al día.
-                this.almacen.resincronizar(AL_VOLVER_SIN_PASAR_DE);
+                this.almacen.alVolverALaVista(AL_VOLVER_SIN_PASAR_DE);
             }
         };
         onMounted(async () => {
@@ -109,7 +109,7 @@ export class DcasaConversaciones extends Component {
             this.reloj = setInterval(() => {
                 this.almacen.ahora = Date.now();
                 // Sin conexión en vivo no llegan avisos: la pantalla se revisa sola, para que nadie se quede sin ver un mensaje.
-                if (!this.almacen.enVivo) {
+                if (!this.almacen.enVivo && document.visibilityState !== "hidden") {
                     this.almacen.resincronizar(CADA_CUANTO - 1000);
                 }
             }, CADA_CUANTO);

@@ -24,7 +24,7 @@ Se entra con la sesión de socio (celular + PIN, ``dcasa_socios``) o con la cuen
 lee filtrando por la ficha comercial del cliente: un pedido o una factura de otra persona responde 404. A quien entra
 con PIN no se le enseñan cédula, dirección, teléfonos ni PDF.
 """,
-    'version': '19.0.1.2.0',
+    'version': '19.0.1.3.0',
     'category': 'Website/Website',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
@@ -36,9 +36,10 @@ con PIN no se le enseñan cédula, dirección, teléfonos ni PDF.
     ],
     'assets': {
         'web.assets_frontend': [
-            'dcasa_mi_cuenta/static/src/scss/mi_cuenta.scss',
             'dcasa_mi_cuenta/static/src/js/copiar.js',
         ],
+        # Solo hace falta fuera de la portada (website_dcasa/__manifest__.py).
+        'website_dcasa.estilos_internos': ['dcasa_mi_cuenta/static/src/scss/mi_cuenta.scss'],
     },
     'installable': True,
 }

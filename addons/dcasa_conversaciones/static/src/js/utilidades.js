@@ -11,6 +11,30 @@ const FORMATO_DIA_LARGO = new Intl.DateTimeFormat("es-PA", { timeZone: ZONA, wee
 const FORMATO_DIA_CORTO = new Intl.DateTimeFormat("es-PA", { timeZone: ZONA, weekday: "short" });
 const UN_DIA = 24 * 3600 * 1000;
 
+/** ¿La pestaña está escondida (otra pestaña encima, la ventana minimizada, el celular bloqueado)? */
+export const pestanaEscondida = () => globalThis.document?.visibilityState === "hidden";
+
+/**
+ * Repite `tarea` cada `cada` ms SOLO mientras la pestaña está a la vista: escondida no le pide nada al servidor. Al volver,
+ * si ya tocaba, la hace en ese momento, para que nadie mire una cifra vieja. Devuelve la función que lo detiene.
+ */
+export function repetirMientrasSeVe(tarea, cada) {
+    let ultima = Date.now();
+    const siToca = () => {
+        // El reloj del navegador puede adelantarse unos milisegundos: sin ese margen se saltaría una vuelta entera.
+        if (!pestanaEscondida() && Date.now() - ultima >= cada - 250) {
+            ultima = Date.now();
+            tarea();
+        }
+    };
+    const reloj = setInterval(siToca, cada);
+    document.addEventListener("visibilitychange", siToca);
+    return () => {
+        clearInterval(reloj);
+        document.removeEventListener("visibilitychange", siToca);
+    };
+}
+
 const aFecha = (iso) => (iso instanceof Date ? iso : new Date(iso));
 
 /** «9:45 a. m.» en la hora de Panamá, sin importar dónde esté la persona. */

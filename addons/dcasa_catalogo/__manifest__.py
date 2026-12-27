@@ -9,6 +9,8 @@ Carga el catálogo del negocio en Odoo: el mismo producto para el inventario, la
   exacto, sus existencias y el texto del dueño (campo «Presentación»). Ver docs/CATALOGO.md.
 * Precios del archivo tal cual, como precio de lista, con el ITBMS de venta de la empresa que se suma (la misma regla
   que tenía la carga anterior); un precio que falta no se inventa (el producto no se crea).
+* Lo apartado no se vende dos veces (2026-12-27): si un producto tiene algo apartado para otros pedidos, a uno nuevo
+  solo se le vende lo libre; avisa al cotizar y frena al confirmar. Un pago nunca se frena (models/apartados.py).
 * Existencias de la lista: entran como ajuste de inventario (con su motivo) solo al crear el producto.
 * Sin fotos: el dueño las sube a mano en Odoo; lo que no tiene foto queda en inventario sin publicar en la web.
 * Categorías de Baby Caleb (Pañales, Toallitas húmedas, Fulares), internas y de la tienda.
@@ -47,7 +49,7 @@ Carga el catálogo del negocio en Odoo: el mismo producto para el inventario, la
 * Idempotente: volver a correr la carga solo crea lo que falta; no pisa lo que se cambió en Odoo (precios, fotos,
   textos, existencias).
 """,
-    'version': '19.0.2.7.0',
+    'version': '19.0.2.8.0',
     'category': 'Sales',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',

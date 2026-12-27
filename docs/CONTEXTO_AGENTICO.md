@@ -3025,3 +3025,14 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **`dinero` y `precio_texto` no escriben igual** (`$856` y `$856.00`): las pruebas comparan números, no textos.
 - **Una guardia que quita un enlace puede dejar la frase coja:** con el enlace ya en el chat, el modelo lo copia en vez de llamar a la
   herramienta. Si lo que falta es un dato que el código puede pedir, se pide (`pedirElEnlaceDePago`); no se deja solo en el prompt.
+
+## Lo que enseñó traer cuatro mejoras sueltas de D'CASA (2026-12-27)
+
+- **El número de versión de un módulo no prueba que falte algo:** varios «atrasados» ya tenían la mejora. Mirar el código antes.
+- **Medir antes de optimizar:** el Inicio se iba a cambiar y, medido, no lo necesitaba.
+- **Una marca de contexto que salta un control se compara con `is` contra un objeto del módulo**, no con `True`: por RPC cualquiera
+  manda `True` (`YA_PAGADA` en `apartados.py`).
+- **Un freno al confirmar tiene que dejar pasar lo pagado:** si no, el dinero entra y el pedido se queda sin confirmar.
+- **Un paquete de estilos aparte necesita sus variables:** `$bc-*` vivían en `dcasa.scss`; ahora están en `tokens.scss`, que va primero
+  en los dos paquetes.
+- **`psql` sin `PGPASSWORD` se queda esperando la clave para siempre:** exportarlo antes.

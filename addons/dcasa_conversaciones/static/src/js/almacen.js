@@ -12,7 +12,7 @@ import {
     guardarPreferencia,
     leerPreferencia,
 } from "./preferencias";
-import { cuando, duenaDelError, fusionarMensajes, hayHueco, mensajeDeError } from "./utilidades";
+import { cuando, duenaDelError, fusionarMensajes, hayHueco, mensajeDeError, pestanaEscondida } from "./utilidades";
 
 const MODELO = "dcasa.conversacion";
 /** La lista se puede ensanchar o angostar arrastrando su borde (pedido de la dueña, 2026-11-03), entre estos anchos. */
@@ -23,6 +23,8 @@ const POR_PAGINA = 30;
 const MAX_LISTA = 100;
 const TRAMO_DEL_HILO = 50;
 const ESPERA_DE_EVENTOS = 350;
+// Cuántos avisos distintos se guardan con la pestaña escondida (al volver se trae todo de una vez, sean los que sean).
+const MAX_EVENTOS_ESCONDIDA = 200;
 // La presencia («Ana está viendo») se renueva con cada pulso (cada 20 s); sin pulso en este tiempo, se borra sola.
 const VIDA_DE_PRESENCIA_MS = 55_000;
 const CADA_CUANTO_AVISA_QUE_ESCRIBE_MS = 4_000;
@@ -117,6 +119,7 @@ export class Almacen {
         this._numeroDeHilo = 0;
         this._temporizadorEventos = null;
         this._eventosPendientes = new Set();
+        this._porTraer = false; // algo cambió con la pestaña escondida
         // «En vivo» solo lo dice la conexión de verdad (no un deseo): se enciende al conectar y se apaga al caerse.
         this._ultimaSincronizacion = Date.now();
         this._resincronizando = false;
@@ -325,7 +328,7 @@ export class Almacen {
         for (const [tipo, funcion] of this._escuchas.slice(1)) {
             this.bus.addEventListener?.(tipo, funcion);
         }
-        this._alVolverLaRed = () => almacen.resincronizar();
+        this._alVolverLaRed = () => almacen._sincronizarSiSeVe();
         window.addEventListener("online", this._alVolverLaRed);
         this.bus
             .start?.()
@@ -353,7 +356,29 @@ export class Almacen {
     /** Volvió la conexión en vivo: lo que pasó mientras estuvo caída no llegó por avisos, así que se trae de nuevo. */
     _alReconectar() {
         this.enVivo = true;
+        return this._sincronizarSiSeVe();
+    }
+
+    /** Con la pestaña escondida no se pide nada: queda anotado y se trae al volver (`alVolverALaVista`). */
+    _sincronizarSiSeVe() {
+        if (pestanaEscondida()) {
+            this._porTraer = true;
+            return undefined;
+        }
         return this.resincronizar();
+    }
+
+    /**
+     * La pestaña volvió a estar a la vista. Si mientras estuvo escondida pasó algo, se trae todo de una vez y se avisa quién
+     * escribió; si no, se pone al día solo si hace rato que no se hace (`sinPasarDe`).
+     */
+    async alVolverALaVista(sinPasarDe = 0) {
+        if (!this.iniciado || !(this._porTraer || this._eventosPendientes.size)) {
+            return this.resincronizar(sinPasarDe);
+        }
+        this._porTraer = false;
+        clearTimeout(this._temporizadorEventos);
+        return this._atenderEventos({ todo: true });
     }
 
     /**
@@ -397,6 +422,13 @@ export class Almacen {
         }
         this._eventosPendientes.add(JSON.stringify(carga));
         clearTimeout(this._temporizadorEventos);
+        if (pestanaEscondida()) {
+            // Se guardan (los últimos) y se atienden juntos al volver: nadie está mirando esta pestaña.
+            if (this._eventosPendientes.size > MAX_EVENTOS_ESCONDIDA) {
+                this._eventosPendientes.delete(this._eventosPendientes.values().next().value);
+            }
+            return;
+        }
         this._temporizadorEventos = setTimeout(() => this._atenderEventos(), ESPERA_DE_EVENTOS);
     }
 
@@ -429,7 +461,9 @@ export class Almacen {
                 traerHilo = true;
             }
         }
-        if (traerHilo) {
+        if (traerHilo && pestanaEscondida()) {
+            this._porTraer = true;
+        } else if (traerHilo) {
             clearTimeout(this._temporizadorRecibos);
             this._temporizadorRecibos = setTimeout(() => this.refrescarAbierta(), ESPERA_DE_EVENTOS);
         }
@@ -533,13 +567,16 @@ export class Almacen {
         }
     }
 
-    async _atenderEventos() {
+    async _atenderEventos({ todo = false } = {}) {
+        if (pestanaEscondida()) {
+            return; // se escondió en este instante: siguen guardados y se atienden al volver
+        }
         const eventos = [...this._eventosPendientes].map((e) => JSON.parse(e));
         this._eventosPendientes.clear();
         const abierta = this.seleccionadaId;
         const tocaLaAbierta = eventos.some((e) => e.conversacion_id === abierta);
         const llegoDeCliente = eventos.filter((e) => e.evento === "mensaje" && e.autor === "cliente" && e.conversacion_id !== abierta);
-        if (tocaLaAbierta) {
+        if (tocaLaAbierta || todo) {
             await this.refrescarTodo();
         } else {
             await this.cargarLista({ silencioso: true });

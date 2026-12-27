@@ -21,6 +21,7 @@ from odoo.addons.website_dcasa.models.buscador import (
     BUSQUEDA,
     SIN_INDICE,
     robots_de,
+    sin_invalidos,
     sin_tildes,
     solo_cambia_una_tilde,
 )
@@ -68,6 +69,29 @@ class TestReglas(BaseCase):
         self.assertFalse(solo_cambia_una_tilde('mesa', 'meza'))
         self.assertFalse(solo_cambia_una_tilde('', 'sofá'))
         self.assertFalse(solo_cambia_una_tilde('sofa', False))
+
+
+    def test_quita_lo_que_la_base_no_acepta(self):
+        self.assertEqual(sin_invalidos('pa\x00ñal\ud83d 😀'), 'pañal 😀')
+        self.assertEqual(sin_invalidos('pañal  M'), 'pañal  M', 'lo demás queda tal cual')
+        self.assertFalse(sin_invalidos(False))
+
+
+@tagged('post_install', '-at_install')
+class TestBusquedaConCaracteresInvalidos(HttpCase):
+
+    def test_un_caracter_nulo_no_rompe_la_pagina(self):
+        for ruta in ('/shop?search=%00', '/shop?search=pa%00nal', '/website/search?search=pa%00nal',
+                     '/website/search/products?search=%00'):
+            with self.subTest(ruta=ruta):
+                self.assertEqual(self.url_open(ruta).status_code, 200)
+
+    def test_la_lista_que_se_despliega_tampoco(self):
+        r = self.make_jsonrpc_request('/website/snippet/autocomplete', {
+            'search_type': 'products_only', 'term': 'pa\x00nal\ud83d', 'options': {
+                'displayDescription': False, 'displayDetail': False, 'displayImage': False,
+                'displayExtraLink': False}})
+        self.assertIn('results', r)
 
 
 @tagged('post_install', '-at_install')
