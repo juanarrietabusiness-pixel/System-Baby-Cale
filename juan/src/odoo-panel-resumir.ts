@@ -16,6 +16,7 @@ import { TODOS_LOS_CANALES } from "./canales/tipos";
 import { diaDelNegocio, mesDelNegocio, type Config } from "./config";
 import { marcaDe } from "./dcasa/prompt";
 import { nombreSeguro, textoParaElModelo } from "./dcasa/sensibles";
+import { recortar } from "./dcasa/texto";
 import type { Env } from "./env";
 import { cifrasDeTexto } from "./motor/herramientas";
 import { limpiarError } from "./motor/conversacion";
@@ -75,7 +76,7 @@ export function validarPeticion(c: Record<string, unknown>): PeticionResumir | s
 
 export function promptDelResumen(cfg: Config, p: PeticionResumir): string {
   const marca = marcaDe(cfg.nombre_publico);
-  const etiquetas = p.etiquetas.map((e) => textoParaElModelo(e).slice(0, 40)).join(", ");
+  const etiquetas = p.etiquetas.map((e) => recortar(textoParaElModelo(e), 40)).join(", ");
   return `<tarea>
 Resumes para una VENDEDORA de «${marca}» lo que pasó en una conversación con un cliente, para que pueda seguirla sin leerla toda.
 Escribe en español de Panamá, directo, como se lo contarías a una colega. No te diriges al cliente.

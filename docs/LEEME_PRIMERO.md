@@ -117,9 +117,18 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
-### 2026-12-26: corregir una cotización no choca con su pago. EN STAGING, sin unir ni publicar. Solo Odoo
+### 2026-12-26: emojis partidos y razonamiento interno (PR #26). Solo Caleb
+
+- Dos arreglos que D'CASA ya tenía y aquí faltaban: un recorte que partía un emoji hacía que Meta rechazara la petición
+  entera, y el texto que el modelo escribía mientras consultaba podía salirle a la clienta. Detalle en
+  [CONTEXTO_AGENTICO.md](CONTEXTO_AGENTICO.md). Pruebas: `juan/test/motor/emoji-partido.test.ts` y
+  `juan/test/dcasa/fuga-razonamiento.test.ts`.
+- El dueño dijo el 2026-12-26 (11:24 p. m.): «no te detengas hasta que todos los cambios estén en producción». Solo cambia `juan/`:
+  sale con «Desplegar Juan». No se probó con un modelo real en staging antes de publicar.
+
+### 2026-12-26: corregir una cotización no choca con su pago. EN PRODUCCIÓN (PR #35, `9299a592`, 11:18 p. m.). Solo Odoo
 Rama `claude/trusting-franklin-ijfx3s` (sigue a `claude/trusting-franklin-njkb3m`). Abrinay aprobó en Chatman publicarlo (propuesta
-12); **falta el «sí» del dueño de Baby Caleb (toca cobros)**. CI/CD 51986883384 (`9299a592`): 9.412 pruebas de Odoo sin fallos y
+12) y el dueño de Baby Caleb dijo que sí el 2026-12-26. Desplegar 52055315299, con respaldo previo: sana y vigilada 600 s. CI/CD 51986883384 (`9299a592`): 9.412 pruebas de Odoo sin fallos y
 staging sano. Nadie ha probado a mano en staging corregir y pagar.
 - El asistente aparta la cotización antes de corregirla o de sumarle el envío; el pago en línea y el comprobante, al nacer. El que
   llega segundo repite su petición y ve lo que hizo el primero (`_dcasa_apartar_cotizacion`, `cobro_del_pedido.py`).

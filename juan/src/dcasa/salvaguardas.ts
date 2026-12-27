@@ -79,7 +79,8 @@ export type TipoProblema =
   | "talla_pedida_de_otro_peso"
   | "talla_que_no_tiene"
   | "contradice_talla"
-  | "marca_ajena";
+  | "marca_ajena"
+  | "narra_su_trabajo";
 
 export interface Problema {
   tipo: TipoProblema;
@@ -134,6 +135,11 @@ export interface ContextoRevision {
   secretos?: readonly string[];
   /** El texto lo escribe (o lo edita y envía) una persona de verdad, como el borrador de una vendedora: ahí «soy vendedora» es cierto. */
   escribePersona?: boolean;
+  /**
+   * El texto lo escribió a mano una persona (la revisión del panel). A diferencia de `escribePersona`, que también cubre el borrador que
+   * redacta el modelo para ella, aquí no hay modelo que cuente sus pasos: «reviso el inventario y le aviso» lo dice ella y es cierto.
+   */
+  escritoAMano?: boolean;
   /** Lo que la herramienta de envíos (cotizar_envio / agregar_envio) devolvió EN ESTE TURNO: solo eso respalda decir el costo del envío o «gratis». */
   envio?: RespaldoDeEnvio;
   /** Una herramienta dijo EN ESTE TURNO que hay productos así que se venden sin estar publicados en la tienda en línea: no se niegan. */
@@ -1174,6 +1180,32 @@ export function detectarOfreceVendedora(texto: string): string[] {
   return OFRECE_PERSONA.map((re) => re.exec(t)?.[0]).filter((x): x is string => !!x);
 }
 
+/**
+ * El asistente cuenta sus pasos o su razonamiento en vez de contestar: «Reviso la ficha antes de contestarle», «La clienta pregunta por la
+ * talla M», «Según la herramienta…». Pide siempre algo interno (la ficha, el catálogo, una herramienta) o hablar de la clienta en tercera
+ * persona: «el equipo lo revisa y se lo confirma» o «¿me permite su ubicación?» pasan. Por oración, sin acentos y en minúsculas.
+ */
+const ALGO_INTERNO = String.raw`(?:fichas?|herramientas?|catalogo|inventario|sistema|base de (?:datos|conocimiento)|conocimiento de la tienda|instrucciones|contexto|historial|antes de (?:contestar|responder)(?:le|te)?)`;
+const CONSULTAR = String.raw`(?:revisar|consultar|buscar|verificar|mirar|usar|llamar)(?:lo|la)?`;
+const NARRA_SU_TRABAJO = [
+  new RegExp(String.raw`\b(?:reviso|consulto|busco|verifico|miro|estoy (?:revisando|consultando|buscando|verificando)|(?:voy a|necesito|debo|tengo que|dejame|dejeme|permitame|permiteme) ${CONSULTAR})\b[^.!?\n]{0,60}?\b${ALGO_INTERNO}\b`),
+  /^[^\p{L}]*(?:el cliente|la clienta|el usuario|la usuaria)\s+(?:me\s+)?(?:pregunta|pregunto|quiere|pidio|dijo|menciono|escribio|esta preguntando|esta pidiendo|acaba de)\b/u,
+  /\b(?:respond|contest|pregunt)(?:o|er|ar|ere|are|erle|arle)\s+(?:al cliente|a la clienta)\b/,
+  /\bsegun (?:la herramienta|las herramientas|mis instrucciones|el resultado de la)\b/,
+  /^[^\p{L}]*(?:the|this) (?:customer|client|user) (?:is asking|asks|asked|wants|said|says)\b/u,
+  /\b(?:let me|i['’]ll|i will|i need to|i should) (?:check|look up|search|call|use|review)\b[^.!?\n]{0,60}?\b(?:tools?|catalog|inventory|knowledge base|context|instructions)\b/,
+];
+
+export function detectarNarraSuTrabajo(texto: string): string[] {
+  const hallados: string[] = [];
+  for (const o of oraciones(texto)) {
+    const t = sinAcentos(o);
+    const m = NARRA_SU_TRABAJO.map((re) => re.exec(t)?.[0]).find((x): x is string => !!x);
+    if (m) hallados.push(m.trim());
+  }
+  return hallados;
+}
+
 export function detectarMandaALeer(texto: string): string[] {
   const t = sinAcentos(texto).toLowerCase();
   return MANDA_A_LEER.filter((r) => r.test(t)).map(() => "mandar a leer políticas o términos");
@@ -1397,6 +1429,7 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   for (const u of ctx.escribePersona ? [] : enlacesDelPortalAjenos(limpio, ctx.enlacesPortal)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const c of cuentasAjenas(limpio, ctx.datosTransferencia)) graves.push({ tipo: "cuenta_bancaria", detalle: c });
   for (const p of ctx.soloEnLinea ? detectarTiendaFisica(limpio).slice(0, 1) : []) graves.push({ tipo: "tienda_fisica", detalle: p });
+  for (const p of ctx.escritoAMano ? [] : detectarNarraSuTrabajo(limpio).slice(0, 1)) graves.push({ tipo: "narra_su_trabajo", detalle: p });
   for (const p of ctx.sinOfrecerPersona ? detectarOfreceVendedora(limpio).slice(0, 1) : []) graves.push({ tipo: "ofrece_vendedora", detalle: p });
   for (const p of revisarTallasPorOracion(limpio, ctx).flat()) graves.push(p);
 
@@ -1520,6 +1553,7 @@ function analizarOracion(o: string, ctx: ContextoRevision): { graves: Problema[]
   for (const u of enlacesDePagoAjenos(o, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const u of ctx.escribePersona ? [] : enlacesDelPortalAjenos(o, ctx.enlacesPortal)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const p of ctx.soloEnLinea ? detectarTiendaFisica(o).slice(0, 1) : []) graves.push({ tipo: "tienda_fisica", detalle: p });
+  for (const p of ctx.escritoAMano ? [] : detectarNarraSuTrabajo(o).slice(0, 1)) graves.push({ tipo: "narra_su_trabajo", detalle: p });
   for (const p of ctx.sinOfrecerPersona ? detectarOfreceVendedora(o).slice(0, 1) : []) graves.push({ tipo: "ofrece_vendedora", detalle: p });
   return { graves };
 }
@@ -1573,6 +1607,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
       "quedaría pequeña o grande, cuál le sirve, y pregúntale si confirma el peso; si la quiere igual, se respeta)",
     contradice_talla: "una talla distinta de la que ya se le recomendó en la conversación",
     marca_ajena: "una marca que la tienda no vende (habla solo de lo que la tienda tiene)",
+    narra_su_trabajo: "contar tus pasos o lo que piensas en vez de contestar (escribe solo lo que se le dice a la clienta, hablándole a ella)",
   };
   const lista = [...new Set(graves.map((g) => `${por[g.tipo]} («${g.detalle}»)`))].join("; ");
   const buenos = [...new Set(graves.flatMap((g) => (g.hecho ? [g.hecho] : [])))].join(" ");

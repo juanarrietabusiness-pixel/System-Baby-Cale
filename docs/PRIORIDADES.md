@@ -12,8 +12,7 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
 ## Estado al 2026-12-26
 
-- **Corregir una cotización sin chocar con su pago** (2026-12-26): en staging desde `claude/trusting-franklin-ijfx3s`, con el
-  CI completo en verde. Falta el «sí» del dueño para unirlo y publicarlo (ver la bitácora).
+- **Corregir una cotización sin chocar con su pago** (2026-12-26): en producción. Falta probar a mano corregir y pagar (ver la bitácora).
 
 ## Estado al 2026-12-24
 
@@ -22,6 +21,8 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 - **Mejoras de D'CASA** (pedido del dueño), en producción desde el 2026-12-24 (PR #23): 1) «Pagos por validar» y enlace de pago; 2) choferes; 3) Zona de
   Ataque, versión propia; 4) comprar en la web sin cuenta aunque el celular ya sea de una ficha. Falta del dueño: la lista
   de choferes, si se enciende el correo «en camino» y, si la quiere, la entrada con Google.
+
+- **Caleb: emojis partidos y razonamiento interno.** En la principal (PR #26, 2026-12-26). Falta verlo en una conversación real (ver la bitácora).
 
 ## Estado al 2026-12-23
 

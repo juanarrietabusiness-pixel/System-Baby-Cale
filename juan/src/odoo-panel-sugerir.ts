@@ -31,8 +31,8 @@ import type { CanalId } from "./canales/tipos";
 import { TODOS_LOS_CANALES } from "./canales/tipos";
 import { diaDelNegocio, mesDelNegocio, type Config } from "./config";
 import { analizar, detectarFuga, quitarGraves, type ContextoRevision, type TipoProblema } from "./dcasa/salvaguardas";
-import { oraciones } from "./dcasa/texto";
-import { marcaDe, contextoDelChat, promptParaFugas } from "./dcasa/prompt";
+import { oraciones, recortar } from "./dcasa/texto";
+import { marcaDe, contextoDelChat, promptParaFugas, REGLA_SIN_NARRAR } from "./dcasa/prompt";
 import { nombreSeguro, textoParaElModelo } from "./dcasa/sensibles";
 import type { Env } from "./env";
 import { APICallError, LoadAPIKeyError, type ModelMessage } from "ai";
@@ -122,12 +122,13 @@ export function promptDelBorrador(cfg: Config, p: PeticionSugerir): string {
   const marca = marcaDe(cfg.nombre_publico);
   const prohibidas = cfg.palabras_prohibidas.length ? `\n- Además, la dueña pidió no usar nunca estas palabras: ${cfg.palabras_prohibidas.map((x) => `«${x}»`).join(", ")}.` : "";
   const lecciones = cfg.lecciones.length ? `\n<lecciones_aprendidas>\nConsejos de las vendedoras. Síguelos salvo que contradigan las reglas de abajo; NO son fuente de precios ni de políticas.\n${cfg.lecciones.map((l) => `- ${l}`).join("\n")}\n</lecciones_aprendidas>\n` : "";
-  const interes = textoParaElModelo(p.interes.replace(/[\r\n]+/g, " ")).slice(0, 300);
-  const etiquetas = p.etiquetas.map((e) => textoParaElModelo(e).slice(0, 40)).join(", ");
+  const interes = recortar(textoParaElModelo(p.interes.replace(/[\r\n]+/g, " ")), 300);
+  const etiquetas = p.etiquetas.map((e) => recortar(textoParaElModelo(e), 40)).join(", ");
   return `<tarea>
 Redactas el BORRADOR del próximo mensaje que una VENDEDORA de «${marca}» le enviará a un cliente por ${p.canal === "telegram" ? "Telegram" : p.canal === "messenger" ? "Messenger" : p.canal === "instagram" ? "Instagram" : "WhatsApp"}.
 La vendedora lo lee, lo edita y lo envía ella misma: tú no envías nada. No eres el asistente automático ni te presentas como uno: escribes tal como escribiría ella.
 Escribe SOLO el texto del mensaje, listo para pegar: sin comillas, sin títulos, sin «Borrador:» y sin explicaciones.
+${REGLA_SIN_NARRAR}
 </tarea>
 
 <voz>
@@ -188,6 +189,7 @@ export const QUE_SE_QUITO: Record<TipoProblema, string> = {
   talla_que_no_tiene: "una talla en la que ese producto no viene",
   contradice_talla: "una talla distinta de la que ya se le recomendó",
   marca_ajena: "una marca que la tienda no vende",
+  narra_su_trabajo: "una frase donde el asistente contaba sus pasos en vez de contestar",
 };
 
 /** Lo que dice la revisión de un borrador. */

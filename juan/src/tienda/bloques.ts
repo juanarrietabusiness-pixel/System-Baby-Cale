@@ -13,7 +13,7 @@
 //     texto fijo. La página pide ahí el número de casa o las indicaciones para el motorizado.
 
 import { PREGUNTA_DE_INDICACIONES } from "../dcasa/prompt";
-import { normalizar, sinAcentos } from "../dcasa/texto";
+import { normalizar, recortar, sinAcentos } from "../dcasa/texto";
 import type { LineaDelCarrito, Pose } from "./prompt";
 
 // ── Tipos de la respuesta ────────────────────────────────────────────────────
@@ -87,7 +87,7 @@ export interface ProductoVisto {
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const entero = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
-const texto = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
+const texto = (v: unknown, max: number): string => (typeof v === "string" ? recortar(v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim(), max) : "");
 
 /**
  * Una dirección para la página: relativa al mismo sitio («/shop/…», «/web/image/…»). Una absoluta de uno de los sitios conocidos se

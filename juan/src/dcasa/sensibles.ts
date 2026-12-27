@@ -2,6 +2,8 @@
 // escritos a mano en un mensaje. Al modelo llegan tapados; Odoo y la vendedora ven el original.
 // Las IMÁGENES y documentos del cliente no pasan por aquí: simplemente nunca se le envían al modelo.
 
+import { recortar } from "./texto";
+
 const TARJETA = /\b(?:\d[ -]?){12,18}\d\b/g;
 const CVV = /\b(cvv2?|cvc2?|c[oó]digo de seguridad)\s*[:=]?\s*\d{3,4}\b/gi;
 /** 8-123-4567, PE-12-345, E-8-12345, N-12-345, 8-NT-2-514 ... (provincia/letras-tomo-asiento). */
@@ -82,7 +84,7 @@ export function neutralizarEtiquetas(texto: string): string {
 
 /** Un nombre de perfil puede traer instrucciones: se deja corto y sin saltos ni etiquetas. */
 export function nombreSeguro(nombre: string | undefined): string {
-  return neutralizarEtiquetas((nombre ?? "").replace(/[\r\n\t]+/g, " ").trim()).slice(0, 40);
+  return recortar(neutralizarEtiquetas((nombre ?? "").replace(/[\r\n\t]+/g, " ").trim()), 40);
 }
 
 /** Todo lo que se le muestra al modelo del texto de un cliente. */

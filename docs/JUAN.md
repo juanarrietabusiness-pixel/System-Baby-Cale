@@ -1184,7 +1184,7 @@ sin anunciarse como asistente, y nunca dice ser humano (Parte 1, «Qué es»).
 6. La IA contesta usando las herramientas de Odoo (hasta 6 pasos). Los archivos del cliente
    (comprobantes, cédulas) **no se le muestran a la IA**: se anotan para una vendedora.
 7. La guardia de salida revisa el texto. Si algo está mal, la IA lo reescribe una vez; si insiste,
-   esa oración no sale.
+   esa oración no sale. Lo que el modelo escribe mientras consulta (sus pasos) nunca es la respuesta.
 8. **Justo antes de enviar** se le pregunta otra vez a Odoo «¿alguien tomó la conversación?». Si sí,
    no se envía.
 9. Sale en burbujas cortas, con una pausa de 1 segundo entre ellas. Todo se registra en Odoo.
