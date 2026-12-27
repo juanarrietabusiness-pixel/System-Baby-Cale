@@ -169,22 +169,17 @@ class DcasaCanjeCobroDelPedido(models.Model):
 
     def _cerrar(self, estado, motivo, autor, desde=('solicitado',)):
         """Un código no vence mientras se paga la venta que lo lleva: al confirmarla se entrega; si el pago se cae,
-        vence en la pasada siguiente."""
-        if estado == 'vencido':
-            ventas = self._dcasa_ventas_abiertas()
-            ventas._dcasa_apartar_cotizacion()
-            pagandose = ventas.filtered(lambda orden: orden._dcasa_cobro_en_marcha())
-            self -= pagandose.order_line.dcasa_canje_id
+        vence en la pasada siguiente. Cancelarlo a mano (la tienda o el socio) se rechaza. Al cancelar el pedido
+        entero también se cierran los entregados, y eso no se frena."""
+        if desde == ('solicitado',):
+            abiertos = self.filtered(lambda canje: canje.sudo().estado == 'solicitado')
+            ventas = abiertos._dcasa_ventas_abiertas()
+            if estado == 'vencido':
+                ventas._dcasa_apartar_cotizacion()
+                self -= ventas.filtered(lambda orden: orden._dcasa_cobro_en_marcha()).order_line.dcasa_canje_id
+            else:
+                ventas._dcasa_exigir_premio_libre()
         return super()._cerrar(estado, motivo, autor, desde=desde)
-
-    def action_cancelar(self):
-        self._exigir_vendedora()
-        self._dcasa_ventas_abiertas()._dcasa_exigir_premio_libre()
-        return super().action_cancelar()
-
-    def _cancelar_por_socio(self, motivo='Lo cancelaste tú.'):
-        self._dcasa_ventas_abiertas()._dcasa_exigir_premio_libre()
-        return super()._cancelar_por_socio(motivo)
 
 
 class BrianHerramientasCobroDelPedido(models.AbstractModel):
