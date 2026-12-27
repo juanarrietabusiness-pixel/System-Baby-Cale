@@ -3025,3 +3025,17 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **`dinero` y `precio_texto` no escriben igual** (`$856` y `$856.00`): las pruebas comparan números, no textos.
 - **Una guardia que quita un enlace puede dejar la frase coja:** con el enlace ya en el chat, el modelo lo copia en vez de llamar a la
   herramienta. Si lo que falta es un dato que el código puede pedir, se pide (`pedirElEnlaceDePago`); no se deja solo en el prompt.
+
+## Las pruebas de navegador no corrían en GitHub (2026-12-27)
+
+- **El verde no decía nada de las pantallas.** Sin el paquete `websocket-client`, Odoo salta en silencio toda prueba que abre
+  Chrome. En el último CI completo de `main` (52055400986) el aviso «websocket-client module is not installed» salió 1.120
+  veces y Chrome no arrancó ninguna. Lo mismo en las tiendas hermanas. **Arreglo:** un paso en «Tests de Odoo» que lo
+  instala; solo para pruebas, la imagen de producción no lo lleva.
+- **Cómo saber que corrieron:** en el registro del trabajo, contar «Chrome pid» (tiene que haber) y «websocket-client module is
+  not installed» (tiene que ser 0).
+- **Para correrlas aquí** (probado con `dcasa_ubicacion`): PostgreSQL local con un rol `odoo`; un venv de Python 3.12 con el
+  `requirements.txt` de Odoo sin `python-ldap` y con `psycopg2-binary`, más `docker/requirements-dcasa.txt` y
+  `websocket-client`; y `PYTHON=python scripts/test.sh dcasa_ubicacion`.
+- **`is-ready` que no llega, 1 de cada ~15 veces** (visto en D'CASA): la prueba se iba del carrito al checkout a mitad de una
+  descarga. `abrir_checkout` espera ahora a que el carrito termine de cargar.
