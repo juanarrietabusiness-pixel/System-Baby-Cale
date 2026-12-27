@@ -3044,3 +3044,6 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   de «Pagos por validar» en el Inicio; 1 se topaba con el freno de Yappy (8 por minuto, en memoria), gastado por la prueba
   anterior. **Dos eran de verdad:** «Escribe lo que buscas» salía cortado en el menú de un celular de 360 px y la pestaña
   «Disponibles» de los choferes quedaba a 7 px del borde en uno de 320.
+- **Rojo con todas las pruebas pasadas:** `scripts/test.sh` falla con cualquier línea `ERROR`. Dos causas en las de navegador:
+  cerrar Chrome con un pedido a medias («Failed to fetch») y leer un campo de Odoo desde la prueba mientras la página carga («no
+  results to fetch»: comparten el cursor). Se espera a que la página termine, y los datos se leen antes de abrir Chrome.

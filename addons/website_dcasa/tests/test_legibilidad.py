@@ -75,13 +75,15 @@ class TestLegibilidadColor(ChromeMovilCase):
                                                 f'{medida["fondo"]}')
 
     def test_pasos_del_carrito_que_aun_no_tocan_se_leen(self):
+        # Antes de abrir Chrome: leer un campo mientras la página carga se cruza con ella en el cursor compartido.
+        plantilla, variante = self.producto.id, self.producto.product_variant_id.id
         with self._chrome_movil(390) as browser:
             self._abrir(browser, '/shop')
             agregado = self._evaluar(browser, f"""
                 fetch('/shop/cart/add', {{method: 'POST', headers: {{'Content-Type': 'application/json'}},
                     body: JSON.stringify({{jsonrpc: '2.0', method: 'call', params: {{
-                        product_template_id: {self.producto.id},
-                        product_id: {self.producto.product_variant_id.id}, quantity: 1}}}})
+                        product_template_id: {plantilla},
+                        product_id: {variante}, quantity: 1}}}})
                 }}).then((r) => r.json()).then((j) => !j.error)
             """)
             self.assertTrue(agregado, 'la caja entró al carrito')
