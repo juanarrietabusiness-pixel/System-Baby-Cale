@@ -1257,6 +1257,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             return _no_sumado('sin_cotizar_envio', 'No le has dado al cliente el precio de ese lugar: no sumé nada. '
                                                    'Llama primero a cotizar_envio con el lugar que dijo el cliente, '
                                                    'dile la frase y suma el envío con el lugar_id que devuelva.')
+        orden._dcasa_apartar_cotizacion()   # el envío cambia el total: que no se cruce con su pago
         puesto = orden._dcasa_envio_poner(lugar, tarjeta['total'])
         if not puesto['puesto']:
             if puesto['motivo'] == 'ajeno':

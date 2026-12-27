@@ -52,7 +52,8 @@ from markupsafe import escape
 from odoo import api, fields, models
 from odoo.addons.dcasa_brian.models.herramientas_comun import moneda
 from odoo.addons.dcasa_brian.models.registro import BrianError
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
+from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from . import horario as H
 from .avisos_texto import armar
@@ -147,6 +148,18 @@ class DcasaPagoValidacion(models.Model):
     def _compute_comprobantes(self):
         for validacion in self:
             validacion.comprobantes = max(1, len(validacion.mensaje_ids))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        validaciones = super().create(vals_list)
+        validaciones.sudo().orden_id._dcasa_apartar_cotizacion()   # que nadie la corrija a la vez sin verlo
+        return validaciones
+
+    def write(self, vals):
+        resultado = super().write(vals)
+        if vals.get('orden_id'):
+            self.sudo().orden_id._dcasa_apartar_cotizacion()
+        return resultado
 
     # ------------------------------------------------------------------
     # Abrir y sumar (3.9)
@@ -910,6 +923,8 @@ class DcasaConversacionPago(models.Model):
                     elif self.sudo().estado != 'bot' and self._ultima_validacion().estado == 'quitado':
                         # Se quitó de la lista y la atiende una persona (el asistente no la va a pasar): vuelve a salir.
                         self._abrir_comprobante(mensaje)
+            except (ConcurrencyError, *PG_CONCURRENCY_EXCEPTIONS_TO_RETRY):
+                raise   # chocó con otra petición: Odoo repite esta entera (si se tragara, el comprobante se perdería)
             except Exception:   # noqa: BLE001 — nunca rompe el registro del mensaje
                 _logger.exception('Juan: no se pudo sumar el comprobante a la conversación %s', self.id)
         return resultado

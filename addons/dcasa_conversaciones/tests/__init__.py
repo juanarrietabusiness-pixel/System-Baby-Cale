@@ -100,5 +100,7 @@ from . import test_kits_juan
 from . import test_mensajes_automaticos
 from . import test_medios_producto
 from . import test_combos_caleb
+# Corregir una cotización sin chocar con su pago ni pisar a una persona (2026-12-26).
+from . import test_corregir_y_cobrar
 from . import test_tallas_agotadas
 from . import test_pausa_del_asistente

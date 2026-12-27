@@ -261,6 +261,9 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         if orden.order_line.filtered(lambda linea: linea.create_uid.id not in sistema
                                      or linea.write_uid.id not in sistema):
             return 'persona'
+        # Lo que las líneas ya no cuentan: una que borró, o la lista de precios o el cliente que cambió en el pedido.
+        if orden.dcasa_tocada_por_id and orden.dcasa_tocada_por_id.id not in sistema:
+            return 'persona'
         return None
 
     @api.model
@@ -269,6 +272,7 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         La promoción por pares se reacomoda sola (dcasa_catalogo) y la del envío se quita si ya no vale o se vuelve a
         poner si la compra vuelve a dar para ella."""
         orden = orden.sudo()
+        orden._dcasa_apartar_cotizacion()   # si está entrando su pago, esta petición se repite y ya lo ve
         antes = _dinero(orden.amount_total)
         productos = orden.order_line.filtered(lambda linea: not linea.display_type and not linea._dcasa_es_envio())
         normales = [(v, c) for v, c, opciones in map(_par, pares) if not opciones]
@@ -356,6 +360,22 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
             if opciones:
                 orden._dcasa_agregar_producto(
                     variante, cantidad, elecciones={item.combo_id.id: item.product_id.id for item in opciones})
+        if any(opciones for _variante, _cantidad, opciones in map(_par, pares)):
+            self._j_ordenar_lineas(orden)
+
+    @api.model
+    def _j_ordenar_lineas(self, orden):
+        """Cada combo con sus piezas justo debajo y el envío (con su promoción) al final. Las piezas nacen en +1, +2 de
+        su combo: al corregir una que ya lleva envío, o con dos combos, quedaban intercaladas en el PDF."""
+        lineas = orden.order_line.sorted(lambda ln: (ln.sequence, ln.id))
+        envio = lineas.filtered(lambda ln: ln._dcasa_es_envio())
+        piezas = (lineas - envio).filtered(lambda ln: ln.combo_item_id and ln.linked_line_id)
+        en_orden = []
+        for linea in lineas - envio - piezas:
+            en_orden += [linea, *piezas.filtered(lambda ln, combo=linea: ln.linked_line_id == combo)]
+        for numero, linea in enumerate([*en_orden, *envio], start=10):
+            if linea.sequence != numero:
+                linea.sequence = numero
 
     @api.model
     def _j_combo_como_fila(self, orden, linea):
