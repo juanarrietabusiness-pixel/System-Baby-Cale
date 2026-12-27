@@ -1,7 +1,9 @@
 """«Cobrar premio» no baja el total de una venta que se está pagando (2026-12-27; lo avisó una tienda hermana).
 
 Hoy no se puede pedir ningún premio (las cifras de ``puntos.json`` están PENDIENTES): aquí se usan cifras inventadas."""
-from odoo import Command
+from datetime import timedelta
+
+from odoo import Command, fields
 from odoo.addons.dcasa_socios.tests.common import SociosCommon
 from odoo.exceptions import UserError
 from odoo.tests import tagged
@@ -56,3 +58,57 @@ class TestPremioConUnPagoEnMarcha(SociosCommon):
         self.pago('cancel')
         self.cobrar_premio()
         self.assertAlmostEqual(self.orden.amount_total, self.total - 10.0)
+
+    def test_el_codigo_no_vence_mientras_se_paga(self):
+        self.cobrar_premio()
+        self.total = self.orden.amount_total
+        pago = self.pago('pending')
+        self.canje.sudo().expira_en = fields.Datetime.now() - timedelta(hours=1)
+        self.env['dcasa.canje']._cron_programa()
+        self.assertEqual(self.canje.estado, 'solicitado')
+        self.assertEqual(self.orden.amount_total, self.total)
+        for cancelar in (self.canje.action_cancelar, self.canje._cancelar_por_socio):
+            with self.assertRaisesRegex(UserError, 'pago en línea'):
+                cancelar()
+        pago.state = 'cancel'
+        self.env['dcasa.canje']._cron_programa()
+        self.assertEqual(self.canje.estado, 'vencido', 'si el pago se cae, vence en la pasada siguiente')
+
+    def test_pagada_con_el_plazo_vencido_se_confirma_y_se_entrega(self):
+        self.cobrar_premio()
+        self.pago('done')
+        self.canje.sudo().expira_en = fields.Datetime.now() - timedelta(hours=1)
+        self.env['dcasa.canje']._cron_programa()
+        self.orden.action_confirm()
+        self.assertEqual(self.canje.estado, 'entregado')
+
+    def test_cancelar_el_pedido_devuelve_los_puntos_aunque_haya_un_pago(self):
+        self.cobrar_premio()
+        self.pago('pending')
+        self.orden._action_cancel()
+        self.assertEqual(self.canje.estado, 'cancelado')
+        self.assertEqual(self.padrino.dcasa_saldo, 1500)
+
+    def test_no_se_abre_un_cobro_con_el_premio_ya_vencido(self):
+        self.cobrar_premio()
+        self.canje._cerrar('vencido', 'Venció', 'sistema')
+        with self.assertRaisesRegex(UserError, 'ya no vale'):
+            self.pago('draft')
+
+    def test_el_carrito_no_cambia_ni_reserva_puntos_mientras_se_paga(self):
+        self.orden.website_id = self.env['website'].search([], limit=1)
+        self.pago('pending')
+        saldo = self.padrino.dcasa_saldo
+        with self.assertRaisesRegex(UserError, 'pago en línea'):
+            self.orden._dcasa_usar_puntos_web(premio=self.premios[10])
+        self.assertEqual(self.padrino.dcasa_saldo, saldo)
+        self.assertEqual(self.orden.amount_total, self.total)
+
+    def test_mirar_el_carrito_no_quita_el_premio_que_se_esta_pagando(self):
+        self.cobrar_premio()
+        self.orden.website_id = self.env['website'].search([], limit=1)
+        self.total = self.orden.amount_total
+        self.pago('pending')
+        self.canje.sudo().estado = 'vencido'
+        self.assertIsNone(self.orden._dcasa_limpiar_premios_web())
+        self.assertEqual(self.orden.amount_total, self.total)
