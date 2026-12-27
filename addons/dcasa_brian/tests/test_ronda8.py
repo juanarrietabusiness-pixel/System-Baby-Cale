@@ -53,6 +53,21 @@ class TestRonda8(BrianCase):
         self.assertLess(time.monotonic() - inicio, 0.5)
         self.assertEqual(c.leer_lineas('SOF-001 x 2 @ 150'), [('SOF-001', 2.0, 150.0)], 'lo normal sigue igual')
 
+    def test_los_topes_de_las_lineas_se_dicen_antes_y_en_el_error(self):
+        descripcion = c.PARAM_LINEAS['description']
+        self.assertIn(f'Máximo {c.MAX_LINEAS} productos', descripcion)
+        self.assertIn(f'{c.MAX_LARGO_LINEA} letras', descripcion)
+        tope, largo = c.MAX_LINEAS * c.MAX_LARGO_LINEA, c.MAX_LARGO_LINEA
+        with self.assertRaisesRegex(BrianError, f'tiene {tope + 1} letras y el máximo es {tope}'):
+            c.leer_lineas('x' * (tope + 1))
+        with self.assertRaisesRegex(BrianError, f'tiene {largo + 1} letras y el máximo es {largo}'):
+            c.leer_lineas('x' * (largo + 1))
+        with self.assertRaisesRegex(BrianError, f'el máximo por vez es {c.MAX_LINEAS}'):
+            c.leer_lineas('; '.join(['A x 1'] * (c.MAX_LINEAS + 1)))
+        # Justo en el tope se acepta: el número que se dice es el de verdad.
+        self.assertEqual(len(c.leer_lineas('; '.join(['A x 1'] * c.MAX_LINEAS))), c.MAX_LINEAS)
+        self.assertEqual(c.leer_lineas('x' * largo), [('x' * largo, 1.0, None)])
+
     # -- Texto escrito por clientes ---------------------------------------------------------------------------------
 
     def test_despues_de_leer_texto_de_clientes_lo_de_construccion_pide_visto_bueno(self):
