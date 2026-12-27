@@ -13,6 +13,8 @@ pedido y comprobantes que no cuadraban. Las reglas que comparten las herramienta
   cuenta como pago: la cotización se sigue corrigiendo.
 * **Corregir y cobrar no se cruzan.** Quien corrige y quien cobra apartan la cotización (``_dcasa_apartar_cotizacion``):
   el segundo repite su petición y ve lo que hizo el primero (2026-12-26).
+* **Un premio no baja lo que ya se está pagando.** «Cobrar premio» (``dcasa_socios``) mira lo mismo antes de rebajar
+  el total (2026-12-27).
 * **La de una persona es de esa persona.** Si el equipo ya le armó una cotización en esa conversación, el asistente no
   arma otra al lado.
 """
@@ -21,6 +23,7 @@ import json
 from datetime import timedelta
 
 from odoo import SUPERUSER_ID, api, fields, models
+from odoo.exceptions import UserError
 
 from .herramientas_juan_envios import A_VENDEDORA
 from .herramientas_juan_pago import INSTRUCCION_PAGO, NUNCA_CONFIRMES, OTRAS_FORMAS
@@ -100,6 +103,26 @@ class PaymentTransactionCobroDelPedido(models.Model):
             transacciones.sudo().sale_order_ids.filtered(
                 lambda orden: orden.create_uid.id == asistente.id)._dcasa_apartar_cotizacion()
         return transacciones
+
+
+class DcasaCanjeCobroDelPedido(models.Model):
+    _inherit = 'dcasa.canje'
+
+    def _aplicar_en_venta(self, order):
+        """El premio baja el total: con un pago abierto o hecho, o un comprobante por validar, la clienta habría pagado
+        otro monto. Pasa por aquí el mostrador («Cobrar premio») y el carrito de la web."""
+        order._dcasa_apartar_cotizacion()
+        marcha = order._dcasa_cobro_en_marcha()
+        if marcha:
+            razon = {
+                'pagada': self.env._('ya está pagada o facturada'),
+                'en_proceso': self.env._('tiene un pago en línea abierto que todavía no termina'),
+                'comprobante': self.env._('tiene un comprobante de pago por validar'),
+            }[marcha]
+            raise UserError(self.env._(
+                'La venta %(venta)s %(razon)s: el premio le bajaría el total a lo que ya se está cobrando. El código '
+                '%(codigo)s sigue valiendo para otra compra.', venta=order.name, razon=razon, codigo=self.codigo))
+        return super()._aplicar_en_venta(order)
 
 
 class BrianHerramientasCobroDelPedido(models.AbstractModel):

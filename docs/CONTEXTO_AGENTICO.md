@@ -3025,3 +3025,12 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **`dinero` y `precio_texto` no escriben igual** (`$856` y `$856.00`): las pruebas comparan números, no textos.
 - **Una guardia que quita un enlace puede dejar la frase coja:** con el enlace ya en el chat, el modelo lo copia en vez de llamar a la
   herramienta. Si lo que falta es un dato que el código puede pedir, se pide (`pedirElEnlaceDePago`); no se deja solo en el prompt.
+
+## «Cobrar premio» bajaba el total con un pago en marcha (2026-12-27)
+
+- **La falla:** `dcasa.canje._aplicar_en_venta` rebajaba la cotización sin mirar si había un pago en línea abierto o un
+  comprobante por validar: la clienta pagaba un monto y la venta quedaba con otro. Lo vio primero una tienda hermana leyendo el
+  código; aquí se repitió en una prueba. **No le pasó a nadie:** con las cifras de `puntos.json` PENDIENTES no se puede pedir
+  ningún premio.
+- **El arreglo:** `dcasa_conversaciones` hereda el canje, aparta la cotización y usa `_dcasa_cobro_en_marcha`, la misma regla
+  del asistente. Todo lo que baje o suba el total de una cotización tiene que preguntar eso primero.
