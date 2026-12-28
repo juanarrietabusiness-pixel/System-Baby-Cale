@@ -117,6 +117,17 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-28: Caleb no da por hecho que el pedido ya salió. Solo `juan/`; SIN subir a producción
+
+- **Qué pasó.** Conversación 497: Caleb le dijo a un cliente que el motorizado iba en camino, sin que nadie lo hubiera
+  despachado. El dueño: «No envíes esos mensajes sin la autorización del dueño». La guardia de salida frenaba «le llega
+  hoy», pero no «va en camino» ni «ya salió».
+- **Qué cambia.** `daPorHechaLaSalida` (`juan/src/dcasa/salvaguardas.ts`): lo que escribe el bot, el borrador de
+  «Sugerir» y lo que manda un agente por el MCP no da por hecha la salida. «Le escribe cuando vaya en camino» y «su bebé
+  en camino» sí salen. Lo que una persona escribe a mano no se toca. Prueba: `juan/test/dcasa/salida-del-pedido.test.ts`.
+- **Conocimiento.** La entrada 62 lo dice también; esperaba la confirmación del dueño en Telegram.
+- **Sin cambiar.** «Sale hoy» (botón y `avisar_que_sale_hoy`) manda su texto fijo cuando alguien lo pide.
+
 ### 2026-12-27: el mapa del checkout a pantalla completa (opción B, PR #39)
 
 Pedido del dueño, que vio las capturas y dijo «Sí, publicarlo» el 2026-12-27. El despliegue queda en *Actions › Desplegar*.
