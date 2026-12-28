@@ -39,6 +39,8 @@ esta.**
   zona, el precio y **«Sí, aceptar»**, apagado mientras no haya zona. Ahí viven el aviso de otro distrito y «Sin señal».
 - **Lo que se mueve en la capa es un borrador:** el punto entra al formulario solo con «Sí, aceptar» o «📍 Es aquí».
   «Volver» y Escape no aceptan nada. «Confirmar» ya no da por bueno un punto movido a mano: dice «Falta su punto».
+- **El gesto de «atrás» del teléfono** cierra la capa igual que «Volver»: abrirla agrega un paso al historial y cerrarla lo
+  gasta. Así no se sale del checkout ni se pierde lo escrito (Safari, Instagram y Facebook no avisan con Escape).
 - En la capa el mapa se mueve con un dedo; en la página del enlace del chat (`/u`), que no cambió, sigue con dos.
 - No cambiaron las zonas, los precios ni lo que se guarda (`controllers/checkout.py`).
 - **Sin comprobar en un aparato de verdad:** el mapa real de Google con la capa y el teclado del teléfono sobre el

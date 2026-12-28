@@ -3055,3 +3055,7 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **El aro de foco:** el sitio lo pinta con más fuerza que un `outline: none` suelto, y el título de la capa salía dentro de un
   recuadro. Ninguna prueba lo vio; se vio en la captura. **Regla:** mirar la captura antes de dar por buena una pantalla.
 - **La letra de la tienda cambia las medidas:** con Montserrat, a 320 px el mapa quedaba 2 px por debajo del mínimo de la prueba.
+- **«Atrás» sacaba del checkout** (lo encontró MIDA; arreglado también aquí): Safari y los navegadores de Instagram y Facebook
+  no disparan el `cancel` del `<dialog>`; navegan atrás. La capa agrega un paso al historial y lo gasta al cerrarse. **Trampa:**
+  al gastarlo, el navegador devuelve la página a donde estaba y el número de casa quedaba fuera de la pantalla; por eso
+  `history.scrollRestoration` va en `manual` mientras la capa está abierta. Prueba: `test_3b` de `test_capa_mapa.py`.

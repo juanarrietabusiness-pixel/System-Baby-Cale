@@ -194,6 +194,48 @@ VOLVER = """
 })()
 """
 
+# El gesto de «atrás» del teléfono (Safari, Instagram y Facebook no disparan «cancel»): cierra la capa, no sale del
+# checkout. Y al cerrar con un botón no queda un paso de más en el historial.
+ATRAS = """
+(async () => {
+    await llenar();
+    poner('dcasa_referencia', 'Casa 24, portón negro');
+    const paso = () => !!(history.state && history.state.dcasaCapaDelMapa);
+    const como = () => ({ capa: $('.o_dcasa_ubic_capa').open, paso: paso(), ruta: location.pathname,
+                          casa: $('[name=dcasa_referencia]').value, confirmada: ocultos()[3],
+                          foco: document.activeElement.className });
+    const s = { ruta: location.pathname, largo: history.length };
+    $('.o_dcasa_ubic_abrir').click();
+    await esperar(300);
+    s.abre = [paso(), history.length];
+    moverAMano();
+    await conZona();
+    history.back();
+    await hasta(() => !$('.o_dcasa_ubic_capa').open);
+    s.atras = como();
+    // Otra vez, y ahora con «Volver»: el paso se gasta solo.
+    $('.o_dcasa_ubic_abrir').click();
+    await esperar(300);
+    $('.o_dcasa_capa_volver').click();
+    await esperar(300);
+    s.volver = como();
+    // Y al aceptar, sin número de casa: el foco va ahí y gastar el paso no mueve la página a otro lado.
+    poner('dcasa_referencia', '');
+    $('.o_dcasa_ubic_abrir').click();
+    await esperar(300);
+    moverAMano();
+    await conZona();
+    $('.o_dcasa_ubic_si').click();
+    await esperar(300);
+    s.casa_a_la_vista = [document.activeElement.name, entero('#o_dcasa_referencia')];
+    poner('dcasa_referencia', 'Casa 24, portón negro');
+    s.acepta = como();
+    s.largo_al_final = history.length;
+    s.desplazar = history.scrollRestoration;
+    return s;
+})()
+"""
+
 # Sin mapa (sin la clave de Google): el buscador y «Mi ubicación», y la hoja más alta (aviso de «aproximado» + zona +
 # precio + botón) entera en la pantalla.
 SIN_MAPA = """
@@ -547,6 +589,22 @@ class TestCapaDelMapa(_SinClaves, ChromeMovilCase):
         self.assertIn('Villa Prueba II', resumen['zona'], 'el resumen sigue siendo el del punto aceptado')
         self.assertAlmostEqual(lat, 8.9012, places=6, msg='y el mapa volvió a ese punto')
         self.assertEqual(escrito, r['antes'])
+
+    def test_3b_el_atras_del_telefono_cierra_la_capa_y_no_sale_del_checkout(self):
+        r = self._recorrer(ATRAS, TELEFONO_BAJO)
+        self.assertEqual(r['abre'], [True, r['largo'] + 1], 'abrir la capa agrega un solo paso')
+        for como in ('atras', 'volver', 'acepta'):
+            with self.subTest(como=como):
+                self.assertEqual((r[como]['capa'], r[como]['paso']), (False, False), 'cerrada y sin pasos de más')
+                self.assertEqual((r[como]['ruta'], r[como]['casa']), (r['ruta'], 'Casa 24, portón negro'),
+                                 'sigue en la dirección, con lo escrito')
+        self.assertEqual(r['atras']['confirmada'], '', '«atrás» no acepta el punto')
+        self.assertIn('o_dcasa_ubic_abrir', r['atras']['foco'], 'y el foco vuelve al botón que abrió la capa')
+        self.assertEqual(r['acepta']['confirmada'], '1', '«Sí, aceptar» sigue aceptando')
+        self.assertEqual(r['casa_a_la_vista'], ['dcasa_referencia', True],
+                         'al aceptar, el número de casa queda a la vista')
+        self.assertEqual(r['desplazar'], 'auto', 'el desplazamiento del navegador queda como estaba')
+        self.assertEqual(r['largo_al_final'], r['largo'] + 1, 'abrir varias veces no llena el historial')
 
     def test_4_escape_cierra_y_el_foco_no_se_sale(self):
         def teclas(browser):

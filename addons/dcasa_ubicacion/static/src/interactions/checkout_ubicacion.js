@@ -16,7 +16,8 @@
  *   - Lo que se mueve en la capa es un BORRADOR (``this.ultimo`` y su zona). El punto solo entra al formulario (los
  *     campos ocultos ``dcasa_ubic_*``) con «Sí, aceptar» o «📍 Es aquí»; al aceptar, la capa se cierra y el foco va al
  *     número de casa. «Volver» (o Escape) cierra sin aceptar: el formulario queda como estaba y el borrador vuelve al
- *     punto que tenía el formulario (``this.elMio``), si tenía uno.
+ *     punto que tenía el formulario (``this.elMio``), si tenía uno. El gesto de «atrás» del teléfono hace lo mismo:
+ *     abrir la capa agrega un paso al historial, para que «atrás» la cierre en vez de salir del checkout.
  *   - «Confirmar» (el botón de Odoo) ya NO da por bueno un punto movido a mano: sin punto aceptado dice «Falta su
  *     punto» y lleva al botón. La única excepción es el punto que el formulario YA muestra con su zona y su precio (el
  *     de la ficha, o el que dio hoy en el chat de la tienda): ese sigue de largo, como siempre. Solo el «📍 Es aquí»
@@ -46,6 +47,7 @@ const SIN_PUNTO = "📍 Toque «Mi ubicación» o busque su barriada";
 const VIENDO = "Viendo su zona…";
 const MUEVE = "Mueva el mapa";
 const SIN_ZONA = "o_dcasa_ubic_sin_punto"; // la hoja, apagada: dice qué falta, sin zona ni precio
+const PASO = "dcasaCapaDelMapa"; // en history.state: el paso que agrega la capa, para que «atrás» la cierre
 const CON_CAPA = "o_dcasa_con_capa"; // en <html>, con la capa abierta: lo de atrás no se desplaza
 // Lo que «Confirmar» escribe en el formulario cuando el punto no está aceptado: se resuelve en el mapa.
 const FALTA_PUNTO = "📍 Falta su punto: toque «Marcar en el mapa»";
@@ -161,6 +163,8 @@ export class CheckoutUbicacion extends Interaction {
             ev.preventDefault();
             this.alEscape();
         });
+        // El gesto de «atrás» (Safari, Instagram, Facebook) no dispara «cancel»: gasta el paso que agregó abrirCapa.
+        this.addListener(window, "popstate", () => this.alIrAtras());
         // Si el navegador la cerró por su cuenta, que el formulario quede igual que con «Volver».
         this.addListener(this.capa, "close", () => this.cerrarCapa(false));
         this.addListener(this.capa, "keydown", (ev) => {
@@ -264,6 +268,7 @@ export class CheckoutUbicacion extends Interaction {
         if (this.abierta) {
             this.abierta = false;
             this.cerrarElDialogo();
+            this.quitarElPaso();
         }
         this.mapa?.destruir();
         this.form?.classList.remove("o_dcasa_dir_resumida");
@@ -331,6 +336,14 @@ export class CheckoutUbicacion extends Interaction {
         this.abierta = true;
         this.quitarFalta(this.faltaPunto);
         document.documentElement.classList.add(CON_CAPA);
+        // Si quedó el paso de antes (se recargó la página con la capa abierta), se usa ese: nunca hay dos.
+        if (!this.hayPaso()) {
+            // Al gastar el paso, el navegador devolvería la página a donde estaba y el número de casa (que recibe el
+            // foco) quedaría fuera de la pantalla: mientras la capa está abierta, el desplazamiento lo lleva la página.
+            clearTimeout(this.relojDesplazar);
+            history.scrollRestoration = "manual";
+            history.pushState({ ...history.state, [PASO]: true }, "");
+        }
         if (this.capa.showModal) {
             this.capa.showModal();
         } else {
@@ -362,11 +375,30 @@ export class CheckoutUbicacion extends Interaction {
         clearTimeout(this.relojBuscar);
         this.lista.textContent = "";
         this.cerrarElDialogo();
+        this.quitarElPaso();
         if (!aceptado) this.volverAlMio();
         this.actualizar();
         // El foco, a lo que sigue: el número de casa si falta; si no, al botón que abrió la capa.
         const boton = this.puntoDatos.classList.contains("d-none") ? this.botonAbrir : this.botonCambiar;
         (aceptado && !this.referencia.value.trim() ? this.referencia : boton).focus();
+    }
+
+    hayPaso() {
+        return !!history.state?.[PASO];
+    }
+
+    /** Se cerró con un botón: el paso que agregó la capa se gasta, para que el próximo «atrás» sí salga del checkout.
+     *  Si se cerró con «atrás», el navegador ya lo gastó. */
+    quitarElPaso() {
+        if (this.hayPaso()) history.back();
+    }
+
+    /** «Atrás» con la capa abierta: la cierra, igual que «Volver». */
+    alIrAtras() {
+        if (this.hayPaso()) return;
+        // Después de «popstate» el navegador todavía puede desplazar: se espera un momento para dejarlo como estaba.
+        this.relojDesplazar = setTimeout(() => (history.scrollRestoration = "auto"), 200);
+        if (this.abierta) this.cerrarCapa(false);
     }
 
     /** El foco no se sale de la capa: del último control, Tab vuelve al primero (y al revés con Mayús + Tab). El
