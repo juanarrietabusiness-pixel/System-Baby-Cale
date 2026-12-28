@@ -117,10 +117,11 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
-### 2026-12-27: cuatro mejoras de D'CASA que faltaban, SOLO HASTA STAGING. Solo Odoo
-Rama `claude/project-thread-czwd7j`. El dueño dijo el 2026-12-27 «Sí, hasta pruebas»: **publicar pide otro sí suyo**.
-- **Lo apartado no se vende dos veces** (`dcasa_catalogo/models/apartados.py`): avisa al cotizar y frena al confirmar. Un pago
-  nunca se frena. Reglas en [OPERACION.md](OPERACION.md) («Apartados»).
+### 2026-12-27: cuatro mejoras de D'CASA que faltaban (PR #38). Solo Odoo
+Rama `claude/project-thread-czwd7j`. El dueño dijo el 2026-12-27 «Sí, hasta pruebas» y, a las 7:10 p. m., «Sí, publicar tras la
+revisión». Revisado por otro agente (dos huecos, corregidos). El despliegue queda en *Actions › Desplegar*. Nadie lo ha probado a mano.
+- **Lo apartado no se vende dos veces** (`dcasa_catalogo/models/apartados.py`): avisa al cotizar, y al subir la cantidad de una venta
+  confirmada, y frena al confirmar. Un pago nunca se frena. Reglas en [OPERACION.md](OPERACION.md) («Apartados»).
 - **Conversaciones descansa con la pestaña escondida**: deja de pedir datos y se pone al día al volver. El código QR de Conexiones
   sigue igual a propósito.
 - **Web más liviana, sin cambiar el diseño**: las fotos también salen en 384 px y los estilos del pago, de Mi cuenta y de Yappy
