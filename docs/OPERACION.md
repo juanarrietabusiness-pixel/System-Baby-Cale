@@ -1270,6 +1270,7 @@ aparece igual en la lista.
 tiene algo apartado para otros pedidos, a uno nuevo solo se le vende lo **libre**: lo que hay menos lo apartado.
 
 * **Al cotizar** sale un aviso en la línea y se puede seguir cotizando.
+* **Al subir la cantidad de una venta ya confirmada** también avisa, sin bloquear.
 * **Al confirmar** (panel, Brian o la clienta desde su enlace) no deja, y dice qué producto no alcanza y cuánto queda
   libre. A la clienta se le dice qué producto es, nunca el número.
 * **Un pago nunca se frena**: ni un pago en línea en marcha o hecho, ni «Pago correcto». Esa venta entra y queda por

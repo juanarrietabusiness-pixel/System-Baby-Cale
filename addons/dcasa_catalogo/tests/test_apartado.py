@@ -106,6 +106,19 @@ class TestLoApartadoNoSeVende(SociosCommon):
         en_linea.action_confirm()
         self.assertEqual(en_linea.state, 'sale')
 
+    def test_la_pagada_que_se_confirma_junto_con_otra_cuenta_como_apartada(self):
+        self.pedido(8).action_confirm()
+        pagada, sin_pagar = self.pedido(2), self.pedido(2)
+        self.env['payment.transaction'].create({
+            'provider_id': self.env['payment.provider'].search([], limit=1).id,
+            'payment_method_id': self.env['payment.method'].search([], limit=1).id,
+            'reference': 'PRUEBA-JUNTAS', 'amount': pagada.amount_total, 'currency_id': pagada.currency_id.id,
+            'partner_id': self.cliente.id, 'sale_order_ids': [(6, 0, pagada.ids)], 'state': 'done'})
+        with self.assertRaisesRegex(UserError, 'lleva: 2. Libres: 0. Apartadas para otros: 10'):
+            (pagada | sin_pagar).action_confirm()
+        pagada.action_confirm()
+        self.assertEqual((pagada.state, sin_pagar.state), ('sale', 'draft'))
+
     def test_a_la_clienta_no_se_le_dice_el_numero(self):
         self.pedido(7).action_confirm()
         clienta = new_test_user(self.env, login='apartado_portal', groups='base.group_portal')
@@ -129,3 +142,17 @@ class TestLoApartadoNoSeVende(SociosCommon):
                 linea.product_id = self.panal
                 linea.product_uom_qty = 4
         self.assertEqual(form.record.order_line.product_uom_qty, 4)
+
+    def test_al_subir_la_cantidad_de_una_venta_confirmada_avisa(self):
+        mia = self.pedido(3)
+        mia.action_confirm()
+        with Form(mia) as form, form.order_line.edit(0) as linea:
+            linea.product_uom_qty = 6      # sin nada de otros: no avisa
+        self.pedido(3).action_confirm()    # quedan 1 libre, 6 míos y 3 de otra
+        linea = mia.order_line.new(origin=mia.order_line)
+        linea.product_uom_qty = 7
+        self.assertFalse(linea._onchange_dcasa_apartado(), 'lo que se agrega está libre')
+        linea.product_uom_qty = 8
+        aviso = linea._onchange_dcasa_apartado()['warning']['message']
+        self.assertIn('lleva: 8. Libres: 1. Apartadas para otros: 3', aviso)
+        self.assertIn('ya está confirmada', aviso)
