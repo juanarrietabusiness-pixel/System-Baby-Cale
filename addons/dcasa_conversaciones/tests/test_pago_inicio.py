@@ -1,11 +1,16 @@
 """«Pagos por validar» en el Inicio (idea de D'CASA, pedida por el dueño el 2026-12-23): los mismos comprobantes de la
 conversación, a un toque y con las mismas reglas de «✅ Pago correcto» y «❌ No llegó». Datos inventados."""
+from unittest.mock import patch
+
+import requests
+
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import HttpCase, new_test_user, tagged
 
 from ..models.pago_inicio import espera_en_palabras
 from .test_pago_validacion import PagoCase
 
+PEDIR = requests.get        # el de verdad, antes de que ``JuanCase`` lo apague
 INICIO = '/odoo/action-dcasa_interfaz.action_dcasa_inicio'
 ESPERAR = """
     const esperar = async (fn, que, ms = 20000) => {
@@ -187,6 +192,18 @@ class TestSalirDeLaLista(PagoCase):
 
 @tagged('post_install', '-at_install')
 class TestPagosEnElInicioNavegador(HttpCase, PagoCase):
+
+    def setUp(self):
+        super().setUp()
+        # ``JuanCase`` apaga ``requests.get`` para que nada salga a internet, pero Odoo lo usa para hablar con el Chrome
+        # de la prueba: se deja pasar solo lo de esta máquina.
+        parche = patch('requests.get', side_effect=self._solo_a_esta_maquina)
+        parche.start()
+        self.addCleanup(parche.stop)
+
+    def _solo_a_esta_maquina(self, url, **kw):
+        self.assertTrue(url.startswith('http://127.0.0.1:'), f'nada sale a internet en los tests: {url}')
+        return PEDIR(url, **kw)
 
     def preparar(self):
         # Sin las de otras pruebas ni de la base: lo que se mide es esta clienta.

@@ -209,6 +209,9 @@ class TestPixelNavegador(SitioMetaCase):
         self._sin_facebook()
 
     def test_initiate_checkout_con_los_ids_del_carrito(self):
+        # Antes de abrir Chrome: la prueba y la tienda comparten el cursor, y leer un campo mientras la página pide sus
+        # fotos se cruza con esa lectura («no results to fetch»: el CI en rojo con todas las pruebas pasadas).
+        plantilla, variante = str(self.mesa.product_tmpl_id.id), str(self.mesa.id)
         with self._chrome(aceptadas=True, login=self.cliente.login, clave='clave-cliente-meta-123') as browser:
             # El carrito se llena desde el mismo navegador (dentro de Chrome no se puede usar el opener de la prueba).
             self._abrir(browser, '/shop')
@@ -217,7 +220,7 @@ class TestPixelNavegador(SitioMetaCase):
                     body: JSON.stringify({jsonrpc: '2.0', method: 'call', params: {
                         product_template_id: PLANTILLA, product_id: VARIANTE, quantity: 2}})});
                 return (await r.json()).result ? true : false;
-            })()'''.replace('PLANTILLA', str(self.mesa.product_tmpl_id.id)).replace('VARIANTE', str(self.mesa.id)))
+            })()'''.replace('PLANTILLA', plantilla).replace('VARIANTE', variante))
             self._abrir(browser, '/shop/checkout')
             r = self._evaluar(browser, '(async () => {' + ESPERAR_LISTA + """
                 return { llamadas: llamadas(), pagina: location.pathname };

@@ -140,6 +140,54 @@ class TestSofiaEnElNavegador(HttpCase):
         self.assertEqual(partner.email, 'maria.ruiz@example.com')
         self.assertEqual(partner.dcasa_cumple, '03-05')
 
+    def test_lo_que_se_pidio_antes_y_llega_despues_no_borra_lo_escrito(self):
+        """La pantalla pide lo pendiente al abrir; si alguien toca «Revisar ahora» antes de que eso llegue, la respuesta
+        vieja (sin la tarjeta) no quita la tarjeta ni lo que la vendedora ya corrigió."""
+        conv = self._cliente('🌼', '50760004007', self.vendedora)
+        self.env['dcasa.mensaje'].create({
+            'conversacion_id': conv.id, 'id_mensaje': 'sofia.nav.tarde', 'direccion': 'entrante',
+            'autor': 'cliente', 'tipo': 'mensaje', 'texto': 'Me llamo Eva Rios, eva.rios@example.com',
+            'ts': fields.Datetime.now() - timedelta(hours=4)})
+        codigo = '(async () => {' + COMUN + """
+            await esperar(() => document.querySelector('.o_sofia_boton_revisar:not([disabled])'), 'la pantalla');
+            // Se abre otra vez, y ahora la respuesta de lo pendiente queda retenida hasta que se suelte.
+            const { orm, action } = odoo.__WOWL_DEBUG__.root.env.services;
+            const call = orm.call;
+            let soltar, pedido = false, entregado = false;
+            const reten = new Promise((ok) => { soltar = ok; });
+            orm.call = async function (modelo, metodo) {
+                const respuesta = await call.apply(this, arguments);
+                if (modelo === 'dcasa.sofia' && metodo === 'panel' && !pedido) {
+                    pedido = true;
+                    await reten;
+                    setTimeout(() => { entregado = true; }, 200);
+                }
+                return respuesta;
+            };
+            await action.doAction('dcasa_sofia.accion_sofia', { clearBreadcrumbs: true });
+            await esperar(() => pedido, 'que se pida lo pendiente');
+            const boton = await esperar(() => document.querySelector('.o_sofia_boton_revisar:not([disabled])'),
+                                        'el botón «Revisar ahora»');
+            boton.click();
+            const buscar = () => [...document.querySelectorAll('.o_sofia_tarjeta')]
+                .find((t) => t.textContent.includes('eva.rios') || t.querySelector('input[id^="o_sofia_nombre_"]'));
+            const nombre = (await esperar(buscar, 'la tarjeta')).querySelector('input[id^="o_sofia_nombre_"]');
+            nombre.value = 'Eva Ríos Pérez';
+            nombre.dispatchEvent(new Event('input', { bubbles: true }));
+            soltar();
+            await esperar(() => entregado, 'que llegue la respuesta vieja');
+            const tarjeta = buscar();
+            if (!tarjeta) { throw new Error('La respuesta vieja quitó la tarjeta'); }
+            const quedo = tarjeta.querySelector('input[id^="o_sofia_nombre_"]').value;
+            if (quedo !== 'Eva Ríos Pérez') { throw new Error('Se perdió lo escrito: ' + quedo); }
+            tarjeta.querySelector('.o_sofia_accion[data-accion="guardar"]').click();
+            await esperar(() => !document.body.contains(tarjeta), 'que se vaya la tarjeta guardada');
+            sinErrores();
+            console.log('test successful');
+        })();"""
+        self.browser_js('/odoo/sofia', codigo, login='vend_sofia', timeout=120)
+        self.assertEqual(conv.partner_id.name, 'Eva Ríos Pérez')
+
     def test_guardar_y_responderle_deja_el_borrador_de_juan_en_el_chat(self):
         """Después de guardar sus datos se abre su chat con el borrador de Juan («Sugerir»), sin enviarlo."""
         conv = self._cliente('🌵', '50760004005', self.vendedora)

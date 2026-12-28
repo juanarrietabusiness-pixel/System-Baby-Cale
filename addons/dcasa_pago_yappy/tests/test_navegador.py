@@ -20,6 +20,7 @@ from odoo.addons.website_dcasa.tests.test_pago_visual import CLAVE, CORREO, Pago
 from odoo.tests import tagged
 from odoo.tests.common import ChromeBrowserException
 
+from ..controllers import main as controlador
 from .common import YappyFalso, entorno
 
 AGREGAR_AL_CARRITO = """
@@ -154,6 +155,9 @@ class TestElBotonDeYappyEnElNavegador(PagoVisualDatos, ChromeMovilCase):
 
     def setUp(self):
         super().setUp()
+        # El freno (8 cobros por minuto) vive en memoria y es de la conexión: sin vaciarlo, lo gasta la prueba anterior.
+        controlador.RITMO_DE_INICIAR.olvidar()
+        self.addCleanup(controlador.RITMO_DE_INICIAR.olvidar)
         self.addCleanup(entorno().start().stop)
 
     def _hasta_el_pago(self, browser, falla_el_script='false'):
@@ -785,6 +789,11 @@ class TestElBotonDeYappyEnElNavegador(PagoVisualDatos, ChromeMovilCase):
                 if historial['entries'][historial['currentIndex']]['url'].endswith('/payment/status'):
                     break
                 time.sleep(0.1)
+            # Que termine el pedido de traducciones de la página nueva (Odoo lo hace por detrás, aun ya lista): si se
+            # cierra el navegador en medio, sale «Failed to fetch» y el CI queda en rojo con todas las pruebas pasadas.
+            self.assertTrue(browser._wait_ready(
+                "location.pathname.endsWith('/payment/status') && document.body.getAttribute('is-ready') === 'true' && "
+                "performance.getEntriesByType('resource').some(r => r.name.includes('/website/translations'))"))
         direcciones = [entrada['url'].split('?')[0] for entrada in historial['entries']]
         self.assertTrue(direcciones[historial['currentIndex']].endswith('/payment/status'), direcciones)
         self.assertFalse([d for d in direcciones if d.endswith('/shop/payment')],

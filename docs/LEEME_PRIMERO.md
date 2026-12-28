@@ -117,6 +117,16 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-27: el mapa del checkout a pantalla completa (opción B, PR #39)
+
+Pedido del dueño, que vio las capturas y dijo «Sí, publicarlo» el 2026-12-27. El despliegue queda en *Actions › Desplegar*.
+- **El botón de aceptar siempre se ve**: el mapa se abre a pantalla completa y la hoja de abajo dice qué falta. Detalle en
+  [UBICACION.md](UBICACION.md). El gesto de «atrás» del teléfono cierra el mapa, no el checkout.
+- **GitHub ya corre las pruebas que abren Chrome** (venía en el PR #36) y salieron dos arreglos de celular: el texto del buscador
+  cortado en 360 px y la pestaña «Disponibles» de los choferes en 320 px.
+- **Sofía**: tocar «Revisar ahora» antes de que cargara la pantalla podía quitar la tarjeta y lo escrito. Arreglado.
+- **Sin probar en un teléfono real**, ni con el teclado encima del buscador.
+
 ### 2026-12-27: cuatro mejoras de D'CASA que faltaban (PR #38). Solo Odoo
 Rama `claude/project-thread-czwd7j`. El dueño dijo el 2026-12-27 «Sí, hasta pruebas» y, a las 7:10 p. m., «Sí, publicar tras la
 revisión». Revisado por otro agente (dos huecos, corregidos). El despliegue queda en *Actions › Desplegar*. Nadie lo ha probado a mano.

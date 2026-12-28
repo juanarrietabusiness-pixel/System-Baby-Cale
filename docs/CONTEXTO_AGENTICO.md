@@ -3026,6 +3026,40 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **Una guardia que quita un enlace puede dejar la frase coja:** con el enlace ya en el chat, el modelo lo copia en vez de llamar a la
   herramienta. Si lo que falta es un dato que el código puede pedir, se pide (`pedirElEnlaceDePago`); no se deja solo en el prompt.
 
+## Las pruebas de navegador no corrían en GitHub (2026-12-27)
+
+- **El verde no decía nada de las pantallas.** Sin el paquete `websocket-client`, Odoo salta en silencio toda prueba que abre
+  Chrome. En el último CI completo de `main` (52055400986) el aviso «websocket-client module is not installed» salió 1.120
+  veces y Chrome no arrancó ninguna. Lo mismo en las tiendas hermanas. **Arreglo:** un paso en «Tests de Odoo» que lo
+  instala; solo para pruebas, la imagen de producción no lo lleva.
+- **Cómo saber que corrieron:** en el registro del trabajo, contar «Chrome pid» (tiene que haber) y «websocket-client module is
+  not installed» (tiene que ser 0).
+- **Para correrlas aquí** (probado con `dcasa_ubicacion`): PostgreSQL local con un rol `odoo`; un venv de Python 3.12 con el
+  `requirements.txt` de Odoo sin `python-ldap` y con `psycopg2-binary`, más `docker/requirements-dcasa.txt` y
+  `websocket-client`; y `PYTHON=python scripts/test.sh dcasa_ubicacion`.
+- **`is-ready` que no llega, 1 de cada ~15 veces** (visto en D'CASA): la prueba se iba del carrito al checkout a mitad de una
+  descarga. `abrir_checkout` espera ahora a que el carrito termine de cargar.
+- **Lo que salió al encenderlas (21 fallas viejas de 9.413):** 12 esperaban los colores de D'CASA en «Mis entregas»; 3 no abrían Chrome porque `JuanCase` apaga `requests.get` (Odoo lo usa para hablar con su Chrome: se deja
+  pasar solo `127.0.0.1`); 1 buscaba en la bandeja a la clienta por el nombre del canal cuando ya estaba enlazada; 1 no sabía
+  de «Pagos por validar» en el Inicio; 1 se topaba con el freno de Yappy (8 por minuto, en memoria), gastado por la prueba
+  anterior. **Dos eran de verdad:** «Escribe lo que buscas» salía cortado en el menú de un celular de 360 px y la pestaña
+  «Disponibles» de los choferes quedaba a 7 px del borde en uno de 320.
+- **Rojo con todas las pruebas pasadas:** `scripts/test.sh` falla con cualquier línea `ERROR`. Dos causas en las de navegador:
+  cerrar Chrome con un pedido a medias («Failed to fetch») y leer un campo de Odoo desde la prueba mientras la página carga («no
+  results to fetch»: comparten el cursor). Se espera a que la página termine, y los datos se leen antes de abrir Chrome.
+
+## Traer a Baby Caleb una pantalla de D'CASA (mapa B, 2026-12-27)
+
+- **Se mezcla a tres vías, archivo por archivo** (`git merge-file` con la versión de D'CASA de antes y la de después), no se
+  copia: así se conserva lo que Baby Caleb ya tenía distinto. En los choques mandó la versión nueva y después se pasó a usted.
+- **El aro de foco:** el sitio lo pinta con más fuerza que un `outline: none` suelto, y el título de la capa salía dentro de un
+  recuadro. Ninguna prueba lo vio; se vio en la captura. **Regla:** mirar la captura antes de dar por buena una pantalla.
+- **La letra de la tienda cambia las medidas:** con Montserrat, a 320 px el mapa quedaba 2 px por debajo del mínimo de la prueba.
+- **«Atrás» sacaba del checkout** (lo encontró MIDA; arreglado también aquí): Safari y los navegadores de Instagram y Facebook
+  no disparan el `cancel` del `<dialog>`; navegan atrás. La capa agrega un paso al historial y lo gasta al cerrarse. **Trampa:**
+  al gastarlo, el navegador devuelve la página a donde estaba y el número de casa quedaba fuera de la pantalla; por eso
+  `history.scrollRestoration` va en `manual` mientras la capa está abierta. Prueba: `test_3b` de `test_capa_mapa.py`.
+
 ## Lo que enseñó traer cuatro mejoras sueltas de D'CASA (2026-12-27)
 
 - **El número de versión de un módulo no prueba que falte algo:** varios «atrasados» ya tenían la mejora. Mirar el código antes.
@@ -3051,3 +3085,11 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   de la línea, salvo que el premio ya haya vencido (si no, la venta pagada quedaría trabada). Cancelar el pedido entero sí devuelve los puntos, como siempre.
 - **Trampa del primer arreglo:** en el carrito, el freno saltaba después de `_pedir` y dejaba los puntos reservados sin premio
   puesto (el controlador atrapa el error y la petición se guarda). Se mira antes de pedir.
+
+## Una respuesta vieja pisaba a la nueva en Sofía (2026-12-27)
+
+- **La falla:** 1 de 9.454 pruebas en GitHub, `test_guarda_sus_datos_en_un_clic`: guardó el nombre propuesto y no el corregido.
+  Parecía una prueba inestable y era de verdad: la pantalla pide lo pendiente al abrir y, si alguien toca «Revisar ahora» antes de
+  que eso llegue, la respuesta vieja llegaba después, quitaba la tarjeta y lo que se había escrito.
+- **El arreglo:** los pedidos van numerados (`pedir` en `sofia.js`) y uno anterior no pisa a uno más nuevo.
+- **Regla:** antes de repetir una prueba que falla «a veces», mirar en el registro el orden en que llegaron las respuestas.

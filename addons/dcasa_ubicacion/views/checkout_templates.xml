@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Checkout: «¿Dónde le entregamos?» antes de la calle (docs/UBICACION.md). Dos maneras: «Marcar en el mapa» (GPS o
-         mover el mapa bajo el pin fijo, con buscador de barriadas y «¿Es aquí?») o «Escribirla». El punto viaja en campos
+    <!-- Checkout: «¿Dónde le entregamos?» antes de la calle (docs/UBICACION.md). Dos maneras: «Marcar en el mapa» (opción
+         B: una capa a pantalla completa con el buscador de barriadas arriba, el mapa bajo el pin fijo y una hoja abajo
+         con la zona, el precio y «Sí, aceptar») o «Escribirla». El punto aceptado viaja en campos
          ocultos dentro del mismo formulario (Odoo lo manda entero con FormData) y lo guarda
          controllers/checkout.py. Lo que la clienta escribe en la calle manda: el mapa solo la llena si está vacía.
          La lógica está en static/src/interactions/checkout_ubicacion.js. -->
@@ -46,58 +47,105 @@
                         <label class="btn o_dcasa_ubic_modo" for="o_dcasa_modo_escrita">
                             <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'lapiz'"/></t>Escribir</label>
                     </div>
-                    <!-- Lo que falta del punto cuando toca «Confirmar»: arriba del mapa (abajo lo tapa la barra fija).
+                    <!-- Lo que falta del punto cuando toca «Confirmar»: arriba del bloque (abajo lo tapa la barra fija).
                          Después de los modos, no justo tras el «legend»: Bootstrap hace flotar el «legend» y solo el
                          hermano siguiente lo despeja; oculto, los modos se corrían a la derecha. -->
                     <p class="o_dcasa_ubic_falta o_dcasa_ubic_falta_punto d-none" role="alert" tabindex="-1"/>
                     <div class="o_dcasa_ubic_parte_mapa">
-                        <!-- Una sola instrucción, arriba: qué tocar y qué se llena solo (auditoría de claridad de D'CASA,
-                             2026-11-28, traída a Baby Caleb el 2026-11-30). Se esconde con el «Listo» (ubicacion.scss). -->
-                        <p class="o_dcasa_ubic_guia">Toque <b>«Mi ubicación»</b> y listo: su calle y su ciudad se llenan
-                            solas. Solo falta su número de casa.</p>
-                        <button type="button" class="btn btn-primary o_dcasa_ubic_gps">
-                            <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'gps'"/></t>Mi ubicación</button>
-                        <!-- Como en /u (auditoría 2): un regalo no es «Mi ubicación». -->
-                        <p class="o_dcasa_ubic_mini">¿Es para otra casa? Búsquela 👇</p>
-                        <div class="o_dcasa_ubic_mapa_marco">
-                            <div class="o_dcasa_ubic_mapa" role="application" aria-label="Mapa: muévalo hasta su puerta"/>
-                            <span class="o_dcasa_ubic_pista"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'mover'"/></t>Mueva el mapa</span>
-                            <svg class="o_dcasa_ubic_pin" viewBox="0 0 36 48" aria-hidden="true">
-                                <path d="M18 1C8.6 1 1 8.4 1 17.6 1 30 18 47 18 47s17-17 17-29.4C35 8.4 27.4 1 18 1z" fill="#EE924A" stroke="#1B3246" stroke-width="2"/>
-                                <circle cx="18" cy="17" r="6" fill="#1B3246"/>
-                            </svg>
-                        </div>
-                        <p class="o_dcasa_ubic_aviso" aria-live="polite"/>
-                        <p class="o_dcasa_ubic_permiso"/>
-                        <div class="o_dcasa_ubic_con_icono">
-                            <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'buscar'"/></t>
-                            <input type="search" class="form-control o_dcasa_ubic_buscar" autocomplete="off" maxlength="60"
-                                   placeholder="Buscar barriada o lugar" aria-label="Buscar barriada, PH o un lugar conocido"/>
-                        </div>
-                        <ul class="o_dcasa_ubic_lista list-unstyled"/>
-                        <div class="o_dcasa_ubic_tarjeta d-none" aria-live="polite">
-                            <p class="o_dcasa_ubic_dato o_dcasa_ubic_dato_zona"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'pin'"/></t><span class="o_dcasa_ubic_zona"/></p>
-                            <p class="o_dcasa_ubic_dato o_dcasa_ubic_dato_precio"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'camion'"/></t><span class="o_dcasa_ubic_precio"/></p>
-                            <!-- Sin señal, la zona no es que no sirva (auditoría 2): un toque la vuelve a pedir. -->
-                            <button type="button" class="btn btn-outline-primary o_dcasa_ubic_reintentar d-none"><span>📶 Sin señal. Toque para reintentar</span></button>
-                            <p class="o_dcasa_ubic_cruce"/>
-                            <!-- Con el aviso de cruce (escribió otro distrito), estas dos en lugar de «Sí, aquí es»: «Confirmar»
-                                 no cuenta como el «sí» (auditoría 2). -->
-                            <div class="o_dcasa_ubic_cruce_botones d-none">
-                                <button type="button" class="btn btn-primary o_dcasa_ubic_cruce_si" disabled="disabled">📍 Es aquí</button>
-                                <button type="button" class="btn btn-outline-primary o_dcasa_ubic_cruce_no">🏠 Es otra casa</button>
+                        <!-- Opción B (2026-12-27, docs/UBICACION.md): el mapa ya no va dentro del formulario. Aquí queda
+                             un resumen del punto: sin punto, la instrucción y el botón grande «Marcar en el mapa»; con el
+                             punto aceptado, la zona y el precio del envío con «Cambiar». El mapa se abre en una capa a
+                             pantalla completa (más abajo) y el punto solo entra al formulario con el «Sí, aceptar» de
+                             esa capa. -->
+                        <div class="o_dcasa_ubic_punto" aria-live="polite">
+                            <!-- Con «Mapa» son dos pasos y los dos hacen falta para seguir (los exige «Confirmar»): marcar
+                                 el punto y escribir el número de casa. Se numeran para que «Marcar en el mapa» se lea
+                                 como el primer paso y no como una opción (pedido de las tiendas hermanas, 2026-12-27). -->
+                            <p class="o_dcasa_ubic_guia"><span class="o_dcasa_ubic_paso">Paso 1 de 2</span> Toque <b>«Marcar en el mapa»</b>: su calle y su ciudad se llenan solas.</p>
+                            <div class="o_dcasa_ubic_punto_datos d-none">
+                                <div class="o_dcasa_ubic_punto_textos">
+                                    <p class="o_dcasa_ubic_dato"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'pin'"/></t><span class="o_dcasa_ubic_punto_zona"/></p>
+                                    <p class="o_dcasa_ubic_dato o_dcasa_ubic_dato_precio"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'camion'"/></t><span class="o_dcasa_ubic_punto_precio"/></p>
+                                </div>
+                                <button type="button" class="btn btn-outline-primary o_dcasa_ubic_cambiar o_dcasa_ubic_cambiar_punto"
+                                        aria-haspopup="dialog">Cambiar punto</button>
                             </div>
-                            <p class="o_dcasa_ubic_falta o_dcasa_ubic_falta_tarjeta d-none" role="alert" tabindex="-1"/>
-                            <button type="button" class="btn btn-primary o_dcasa_ubic_si" disabled="disabled">
-                                <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'listo'"/></t>Sí, aquí es</button>
+                            <!-- El punto que tiene el formulario necesita algo (lo escrito nombra otro distrito, no hay
+                                 señal…): se dice aquí y se resuelve en el mapa. -->
+                            <p class="o_dcasa_ubic_punto_estado"/>
+                            <button type="button" class="btn btn-primary o_dcasa_ubic_abrir" aria-haspopup="dialog">
+                                <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'mapa'"/></t>Marcar en el mapa</button>
                             <p class="o_dcasa_ubic_ok d-none"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'listo'"/></t>Listo</p>
-                            <!-- Con el punto confirmado, la calle y la ciudad que llenó el mapa se esconden y se resumen aquí:
-                                 así se ve que ya están y que solo falta el número de casa. «Corregir» las vuelve a abrir. -->
+                            <!-- Con el punto aceptado, la calle y la ciudad que llenó el mapa se esconden y se resumen aquí:
+                                 así se ve que ya están y que solo falta el número de casa. «Corregir calle» las vuelve a abrir
+                                 (el punto se cambia con «Cambiar punto», en la tarjeta de arriba: cada botón dice qué
+                                 cambia). -->
                             <p class="o_dcasa_ubic_resumen d-none">
                                 <span class="o_dcasa_ubic_resumen_texto"/>
-                                <button type="button" class="btn btn-link o_dcasa_ubic_corregir">Corregir</button>
+                                <button type="button" class="btn btn-link o_dcasa_ubic_corregir">Corregir calle</button>
                             </p>
                         </div>
+                        <!-- La capa del mapa: un diálogo a pantalla completa (en la computadora, grande y centrado). Arriba,
+                             volver, un título corto y el buscador de barriadas; el mapa llena el resto, con el pin fijo en
+                             el centro, una etiqueta oscura encima con lo que el sistema está leyendo y el botón redondo
+                             de «Mi ubicación»; abajo, la hoja: dice SIEMPRE qué falta y, con la zona, la zona, el precio
+                             del envío y «Sí, aceptar». Ahí viven también el aviso de otro distrito y el «sin señal».
+                             Es un «dialog» de verdad (showModal): queda por encima de todo, atrapa el foco, lo de
+                             atrás no se puede tocar y «Escape» lo cierra. -->
+                        <dialog class="o_dcasa_ubic_capa" role="dialog" aria-modal="true" aria-labelledby="o_dcasa_capa_titulo">
+                            <div class="o_dcasa_capa_caja">
+                                <div class="o_dcasa_capa_cabecera">
+                                    <button type="button" class="o_dcasa_capa_volver" aria-label="Volver sin cambiar el punto">
+                                        <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'volver'"/></t></button>
+                                    <h2 id="o_dcasa_capa_titulo" class="o_dcasa_capa_titulo" tabindex="-1">Marque su casa</h2>
+                                </div>
+                                <div class="o_dcasa_capa_buscador">
+                                    <div class="o_dcasa_ubic_con_icono">
+                                        <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'buscar'"/></t>
+                                        <input type="search" class="form-control o_dcasa_ubic_buscar" autocomplete="off" maxlength="60"
+                                               enterkeyhint="search" placeholder="Buscar barriada o lugar"
+                                               aria-label="Buscar barriada, PH o un lugar conocido"/>
+                                    </div>
+                                    <!-- Los resultados se despliegan SOBRE el mapa (no lo empujan). -->
+                                    <ul class="o_dcasa_ubic_lista list-unstyled"/>
+                                </div>
+                                <div class="o_dcasa_capa_centro">
+                                    <div class="o_dcasa_ubic_mapa_marco">
+                                        <div class="o_dcasa_ubic_mapa" role="application" aria-label="Mapa: muévalo hasta su puerta"/>
+                                        <!-- La etiqueta sobre el pin: «Mueva el mapa», «Viendo su zona…» o la barriada. La hoja
+                                             dice lo mismo a un lector de pantalla. -->
+                                        <span class="o_dcasa_ubic_pista" aria-hidden="true">Mueva el mapa</span>
+                                        <svg class="o_dcasa_ubic_pin" viewBox="0 0 36 48" aria-hidden="true">
+                                            <path d="M18 1C8.6 1 1 8.4 1 17.6 1 30 18 47 18 47s17-17 17-29.4C35 8.4 27.4 1 18 1z" fill="#EE924A" stroke="#1B3246" stroke-width="2"/>
+                                            <circle cx="18" cy="17" r="6" fill="#1B3246"/>
+                                        </svg>
+                                    </div>
+                                    <!-- Redondo sobre el mapa, abajo a la derecha, por encima de la hoja. Sin mapa (sin clave, o
+                                         Google no cargó) es un botón grande con su texto. -->
+                                    <button type="button" class="btn btn-primary o_dcasa_ubic_gps" aria-label="Mi ubicación">
+                                        <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'gps'"/></t><span class="o_dcasa_ubic_gps_texto">Mi ubicación</span></button>
+                                </div>
+                                <div class="o_dcasa_ubic_tarjeta o_dcasa_ubic_sin_punto" aria-live="polite">
+                                    <!-- El titular: sin zona pregunta dónde; con la zona a la vista, si es esa. -->
+                                    <p class="o_dcasa_ubic_pregunta" data-con-zona="¿Esta es su dirección?"
+                                       data-sin-zona="¿Dónde le entregamos?">¿Dónde le entregamos?</p>
+                                    <p class="o_dcasa_ubic_aviso"/>
+                                    <p class="o_dcasa_ubic_permiso"/>
+                                    <p class="o_dcasa_ubic_dato o_dcasa_ubic_dato_zona"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'pin'"/></t><span class="o_dcasa_ubic_zona"/></p>
+                                    <p class="o_dcasa_ubic_dato o_dcasa_ubic_dato_precio"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'camion'"/></t><span class="o_dcasa_ubic_precio"/></p>
+                                    <!-- Sin señal, la zona no es que no sirva (auditoría 2): un toque la vuelve a pedir. -->
+                                    <button type="button" class="btn btn-outline-primary o_dcasa_ubic_reintentar d-none"><span>📶 Sin señal. Toque para reintentar</span></button>
+                                    <p class="o_dcasa_ubic_cruce"/>
+                                    <!-- Con el aviso de cruce (escribió otro distrito), estas dos en lugar de «Sí, aceptar». -->
+                                    <div class="o_dcasa_ubic_cruce_botones d-none">
+                                        <button type="button" class="btn btn-primary o_dcasa_ubic_cruce_si" disabled="disabled">📍 Es aquí</button>
+                                        <button type="button" class="btn btn-outline-primary o_dcasa_ubic_cruce_no">🏠 Es otra casa</button>
+                                    </div>
+                                    <button type="button" class="btn btn-primary o_dcasa_ubic_si" disabled="disabled">
+                                        <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'listo'"/></t>Sí, aceptar</button>
+                                </div>
+                            </div>
+                        </dialog>
                     </div>
                     <input type="hidden" name="dcasa_ubic_lat"/>
                     <input type="hidden" name="dcasa_ubic_lon"/>
@@ -109,6 +157,8 @@
                          casa aunque el punto esté bien. Al «Escribir», todo este grupo se va después de la ciudad
                          (checkout_ubicacion.js: ponerCasa). -->
                     <div class="o_dcasa_ubic_casa">
+                    <!-- «Paso 2 de 2» solo con «Mapa» (al «Escribir» este grupo se va con la calle y no hay pasos). -->
+                    <p class="o_dcasa_ubic_paso_casa" aria-hidden="true"><span class="o_dcasa_ubic_paso">Paso 2 de 2</span></p>
                     <label class="col-form-label o_dcasa_ubic_etiqueta" for="o_dcasa_referencia">
                         <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'casa'"/></t>Número de casa e indicaciones</label>
                     <input type="text" id="o_dcasa_referencia" name="dcasa_referencia" class="form-control" required="required"

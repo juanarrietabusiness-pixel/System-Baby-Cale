@@ -162,6 +162,9 @@ export class SofiaPanel extends Component {
         /** Lo que ya se resolvió en esta pantalla: una revisión que empezó antes no lo vuelve a poner. */
         this.resueltas = new Set();
         this.relojes = new Set();
+        /** Los pedidos de datos van numerados: el que se hizo antes y llega después no pisa a uno más nuevo. */
+        this.ultimoPedido = 0;
+        this.ultimoPuesto = 0;
         this.state = useState({
             datos: null,
             cargando: true,
@@ -195,9 +198,12 @@ export class SofiaPanel extends Component {
     async cargar() {
         this.state.cargando = true;
         try {
-            this.poner(await this.orm.call(MODELO, "panel", []));
+            await this.pedir("panel");
         } catch (error) {
-            this.state.error = mensajeDeError(error);
+            // Si ya hay datos de un pedido más nuevo, se quedan a la vista.
+            if (!this.state.datos) {
+                this.state.error = mensajeDeError(error);
+            }
         } finally {
             this.state.cargando = false;
         }
@@ -209,7 +215,7 @@ export class SofiaPanel extends Component {
         }
         this.state.revisando = true;
         try {
-            this.poner(await this.orm.call(MODELO, "analizar", []));
+            await this.pedir("analizar");
         } catch (error) {
             this.notification.add(mensajeDeError(error), { type: "warning" });
             if (!this.state.datos) {
@@ -218,6 +224,15 @@ export class SofiaPanel extends Component {
         } finally {
             this.state.revisando = false;
             this.state.cargando = false;
+        }
+    }
+
+    async pedir(metodo) {
+        const numero = ++this.ultimoPedido;
+        const datos = await this.orm.call(MODELO, metodo, []);
+        if (numero > this.ultimoPuesto) {
+            this.ultimoPuesto = numero;
+            this.poner(datos);
         }
     }
 

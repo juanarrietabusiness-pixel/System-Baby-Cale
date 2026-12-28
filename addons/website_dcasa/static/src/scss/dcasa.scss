@@ -711,6 +711,21 @@ html.o_dcasa_refraccion #wrapwrap > header#top .o_main_nav::before {
         background-size: 1.1rem;
     }
 
+    // La caja de búsqueda: con la cámara de «Busca con una foto» y la lupa, «Escribe lo que buscas» salía cortado en un
+    // celular de 360 px. La lupa ocupa lo mismo que la cámara (44 px) y el campo no guarda sitio para la X estando vacío.
+    .oe_search_box {
+        padding-right: .25rem;
+
+        &:placeholder-shown::-webkit-search-cancel-button {
+            display: none;
+        }
+    }
+
+    .oe_search_button {
+        width: 2.75rem;
+        padding-inline: 0 !important;
+    }
+
     .top_menu .nav-item {
         border: 0 !important;
     }
