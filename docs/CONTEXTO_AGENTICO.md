@@ -3047,3 +3047,11 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **Rojo con todas las pruebas pasadas:** `scripts/test.sh` falla con cualquier línea `ERROR`. Dos causas en las de navegador:
   cerrar Chrome con un pedido a medias («Failed to fetch») y leer un campo de Odoo desde la prueba mientras la página carga («no
   results to fetch»: comparten el cursor). Se espera a que la página termine, y los datos se leen antes de abrir Chrome.
+
+## Traer a Baby Caleb una pantalla de D'CASA (mapa B, 2026-12-27)
+
+- **Se mezcla a tres vías, archivo por archivo** (`git merge-file` con la versión de D'CASA de antes y la de después), no se
+  copia: así se conserva lo que Baby Caleb ya tenía distinto. En los choques mandó la versión nueva y después se pasó a usted.
+- **El aro de foco:** el sitio lo pinta con más fuerza que un `outline: none` suelto, y el título de la capa salía dentro de un
+  recuadro. Ninguna prueba lo vio; se vio en la captura. **Regla:** mirar la captura antes de dar por buena una pantalla.
+- **La letra de la tienda cambia las medidas:** con Montserrat, a 320 px el mapa quedaba 2 px por debajo del mínimo de la prueba.

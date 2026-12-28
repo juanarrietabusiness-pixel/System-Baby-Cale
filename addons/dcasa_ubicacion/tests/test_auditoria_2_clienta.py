@@ -8,6 +8,10 @@ número.
 * En Chrome (el teléfono emulado, con un Google Maps falso cuando hace falta): «Confirmar» no se salta el cruce (1), un
   arrastre sin querer no cambia la casa (2), sin señal y sin permiso (3, 7), «Escribir» (14) y la página /u (3, 6, 7,
   12, 15, 16).
+
+Desde la opción B del mapa (2026-12-27, docs/UBICACION.md) el mapa del checkout vive en una capa a pantalla completa y
+el punto solo entra al formulario con el «Sí, aceptar» de esa capa. Los recorridos del checkout de aquí abajo abren la
+capa (``abrirMapa``) y aceptan ahí; lo que cada hallazgo cuidaba se sigue comprobando, por el camino nuevo.
 """
 import json
 import os
@@ -388,6 +392,13 @@ window.hasta = async (cond, ms = 6000) => {
 };
 window.visible = (s) => { const e = $(s); return !!e && !e.classList.contains('d-none') && !!e.offsetParent; };
 window.confirmarOdoo = () => document.querySelector('[name=website_sale_main_button]').click();
+// «Marcar en el mapa» (o «Cambiar», si el formulario ya muestra un punto): abre la capa del mapa.
+window.abrirMapa = async () => {
+    (visible('.o_dcasa_ubic_abrir') ? $('.o_dcasa_ubic_abrir') : $('.o_dcasa_ubic_cambiar_punto')).click();
+    await esperar(250);
+    return $('.o_dcasa_ubic_capa').open;
+};
+window.volverDelMapa = async () => { $('.o_dcasa_capa_volver').click(); await esperar(150); };
 true;
 """
 
@@ -401,89 +412,98 @@ SIGUE_EN_LA_DIRECCION = """
 })()
 """
 
-# 1: el regalo. Escribe San Miguelito, toca «Mi ubicación» en La Chorrera, «Confirmar» no cuenta; «Es otra casa» va al
-# buscador; «Es aquí» sí.
+# 1: el regalo. Escribe San Miguelito y toca «Mi ubicación» en La Chorrera. «Confirmar» no cuenta como el «sí» (ni
+# volviendo del mapa sin contestar); «Es otra casa» va al buscador; «Es aquí» sí.
 CRUCE = """
 (async () => {
     await llenar();
     poner('street', 'San Ensayito, calle 8'); poner('city', 'San Miguelito');
-    const s = { mini: $('.o_dcasa_ubic_mini').textContent.trim(), alto_gps: $('.o_dcasa_ubic_gps').offsetHeight };
+    await abrirMapa();
+    const s = { alto_gps: $('.o_dcasa_ubic_gps').offsetHeight };
     gps(10);
     $('.o_dcasa_ubic_gps').click();
     await hasta(() => /San Miguelito/.test($('.o_dcasa_ubic_cruce').textContent));
     s.cruce = $('.o_dcasa_ubic_cruce').textContent;
     s.botones = [visible('.o_dcasa_ubic_si'), visible('.o_dcasa_ubic_cruce_si'), visible('.o_dcasa_ubic_cruce_no')];
     s.alto_es_aqui = $('.o_dcasa_ubic_cruce_si').offsetHeight;
+    // Vuelve sin contestar y toca «Confirmar»: el punto no entró al formulario.
+    await volverDelMapa();
     poner('dcasa_referencia', 'Casa 8');
     confirmarOdoo();
     s.tras_confirmar = [$('[name=dcasa_ubic_confirmada]').value, $('[name=dcasa_ubic_cruce_ok]').value,
-                        document.activeElement.className];
+                        $('.o_dcasa_ubic_falta_punto').textContent, document.activeElement.className];
+    await abrirMapa();
+    s.sigue_el_cruce = [visible('.o_dcasa_ubic_cruce_si'), !$('.o_dcasa_ubic_cruce_si').disabled];
     $('.o_dcasa_ubic_cruce_no').click();
     s.otra_casa = [document.activeElement.className, $('.o_dcasa_ubic_aviso').textContent];
     $('.o_dcasa_ubic_cruce_si').click();
+    await esperar(150);
     s.es_aqui = [$('[name=dcasa_ubic_confirmada]').value, $('[name=dcasa_ubic_cruce_ok]').value,
-                 visible('.o_dcasa_ubic_ok')];
+                 visible('.o_dcasa_ubic_ok'), $('.o_dcasa_ubic_capa').open];
     return s;
 })()
 """
 
-# 2: con mapa. GPS de ±300 m (zoom 16), GPS bueno, «Sí», Satélite, un arrastre de ~230 m y «Confirmar».
+# 2: con mapa. GPS de ±300 m (zoom 16), GPS bueno, «Sí, aceptar», Satélite, y un arrastre de ~230 m del que se vuelve
+# sin aceptar: la casa no cambia.
 ARRASTRE = """
 (async () => {
     await llenar();
+    await abrirMapa();
     const m = window.mapaFalso;
-    const s = { gesto: m.op.gestureHandling, alto: $('.o_dcasa_ubic_mapa').offsetHeight,
-                pista: $('.o_dcasa_ubic_pista').textContent.trim() };
+    const s = { gesto: m.op.gestureHandling, pista: $('.o_dcasa_ubic_pista').textContent.trim() };
     gps(300);
     $('.o_dcasa_ubic_gps').click();
     await esperar(300);
-    s.zoom_impreciso = m.z;
+    s.zoom_impreciso = [m.z, $('.o_dcasa_ubic_si').disabled, $('.o_dcasa_ubic_aviso').textContent];
     gps(10);
-    window.scrollTo(0, 0);
     $('.o_dcasa_ubic_gps').click();
     await hasta(() => /Villa/.test($('.o_dcasa_ubic_zona').textContent) && !$('.o_dcasa_ubic_si').disabled);
-    await esperar(900);   // el desplazamiento suave
-    const barra = [...document.querySelectorAll('[name=website_sale_main_button]')].map((b) => {
-        let e = b;
-        while (e && !['fixed', 'sticky'].includes(getComputedStyle(e).position)) e = e.parentElement;
-        return e ? e.getBoundingClientRect().top : innerHeight;
-    });
     const mapa = $('.o_dcasa_ubic_mapa').getBoundingClientRect();
-    s.a_la_vista = [Math.round(mapa.top + mapa.height / 2),
-                    Math.round($('.o_dcasa_ubic_tarjeta').getBoundingClientRect().bottom),
-                    Math.round(Math.min(innerHeight, ...barra))];
+    const hoja = $('.o_dcasa_ubic_tarjeta').getBoundingClientRect();
+    s.a_la_vista = [Math.round(mapa.top + mapa.height / 2), Math.round(hoja.top), Math.round(hoja.bottom), innerHeight];
     s.zoom = m.z;
     s.alto_si = $('.o_dcasa_ubic_si').offsetHeight;
     $('.o_dcasa_ubic_si').click();
+    await esperar(150);
     poner('dcasa_referencia', 'Casa 24');
+    s.aceptado = [$('[name=dcasa_ubic_confirmada]').value, $('[name=dcasa_ubic_origen]').value,
+                  visible('.o_dcasa_ubic_ok')];
+    // «Cambiar»: un «idle» sin movimiento (Satélite) no pide la zona otra vez ni apaga el botón.
+    await abrirMapa();
     m.reposar();
     await esperar(300);
-    s.satelite = [$('[name=dcasa_ubic_confirmada]').value, visible('.o_dcasa_ubic_ok')];
+    s.satelite = [$('[name=dcasa_ubic_confirmada]').value, $('.o_dcasa_ubic_si').disabled,
+                  $('.o_dcasa_ubic_zona').textContent];
+    // Un arrastre de ~230 m: es un borrador. Lo aceptado no cambia.
     m.arrastrar(-0.002, 0.0005);
     await esperar(300);
     await hasta(() => !$('.o_dcasa_ubic_si').disabled);
-    s.arrastrado = $('[name=dcasa_ubic_confirmada]').value;
-    confirmarOdoo();
-    s.confirmar = [$('[name=dcasa_ubic_confirmada]').value, $('.o_dcasa_ubic_falta_tarjeta').textContent,
-                   document.activeElement.className];
-    $('.o_dcasa_ubic_si').click();
-    s.si = $('[name=dcasa_ubic_confirmada]').value;
+    s.arrastrado = ['confirmada', 'lat', 'origen'].map((n) => $(`[name=dcasa_ubic_${n}]`).value);
+    await volverDelMapa();
+    s.al_volver = [['confirmada', 'lat', 'origen'].map((n) => $(`[name=dcasa_ubic_${n}]`).value),
+                   Math.round(m.c.lat() * 1e4) / 1e4];
+    await hasta(() => /Villa/.test($('.o_dcasa_ubic_zona').textContent) && !$('.o_dcasa_ubic_si').disabled);
     return s;
 })()
 """
 
-# 3 y 7 en el checkout: sin permiso de ubicación, y sin señal al pedir la zona (vuelve con «Confirmar»).
+# 3 y 7 en el checkout: sin permiso de ubicación, y sin señal al pedir la zona (un toque la vuelve a pedir).
 SENAL_Y_PERMISO = """
 (async () => {
     await llenar();
     const s = {};
+    await abrirMapa();
     sinPermiso();
     $('.o_dcasa_ubic_gps').click();
     await esperar(200);
+    s.sin_permiso = [$('.o_dcasa_ubic_aviso').textContent, $('.o_dcasa_ubic_permiso').textContent,
+                     $('.o_dcasa_ubic_si').disabled];
+    // Vuelve sin punto y toca «Confirmar»: dice qué falta y lleva al botón del mapa.
+    await volverDelMapa();
     poner('dcasa_referencia', 'Casa 2');
     confirmarOdoo();
-    s.sin_permiso = [$('.o_dcasa_ubic_falta_punto').textContent, document.activeElement.className,
-                     $('.o_dcasa_ubic_aviso').textContent, $('.o_dcasa_ubic_permiso').textContent];
+    s.sin_punto = [$('.o_dcasa_ubic_falta_punto').textContent, document.activeElement.className];
     // Sin señal: la vista previa de la zona no llega.
     window.cortar = true;
     const abrir = XMLHttpRequest.prototype.open, enviar = XMLHttpRequest.prototype.send;
@@ -495,18 +515,23 @@ SENAL_Y_PERMISO = """
         }
         return enviar.apply(this, arguments);
     };
+    await abrirMapa();
+    s.al_abrir = visible('.o_dcasa_ubic_falta_punto');
     gps(10);
     $('.o_dcasa_ubic_gps').click();
     await hasta(() => visible('.o_dcasa_ubic_reintentar'));
     s.sin_senal = [visible('.o_dcasa_ubic_reintentar'), $('.o_dcasa_ubic_reintentar').textContent.trim(),
-                   visible('.o_dcasa_ubic_zona')];
+                   visible('.o_dcasa_ubic_zona'), $('.o_dcasa_ubic_si').disabled];
+    // Vuelve la señal: sola, con el evento «online».
     window.cortar = false;
-    poner('dcasa_referencia', '');   // así, al llegar la zona, dice lo que falta en lugar de seguir solo
+    window.dispatchEvent(new Event('online'));
+    await hasta(() => /Villa/.test($('.o_dcasa_ubic_zona').textContent) && !$('.o_dcasa_ubic_si').disabled);
+    s.volvio = [$('.o_dcasa_ubic_zona').textContent, visible('.o_dcasa_ubic_reintentar')];
+    poner('dcasa_referencia', '');
+    $('.o_dcasa_ubic_si').click();
+    await esperar(150);
+    s.foco = document.activeElement.name;
     confirmarOdoo();
-    s.confirmar = $('.o_dcasa_ubic_falta_punto').textContent;
-    await hasta(() => /Villa/.test($('.o_dcasa_ubic_zona').textContent));
-    s.volvio = [$('.o_dcasa_ubic_zona').textContent, visible('.o_dcasa_ubic_falta_punto'),
-                visible('.o_dcasa_ubic_reintentar')];
     await hasta(() => visible('.o_dcasa_ubic_falta_casa'));
     s.casa = $('.o_dcasa_ubic_falta_casa').textContent;
     return s;
@@ -601,11 +626,13 @@ COMPUTADORA = """
 SIGUE_SOLO = """
 (async () => {
     await llenar();
+    await abrirMapa();
     gps(10);
     $('.o_dcasa_ubic_gps').click();
-    await hasta(() => /Villa/.test($('.o_dcasa_ubic_zona').textContent));
-    poner('dcasa_referencia', 'Casa 5');
+    await hasta(() => /Villa/.test($('.o_dcasa_ubic_zona').textContent) && !$('.o_dcasa_ubic_si').disabled);
     $('.o_dcasa_ubic_si').click();
+    await esperar(150);
+    poner('dcasa_referencia', 'Casa 5');
     const abrir = XMLHttpRequest.prototype.open, enviar = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function (m, url) { this.url_ = String(url); return abrir.apply(this, arguments); };
     XMLHttpRequest.prototype.send = function () {
@@ -627,15 +654,19 @@ SIGUE_SOLO = """
 
 
 # Staging, 2026-11-26: un GPS «Fuera de nuestra lista» (lejos de todos los lugares de la tabla, o sin tabla) no llena la
-# barriada ni la ciudad. «Confirmar» no avanzaba y el aviso del navegador salía encima de la barra fija: la clienta no
-# veía qué faltaba. Ahora la página trae ese campo al centro y le pone el foco.
+# barriada ni la ciudad (el punto se acepta igual en la capa). «Confirmar» no avanzaba y el aviso del navegador salía
+# encima de la barra fija: la clienta no veía qué faltaba. Ahora la página trae ese campo al centro y le pone el foco.
 CALLE_VACIA = """
 (async () => {
     await llenar();
     navigator.geolocation.getCurrentPosition = (ok) =>
         ok({ coords: { latitude: 8.95, longitude: -79.70, accuracy: 10 } });
+    await abrirMapa();
     $('.o_dcasa_ubic_gps').click();
-    await hasta(() => !!$('.o_dcasa_ubic_zona').textContent.trim() && $('.o_dcasa_ubic_zona').textContent !== '…');
+    const zona = () => $('.o_dcasa_ubic_zona').textContent.trim();
+    await hasta(() => !!zona() && !/^Viendo/.test(zona()) && !$('.o_dcasa_ubic_si').disabled);
+    $('.o_dcasa_ubic_si').click();
+    await esperar(150);
     // Lo que deja el mapa cuando no sabe la barriada ni el distrito (sin tabla, como en staging): los dos vacíos.
     poner('street', ''); poner('city', '');
     poner('dcasa_referencia', 'Casa 3');
@@ -694,21 +725,23 @@ class TestNavegadorAuditoria2(_SinClaves, ChromeMovilCase):
         with self._chrome_movil(390) as browser:
             self.abrir_checkout(browser)
             r = self._evaluar(browser, CRUCE)
-            self.assertTrue(self._evaluar(browser, SIGUE_EN_LA_DIRECCION), '«Confirmar» con cruce no siguió')
+            self.assertTrue(self._evaluar(browser, SIGUE_EN_LA_DIRECCION), 'no siguió sin que tocara «Confirmar»')
             self._evaluar(browser, 'confirmarOdoo(), true')
             avanzo = browser._wait_ready("location.pathname === '/shop/checkout'", timeout=15)
-        self.assertEqual(r['mini'], '¿Es para otra casa? Búsquela 👇')
-        self.assertGreaterEqual(r['alto_gps'], 56, 'punto 10: «Mi ubicación» de 56 px (no 44)')
+        # «¿Es para otra casa? Búscala 👇» ya no hace falta: en la capa el buscador está siempre arriba, a la vista.
+        self.assertGreaterEqual(r['alto_gps'], 56, 'punto 10: sin mapa, «Mi ubicación» de 56 px (no 44)')
         self.assertIn('escribió San Miguelito', r['cruce'])
         self.assertIn('Busque la barriada o corrija la dirección.', r['cruce'], 'sin mapa no dice «mueva el mapa»')
         self.assertEqual(r['botones'], [False, True, True], '«📍 Es aquí» / «🏠 Es otra casa» en lugar de «Sí»')
         self.assertGreaterEqual(r['alto_es_aqui'], 48)
-        confirmada, cruce_ok, foco = r['tras_confirmar']
+        confirmada, cruce_ok, falta, foco = r['tras_confirmar']
         self.assertEqual((confirmada, cruce_ok), ('', ''), '«Confirmar» no cuenta como el sí con el cruce')
-        self.assertIn('o_dcasa_ubic_cruce_si', foco)
+        self.assertEqual(falta, '📍 Falta su punto: toque «Marcar en el mapa»')
+        self.assertIn('o_dcasa_ubic_abrir', foco, 'el foco va al botón que abre el mapa: ahí se contesta')
+        self.assertEqual(r['sigue_el_cruce'], [True, True], 'al abrir otra vez, la pregunta sigue en la hoja')
         self.assertIn('o_dcasa_ubic_buscar', r['otra_casa'][0], '«Es otra casa» lleva al buscador')
         self.assertIn('Busque la barriada de esa casa', r['otra_casa'][1])
-        self.assertEqual(r['es_aqui'], ['1', '1', True])
+        self.assertEqual(r['es_aqui'], ['1', '1', True, False], '«Es aquí» acepta y cierra la capa')
         self.assertTrue(avanzo, 'con «Es aquí», «Confirmar» sigue')
         destino = self.env['res.partner'].search([('email', '=', 'ana.nav2@example.com')], limit=1)
         self.assertEqual((destino.street, destino.dcasa_ubic_origen), ('San Ensayito, calle 8', 'gps'))
@@ -719,40 +752,49 @@ class TestNavegadorAuditoria2(_SinClaves, ChromeMovilCase):
             r = self._evaluar(browser, ARRASTRE)
             self._evaluar(browser, 'confirmarOdoo(), true')
             avanzo = browser._wait_ready("location.pathname === '/shop/checkout'", timeout=15)
-        self.assertEqual(r['gesto'], 'cooperative', 'en el teléfono el mapa se mueve con dos dedos')
-        self.assertLessEqual(r['alto'], 300, 'mapa más bajo en el teléfono')
-        self.assertEqual(r['pista'], 'Mueva el mapa con dos dedos')
-        self.assertEqual(r['zoom_impreciso'], 16, 'punto 13: GPS impreciso a zoom 16')
+        # Antes (el mapa dentro de la página) el teléfono lo movía con dos dedos, para que un dedo que solo quería
+        # bajar la página no cambiara la casa. En la capa la página no baja y el mapa se mueve con uno; lo que protege
+        # la casa ahora es que un arrastre es un borrador hasta el «Sí, aceptar».
+        self.assertEqual(r['gesto'], 'greedy', 'en la capa el mapa se mueve con un dedo')
+        self.assertEqual(r['pista'], 'Mueva el mapa')
+        zoom, apagado, aviso = r['zoom_impreciso']
+        self.assertEqual(zoom, 16, 'punto 13: GPS impreciso a zoom 16')
+        self.assertTrue(apagado, 'un GPS de ±300 m no se puede aceptar sin mover el mapa')
+        self.assertEqual(aviso, '👆 Mueva el mapa: ponga el pin en su puerta')
         self.assertEqual(r['zoom'], 18)
-        centro, tarjeta, barra = r['a_la_vista']
-        self.assertLess(centro, barra, 'el pin, encima de la barra fija')
-        self.assertLessEqual(tarjeta, barra, 'la tarjeta del punto, encima de la barra fija')
-        self.assertGreaterEqual(r['alto_si'], 56, 'punto 10: «Sí, aquí es» de 56 px')
-        self.assertEqual(r['satelite'], ['1', True], 'un «idle» sin movimiento no des-confirma')
-        self.assertEqual(r['arrastrado'], '')
-        confirmada, falta, foco = r['confirmar']
-        self.assertEqual(confirmada, '', '«Confirmar» tras un arrastre de 230 m no cuenta como el sí')
-        self.assertEqual(falta, '👆 Movió el pin. ¿Es aquí?')
-        self.assertIn('o_dcasa_ubic_si', foco)
-        self.assertEqual(r['si'], '1')
+        centro, hoja_arriba, hoja_abajo, alto = r['a_la_vista']
+        self.assertLess(centro, hoja_arriba, 'el pin, encima de la hoja')
+        self.assertLessEqual(hoja_abajo, alto, 'la hoja, entera en la pantalla')
+        self.assertGreaterEqual(r['alto_si'], 56, 'punto 10: «Sí, aceptar» de 56 px')
+        self.assertEqual(r['aceptado'], ['1', 'gps', True])
+        confirmada, apagado, zona = r['satelite']
+        self.assertEqual((confirmada, apagado), ('1', False), 'un «idle» sin movimiento no des-confirma')
+        self.assertIn('Villa Prueba II', zona)
+        self.assertEqual(r['arrastrado'], ['1', '8.9012', 'gps'],
+                         'un arrastre de 230 m es un borrador: no cambia la casa')
+        self.assertEqual(r['al_volver'], [['1', '8.9012', 'gps'], 8.9012],
+                         '«Volver» deja el punto aceptado, y el mapa en él')
         self.assertTrue(avanzo)
         destino = self.env['res.partner'].search([('email', '=', 'ana.nav2@example.com')], limit=1)
-        self.assertEqual(destino.dcasa_ubic_origen, 'pin', 'el punto que eligió con su «sí»')
+        self.assertEqual(destino.dcasa_ubic_origen, 'gps', 'el punto que eligió con su «sí», no el del arrastre')
 
     def test_3_7_sin_permiso_y_sin_senal(self):
         with self._chrome_movil(390) as browser:
             self.abrir_checkout(browser)
             r = self._evaluar(browser, SENAL_Y_PERMISO)
-        falta, foco, aviso, permiso = r['sin_permiso']
-        self.assertEqual(falta, '🔍 Busque su barriada (o toque «Escribir»)')
-        self.assertIn('o_dcasa_ubic_buscar', foco, 'el foco va al buscador')
-        self.assertIn('Sin permiso de ubicación', aviso)
+        aviso, permiso, apagado = r['sin_permiso']
+        self.assertEqual(aviso, '🔒 Sin permiso de ubicación: busque su barriada aquí arriba 👆')
         self.assertIn('permita la ubicación', permiso)
-        self.assertEqual(r['sin_senal'], [True, '📶 Sin señal. Toque para reintentar', False])
-        self.assertEqual(r['confirmar'], '⏳ Un momento: estamos viendo su zona', '«Confirmar» la vuelve a pedir')
-        self.assertIn('Villa Prueba II', r['volvio'][0])
-        self.assertEqual(r['volvio'][1:], [False, False])
-        self.assertEqual(r['casa'], '🏠 Escriba su número de casa', 'al llegar la zona, «Confirmar» dice lo que falta')
+        self.assertTrue(apagado)
+        falta, foco = r['sin_punto']
+        self.assertEqual(falta, '📍 Falta su punto: toque «Marcar en el mapa»')
+        self.assertIn('o_dcasa_ubic_abrir', foco, 'el foco va al botón que abre el mapa')
+        self.assertFalse(r['al_abrir'], 'al abrir el mapa, el aviso de «qué falta» se quita')
+        self.assertEqual(r['sin_senal'], [True, '📶 Sin señal. Toque para reintentar', False, True])
+        self.assertIn('Villa Prueba II', r['volvio'][0], 'al volver la señal, la zona se pide sola')
+        self.assertFalse(r['volvio'][1])
+        self.assertEqual(r['foco'], 'dcasa_referencia', 'tras el «sí», el foco va al número de casa')
+        self.assertEqual(r['casa'], '🏠 Escriba su número de casa', '«Confirmar» dice lo que falta')
 
     def test_confirmar_que_esperaba_la_zona_sigue_solo(self):
         with self._chrome_movil(390) as browser:
@@ -773,7 +815,7 @@ class TestNavegadorAuditoria2(_SinClaves, ChromeMovilCase):
             self._evaluar(browser, 'confirmarOdoo(), true')
             avanzo = browser._wait_ready("location.pathname === '/shop/checkout'", timeout=15)
         self.assertTrue(r['zona'], 'el punto (a 12 km de la tabla) vale')
-        self.assertEqual(r['confirmada'], '1', '«Confirmar» contó como el «sí» del punto')
+        self.assertEqual(r['confirmada'], '1', 'el punto se aceptó en la capa aunque no llene la calle')
         self.assertTrue(seguia, 'sin la barriada no se manda')
         self.assertEqual(r['foco'], 'street', 'el foco va a «Barriada o calle»')
         arriba, abajo, alto = r['centro']

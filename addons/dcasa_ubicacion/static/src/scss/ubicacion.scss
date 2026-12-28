@@ -8,6 +8,7 @@ $dcasa-ubic-superficie: #F2EFE5;
 $dcasa-ubic-linea: #DEDED9;
 $dcasa-ubic-gris: #5E6D78;
 $dcasa-ubic-salvia: #4F6B58;
+$dcasa-ubic-control: rgba(27, 50, 70, .55); // el borde de lo que se toca: 3.26:1 (docs/MARCA_BABY_CALEB.md)
 
 .o_dcasa_ubicacion {
     .o_dcasa_icono {
@@ -84,6 +85,7 @@ $dcasa-ubic-salvia: #4F6B58;
     }
 
     .o_dcasa_ubic_gps,
+    .o_dcasa_ubic_abrir,
     .o_dcasa_ubic_si {
         display: flex;
         align-items: center;
@@ -97,48 +99,15 @@ $dcasa-ubic-salvia: #4F6B58;
         font-size: 1.1rem;
     }
 
-    .o_dcasa_ubic_mapa_marco {
-        position: relative;
-        margin-top: 12px;
-        border: 1px solid $dcasa-ubic-linea;
-        border-radius: 18px;
-        overflow: hidden;
-        background: #fff;
-
-        &.o_dcasa_sin_mapa {
-            display: none;
-        }
-    }
-
-    .o_dcasa_ubic_mapa {
-        width: 100%;
-        height: 50vh;
-        min-height: 260px;
-        max-height: 460px;
-
-        // En el teléfono, más bajo (auditoría 2): con la barra fija de «Confirmar» (188 px) el centro quedaba tapado y
-        // era una franja grande que se arrastraba sin querer al bajar la página.
-        @media (max-width: 575.98px) {
-            height: #{"min(40vh, 300px)"};
-            min-height: 220px;
-        }
-    }
-
-    // «¿Es para otra casa? Búsquela 👇» bajo «Mi ubicación» (como en /u) y cómo permitir la ubicación.
-    .o_dcasa_ubic_mini,
+    // Cómo permitir la ubicación (lo escribe el mapa en la hoja cuando el teléfono la niega).
     .o_dcasa_ubic_permiso {
         margin: 6px 0 0;
         color: $dcasa-ubic-gris;
         font-size: 15px;
-        text-align: center;
 
         &:empty {
             display: none;
         }
-    }
-
-    .o_dcasa_ubic_permiso {
-        text-align: left;
     }
 
     .o_dcasa_ubic_pin {
@@ -152,23 +121,26 @@ $dcasa-ubic-salvia: #4F6B58;
         z-index: 2;
     }
 
+    // La etiqueta oscura sobre el pin: lo que el sistema está leyendo («Mueva el mapa», «Viendo su zona…», la barriada).
+    // Navy con letra blanca (13.6:1). El pin mide 54 px y su punta está en el centro del mapa.
     .o_dcasa_ubic_pista {
         position: absolute;
         left: 50%;
-        top: 12px;
-        transform: translateX(-50%);
+        top: 50%;
+        transform: translate(-50%, calc(-100% - 62px));
         z-index: 2;
-        display: flex;
-        align-items: center;
-        gap: 6px;
+        max-width: calc(100% - 32px);
         padding: 6px 12px;
-        border-radius: 999px;
-        background: rgba(249, 246, 237, .95);
-        border: 1px solid $dcasa-ubic-linea;
+        border-radius: 10px;
+        background: $dcasa-ubic-navy;
+        color: #fff;
         font-size: 14px;
         font-weight: 600;
+        line-height: 1.3;
         pointer-events: none;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .o_dcasa_ubic_aviso,
@@ -232,14 +204,6 @@ $dcasa-ubic-salvia: #4F6B58;
         }
     }
 
-    .o_dcasa_ubic_tarjeta {
-        margin-top: 12px;
-        padding: 14px 16px;
-        border: 2px solid $dcasa-ubic-naranja;
-        border-radius: 18px;
-        background: #fff;
-    }
-
     .o_dcasa_ubic_dato {
         display: flex;
         align-items: center;
@@ -250,7 +214,7 @@ $dcasa-ubic-salvia: #4F6B58;
     }
 
     .o_dcasa_ubic_dato_precio {
-        font-size: 1.3rem;
+        font-size: 1.2rem;
         font-weight: 700;
     }
 
@@ -265,6 +229,18 @@ $dcasa-ubic-salvia: #4F6B58;
         > *,
         form > .btn {
             flex: 1 1 140px;
+        }
+    }
+
+    // «📍 Es aquí» / «🏠 Es otra casa» van SIEMPRE en una fila, también en el teléfono de 320 px: con 140 px de base
+    // cada uno no cabían (la hoja deja 288) y, uno debajo del otro, la hoja crecía 58 px y el mapa quedaba en una tira
+    // de 188 px. Se reparten el ancho a partes iguales; el texto más largo mide unos 100 px y cabe en los 139.
+    .o_dcasa_ubic_cruce_botones {
+        flex-wrap: nowrap;
+
+        > * {
+            flex: 1 1 0;
+            min-width: 0;
         }
     }
 
@@ -293,11 +269,7 @@ $dcasa-ubic-salvia: #4F6B58;
         margin-top: 6px;
     }
 
-    .o_dcasa_ubic_falta_tarjeta {
-        margin: 10px 0 0;
-    }
-
-    // La instrucción de arriba: qué tocar y qué se llena solo (auditoría de claridad de D'CASA, 2026-11-28).
+    // La instrucción de arriba: qué tocar y qué se llena solo (auditoría de claridad, 2026-11-28).
     .o_dcasa_ubic_guia {
         margin: 0 0 12px;
         font-size: 16px;
@@ -309,9 +281,22 @@ $dcasa-ubic-salvia: #4F6B58;
         }
     }
 
-    // Ya con el «Listo», la instrucción sobra.
-    .o_dcasa_ubic_marco:has(.o_dcasa_ubic_ok:not(.d-none)) .o_dcasa_ubic_guia {
-        display: none;
+    // «Paso 1 de 2» (marcar el punto) y «Paso 2 de 2» (el número de casa): una pastilla plana en navy.
+    .o_dcasa_ubic_paso {
+        display: inline-block;
+        margin-right: 6px;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: $dcasa-ubic-navy;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.5;
+        white-space: nowrap;
+    }
+
+    .o_dcasa_ubic_paso_casa {
+        margin: 14px 0 0;
     }
 
     // Con el punto confirmado, la calle y la ciudad que llenó el mapa se resumen en un renglón.
@@ -379,14 +364,378 @@ $dcasa-ubic-salvia: #4F6B58;
     }
 }
 
+// --- Opción B (2026-12-27): el resumen del punto en el formulario y la capa del mapa -------------------------------
+
+// El resumen del punto: sin punto, la instrucción y «Marcar en el mapa»; con el punto, la zona y el precio del envío en
+// una tarjeta blanca con «Cambiar».
+.o_dcasa_ubicacion {
+    .o_dcasa_ubic_punto_datos {
+        display: flex;
+        flex-wrap: wrap;   // en el teléfono angosto «Cambiar punto» baja a su renglón y la zona no se parte en tres
+        align-items: center;
+        gap: 8px 12px;
+        padding: 10px 14px;
+        border: 2px solid $dcasa-ubic-naranja;
+        border-radius: 18px;
+        background: #fff;
+
+        &.d-none {
+            display: none !important;
+        }
+    }
+
+    .o_dcasa_ubic_punto_textos {
+        flex: 1 1 150px;
+        min-width: 0;
+
+        .o_dcasa_ubic_dato {
+            margin: 2px 0;
+            line-height: 1.25;
+        }
+
+        span {
+            overflow-wrap: anywhere;
+        }
+    }
+
+    .o_dcasa_ubic_punto_estado {
+        margin: 0 0 10px;
+        color: $dcasa-ubic-naranja-fuerte;
+        font-weight: 600;
+
+        &:empty {
+            display: none;
+        }
+    }
+}
+
+// Con la capa abierta, lo de atrás no se desplaza (el «dialog» ya lo deja sin poder tocarse). Solo en <html>: si
+// también se le pone a <body> (que mide el 100 % del alto), la página pierde su alto y salta arriba del todo.
+html.o_dcasa_con_capa {
+    overflow: hidden !important;
+}
+
+// La capa: un paso a pantalla completa. Nada compite con el mapa (ni la cabecera de la tienda, ni el formulario, ni la
+// barra fija de «Confirmar»): es un «dialog» modal, que el navegador pinta por encima de todo.
+.o_dcasa_ubicacion .o_dcasa_ubic_capa {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    max-width: none;
+    height: 100vh; // un navegador sin «dvh»
+    height: 100dvh; // el alto que de verdad se ve (sin la barra de direcciones del teléfono)
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #fff;
+    color: $dcasa-ubic-navy;
+    overflow: hidden;
+    overscroll-behavior: contain;
+
+    &:not([open]) {
+        display: none;
+    }
+
+    &::backdrop {
+        background: rgba($dcasa-ubic-navy, .72);
+    }
+
+    // Sin «dialog» modal (un navegador viejo): la misma capa, por encima de lo fijo del sitio.
+    &.o_dcasa_capa_sin_modal {
+        z-index: 2100;
+    }
+
+    .o_dcasa_capa_caja {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    }
+
+    .o_dcasa_capa_cabecera {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px 4px;
+    }
+
+    .o_dcasa_capa_volver {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 48px;
+        height: 48px;
+        padding: 0;
+        border: 2px solid $dcasa-ubic-control;
+        border-radius: 50%;
+        background: #fff;
+        color: $dcasa-ubic-navy;
+
+        &:focus-visible {
+            outline: 3px solid $dcasa-ubic-navy;
+            outline-offset: 2px;
+        }
+    }
+
+    .o_dcasa_capa_titulo {
+        margin: 0;
+        font-weight: 700;
+        font-size: 1.25rem;
+        line-height: 1.15;
+        letter-spacing: -.03em;
+        color: $dcasa-ubic-navy;
+
+        // Recibe el foco al abrir (para el lector de pantalla), pero no se toca: sin el aro del sitio.
+        &:focus,
+        &:focus-visible {
+            outline: none !important;
+        }
+    }
+
+    // El buscador: su lista de resultados se despliega SOBRE el mapa (no lo empuja).
+    .o_dcasa_capa_buscador {
+        position: relative;
+        z-index: 4;
+        padding: 0 12px 8px;
+
+        .o_dcasa_ubic_con_icono {
+            margin-top: 0;
+        }
+    }
+
+    .o_dcasa_ubic_lista {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        top: 100%;
+        max-height: 42vh;
+        max-height: 42dvh;
+        margin: -4px 0 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border-radius: 14px;
+        background: #fff;
+
+        &:empty {
+            display: none;
+        }
+
+        li {
+            padding: 0 6px;
+
+            &:last-child {
+                padding-bottom: 6px;
+            }
+
+            &.text-muted {
+                padding: 12px 14px;
+                border: 1px solid $dcasa-ubic-linea;
+                border-radius: 14px;
+                color: $dcasa-ubic-gris !important;
+            }
+        }
+    }
+
+    // El mapa llena todo lo que queda entre el buscador y la hoja.
+    .o_dcasa_capa_centro {
+        position: relative;
+        flex: 1 1 0;
+        min-height: 0;
+        background: $dcasa-ubic-superficie;
+    }
+
+    .o_dcasa_ubic_mapa_marco {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+    }
+
+    .o_dcasa_ubic_mapa {
+        width: 100%;
+        height: 100%;
+    }
+
+    // «Mi ubicación»: redondo, sobre el mapa, abajo a la derecha y por encima de la hoja (que se monta 18 px).
+    .o_dcasa_ubic_gps {
+        position: absolute;
+        right: 12px;
+        bottom: 34px;
+        z-index: 3;
+        width: 52px;
+        min-width: 52px;
+        height: 52px;
+        min-height: 52px;
+        margin: 0;
+        padding: 0;
+        border: 2px solid #fff;
+        border-radius: 50%;
+
+        .o_dcasa_icono {
+            width: 26px;
+            height: 26px;
+        }
+
+        // El texto lo lee el lector de pantalla por el aria-label del botón.
+        .o_dcasa_ubic_gps_texto {
+            display: none;
+        }
+    }
+
+    // Sin mapa (sin la clave de Google, o Google no cargó): quedan el buscador y «Mi ubicación», ahora un botón
+    // grande con su texto en el sitio del mapa.
+    &.o_dcasa_capa_sin_mapa {
+        .o_dcasa_ubic_mapa_marco {
+            display: none;
+        }
+
+        .o_dcasa_capa_centro {
+            display: flex;
+            align-items: flex-start;
+            padding: 12px 12px 30px;
+        }
+
+        .o_dcasa_ubic_gps {
+            position: static;
+            width: 100%;
+            height: auto;
+            min-height: 56px;
+            border: 0;
+            border-radius: 999px;
+
+            .o_dcasa_ubic_gps_texto {
+                display: inline;
+            }
+        }
+    }
+
+    // La hoja: blanca, de esquinas redondeadas, pegada al borde de abajo. Dice siempre qué falta; con la zona, la zona,
+    // el precio del envío y «Sí, aceptar».
+    .o_dcasa_ubic_tarjeta {
+        position: relative;
+        z-index: 3;
+        flex-shrink: 0;
+        max-height: 62%;
+        margin-top: -18px;
+        padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border-top: 2px solid $dcasa-ubic-naranja;
+        border-radius: 18px 18px 0 0;
+        background: #fff;
+
+        .o_dcasa_ubic_pregunta {
+            margin: 0 0 4px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+        .o_dcasa_ubic_aviso {
+            min-height: 0;
+            margin: 0 0 4px;
+
+            &:empty {
+                display: none;
+            }
+        }
+
+        .o_dcasa_ubic_dato {
+            margin: 2px 0;
+            line-height: 1.25;
+        }
+
+        .o_dcasa_ubic_cruce {
+            margin-top: 4px; // en el teléfono de 320 px cada píxel es del mapa
+
+            // Sin nada que decir (lo normal) no ocupa sitio.
+            &:empty {
+                display: none;
+            }
+        }
+
+        .o_dcasa_ubic_si {
+            margin-top: 10px;
+        }
+
+        // Apagada: solo el titular, qué falta y el botón apagado. Sin zona ni precio que mostrar.
+        &.o_dcasa_ubic_sin_punto {
+            border-top-color: $dcasa-ubic-linea;
+
+            .o_dcasa_ubic_dato_zona,
+            .o_dcasa_ubic_dato_precio,
+            .o_dcasa_ubic_cruce,
+            .o_dcasa_ubic_cruce_botones,
+            .o_dcasa_ubic_reintentar {
+                display: none !important;
+            }
+        }
+    }
+
+    // En la computadora: un diálogo grande y centrado, en dos columnas. El mapa a la izquierda, todo lo alto; a la
+    // derecha, el volver, el título y el buscador arriba (sus resultados caen en el espacio libre) y la hoja abajo.
+    @media (min-width: 992px) {
+        inset: 0;
+        width: #{"min(1080px, calc(100vw - 48px))"};
+        height: #{"min(720px, calc(100dvh - 48px))"};
+        margin: auto;
+        border-radius: 18px;
+
+        .o_dcasa_capa_caja {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 380px;
+            grid-template-rows: auto auto minmax(0, 1fr) auto;
+            padding: 0;
+        }
+
+        .o_dcasa_capa_centro {
+            grid-column: 1;
+            grid-row: 1 / -1;
+        }
+
+        .o_dcasa_capa_cabecera {
+            grid-column: 2;
+            grid-row: 1;
+            padding: 16px 16px 8px;
+        }
+
+        .o_dcasa_capa_buscador {
+            grid-column: 2;
+            grid-row: 2;
+            padding: 0 16px 8px;
+        }
+
+        .o_dcasa_ubic_lista {
+            left: 16px;
+            right: 16px;
+            max-height: 300px;
+        }
+
+        .o_dcasa_ubic_tarjeta {
+            grid-column: 2;
+            grid-row: 4;
+            max-height: none;
+            margin-top: 0;
+            padding: 16px;
+            border-top: 0;
+            border-radius: 0;
+        }
+
+        .o_dcasa_ubic_gps {
+            bottom: 28px;
+        }
+
+        &.o_dcasa_capa_sin_mapa .o_dcasa_capa_centro {
+            padding: 16px;
+        }
+    }
+}
+
 // Al bajar hasta el bloque o el número de casa, que no queden debajo de la cabecera fija del sitio (ni de la barra fija
-// de «Confirmar»: el buscador y la tarjeta del punto, también).
+// de «Confirmar»).
 #div_dcasa_ubicacion {
     scroll-margin-top: 96px;
-
-    .o_dcasa_ubic_buscar {
-        scroll-margin: 120px 0 200px;
-    }
 }
 
 .o_dcasa_ubic_casa [name=dcasa_referencia] {
@@ -444,8 +793,14 @@ $dcasa-ubic-salvia: #4F6B58;
     }
 
     .o_dcasa_ubic_gps,
+    .o_dcasa_ubic_abrir,
     .o_dcasa_ubic_si {
         min-height: 56px;
+    }
+
+    // En la capa, «Mi ubicación» es redondo (52 px); sin mapa vuelve a ser el botón grande.
+    .o_dcasa_ubic_capa:not(.o_dcasa_capa_sin_mapa) .o_dcasa_ubic_gps {
+        min-height: 52px;
     }
 
     .o_dcasa_ubic_cruce_si,
@@ -457,6 +812,11 @@ $dcasa-ubic-salvia: #4F6B58;
     .o_dcasa_chat_no {
         min-height: 48px;
     }
+}
+
+// Al «Escribir», el número de casa se va con la calle y la ciudad: ahí no hay pasos que numerar.
+.o_dcasa_ubic_casa_fuera .o_dcasa_ubic_paso_casa {
+    display: none;
 }
 
 // «Cambiar» de la página del pedido con la casa marcada: un botón de 48 px (era un enlace de 70×26: auditoría 2).

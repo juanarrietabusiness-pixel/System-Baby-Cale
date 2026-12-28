@@ -26,6 +26,24 @@ corrigen sus fallas (ver «Qué mejora frente a Nébula»).
 - **El panel y Brian (MCP)**: la venta muestra el punto con sus dos botones; Brian da la ubicación de una venta, crea
   el enlace para mandarlo a mano y guarda un enlace de Google Maps que la clienta mandó por otro lado.
 
+## El mapa a pantalla completa (opción B, 2026-12-27)
+
+Pedido del dueño: el botón de confirmar quedaba debajo del mapa y no se veía. Se trajo la «opción B» de D'CASA, con la
+marca de Baby Caleb y los textos de usted. **Donde las secciones de abajo hablen del mapa dentro del formulario, manda
+esta.**
+
+- **En el formulario** queda un resumen: «Paso 1 de 2», el botón **«Marcar en el mapa»** y, con el punto aceptado, la
+  zona, el precio del envío y «Cambiar punto». «Paso 2 de 2» es el número de casa.
+- **La capa** es un `<dialog>` a pantalla completa (en la computadora, centrado y en dos columnas): buscador arriba, el
+  mapa con el pin fijo y «Mi ubicación» redondo, y abajo una hoja que dice siempre qué falta y, con la zona, muestra la
+  zona, el precio y **«Sí, aceptar»**, apagado mientras no haya zona. Ahí viven el aviso de otro distrito y «Sin señal».
+- **Lo que se mueve en la capa es un borrador:** el punto entra al formulario solo con «Sí, aceptar» o «📍 Es aquí».
+  «Volver» y Escape no aceptan nada. «Confirmar» ya no da por bueno un punto movido a mano: dice «Falta su punto».
+- En la capa el mapa se mueve con un dedo; en la página del enlace del chat (`/u`), que no cambió, sigue con dos.
+- No cambiaron las zonas, los precios ni lo que se guarda (`controllers/checkout.py`).
+- **Sin comprobar en un aparato de verdad:** el mapa real de Google con la capa y el teclado del teléfono sobre el
+  buscador. Las pruebas (`tests/test_capa_mapa.py`) usan un mapa de mentira.
+
 ## Cerrar la brecha del envío (2026-11-25, segunda vuelta)
 
 El dueño: «el dolor número uno son los pedidos devueltos». Lo que se agregó:

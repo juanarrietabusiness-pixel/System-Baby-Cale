@@ -117,6 +117,11 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-27: el mapa del checkout a pantalla completa (opción B). En `claude/mapa-pantalla-completa`, SIN desplegar
+
+Pedido del dueño. Va montado sobre las pruebas de navegador (PR #36). Detalle en `docs/UBICACION.md`. Antes de producción:
+capturas al dueño y su «sí».
+
 ### 2026-12-26: emojis partidos y razonamiento interno (PR #26). Solo Caleb
 
 - Dos arreglos que D'CASA ya tenía y aquí faltaban: un recorte que partía un emoji hacía que Meta rechazara la petición

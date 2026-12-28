@@ -437,8 +437,8 @@ LISTO = """
 })()
 """
 
-# El checkout de una invitada: llena lo de Odoo y el número de casa (``casa``), pone el punto con el GPS (``punto``) y
-# toca «Confirmar» SIN tocar «Sí, aquí es».
+# El checkout de una invitada: llena lo de Odoo y el número de casa (``casa``), pone el punto con el GPS (``punto``:
+# abre el mapa, «Mi ubicación» y «Sí, aceptar»; opción B, 2026-12-27) y toca «Confirmar».
 CHECKOUT = """
 (async (punto, casa) => {
     const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -460,14 +460,21 @@ CHECKOUT = """
     if (punto) {
         navigator.geolocation.getCurrentPosition = (ok) =>
             ok({ coords: { latitude: 8.9012, longitude: -79.8013, accuracy: 10 } });
+        $('.o_dcasa_ubic_abrir').click();
+        await espera(250);
         $('.o_dcasa_ubic_gps').click();
         for (let i = 0; i < 100 && $('.o_dcasa_ubic_si').disabled; i++) await espera(50);
         salida.zona = $('.o_dcasa_ubic_zona').textContent;
+        // Con el GPS bueno y la zona a la vista, el punto todavía NO está en el formulario: falta el «Sí, aceptar».
+        salida.confirmada_antes = $('[name=dcasa_ubic_confirmada]').value;
+        $('.o_dcasa_ubic_si').click();
+        await espera(150);
+        salida.tras_el_si = [$('.o_dcasa_ubic_capa').open, $('[name=dcasa_ubic_confirmada]').value,
+                             document.activeElement.name];
     } else {
         poner('street', 'Calle 3'); poner('city', 'La Chorrera');
     }
     poner('dcasa_referencia', casa);
-    salida.confirmada_antes = $('[name=dcasa_ubic_confirmada]').value;
     window.scrollTo(0, document.body.scrollHeight);
     // El de la barra de abajo (el que se ve en el celular) o el del resumen: los dos son «Confirmar».
     document.querySelector('[name=website_sale_main_button]').click();
@@ -579,13 +586,17 @@ class TestNavegadorDeLaClienta(_SinClaves, ChromeMovilCase):
                 r['avanzo'] = self._evaluar(browser, SIGUE_EN_LA_DIRECCION)
         return r
 
-    def test_confirmar_sin_tocar_si_cuenta_como_el_si(self):
-        """Punto 3: «Confirmar» con el punto bueno y la zona lista llena el «sí» y sigue."""
+    def test_el_si_de_la_capa_guarda_el_punto_y_confirmar_sigue(self):
+        """Punto 3, con la opción B: el punto entra al formulario con el «Sí, aceptar» de la capa (no con «Confirmar») y
+        después «Confirmar» sigue."""
         r = self.checkout(True, 'Casa 24, portón negro', avanza=True)
         self.assertEqual(r['calle'], 'Barriada o calle', 'punto 10: en modo mapa no pide el número otra vez')
         self.assertTrue(r['casa_obligatoria'], 'Odoo ya no le quita el «required» al cambiar el país')
         self.assertIn('Villa Prueba II', r['zona'])
-        self.assertEqual((r['confirmada_antes'], r['confirmada']), ('', '1'))
+        self.assertEqual(r['confirmada_antes'], '', 'sin el «sí» el punto no entra, por bueno que sea el GPS')
+        self.assertEqual(r['tras_el_si'], [False, '1', 'dcasa_referencia'],
+                         'el «sí» cierra la capa, guarda el punto y deja el foco en el número de casa')
+        self.assertEqual(r['confirmada'], '1')
         visible, texto, calle = r['resumen']
         self.assertTrue(visible, 'con el punto confirmado, un renglón dice cómo quedó la dirección')
         self.assertIn('Su dirección: Villa Prueba II', texto)
@@ -596,15 +607,14 @@ class TestNavegadorDeLaClienta(_SinClaves, ChromeMovilCase):
         self.assertEqual((destino.dcasa_ubic_origen, destino.dcasa_ubic_precision_m), ('gps', 10))
 
     def test_confirmar_sin_punto_lo_dice_en_el_bloque(self):
-        """Punto 3: sin el punto, no se envía; el aviso sale en el bloque, a la vista, y el foco va a «Mi ubicación»."""
+        """Punto 3: sin el punto, no se envía; el aviso sale en el bloque, a la vista, y el foco va a «Marcar en el
+        mapa»."""
         r = self.checkout(False, 'Casa 24', avanza=False)
         self.assertFalse(r['avanzo'])
-        self.assertEqual(r['falta_punto'], [True, '📍 Toque «Mi ubicación» o busque su barriada'])
+        self.assertEqual(r['falta_punto'], [True, '📍 Falta su punto: toque «Marcar en el mapa»'])
         self.assertFalse(r['resumen'][0], 'sin punto confirmado no hay resumen')
         self.assertNotEqual(r['resumen'][2], 'none', 'sin el mapa, la calle y la ciudad se escriben a la vista')
-        guia = 'Toque «Mi ubicación» y listo: su calle y su ciudad se llenan solas. Solo falta su número de casa.'
-        self.assertEqual(' '.join(r['guia'].split()), guia, 'una sola instrucción arriba (auditoría de claridad)')
-        self.assertIn('o_dcasa_ubic_gps', r['foco'])
+        self.assertIn('o_dcasa_ubic_abrir', r['foco'])
 
     def test_confirmar_sin_casa_lo_dice_en_el_bloque(self):
         """Punto 3: con el punto pero sin el número de casa, el aviso va junto al campo y el foco también."""
