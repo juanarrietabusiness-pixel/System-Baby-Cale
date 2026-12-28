@@ -471,6 +471,33 @@ export function mismoDiaSinRespaldo(oracion: string, ctx: ContextoRevision): boo
   return cifrasDeTexto(t).some((n) => !respaldada(ctx, n));
 }
 
+// ── Que el pedido ya salió (el dueño, 2026-12-28, conversación 497) ──
+// «El motorizado está en camino» o «su pedido ya salió» solo lo sabe quien despacha: ninguna herramienta del bot lo dice, así que nunca lo
+// da por hecho (tampoco un agente por el MCP). Una persona que lo escribe a mano sí puede (`escritoAMano`).
+const LO_QUE_SE_DESPACHA = "(?:motorizad[oa]s?|mensajer[oa]|repartidor(?:a)?|chofer|pedidos?|compra|paquete|cajas?|panales|toallitas|entrega|envio|orden)";
+const YA_VA = new RegExp(
+  "\\b(?:en camino|en ruta|de camino|camino a su (?:casa|direccion))\\b" +
+    "|\\bva(?:n|mos)? (?:saliendo|llegando|para (?:alla|su|donde)|hacia (?:alla|su|donde))\\b" +
+    "|\\besta(?:n)? (?:saliendo|llegando|por llegar|cerca de su)\\b" +
+    `|\\b${LO_QUE_SE_DESPACHA}\\b[^.!?\\n]{0,25}\\b(?:ya salio|ya salieron|salio hoy|acaba de salir|ya va|ya viene|ya fue (?:despachad|enviad)[oa]|ya se despacho)\\b` +
+    `|\\b(?:ya|acaba de) (?:salio|salieron|salir|va|viene|despachamos|enviamos|se despacho|se envio|fue (?:despachad|enviad)[oa])\\b[^.!?\\n]{0,15}\\b${LO_QUE_SE_DESPACHA}\\b`,
+  "g",
+);
+/** «Le escribe cuando vaya en camino», «el equipo le confirma si ya salió»: lo que va a pasar o lo que falta saber, no un hecho. */
+const TODAVIA_NO_ES_UN_HECHO =
+  /\b(?:cuando|apenas|en cuanto|una vez(?: que)?|antes de que|hasta que)\b[^.,;:!?\n]{0,45}$|\b(?:confirm|avis|dic|dig|revis|verific|averigu|pregunt|consult|sab)\w*\b[^.,;:!?\n]{0,20}\bsi\b[^.,;:!?\n]{0,45}$/;
+/** «¡Felicidades por su bebé en camino!»: aquí también vienen bebés. */
+const EL_BEBE_VIENE = /\b(?:beb[ae]s?|bebit[oa]s?|hij[oa]s?|niet[oa]s?|sobrin[oa]s?|gemel[oa]s|ahijad[oa]s?|embarazo)\b[^.,;:!?\n]{0,25}$/;
+
+/** La oración da por hecho que el pedido ya salió o que el motorizado va en camino. */
+export function daPorHechaLaSalida(oracion: string): boolean {
+  const t = sinAcentos(oracion);
+  return [...t.matchAll(YA_VA)].some((m) => {
+    const antes = t.slice(0, m.index);
+    return !TODAVIA_NO_ES_UN_HECHO.test(antes) && !EL_BEBE_VIENE.test(antes);
+  });
+}
+
 /** Los números de un texto (como `cifrasDeTexto` de motor/herramientas.ts, sin importarlo: aquí no hay dependencias del motor). */
 function cifrasDeTexto(texto: string): number[] {
   return [...texto.matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace(",", "."))).filter((n) => Number.isFinite(n));
@@ -1425,6 +1452,7 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   if (prohibida) graves.push({ tipo: "palabra_prohibida", detalle: prohibida });
   for (const p of ctx.haySinPublicar || ctx.hayParecidos ? detectarNiegaProducto(limpio).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
   for (const o of oraciones(limpio)) if (mismoDiaSinRespaldo(o, ctx)) graves.push({ tipo: "promesa", detalle: "plazo de entrega" });
+  if (!ctx.escritoAMano && oraciones(limpio).some(daPorHechaLaSalida)) graves.push({ tipo: "promesa", detalle: "salida del pedido" });
   for (const u of enlacesDePagoAjenos(limpio, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const u of ctx.escribePersona ? [] : enlacesDelPortalAjenos(limpio, ctx.enlacesPortal)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const c of cuentasAjenas(limpio, ctx.datosTransferencia)) graves.push({ tipo: "cuenta_bancaria", detalle: c });
@@ -1550,6 +1578,7 @@ function analizarOracion(o: string, ctx: ContextoRevision): { graves: Problema[]
   if (prohibida) graves.push({ tipo: "palabra_prohibida", detalle: prohibida });
   for (const p of ctx.haySinPublicar || ctx.hayParecidos ? detectarNiegaProducto(o).slice(0, 1) : []) graves.push({ tipo: "niega_producto", detalle: p });
   if (mismoDiaSinRespaldo(o, ctx)) graves.push({ tipo: "promesa", detalle: "plazo de entrega" });
+  if (!ctx.escritoAMano && daPorHechaLaSalida(o)) graves.push({ tipo: "promesa", detalle: "salida del pedido" });
   for (const u of enlacesDePagoAjenos(o, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const u of ctx.escribePersona ? [] : enlacesDelPortalAjenos(o, ctx.enlacesPortal)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const p of ctx.soloEnLinea ? detectarTiendaFisica(o).slice(0, 1) : []) graves.push({ tipo: "tienda_fisica", detalle: p });
@@ -1564,7 +1593,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     precio_inventado: "una cifra de dinero que no salió de una herramienta",
     cifra_inventada: "una cifra (plazo, porcentaje, cuotas) que no salió de una herramienta",
     existencias: "un número de existencias o inventario",
-    promesa: "una promesa de entrega, de un plazo o de un descuento",
+    promesa: "una promesa de entrega, de un plazo o de un descuento, o decir que el pedido ya salió o va en camino (eso solo lo avisa el equipo)",
     fuga: "información interna",
     secreto: "un dato que el cliente dio en confianza (como su PIN): jamás se repite",
     manda_a_leer: "mandar al cliente a leer políticas, términos o avisos (respóndele tú con lo que dice la herramienta)",
