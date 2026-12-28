@@ -3108,4 +3108,5 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   «Enviar» y «Nota interna». La prueba solo miraba dos tamaños de computadora.
 - **El arreglo:** el mismo corte para los dos. Y hasta 1023 px la ficha del cliente se abre por encima de la conversación, así que la
   caja de responder conserva su hueco aunque la ficha esté abierta. La prueba suma 900x700 y 820x1180.
+- El hueco le quita ancho a la caja: a 768 px «Enviar» perdía su palabra (lo vio la prueba de la caja en tableta). El corte bajó de 620 a 596.
 - **Regla:** cuando dos reglas dependen de lo mismo (se ve / deja hueco), usan el mismo corte, y la prueba mira a los dos lados.

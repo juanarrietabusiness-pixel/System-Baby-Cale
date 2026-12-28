@@ -1059,7 +1059,7 @@ body.o_dcj_arrastrando_ancho { cursor: col-resize; user-select: none; }
         }
     }
 
-    // Si la columna del hilo es angosta (medidas del espacio de adentro, sin el relleno): con menos de 620 px Enviar es solo el
+    // Si la columna del hilo es angosta (medidas del espacio de adentro, sin el relleno): con menos de 596 px Enviar es solo el
     // ícono; con menos de 540 la línea de programar se parte; con menos de 500 las herramientas pasan a su propia línea.
     @container caja (max-width: 500px) {
         .o_dcj_escribir { flex-wrap: wrap; }
@@ -1070,7 +1070,7 @@ body.o_dcj_arrastrando_ancho { cursor: col-resize; user-select: none; }
         .o_dcj_programar { flex-wrap: wrap; }
         .o_dcj_programar .o_dcj_programar_ayuda { flex: 1 1 140px; white-space: normal; }
     }
-    @container caja (max-width: 620px) {
+    @container caja (max-width: 596px) {
         .o_dcj_enviar { min-width: 44px; padding-left: 12px; padding-right: 12px; }
         .o_dcj_enviar_texto { @include dcj-solo-lector; }
     }
