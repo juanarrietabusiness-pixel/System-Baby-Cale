@@ -13,6 +13,8 @@ pedido y comprobantes que no cuadraban. Las reglas que comparten las herramienta
   cuenta como pago: la cotización se sigue corrigiendo.
 * **Corregir y cobrar no se cruzan.** Quien corrige y quien cobra apartan la cotización (``_dcasa_apartar_cotizacion``):
   el segundo repite su petición y ve lo que hizo el primero (2026-12-26).
+* **Un premio no cambia lo que ya se está pagando.** «Cobrar premio» (``dcasa_socios``) mira lo mismo antes de rebajar
+  el total, y el premio que ya está puesto no vence, no se quita ni se cancela hasta que ese pago termine (2026-12-27).
 * **La de una persona es de esa persona.** Si el equipo ya le armó una cotización en esa conversación, el asistente no
   arma otra al lado.
 """
@@ -21,6 +23,7 @@ import json
 from datetime import timedelta
 
 from odoo import SUPERUSER_ID, api, fields, models
+from odoo.exceptions import UserError
 
 from .herramientas_juan_envios import A_VENDEDORA
 from .herramientas_juan_pago import INSTRUCCION_PAGO, NUNCA_CONFIRMES, OTRAS_FORMAS
@@ -86,6 +89,46 @@ class SaleOrderCobroDelPedido(models.Model):
             return 'comprobante'
         return ''
 
+    @api.private
+    def _dcasa_exigir_premio_libre(self):
+        """Con un pago abierto o hecho, o un comprobante por validar, un premio no se pone ni se quita: la clienta
+        habría pagado otro monto."""
+        self._dcasa_apartar_cotizacion()
+        for orden in self:
+            marcha = orden._dcasa_cobro_en_marcha()
+            if marcha:
+                razon = {
+                    'pagada': self.env._('ya está pagada o facturada'),
+                    'en_proceso': self.env._('tiene un pago en línea abierto que todavía no termina'),
+                    'comprobante': self.env._('tiene un comprobante de pago por validar'),
+                }[marcha]
+                raise UserError(self.env._(
+                    'La venta %(venta)s %(razon)s: mover un premio ahora le cambiaría el total. Los puntos y el código '
+                    'siguen como estaban.', venta=orden.name, razon=razon))
+
+    def _dcasa_usar_puntos_web(self, premio=None, puntos=None):
+        # Antes de pedir el canje: después, los puntos ya estarían reservados aunque el premio no entre al carrito.
+        self._dcasa_exigir_premio_libre()
+        return super()._dcasa_usar_puntos_web(premio=premio, puntos=puntos)
+
+    def _dcasa_limpiar_premios_web(self):
+        """Mirar el carrito no le cambia el total a lo que se está pagando."""
+        self.ensure_one()
+        if self._dcasa_lineas_premio() and self._dcasa_cobro_en_marcha():
+            return None
+        return super()._dcasa_limpiar_premios_web()
+
+
+class SaleOrderLineCobroDelPedido(models.Model):
+    _inherit = 'sale.order.line'
+
+    def unlink(self):
+        """En el mostrador, quitar a mano la línea del premio no pasa por el canje (lo vio D'CASA). Solo frena
+        un premio vigente: el que ya venció hay que poder quitarlo, o la venta pagada no se confirmaría nunca."""
+        self.filtered(lambda linea: linea.dcasa_canje_id.sudo().estado == 'solicitado'
+                      ).order_id._dcasa_exigir_premio_libre()
+        return super().unlink()
+
 
 class PaymentTransactionCobroDelPedido(models.Model):
     _inherit = 'payment.transaction'
@@ -93,13 +136,50 @@ class PaymentTransactionCobroDelPedido(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         """El pago en línea de una cotización del asistente la aparta (``_dcasa_apartar_cotizacion``). Los pedidos de la
-        tienda no: nadie los corrige por el chat."""
+        tienda no: nadie los corrige por el chat. Las que llevan un premio, sí, sean de quien sean: el código puede
+        vencer en ese mismo momento. Y con un premio ya vencido no se abre un cobro: la venta no se podría confirmar
+        después de pagada."""
         transacciones = super().create(vals_list)
         asistente = self.env.ref('dcasa_conversaciones.user_juan', raise_if_not_found=False)
-        if asistente:
-            transacciones.sudo().sale_order_ids.filtered(
-                lambda orden: orden.create_uid.id == asistente.id)._dcasa_apartar_cotizacion()
+        ordenes = transacciones.sudo().sale_order_ids
+        con_premio = ordenes.filtered(lambda orden: orden.state in ('draft', 'sent') and orden._dcasa_lineas_premio())
+        (con_premio | ordenes.filtered(
+            lambda orden: asistente and orden.create_uid.id == asistente.id))._dcasa_apartar_cotizacion()
+        for orden in transacciones.sudo().filtered(lambda tx: tx.state == 'draft').sale_order_ids & con_premio:
+            caduco = orden._dcasa_lineas_premio().dcasa_canje_id.filtered(lambda canje: canje.estado != 'solicitado')
+            if caduco:
+                raise UserError(self.env._(
+                    'El premio %(codigo)s ya no vale (venció o se canceló) y el total va a cambiar. Vuelve a abrir el '
+                    'carrito, o escríbenos para corregir la cotización, antes de pagar.', codigo=caduco[0].codigo))
         return transacciones
+
+
+class DcasaCanjeCobroDelPedido(models.Model):
+    _inherit = 'dcasa.canje'
+
+    def _aplicar_en_venta(self, order):
+        """Pasa por aquí el mostrador («Cobrar premio») y el carrito de la web."""
+        order._dcasa_exigir_premio_libre()
+        return super()._aplicar_en_venta(order)
+
+    def _dcasa_ventas_abiertas(self):
+        """Las ventas sin confirmar que llevan puesto alguno de estos premios."""
+        return self.env['sale.order.line'].sudo().search([
+            ('dcasa_canje_id', 'in', self.ids), ('order_id.state', 'in', ('draft', 'sent'))]).order_id
+
+    def _cerrar(self, estado, motivo, autor, desde=('solicitado',)):
+        """Un código no vence mientras se paga la venta que lo lleva: al confirmarla se entrega; si el pago se cae,
+        vence en la pasada siguiente. Cancelarlo a mano (la tienda o el socio) se rechaza. Al cancelar el pedido
+        entero también se cierran los entregados, y eso no se frena."""
+        if desde == ('solicitado',):
+            abiertos = self.filtered(lambda canje: canje.sudo().estado == 'solicitado')
+            ventas = abiertos._dcasa_ventas_abiertas()
+            if estado == 'vencido':
+                ventas._dcasa_apartar_cotizacion()
+                self -= ventas.filtered(lambda orden: orden._dcasa_cobro_en_marcha()).order_line.dcasa_canje_id
+            else:
+                ventas._dcasa_exigir_premio_libre()
+        return super()._cerrar(estado, motivo, autor, desde=desde)
 
 
 class BrianHerramientasCobroDelPedido(models.AbstractModel):

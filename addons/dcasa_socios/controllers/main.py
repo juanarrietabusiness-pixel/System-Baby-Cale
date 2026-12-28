@@ -428,8 +428,12 @@ class SociosDcasa(http.Controller):
         if canje and canje.origen == 'web':
             self._avisar('Ese premio está en tu carrito de la tienda web: quítalo desde el carrito.', 'danger')
         elif canje:
-            canje._cancelar_por_socio()
-            self._avisar('Listo: cancelaste el premio y tus puntos volvieron.', 'success')
+            try:
+                canje._cancelar_por_socio()
+            except UserError as error:   # la venta que lo lleva ya se está pagando
+                self._avisar(error.args[0], 'danger')
+            else:
+                self._avisar('Listo: cancelaste el premio y tus puntos volvieron.', 'success')
         return request.redirect(VOLVER.get(volver, VOLVER['cuenta']))
 
     @http.route('/socios/pin', type='http', auth='public', website=True, methods=['GET', 'POST'], sitemap=False)
@@ -489,6 +493,10 @@ class SociosDcasa(http.Controller):
     def carrito_quitar(self, **kwargs):
         orden = request.cart
         if orden and orden._dcasa_lineas_premio():
-            orden._dcasa_quitar_puntos_web()
-            self._avisar('Quitaste el premio del carrito: tus puntos volvieron.', 'success')
+            try:
+                orden._dcasa_quitar_puntos_web()
+            except UserError as error:   # ya se está pagando
+                self._avisar(error.args[0], 'danger')
+            else:
+                self._avisar('Quitaste el premio del carrito: tus puntos volvieron.', 'success')
         return request.redirect('/shop/cart')
