@@ -410,6 +410,9 @@ LISTA_BLANCA = {
         OVERRIDE + ' Solo IMPIDE escribir a mano (sin sudo) los campos del consentimiento de Meta.',
     ('dcasa_meta_eventos', 'res.partner', 'create'):
         OVERRIDE + ' Solo IMPIDE crear una ficha con el consentimiento de Meta escrito a mano.',
+    ('dcasa_conversaciones', 'sale.order.line', 'unlink'):
+        OVERRIDE + ' Solo agrega un freno: con un pago en marcha no se quita la línea de un premio vigente. El sudo() '
+                   'lee el estado del premio y aparta la venta; no salta el permiso de borrar.',
     ('dcasa_conversaciones', 'account.move', 'button_draft'):
         OVERRIDE + ' Tras super() (que exige el permiso de escribir la factura), borra con sudo solo la fecha de pago '
                    'que usa «Volver a pedir» (dcasa_pagada_en).',

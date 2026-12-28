@@ -3025,3 +3025,18 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **`dinero` y `precio_texto` no escriben igual** (`$856` y `$856.00`): las pruebas comparan números, no textos.
 - **Una guardia que quita un enlace puede dejar la frase coja:** con el enlace ya en el chat, el modelo lo copia en vez de llamar a la
   herramienta. Si lo que falta es un dato que el código puede pedir, se pide (`pedirElEnlaceDePago`); no se deja solo en el prompt.
+
+## «Cobrar premio» bajaba el total con un pago en marcha (2026-12-27)
+
+- **La falla:** `dcasa.canje._aplicar_en_venta` rebajaba la cotización sin mirar si había un pago en línea abierto o un
+  comprobante por validar: la clienta pagaba un monto y la venta quedaba con otro. Lo vio primero una tienda hermana leyendo el
+  código; aquí se repitió en una prueba. **No le pasó a nadie:** con las cifras de `puntos.json` PENDIENTES no se puede pedir
+  ningún premio.
+- **El arreglo:** `dcasa_conversaciones` hereda el canje, aparta la cotización y usa `_dcasa_cobro_en_marcha`, la misma regla
+  del asistente. Todo lo que baje o suba el total de una cotización tiene que preguntar eso primero.
+- **La otra mitad:** quitarlo sube el total. Un código que vencía o se cancelaba con el pago en marcha cambiaba la venta, y con el
+  premio vencido la venta pagada no se podía confirmar. Ahora el código no vence ni se cancela hasta que el pago termine, y no se
+  abre un cobro con un premio que ya no vale. En el mostrador, borrar la línea a mano no pasaba por el canje: lo frena el `unlink`
+  de la línea, salvo que el premio ya haya vencido (si no, la venta pagada quedaría trabada). Cancelar el pedido entero sí devuelve los puntos, como siempre.
+- **Trampa del primer arreglo:** en el carrito, el freno saltaba después de `_pedir` y dejaba los puntos reservados sin premio
+  puesto (el controlador atrapa el error y la petición se guarda). Se mira antes de pedir.

@@ -104,3 +104,5 @@ from . import test_combos_caleb
 from . import test_corregir_y_cobrar
 from . import test_tallas_agotadas
 from . import test_pausa_del_asistente
+# «Cobrar premio» no baja el total de una venta que se está pagando (2026-12-27).
+from . import test_premio_y_pago
