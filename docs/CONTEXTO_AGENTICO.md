@@ -3060,6 +3060,17 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   al gastarlo, el navegador devuelve la página a donde estaba y el número de casa quedaba fuera de la pantalla; por eso
   `history.scrollRestoration` va en `manual` mientras la capa está abierta. Prueba: `test_3b` de `test_capa_mapa.py`.
 
+## Lo que enseñó traer cuatro mejoras sueltas de D'CASA (2026-12-27)
+
+- **El número de versión de un módulo no prueba que falte algo:** varios «atrasados» ya tenían la mejora. Mirar el código antes.
+- **Medir antes de optimizar:** el Inicio se iba a cambiar y, medido, no lo necesitaba.
+- **Una marca de contexto que salta un control se compara con `is` contra un objeto del módulo**, no con `True`: por RPC cualquiera
+  manda `True` (`YA_PAGADA` en `apartados.py`).
+- **Un freno al confirmar tiene que dejar pasar lo pagado:** si no, el dinero entra y el pedido se queda sin confirmar.
+- **Un paquete de estilos aparte necesita sus variables:** `$bc-*` vivían en `dcasa.scss`; ahora están en `tokens.scss`, que va primero
+  en los dos paquetes.
+- **`psql` sin `PGPASSWORD` se queda esperando la clave para siempre:** exportarlo antes.
+
 ## «Cobrar premio» bajaba el total con un pago en marcha (2026-12-27)
 
 - **La falla:** `dcasa.canje._aplicar_en_venta` rebajaba la cotización sin mirar si había un pago en línea abierto o un

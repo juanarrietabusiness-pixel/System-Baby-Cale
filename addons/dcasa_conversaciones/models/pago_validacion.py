@@ -52,6 +52,7 @@ from markupsafe import escape
 from odoo import api, fields, models
 from odoo.addons.dcasa_brian.models.herramientas_comun import moneda
 from odoo.addons.dcasa_brian.models.registro import BrianError
+from odoo.addons.dcasa_catalogo.models.apartados import CLAVE_YA_PAGADA, YA_PAGADA
 from odoo.exceptions import AccessError, ConcurrencyError, UserError, ValidationError
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
@@ -560,7 +561,8 @@ class DcasaPagoValidacion(models.Model):
             raise UserError(self.env._(
                 'La cotización %s está cancelada: ábrela de nuevo («Establecer como cotización») y vuelve a validar el '
                 'pago.', orden.name))
-        sin_correo = orden.with_context(**{CLAVE_CORREO_OPCIONAL: _CORREO_OPCIONAL})
+        # El dinero ya entró: ni la falta de correo ni lo apartado para otros pedidos frenan esta venta.
+        sin_correo = orden.with_context(**{CLAVE_CORREO_OPCIONAL: _CORREO_OPCIONAL, CLAVE_YA_PAGADA: YA_PAGADA})
         pasos = []
         facturas = orden.invoice_ids.filtered(lambda m: m.move_type == 'out_invoice' and m.state != 'cancel')
         if facturas:

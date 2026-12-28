@@ -26,9 +26,9 @@ def contraste(a, b):
 
 
 def tokens():
-    """Las variables de color de dcasa.scss y de pago.scss (con sus alias), ya resueltas a #RRGGBB."""
+    """Las variables de color de tokens.scss y de pago.scss (con sus alias), ya resueltas a #RRGGBB."""
     brutos = {}
-    for archivo in ('dcasa.scss', 'pago.scss'):
+    for archivo in ('tokens.scss', 'pago.scss'):
         for nombre, valor in re.findall(r'^\$([a-z0-9-]+):\s*([^;/]+?);', (SCSS / archivo).read_text(), re.M):
             brutos[nombre] = valor.strip()
     resueltos = {}

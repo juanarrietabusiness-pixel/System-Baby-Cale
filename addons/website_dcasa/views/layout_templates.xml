@@ -42,6 +42,15 @@
         <xpath expr="//link[@rel='preload'][contains(@href, 'fontawesome-webfont')]" position="replace"/>
     </template>
 
+    <!-- Los estilos de pagar y de Mi cuenta (paquete `website_dcasa.estilos_internos`) van en todas las páginas menos la
+         portada, que no los usa: allí el primer pintado espera menos estilos. -->
+    <template id="layout_estilos_internos" inherit_id="website.layout" name="Baby Caleb: estilos de las páginas internas">
+        <xpath expr="//t[@t-call-assets='web.assets_frontend'][@t-js='false']" position="after">
+            <t t-if="not (website and request and request.httprequest.path in ('/', website.homepage_url or '/'))"
+               t-call-assets="website_dcasa.estilos_internos" t-js="false"/>
+        </xpath>
+    </template>
+
     <!-- Ícono al guardar el sitio, la tienda o el acceso del equipo (/web/login, /master) en la pantalla de inicio del
          celular: estrictamente el logo (pedido de la dueña, 2026-10-22; scripts/iconos_de_la_marca.py). Odoo usaba el
          favicon del sitio (un .ico), que el iPhone no acepta y reemplaza por una foto de la página. El iPhone toma

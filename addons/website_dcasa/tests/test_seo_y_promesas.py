@@ -173,7 +173,8 @@ class TestSitioFase0(HttpCase):
         self.assertTrue(con_foto)
         self.assertIn('<source type="image/webp"', con_foto[0])
         self.assertRegex(con_foto[0], r'srcset="/dcasa/img/product\.template/\d+/image_1920/'
-                                      r'256\.webp\?v=\w{12} 256w, [^"]*/512\.webp\?v=\w{12} 512w"')
+                                      r'256\.webp\?v=\w{12} 256w, [^"]*/384\.webp\?v=\w{12} 384w, '
+                                      r'[^"]*/512\.webp\?v=\w{12} 512w"')
         for foto in fotos:
             self.assertRegex(foto, r'srcset="[^"]*image_256[^"]* 256w, [^"]*image_512[^"]* 512w"')
             self.assertIn('sizes="', foto)

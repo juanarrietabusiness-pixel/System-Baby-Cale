@@ -181,6 +181,10 @@ class TestCotizarAutomatica(CotizarCase):
         self.assertNotEqual(self.ordenes()[0], self.ordenes(otra)[0])
 
     def test_tope_de_cotizaciones_nuevas_por_cliente_y_por_dia(self):
+        # Con existencias de sobra: lo apartado para una no se puede vender en la siguiente (dcasa_catalogo).
+        almacen = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
+        sofa = self.env['product.product'].search([('default_code', '=', 'ZZ-SOFA')], limit=1)
+        self.stock._update_available_quantity(sofa, almacen.lot_stock_id, 100)
         # Cada una confirmada (ya es una compra): la siguiente es nueva.
         for cantidad in range(1, TOPE_NUEVAS_POR_DIA + 1):
             self.assertTrue(self.cotizar({'codigo': 'ZZ-SOFA', 'cantidad': cantidad}, aparte=True)['creada'])

@@ -1266,6 +1266,18 @@ cliente lo manda ella por WhatsApp. Sale una sola vez por fecha de vencimiento (
 si mueve la fecha, el aviso viejo se quita y llega otro a su hora). Un pedido sin vendedora no genera actividad, pero
 aparece igual en la lista.
 
+**Lo apartado no se vende dos veces** (Baby Caleb, 2026-12-27; `dcasa_catalogo/models/apartados.py`). Si un producto
+tiene algo apartado para otros pedidos, a uno nuevo solo se le vende lo **libre**: lo que hay menos lo apartado.
+
+* **Al cotizar** sale un aviso en la línea y se puede seguir cotizando.
+* **Al subir la cantidad de una venta ya confirmada** también avisa, sin bloquear.
+* **Al confirmar** (panel, Brian o la clienta desde su enlace) no deja, y dice qué producto no alcanza y cuánto queda
+  libre. A la clienta se le dice qué producto es, nunca el número.
+* **Un pago nunca se frena**: ni un pago en línea en marcha o hecho, ni «Pago correcto». Esa venta entra y queda por
+  entregar.
+* **Sin nada apartado, todo sigue igual que antes**: se puede confirmar sin existencias, por ejemplo mientras llega la
+  compra.
+
 **La lista.** *Ventas › Hoy › Apartados por vencer* (`/odoo/apartados`): del que vence primero al que vence al final, en
 rojo los que vencen hoy o mañana; filtros «Vencen en 2 días o menos», «De la tienda web», «Hechos a mano», «Mis
 apartados».

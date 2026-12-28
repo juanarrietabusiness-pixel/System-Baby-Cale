@@ -247,6 +247,9 @@ class TestPreguntaEnLaVenta(Etapa1bComun):
         self.assertIs(self.orden(self.carla).sudo().with_context(dcasa_camila_preguntar=True).action_confirm(), True)
 
     def test_no_sale_a_quien_no_toca(self):
+        # Confirma cinco ventas del mismo sofá: con existencias de sobra (lo apartado no se vende dos veces).
+        self.env['stock.quant']._update_available_quantity(
+            self.productos[0].product_variant_id, self.bodega.lot_stock_id, 10)
         self.permiso(self.ana)
         self.assertIs(self.confirmar(self.orden(self.ana)), True, 'Ya lo confirmó con su correo de hoy')
         self.beto.sudo()._dcasa_promos_baja('ficha')

@@ -416,6 +416,7 @@
    "grupo": "Hoy",
    "titulo": "Ver los apartados que están por vencer",
    "logras": "Los productos que un cliente separó desde la web y todavía no ha pagado. Así sabes cuáles se liberan pronto.",
+   "nota": "Lo apartado no se vende dos veces: si un producto tiene cajas apartadas para otra clienta, a un pedido nuevo solo le puedes vender las que quedan libres. El sistema te avisa al cotizar y no deja confirmar. Un pago ya hecho nunca se frena.",
    "destino": {
     "menu": "website_dcasa.menu_dcasa_apartados"
    },
