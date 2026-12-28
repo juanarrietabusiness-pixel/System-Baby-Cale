@@ -18,7 +18,8 @@ from datetime import timedelta
 from odoo import Command, fields
 from odoo.tests import HttpCase, tagged
 
-TAMANOS = ('1366x768', '1024x768')
+# Dos de computadora y dos de tableta (de 768 a 991 px el botón flotante también se ve, 2026-12-28).
+TAMANOS = ('1366x768', '1024x768', '900x700', '820x1180')
 
 COMUN = """
 const esperar = async (fn, que, ms = 30000) => {

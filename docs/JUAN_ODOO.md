@@ -885,7 +885,8 @@ PDF con el informe de cotización de Ventas y lo guarda como adjunto de un **avi
 `{creada:true, cotizacion:{numero, lineas, subtotal, itbms, total y sus *_texto}, documento:{tipo, url, nombre, mime}}`: la `url` es la
 firmada de 15 minutos de siempre (`firma.py`) y la herramienta **no habla con el canal**: el Worker manda el documento junto con la
 respuesta. Si el PDF no sale: `motivo:'sin_pdf'` y un aviso para las vendedoras. Tope: 5 cotizaciones nuevas por cliente por día
-(`motivo:'tope_diario'`). Un rechazo de negocio con un texto pensado para el modelo viaja como `422 {ok:false, error}`; el Worker lo
+(`motivo:'tope_diario'`). Al corregir la abierta, si algo que el cliente conserva cuesta hoy más que cuando se le cotizó, no se
+cambia nada y pasa a una persona (`motivo:'cambio_el_precio'`). Un rechazo de negocio con un texto pensado para el modelo viaja como `422 {ok:false, error}`; el Worker lo
 lee (`rechazo`) en vez del genérico «no pude consultar».
 
 Códigos: `400` datos inválidos · `401` token · `404` no existe · `413` demasiado grande · `422` herramienta · `429` demasiados

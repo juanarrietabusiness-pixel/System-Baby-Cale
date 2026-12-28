@@ -58,6 +58,16 @@ class TestPromoParDeJuan(CotizarCase):
                 orden = self.ordenes().filtered(lambda o, n=cotizacion['numero']: o.name == n)
                 self.assertEqual(sum(orden.order_line.mapped('product_uom_qty')), cajas)
 
+    def test_perder_la_promocion_al_cambiar_la_cantidad_no_es_una_subida(self):
+        """De 2 cajas a 1 la caja pasa de $17.50 a $20.00 por lo que pidió: se corrige. Si subió la lista, no."""
+        codigo = self.toallitas.dcasa_codigo_publico
+        self.cotizar({'codigo': codigo, 'cantidad': 3})
+        datos = self.cotizar({'codigo': codigo, 'cantidad': 1})
+        self.assertTrue(datos['actualizada'], datos)
+        self.assertEqual(datos['cotizacion']['total_texto'], '$20.00')
+        self.toallitas.list_price = 22.0
+        self.assertEqual(self.cotizar({'codigo': codigo, 'cantidad': 2}).get('motivo'), 'cambio_el_precio')
+
     def test_la_misma_cotizacion_pedida_otra_vez_se_reutiliza(self):
         """Con 3 cajas la cotización lleva dos líneas (2 + 1): sigue siendo la misma compra de 3 cajas."""
         codigo = self.toallitas.dcasa_codigo_publico

@@ -123,6 +123,44 @@ class TestOrdenDeLasLineas(CierreCase, CombosCalebCase):
         self.assertEqual(self.nombres(orden), [combo, self.s, toallitas, combo, self.rn, toallitas])
 
 
+@tagged('post_install', '-at_install')
+class TestCorregirNoSubeElPrecio(CierreCase, CombosCalebCase):
+    """Corregir rehace las líneas al precio de hoy: lo que la clienta no cambió no puede subirle (2026-12-28)."""
+
+    def foto(self, orden):
+        return sorted((ln.id, ln.product_id.id, ln.product_uom_qty, ln.price_unit) for ln in orden.order_line)
+
+    def test_si_subio_lo_que_se_queda_no_se_corrige_y_lo_ve_una_persona(self):
+        orden = self.pedido_completo()
+        antes, total = self.foto(orden), orden.amount_total
+        self.sofa.list_price += 100
+        datos = self.cotizar({'codigo': 'ZZ-SOFA'}, {'codigo': 'ZZ-MESA'})
+        self.assertEqual((datos['creada'], datos['motivo']), (False, 'cambio_el_precio'), datos)
+        self.assertIn('pasar_a_vendedora', datos['mensaje'])
+        self.assertIn(orden.name, datos['mensaje'])
+        self.assertEqual(self.ordenes(), orden, 'ni otra al lado')
+        orden.invalidate_recordset()
+        self.assertEqual((self.foto(orden), orden.amount_total), (antes, total), 'queda intacta')
+
+    def test_si_subio_lo_que_ya_no_lleva_o_algo_bajo_se_corrige(self):
+        self.cotizar({'codigo': 'ZZ-SOFA'})
+        self.sofa.list_price += 100
+        self.assertTrue(self.cotizar({'codigo': 'ZZ-MESA'})['actualizada'], 'el sofá ya no va')
+        self.mesa.list_price -= 10
+        self.assertTrue(self.cotizar({'codigo': 'ZZ-MESA', 'cantidad': 2})['actualizada'], 'bajó: se le da lo de hoy')
+
+    def test_con_un_combo(self):
+        self.cotizar({'codigo': 'ZZ-CNUBE', 'opcion': 'S'})
+        (orden,) = self.ordenes()
+        self.assertTrue(self.cotizar({'codigo': 'ZZ-CNUBE', 'opcion': 'S'}, {'codigo': 'ZZ-MESA'})['actualizada'])
+        antes = self.foto(orden)
+        self.combo.list_price += 5
+        datos = self.cotizar({'codigo': 'ZZ-CNUBE', 'opcion': 'S'})
+        self.assertEqual(datos.get('motivo'), 'cambio_el_precio', datos)
+        orden.invalidate_recordset()
+        self.assertEqual(self.foto(orden), antes)
+
+
 @unittest.skipUnless(os.environ.get('DCASA_PRUEBA_CONCURRENCIA'), 'Opt-in: escribe datos de verdad.')
 @tagged('post_install', '-at_install')
 class TestCorregirYCobrarDeVerdad(BaseCase):
