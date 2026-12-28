@@ -37,6 +37,7 @@ from odoo import SUPERUSER_ID, Command, api, fields, models
 from odoo.addons.dcasa_base.models.codigo_publico import normalizar_codigo_publico
 from odoo.addons.dcasa_base.nombres import nombre_para_cliente
 from odoo.addons.dcasa_brian.models.registro import BrianError, herramienta
+from odoo.exceptions import UserError
 
 from . import adjuntos as A
 from . import publico as P
@@ -58,6 +59,10 @@ DI_EL_RESUMEN = ('Mándale a la clienta el resumen («resumen_para_el_cliente»)
                  'cambiar ningún producto, cantidad ni cifra. No le mandes ni le prometas un PDF: solo si lo pide, '
                  'vuelve a llamar con con_pdf=true.')
 A_VENDEDORA = 'Una vendedora se la prepara: llama a pasar_a_vendedora y dile al cliente lo que esa herramienta indique.'
+
+
+class _SoloParaMirar(Exception):
+    """Deshace el punto de guardado donde se probó un precio: nada de eso queda escrito."""
 
 
 def _no_creada(motivo, mensaje, **extra):
@@ -267,6 +272,67 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         return None
 
     @api.model
+    def _j_poner_productos(self, orden, pares):
+        """Cambia los productos de la cotización por estos, al precio de hoy. El envío no se toca."""
+        productos = orden.order_line.filtered(lambda linea: not linea.display_type and not linea._dcasa_es_envio())
+        normales = [(v, c) for v, c, opciones in map(_par, pares) if not opciones]
+        orden.write({'order_line': [Command.unlink(linea.id) for linea in productos]
+                     + [Command.create({'product_id': v.id, 'product_uom_qty': c}) for v, c in normales]})
+        self._j_agregar_combos(orden, pares)
+
+    @api.model
+    def _j_montos_por_producto(self, orden):
+        """Lo que se cobra por cada producto. Las partes de un combo cuentan aparte, con su opción."""
+        montos = {}
+        for linea in orden.order_line:
+            if not linea.display_type and not linea._dcasa_es_envio():
+                clave = (linea.product_id.id, linea.combo_item_id.id or 0)
+                montos[clave] = montos.get(clave, 0.0) + linea.price_total
+        return montos
+
+    @api.model
+    def _j_pares_de(self, orden):
+        """Lo que lleva la cotización, como lo recibe ``_j_poner_productos``."""
+        cantidades, combos = {}, []
+        for linea in orden.order_line:
+            if linea.display_type or linea._dcasa_es_envio() or (linea.combo_item_id and linea.linked_line_id):
+                continue
+            if linea.product_type == 'combo':
+                partes = orden.order_line.filtered(
+                    lambda ln, combo=linea: ln.linked_line_id == combo and ln.combo_item_id)
+                combos.append((linea.product_id, linea.product_uom_qty, partes.combo_item_id))
+            else:
+                cantidades[linea.product_id] = cantidades.get(linea.product_id, 0.0) + linea.product_uom_qty
+        return [*((v, c, self.env['product.combo.item']) for v, c in cantidades.items()), *combos]
+
+    @api.model
+    def _j_subio_lo_que_se_queda(self, orden, pares):
+        """¿Algo que la clienta conserva cuesta hoy más que cuando se le cotizó? Corregir rehace las líneas al precio de
+        hoy: cambiar un producto le subía el precio a otro que no tocó (lo vio MIDA, 2026-12-28).
+
+        Se rearma LA MISMA compra de antes al precio de hoy, se compara y se deshace. Así perder una promoción porque
+        ella cambió las cantidades (de 2 cajas a 1) no cuenta como subida: eso sí es por lo que pidió."""
+        orden = orden.sudo()
+        se_quedan = set()
+        for variante, _cantidad, opciones in map(_par, pares):
+            se_quedan |= {(item.product_id.id, item.id) for item in opciones} or {(variante.id, 0)}
+        antes = self._j_montos_por_producto(orden)
+        se_quedan &= set(antes)
+        if not se_quedan:
+            return False
+        moneda, hoy = orden.currency_id, {}
+        try:
+            with self.env.cr.savepoint():
+                self._j_poner_productos(orden, self._j_pares_de(orden))
+                hoy = self._j_montos_por_producto(orden)
+                raise _SoloParaMirar
+        except _SoloParaMirar:
+            pass
+        except UserError:
+            return True   # ya no se puede armar igual (una parte del combo cambió): lo mira una persona
+        return any(moneda.compare_amounts(hoy.get(clave, 0.0), antes[clave]) > 0 for clave in se_quedan)
+
+    @api.model
     def _j_actualizar_cotizacion(self, orden, pares):
         """Le cambia los productos (el envío se queda) y le da sus días otra vez, con una nota del antes y el después.
         La promoción por pares se reacomoda sola (dcasa_catalogo) y la del envío se quita si ya no vale o se vuelve a
@@ -274,11 +340,7 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         orden = orden.sudo()
         orden._dcasa_apartar_cotizacion()   # si está entrando su pago, esta petición se repite y ya lo ve
         antes = _dinero(orden.amount_total)
-        productos = orden.order_line.filtered(lambda linea: not linea.display_type and not linea._dcasa_es_envio())
-        normales = [(v, c) for v, c, opciones in map(_par, pares) if not opciones]
-        orden.write({'order_line': [Command.unlink(linea.id) for linea in productos]
-                     + [Command.create({'product_id': v.id, 'product_uom_qty': c}) for v, c in normales]})
-        self._j_agregar_combos(orden, pares)
+        self._j_poner_productos(orden, pares)
         orden._dcasa_promocion_volver_a_ofrecer()
         orden.write({'dcasa_aviso_cierre': False, 'dcasa_aviso_cierre_el': False})
         orden._dcasa_alargar_vencimiento()
@@ -299,6 +361,11 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
         if abierta and porque != 'en_pago':
             if self._j_mismas_lineas(abierta, pares):
                 return abierta, 'reutilizada'
+            if porque is None and self._j_subio_lo_que_se_queda(abierta, pares):
+                return Orden, _no_creada(
+                    'cambio_el_precio',
+                    f'Algo que ya estaba en la cotización {abierta.name} cambió de precio desde que se la diste: no la '
+                    f'cambié ni armé otra, sigue igual. No le des precios nuevos. {A_VENDEDORA}')
             if porque is None:
                 return self._j_actualizar_cotizacion(abierta, pares), 'actualizada'
             return Orden, _no_creada(

@@ -100,7 +100,7 @@ $brian-ancho: 400px;
 }
 
 // --- El botón flotante no tapa nada en las pantallas propias (2026-11-06) ---------------------------------------------
-// En Conversaciones tapaba «Enviar» y «Nota interna». Mientras el botón se ve (computadora, panel cerrado):
+// En Conversaciones tapaba «Enviar» y «Nota interna». Mientras el botón se ve (computadora y tableta, panel cerrado):
 // * Conversaciones: la caja de responder deja libre su esquina derecha (Enviar queda a la izquierda del botón); con la
 //   ficha del cliente abierta (queda a la derecha), su desplazamiento termina por encima del botón.
 // * Las pantallas propias que bajan con scroll (Sofía, Camila, Envíos, Inicio, Marketing, Juan, Contabilidad…) terminan
@@ -111,10 +111,17 @@ $brian-hueco-ancho: 84px;   // 20 de margen + 52 del botón + 12 de aire
 $brian-hueco-alto: 88px;    // 20 de margen + 52 del botón + 16 de aire
 $brian-pantallas-con-scroll: o_sofia, o_camila, o_dcasa_envios, o_dcasa_guia, o_dcasa_inicio, o_dcasa_mk,
                              o_dcasa_reponer, o_dc_conta, o_dcj_p;
-@include media-breakpoint-up(lg) {
+// Desde 768 px, el mismo corte donde el botón deja de esconderse: con «lg» las tabletas (768 a 991) se quedaban con el
+// botón y sin el hueco (2026-12-28).
+@include media-breakpoint-up(md) {
     body:has(.o_brian_lanzador:not(.o_brian_oculto)) {
         .o_dcj:not(.o_dcj_ficha_abierta) .o_dcj_caja { padding-right: $brian-hueco-ancho; }
         .o_dcj.o_dcj_ficha_abierta .o_dcj_ficha { padding-bottom: $brian-hueco-alto; }
+        // Hasta 1023 la ficha se abre POR ENCIMA de la conversación, no al lado: la caja de responder sigue llegando a la
+        // esquina y conserva su hueco (el corte es el de dcasa_conversaciones, panel.scss).
+        @media (max-width: 1023.98px) {
+            .o_dcj.o_dcj_ficha_abierta .o_dcj_caja { padding-right: $brian-hueco-ancho; }
+        }
         @each $pantalla in $brian-pantallas-con-scroll {
             .o_action_manager > .o_action.#{$pantalla}::after {
                 content: "";

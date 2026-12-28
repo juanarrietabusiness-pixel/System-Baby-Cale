@@ -3093,3 +3093,19 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   que eso llegue, la respuesta vieja llegaba después, quitaba la tarjeta y lo que se había escrito.
 - **El arreglo:** los pedidos van numerados (`pedir` en `sofia.js`) y uno anterior no pisa a uno más nuevo.
 - **Regla:** antes de repetir una prueba que falla «a veces», mirar en el registro el orden en que llegaron las respuestas.
+
+## Corregir una cotización le subía el precio a lo que la clienta no cambió (2026-12-28)
+
+- **La falla:** la vio MIDA en su revisión y aquí se reprodujo con una prueba. Corregir borra las líneas de producto y las crea al
+  precio de hoy: si el sofá había subido, pedir también una mesa le subía el sofá sin decírselo.
+- **El arreglo:** `_j_subio_lo_que_se_queda` rearma la misma compra de antes al precio de hoy dentro de un punto de guardado, la
+  compara y la deshace. Si algo que ella conserva subió, la cotización queda intacta y la ve una persona (`cambio_el_precio`).
+- **Por qué no se comparan los precios por unidad:** pasar de 2 cajas a 1 pierde la promoción por pares y eso sí es por lo que pidió.
+
+## El botón de Brian tapaba «Enviar» en las tabletas (2026-12-28)
+
+- **La falla:** el botón flotante se esconde por debajo de 768 px, pero su hueco empezaba en 992: de 768 a 991 quedaba encima de
+  «Enviar» y «Nota interna». La prueba solo miraba dos tamaños de computadora.
+- **El arreglo:** el mismo corte para los dos. Y hasta 1023 px la ficha del cliente se abre por encima de la conversación, así que la
+  caja de responder conserva su hueco aunque la ficha esté abierta. La prueba suma 900x700 y 820x1180.
+- **Regla:** cuando dos reglas dependen de lo mismo (se ve / deja hueco), usan el mismo corte, y la prueba mira a los dos lados.
