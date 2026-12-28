@@ -3085,3 +3085,11 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   de la línea, salvo que el premio ya haya vencido (si no, la venta pagada quedaría trabada). Cancelar el pedido entero sí devuelve los puntos, como siempre.
 - **Trampa del primer arreglo:** en el carrito, el freno saltaba después de `_pedir` y dejaba los puntos reservados sin premio
   puesto (el controlador atrapa el error y la petición se guarda). Se mira antes de pedir.
+
+## Una respuesta vieja pisaba a la nueva en Sofía (2026-12-27)
+
+- **La falla:** 1 de 9.454 pruebas en GitHub, `test_guarda_sus_datos_en_un_clic`: guardó el nombre propuesto y no el corregido.
+  Parecía una prueba inestable y era de verdad: la pantalla pide lo pendiente al abrir y, si alguien toca «Revisar ahora» antes de
+  que eso llegue, la respuesta vieja llegaba después, quitaba la tarjeta y lo que se había escrito.
+- **El arreglo:** los pedidos van numerados (`pedir` en `sofia.js`) y uno anterior no pisa a uno más nuevo.
+- **Regla:** antes de repetir una prueba que falla «a veces», mirar en el registro el orden en que llegaron las respuestas.

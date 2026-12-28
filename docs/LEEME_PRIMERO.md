@@ -124,6 +124,7 @@ Pedido del dueño, que vio las capturas y dijo «Sí, publicarlo» el 2026-12-27
   [UBICACION.md](UBICACION.md). El gesto de «atrás» del teléfono cierra el mapa, no el checkout.
 - **GitHub ya corre las pruebas que abren Chrome** (venía en el PR #36) y salieron dos arreglos de celular: el texto del buscador
   cortado en 360 px y la pestaña «Disponibles» de los choferes en 320 px.
+- **Sofía**: tocar «Revisar ahora» antes de que cargara la pantalla podía quitar la tarjeta y lo escrito. Arreglado.
 - **Sin probar en un teléfono real**, ni con el teclado encima del buscador.
 
 ### 2026-12-27: cuatro mejoras de D'CASA que faltaban (PR #38). Solo Odoo
