@@ -6,7 +6,7 @@
 import { Component, onMounted, onWillUnmount, useRef, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
-import { dolares, mensajeDeError, numero } from "./utilidades";
+import { dolares, mensajeDeError, numero, repetirMientrasSeVe } from "./utilidades";
 
 export const PERIODOS = [
     { id: "hoy", nombre: "Hoy" },
@@ -66,9 +66,9 @@ export class ResumenJuan extends Component {
         this.state = useState({ periodo: "hoy", datos: null, cargando: true, error: null, personas: null, tasas: null });
         onMounted(() => {
             this.cargar();
-            this.reloj = setInterval(() => this.cargar(true), 60_000);
+            this.detenerReloj = repetirMientrasSeVe(() => this.cargar(true), 60_000);
         });
-        onWillUnmount(() => clearInterval(this.reloj));
+        onWillUnmount(() => this.detenerReloj?.());
     }
 
     async cargar(silencioso = false) {

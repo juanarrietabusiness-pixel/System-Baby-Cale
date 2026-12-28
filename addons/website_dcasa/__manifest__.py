@@ -41,7 +41,7 @@ Sitio web sobre el constructor de sitios y el eCommerce de Odoo (copia de Baby C
 Todo el contenido de las páginas es editable con el constructor de Odoo
 (Sitio web > Editar), sin programador.
 """,
-    'version': '19.0.1.22.0',
+    'version': '19.0.1.23.0',
     'category': 'Website/Website',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
@@ -85,14 +85,26 @@ Todo el contenido de las páginas es editable con el constructor de Odoo
         ],
         'web.assets_frontend': [
             'website_dcasa/static/src/scss/fuentes.scss',
+            'website_dcasa/static/src/scss/tokens.scss',
             'website_dcasa/static/src/scss/dcasa.scss',
-            'website_dcasa/static/src/scss/pago.scss',
             'website_dcasa/static/src/js/animaciones.js',
             'website_dcasa/static/src/js/carrito.js',
             'website_dcasa/static/src/js/carril.js',
             'website_dcasa/static/src/js/foto_grande.js',
             'website_dcasa/static/src/js/mapa.js',
             'website_dcasa/static/src/js/portada.js',
+        ],
+        # Los estilos que la portada no usa (pagar, Mi cuenta): van aparte y la portada no los baja
+        # (views/layout_templates.xml, layout_estilos_internos). Cada módulo suma el suyo a este paquete.
+        'website_dcasa.estilos_internos': [
+            ('include', 'web._assets_helpers'),
+            ('include', 'web._assets_frontend_helpers'),
+            'web/static/src/scss/pre_variables.scss',
+            'web/static/lib/bootstrap/scss/_variables.scss',
+            'web/static/lib/bootstrap/scss/_variables-dark.scss',
+            'web/static/lib/bootstrap/scss/_maps.scss',
+            'website_dcasa/static/src/scss/tokens.scss',
+            'website_dcasa/static/src/scss/pago.scss',
         ],
     },
     'installable': True,

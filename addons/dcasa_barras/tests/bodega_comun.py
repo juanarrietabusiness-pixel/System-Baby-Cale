@@ -1,5 +1,6 @@
 """Entregas de prueba para el panel de Bodega (todo inventado: CLIENTE DE PRUEBA…)."""
 from odoo import Command
+from odoo.addons.dcasa_catalogo.models.apartados import CLAVE_YA_PAGADA, YA_PAGADA
 from odoo.tests import new_test_user
 
 from .comun import BarrasCommon
@@ -54,7 +55,9 @@ class BodegaCommon(BarrasCommon):
             'order_line': [Command.create({'product_id': producto.id, 'product_uom_qty': cantidad, 'price_unit': 50.0})
                            for producto, cantidad in lineas],
         })
-        pedido.action_confirm()
+        # Una venta pagada se confirma aunque pida lo apartado para otros: es la que deja entregas a medias.
+        marca = {CLAVE_YA_PAGADA: YA_PAGADA} if pago else {}
+        pedido.with_context(**marca).action_confirm()
         if pago:
             cls.cobrar(pedido, pago)
         return pedido, pedido.picking_ids.filtered(lambda e: e.picking_type_code == 'outgoing')

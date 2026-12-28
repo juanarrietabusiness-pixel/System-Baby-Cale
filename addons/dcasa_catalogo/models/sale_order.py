@@ -35,6 +35,7 @@ class SaleOrder(models.Model):
 
     def action_confirm(self):
         self._dcasa_exigir_combos_completos()
+        self._dcasa_exigir_libre()   # apartados.py: lo apartado para otra clienta no se vende dos veces
         return super().action_confirm()
 
     def _dcasa_exigir_combos_completos(self):

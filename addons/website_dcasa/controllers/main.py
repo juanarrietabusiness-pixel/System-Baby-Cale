@@ -8,6 +8,7 @@ from odoo.addons.dcasa_contactos.models import claves
 from odoo.addons.website.controllers.main import Website
 from odoo.addons.website_dcasa.models.black_weekend import RUTA as RUTA_BLACK_WEEKEND
 from odoo.addons.website_dcasa.models.black_weekend import RUTA_PROMOCIONES
+from odoo.addons.website_dcasa.models.buscador import sin_invalidos
 from odoo.addons.website_sale.controllers.main import WebsiteSale
 from odoo.fields import Domain
 from odoo.http import request
@@ -61,6 +62,10 @@ class DcasaCheckout(WebsiteSale):
     Dirección sin empresa ni VAT y con Panamá ya elegido; datos estructurados de la ficha sin
     disponibilidad inventada y con las migas en español.
     """
+
+    def _get_shop_domain(self, search, *args, **kwargs):
+        """El catálogo busca por su lado los precios del filtro: tampoco lleva lo que la base no acepta."""
+        return super()._get_shop_domain(sin_invalidos(search), *args, **kwargs)
 
     def _check_cart(self, order_sudo):
         """Antes de pagar, el carrito toma el precio que rige ahora en los productos de la campaña del sitio (Odoo no

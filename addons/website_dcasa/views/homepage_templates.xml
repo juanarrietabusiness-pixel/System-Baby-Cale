@@ -34,7 +34,7 @@
         <article class="o_dcasa_pcard">
             <a t-att-href="producto.website_url" class="o_dcasa_pcard_media" tabindex="-1" aria-hidden="true">
                 <picture>
-                    <t t-set="dcasa_webp" t-value="website._dcasa_img_srcset(producto, (256, 512))"/>
+                    <t t-set="dcasa_webp" t-value="website._dcasa_img_srcset(producto, (256, 384, 512))"/>
                     <source t-if="dcasa_webp" type="image/webp" t-att-srcset="dcasa_webp"
                             sizes="(min-width: 992px) 25vw, (min-width: 576px) 42vw, 72vw"/>
                     <img t-att-src="website.image_url(producto, 'image_512')" alt=""

@@ -10,6 +10,12 @@ la producción. Apruébalo y punto.»); la revisión adversarial no se salta (re
 **Excepción desde el 2026-11-20: todo cambio de diseño se le muestra en capturas antes/después y espera su «sí»** («antes de cualquier cosa o
 cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
+## Estado al 2026-12-27
+
+- **Lo apartado no se vende dos veces, Conversaciones en reposo y web más liviana** (2026-12-27, PR #38): con
+  el sí del dueño para producción. Falta probar a mano el freno al confirmar (ver la bitácora).
+- Esperan decisión del dueño: los abonos y el simulador «Ferguson» de D'CASA. No se traen sin preguntarle.
+
 ## Estado al 2026-12-26
 
 - **Corregir una cotización sin chocar con su pago** (2026-12-26): en producción. Falta probar a mano corregir y pagar (ver la bitácora).

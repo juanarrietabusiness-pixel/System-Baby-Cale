@@ -70,7 +70,9 @@ class IrQwebFieldImage(models.AbstractModel):
         if not (img and options.get('dcasa_webp') and not options.get('qweb_img_raw_data')):
             return img
         pedidos = [int(m.group(1)) for c in options.get('dcasa_srcset') or () if (m := _ANCHO_CAMPO.match(c))]
-        anchos = [ancho for ancho in pedidos if ancho in ANCHOS]
+        # Todos los anchos nuestros entre el menor y el mayor pedido: Odoo no tiene un 384 y es el justo para la tarjeta
+        # de un celular (46 % de 360 a 414 px, a doble densidad); sin él bajaba la de 512.
+        anchos = [ancho for ancho in ANCHOS if pedidos and min(pedidos) <= ancho <= max(pedidos)]
         srcset = self.env['website']._dcasa_img_srcset(record, anchos or (512,))
         if not srcset:
             return img

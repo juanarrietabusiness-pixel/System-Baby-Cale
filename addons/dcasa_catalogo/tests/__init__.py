@@ -23,3 +23,4 @@ from . import test_kits
 from . import test_combo_web
 from . import test_combo_disponibilidad
 from . import test_combos_tienda
+from . import test_apartado
