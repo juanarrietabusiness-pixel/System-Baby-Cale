@@ -42,6 +42,23 @@ MEDIR = """
     })()
 """
 
+# Los mismos teléfonos, acostados: la foto ocupa toda la pantalla y pasa por debajo de la barra fija.
+ACOSTADOS = ((740, 360), (667, 375))
+
+TOCAR = """
+    (async () => {
+        const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+        for (let i = 0; i < 200 && document.body.getAttribute('is-ready') !== 'true'; i++) { await esperar(50); }
+        await esperar(300);
+        const boton = document.querySelector('#add_to_cart');
+        const b = boton.getBoundingClientRect();
+        const foto = document.querySelector('#o-carousel-product').getBoundingClientRect();
+        const encima = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return { fija: getComputedStyle(document.querySelector('#o_wsale_cta_wrapper')).position, abajo: b.bottom,
+                 cruza: foto.bottom > b.top, toca: boton.contains(encima), encima: encima && encima.className };
+    })()
+"""
+
 
 def _foto():
     salida = io.BytesIO()
@@ -88,3 +105,16 @@ class TestDisponibilidadALaVistaEnElCelular(ChromeMovilCase):
                     # Las insignias de Baby Caleb (fondo, letra, punto); nada del amarillo de D'CASA.
                     self.assertEqual(m['colores'], COLORES[estado], estado)
                     self.assertNotIn('rgb(254, 208, 15)', m['colores'])
+
+    def test_con_el_celular_acostado_la_foto_no_tapa_agregar_al_carrito(self):
+        for ancho, alto in ACOSTADOS:
+            with self.subTest(telefono=f'{ancho}x{alto}'), self._chrome_movil(ancho) as browser:
+                browser._websocket_request('Emulation.setDeviceMetricsOverride', params={
+                    'width': ancho, 'height': alto, 'deviceScaleFactor': 2, 'mobile': True})
+                browser.navigate_to(self.base_url() + self.productos['disponible'].website_url, wait_stop=True)
+                self.assertTrue(browser._wait_ready())
+                m = self._evaluar(browser, TOCAR)
+                self.assertEqual(m['fija'], 'fixed')
+                self.assertLessEqual(m['abajo'], alto, 'el botón, dentro de la pantalla')
+                self.assertTrue(m['cruza'], 'la foto pasa por donde está la barra (si no, la prueba no prueba nada)')
+                self.assertTrue(m['toca'], f"encima del botón está «{m['encima']}»")

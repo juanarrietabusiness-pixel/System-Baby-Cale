@@ -3758,6 +3758,9 @@ a[class='mt-2 mt-lg-0 text-center'] {
 
     #product_detail #product_details {
         padding-top: .5rem !important;
+        // Odoo le pone 0 y a la columna de la foto 1: la barra fija, que va dentro de esta, quedaba debajo de la foto. Con el
+        // celular acostado la foto llega hasta abajo y tapaba «Agregar al carrito».
+        z-index: 2;
     }
 
     #product_detail .o_wsale_product_details_content_section_title {

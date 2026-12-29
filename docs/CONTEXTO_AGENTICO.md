@@ -3110,3 +3110,11 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   caja de responder conserva su hueco aunque la ficha esté abierta. La prueba suma 900x700 y 820x1180.
 - El hueco le quita ancho a la caja: a 768 px «Enviar» perdía su palabra (lo vio la prueba de la caja en tableta). El corte bajó de 620 a 596.
 - **Regla:** cuando dos reglas dependen de lo mismo (se ve / deja hueco), usan el mismo corte, y la prueba mira a los dos lados.
+
+## Con el celular acostado, la foto tapaba «Agregar al carrito» (2026-12-28)
+
+- **La falla:** en la ficha del producto la barra fija de compra va dentro de `#product_details`, que en Odoo tiene `z-index: 0`, y la
+  columna de la foto tiene 1. El 1031 de la barra no cuenta fuera de su columna. Parado no se notaba porque la foto no llega
+  hasta abajo; a 740x360 y 667x375 la foto cubría el botón hasta que la persona bajaba.
+- **El arreglo:** en el celular, la columna de los datos lleva `z-index: 2`.
+- **Regla:** que una barra fija esté en su sitio no prueba que se pueda tocar: medir con `elementFromPoint`, y también acostado.
