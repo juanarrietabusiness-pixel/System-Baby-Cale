@@ -117,6 +117,19 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-29: con el celular acostado se puede agregar al carrito (PR #42). EN PRODUCCIÓN
+
+ABRINAY vio las capturas de staging y contestó «Aprobamos los dos» (su sí y el de Juan). En la principal: `55a4ef6`.
+- **Qué cambió.** Con el celular acostado la foto tapaba «Agregar al carrito»; ahora la barra queda por encima. Parado sigue igual.
+- **Desplegar 52638121573** (6:36 a 6:49 p. m., con respaldo): `app_version` `87309b4c3e4b46820b3ae832a85166bd29b5414f`, `imagen_digest`
+  `sha256:4321cf4e3cb3716ca5044706d9480bdc476716823830953cb1fe687e9b4d8f50`. La tienda estuvo arrancando unos 2 minutos.
+- **Para volver atrás:** `80fd8c9aaec4e412be622e8b96c10926c06c34c8`, `sha256:0e341666434f6de97027b84d9635a790d094f3a583071bec2f91cbe1eaaa2da8`.
+- **Comprobado en vivo** con un navegador que imita el celular (740x360, 667x375, 390x844), no con un teléfono real. Al medir hay que
+  cerrar antes el aviso de cookies: también tapa el botón hasta que se contesta.
+- **Sigue: el freno de precios de Caleb** (`juan/src/dcasa/salvaguardas.ts`, probado con datos inventados, sin caso real). Deja pasar el
+  precio de otro producto si no hay tallas, y frena dos frases correctas: la caja junto a su combo, y la caja más las toallitas con su
+  suma. Está en debate en Chatman (tema 16); no se programa hasta que ABRINAY decida.
+
 ### 2026-12-28: Caleb no da por hecho que el pedido ya salió. Solo `juan/`; SIN subir a producción
 
 - **Qué pasó.** Conversación 497: Caleb le dijo a un cliente que el motorizado iba en camino, sin que nadie lo hubiera

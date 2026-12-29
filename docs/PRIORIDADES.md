@@ -10,6 +10,11 @@ la producción. Apruébalo y punto.»); la revisión adversarial no se salta (re
 **Excepción desde el 2026-11-20: todo cambio de diseño se le muestra en capturas antes/después y espera su «sí»** («antes de cualquier cosa o
 cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
+## Estado al 2026-12-29
+
+- **Celular acostado: «Agregar al carrito» a la vista** (PR #42): en producción.
+- **Freno de precios de Caleb** (productos sin talla, y combos que frena de más): espera la decisión de ABRINAY (ver la bitácora).
+
 ## Estado al 2026-12-27
 
 - **Lo apartado no se vende dos veces, Conversaciones en reposo y web más liviana** (2026-12-27, PR #38): con
