@@ -442,6 +442,26 @@ class TestEnvioQueDioElEquipo(CierreEnvioCase):
         self.assertTrue(self.avisos('el envío que el equipo le dio'), 'el equipo lo ve en el hilo')
         self.assertEqual(self.sumar(self.costa)['motivo'], 'ya_tiene_envio', 'el asistente no lo reemplaza')
 
+    def test_el_envio_dado_en_el_mismo_segundo_que_el_asistente_no_se_pierde(self):
+        """``ts`` viene en segundos enteros y ``create_date`` con fracciones: en el mismo segundo, la respuesta de la
+        vendedora parecía anterior a la búsqueda del asistente y la cotización salía sin su envío."""
+        self.envio(lugar='pruebaxx zzz')
+        accion = self.env['brian.accion'].sudo().search([('dcasa_conversacion_id', '=', self.conv.id)],
+                                                        order='id desc', limit=1)
+        segundo = fields.Datetime.now() - timedelta(minutes=5)
+        mensaje = self.del_equipo('El envío a Pueblo Lejano es de $9')
+        mensaje.ts = segundo
+
+        def guardados(del_asistente, del_mensaje):
+            for registro, fraccion in ((accion, del_asistente), (mensaje, del_mensaje)):
+                self.env.cr.execute(f'UPDATE {registro._table} SET create_date = %s WHERE id = %s',
+                                    (segundo + timedelta(microseconds=fraccion), registro.id))
+                registro.invalidate_recordset(['create_date'])
+            return self.env['brian.herramientas']._j_envio_del_equipo(self.conv)
+
+        self.assertEqual(guardados(400_000, 900_000), (9.0, 'Pueblo Lejano'), 'contestó después, en el mismo segundo')
+        self.assertIsNone(guardados(900_000, 400_000), 'la respuesta de antes no vale: el asistente buscó otro lugar')
+
     def test_si_no_lo_dice_claro_o_ya_no_vale_no_se_suma_nada(self):
         casos = (('El envío a Pueblo Lejano es de $9 o $12 por agencia', 0, 'mensaje'),   # dos montos
                  ('El envío a Pueblo Lejano es de $9', 80, 'mensaje'),                     # de hace más de 72 h

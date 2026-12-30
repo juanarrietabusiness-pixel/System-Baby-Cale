@@ -4222,6 +4222,12 @@ html.o_dcasa_navegando::before {
     }
 }
 
+// El aro de foco de la caja, por dentro: la ventana recorta lo que se sale y solo quedaba una raya al lado de la cámara.
+#o_search_modal .modal-content .oe_search_box:focus-visible {
+    outline-offset: -5px;
+    box-shadow: none;
+}
+
 // La caja de búsqueda que abre la lupa: crema, radio de 24 px; en el celular, pegada arriba y a lo ancho (con el
 // teclado abierto, la lista de sugerencias necesita el espacio).
 #o_search_modal .modal-content {

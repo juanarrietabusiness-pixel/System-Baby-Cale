@@ -33,7 +33,7 @@ y pasos del carrito con poco contraste, y bordes de alineación que no coinciden
 6. **Zonas táctiles de 44 px o más** en celular: hamburguesa (40×42), «Ordenar por» y «Filtros» (38), la X del cajón (32), «Mi cuenta» (37),
    «Enviar» del contacto (77×38). *(C2)*
 7. **La burbuja de Andrés** no debe tapar el cajón del menú, los chips de búsqueda ni la ficha a 390 px. *(C3, B)*
-8. **Buscador:** nombre para el lector de pantalla, botón «Buscar», placeholder corto y una pista «Busca con una foto». *(C4)*
+8. **Buscador:** nombre para el lector de pantalla, botón «Buscar», placeholder corto (la pista «Busca con una foto» de abajo se quitó el 2026-12-30: con la camarita basta). *(C4)*
 9. **Contacto:** «Enviar mensaje» a ancho completo y 48 px, como `/socios`. *(C5)*
 10. **Titulares Anton:** tracking −0,02 em desde 60 px (hoy +0,5 %) e interlineado 1,02 → 1,08 (evita choques de tildes cuando se editen
     textos). *(B1)*

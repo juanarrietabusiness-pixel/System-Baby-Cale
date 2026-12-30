@@ -24,7 +24,9 @@
          cabecera (la lupa de la computadora y la del celular), la del menú del celular y la barra de /shop. Solo en las
          que buscan productos (otras cajas, como la del blog, no la llevan). De las clases de la caja solo toma las del
          fondo (bg-…): sus bordes, redondeos y rellenos son de las puntas de la caja, no del medio, y su color de letra
-         (text-bg-…) le quitaría el azul de la marca al ícono. -->
+         (text-bg-…) le quitaría el azul de la marca al ícono.
+         Sin nada debajo de la caja: la camarita se entiende sola (el dueño, 2026-12-30: el renglón «Busca con una foto»
+         con otra camarita sobraba). Su nombre queda en el botón, para el lector de pantalla y al pasar el ratón. -->
     <template id="camara_en_el_buscador" inherit_id="website_dcasa.buscador_botones_extra" name="D'CASA: Busca con una foto en el buscador">
         <xpath expr="." position="inside">
             <t t-if="search_type == 'products' and website and website._dcasa_buscar_foto_activa()" t-call="dcasa_buscar_foto.boton_camara">
@@ -32,18 +34,6 @@
                 <t t-set="dcasa_foto_clase" t-value="'o_dcasa_foto_en_caja o_dcasa_foto_boton_icono ' + ' '.join(dcasa_foto_fondo)"/>
                 <t t-set="dcasa_foto_solo_icono" t-value="True"/>
             </t>
-        </xpath>
-    </template>
-
-    <!-- Lote «legibilidad», arreglo 5: la cámara va sola, sin palabra (el texto está oculto a propósito: la caja es
-         angosta), y era la función menos conocida del buscador. Una pista corta y visible debajo de la caja, en las
-         mismas cajas que llevan la cámara. Es solo texto (aria-hidden: el lector de pantalla ya oye «Busca con una foto»
-         en el botón de la cámara). -->
-    <template id="pista_de_la_camara" inherit_id="website.website_search_box_input" name="D'CASA: pista de Busca con una foto">
-        <xpath expr="//input[@name='order']" position="after">
-            <p t-if="search_type == 'products' and website and website._dcasa_buscar_foto_activa()"
-               class="o_dcasa_foto_pista" aria-hidden="true">
-                <i class="fa fa-camera" aria-hidden="true"/>Busca con una foto</p>
         </xpath>
     </template>
 

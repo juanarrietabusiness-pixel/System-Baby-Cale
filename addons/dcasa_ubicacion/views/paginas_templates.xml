@@ -4,7 +4,8 @@
          motorizado. Pedido del dueño (2026-11-25): «a la gente no le gusta leer… un niño de 5 años pueda comprar»: íconos
          grandes y pocas palabras (un pin, «Mi ubicación», un camión con el precio, una casita, un ✓).
          Marca de Baby Caleb (docs/MARCA_BABY_CALEB.md): crema, letra navy, el naranja de relleno con letra navy (nunca
-         blanca), Montserrat, plano; 48 px o más en lo táctil, 16 px en los campos y 16 px de margen. Baja con scroll.
+         blanca), Montserrat, plano; 48 px o más en lo táctil, 16 px en los campos y 16 px de margen. Baja con scroll
+         (menos «marcar la casa» con mapa, que ocupa la pantalla: ``marcar_estilos``, más abajo).
          Sin estilos en línea: la CSP sin mapa no los deja. -->
     <template id="paginas_estilos" name="Ubicación: estilos de las páginas sueltas">
         <style t-att-nonce="nonce"><![CDATA[
@@ -122,6 +123,153 @@
         ]]></style>
     </template>
 
+    <!-- /u/<secreto> con el enlace vigente (2026-12-28): la página ES «marcar la casa», así que el mapa ocupa la
+         pantalla del teléfono, con el buscador arriba, el pin fijo al centro, «Mi ubicación» flotando sobre el mapa y
+         una hoja abajo que dice siempre qué falta y lleva el número de casa y «Sí, aquí es» (el mismo patrón que la
+         capa del checkout, sin «dialog»: aquí no hay formulario al que volver). Estilos aparte: la página del motorizado
+         no los carga. Sin mapa (``body.sin-mapa``: sin la clave de Google, o Google no cargó) vuelve a ser una página
+         que baja con scroll, en el mismo orden. Nada en línea: la CSP sin mapa no lo deja. -->
+    <template id="marcar_estilos" name="Ubicación: estilos de «marcar la casa» a pantalla completa">
+        <style t-att-nonce="nonce"><![CDATA[
+            /* El alto que de verdad se ve: «dvh» (sin la barra del navegador) y, sin él, «vh». Con el teclado afuera
+               el guion pone aquí el alto del área visible (visualViewport). */
+            :root { --alto: 100vh; }
+            @supports (height: 100dvh) { :root { --alto: 100dvh; } }
+            /* viewport-fit=cover: la cabecera y la hoja respetan la muesca y la barra de inicio del iPhone. */
+            body.vigente .cab { padding-top: calc(12px + env(safe-area-inset-top)); }
+            body.vigente .cab .caja, body.vigente main.caja {
+                padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); }
+            .arriba { position: relative; z-index: 5; }
+            .arriba .con-icono { margin: 12px 0 0; }
+            .hoja-punto .titulo { margin: 0; gap: 10px; font-size: 1.35rem; }
+            .hoja-punto .burbuja { width: 40px; height: 40px; }
+            .hoja-punto .burbuja .o_dcasa_icono { width: 22px; height: 22px; }
+            .hoja .aviso:empty, .hoja .aviso.repetido { display: none; }
+            .hoja .aviso { min-height: 0; }
+            .otra-casa { display: none; }
+            /* Lo opcional (quién recibe, otro teléfono, la foto) va plegado en el teléfono: un renglón que lo abre. */
+            .mas { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 6px 0 0;
+                   padding: 0; border: 0; border-radius: 10px; background: none; color: var(--naranja-fuerte); cursor: pointer;
+                   font: inherit; font-size: 15px; font-weight: 600; text-align: left; }
+            .mas:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+            .mas-signo { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+                         border-radius: 50%; background: var(--naranja); color: var(--navy); font-size: 18px; line-height: 1;
+                         flex-shrink: 0; }
+            .mas[aria-expanded="true"] .mas-signo::before { content: "\2212"; }
+            .mas[aria-expanded="false"] .mas-signo::before { content: "+"; }
+            .opcionales.cerrado { display: none; }
+
+            /* --- Con mapa: la página ocupa la pantalla y no se desplaza ------------------------------------------ */
+            body.marcar:not(.sin-mapa) { display: flex; flex-direction: column; height: var(--alto); overflow: hidden;
+                                         overscroll-behavior: none; background: var(--crema); }
+            body.marcar:not(.sin-mapa) .cab { flex-shrink: 0; padding-bottom: 8px; padding-top: calc(8px + env(safe-area-inset-top)); }
+            body.marcar:not(.sin-mapa) main.caja { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0;
+                                                   width: 100%; max-width: none; padding: 0; }
+            body.marcar:not(.sin-mapa) .marcador { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+            body.marcar:not(.sin-mapa) .arriba { flex-shrink: 0; padding: 8px 12px; background: var(--crema);
+                padding-left: calc(12px + env(safe-area-inset-left)); padding-right: calc(12px + env(safe-area-inset-right)); }
+            body.marcar:not(.sin-mapa) .arriba .con-icono { margin: 0; }
+            /* Los resultados se despliegan SOBRE el mapa (no lo empujan ni cambian su tamaño). */
+            body.marcar:not(.sin-mapa) .lista { position: absolute; left: 12px; right: 12px; top: 100%; margin: -2px 0 0;
+                padding: 0 6px 6px; max-height: calc(var(--alto) * .45); overflow-y: auto; overscroll-behavior: contain;
+                border: 1px solid var(--linea); border-radius: 14px; background: #fff; }
+            body.marcar:not(.sin-mapa) .lista:empty { display: none; }
+            body.marcar:not(.sin-mapa) .lista li.sub { padding: 12px 8px 6px; }
+            body.marcar:not(.sin-mapa) .centro { position: relative; flex: 1 1 0; min-height: 0; background: var(--superficie); }
+            body.marcar:not(.sin-mapa) .mapa-marco { position: absolute; top: 0; right: 0; bottom: 0; left: 0; margin: 0;
+                                                     border: 0; border-radius: 0; }
+            body.marcar:not(.sin-mapa) .mapa { height: 100%; min-height: 0; max-height: none; }
+            /* La etiqueta va encima del pin y dice lo que el sistema lee: «Mueva el mapa», «Viendo su zona…» o la
+               barriada. Navy con letra crema (no compite con el naranja del pin). */
+            body.marcar:not(.sin-mapa) .pista { top: 50%; margin-top: -62px; transform: translate(-50%, -100%);
+                max-width: calc(100% - 24px); overflow: hidden; border: 0; background: var(--navy); color: var(--crema); }
+            body.marcar:not(.sin-mapa) .pista span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+            /* Con la barriada escrita, las flechas de «mover» sobran. */
+            body.marcar:not(.sin-mapa) .pista.con-zona .o_dcasa_icono { display: none; }
+            /* El botón del GPS flota sobre el mapa, abajo a la derecha (encima de la letra chica de Google), con su
+               texto y su paso 2: el mensaje del chat lo nombra tal cual. */
+            body.marcar:not(.sin-mapa) #o_dcasa_gps { position: absolute; right: 12px; bottom: 26px; z-index: 3;
+                width: auto; min-height: 48px; margin: 0; padding: 0 16px 0 10px; gap: 8px; border: 2px solid var(--crema);
+                font-size: 1rem; }
+            /* La hoja: siempre a la vista, pegada abajo. El cuerpo se desplaza si no cabe; el pie (qué falta y «Sí,
+               aquí es») nunca se va. No se monta sobre el mapa: no tapa el logo ni la letra chica de Google. Crece
+               hasta dejarle al mapa unos 200 px (el pin con su etiqueta); en una pantalla muy baja, hasta el 60 %. */
+            body.marcar:not(.sin-mapa) .hoja { position: relative; z-index: 4; display: flex; flex-direction: column;
+                flex: 0 1 auto; min-height: 0; max-height: 72%; max-height: max(calc(100% - 268px), 60%);
+                border-top: 2px solid #C3783D; background: var(--crema); }
+            body.marcar.teclado:not(.sin-mapa) .hoja { max-height: none; }
+            body.marcar:not(.sin-mapa) .hoja-cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto;
+                overscroll-behavior: contain; padding: 8px 16px 0;
+                padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); }
+            body.marcar:not(.sin-mapa) .hoja-pie { flex-shrink: 0; padding: 6px 16px 12px;
+                padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right));
+                padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+            body.marcar:not(.sin-mapa) .hoja-punto { display: flex; flex-direction: column; justify-content: center;
+                                                     min-height: 56px; }
+            body.marcar:not(.sin-mapa) .titulo.tapado { position: absolute; width: 1px; height: 1px; margin: -1px;
+                padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+            body.marcar:not(.sin-mapa) .tarjeta { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+            body.marcar:not(.sin-mapa) .tarjeta .dato { margin: 2px 0; line-height: 1.25; }
+            body.marcar:not(.sin-mapa) .tarjeta .dato.precio { font-size: 1.2rem; }
+            body.marcar:not(.sin-mapa) .tarjeta .boton { margin-top: 0; }
+            body.marcar:not(.sin-mapa) .hoja .aviso, body.marcar:not(.sin-mapa) .permiso { margin: 2px 0 0; }
+            body.marcar:not(.sin-mapa) .etiqueta { margin: 8px 0 6px; }
+            body.marcar:not(.sin-mapa) .falta { margin: 0 0 6px; }
+            body.marcar:not(.sin-mapa) .hoja-pie .boton { margin-top: 0; }
+            body.marcar:not(.sin-mapa) .respaldo { margin-bottom: 8px; }
+            @media (max-width: 991.98px) {
+                /* En el teléfono el número de casa (paso 3) sale cuando el sistema reconoce la zona: mientras se
+                   mueve el mapa, el mapa tiene todo el sitio. Una vez afuera, se queda. */
+                body.marcar:not(.sin-mapa) .casa.por-venir { display: none; }
+                /* Con el teclado afuera y escribiendo en la hoja, la cabecera y el buscador ceden su sitio. */
+                body.marcar.teclado.en-hoja:not(.sin-mapa) .cab,
+                body.marcar.teclado.en-hoja:not(.sin-mapa) .arriba { display: none; }
+            }
+            /* En la computadora (y en un teléfono acostado, que no tiene alto para apilar): el mapa grande a la
+               izquierda y, a la derecha, un panel con el buscador arriba y la hoja. Los botones miden lo que el
+               panel, no lo que la pantalla. */
+            @media (min-width: 992px), (min-width: 600px) and (max-height: 480px) {
+                body.marcar:not(.sin-mapa) .cab .caja { max-width: none; padding-left: 20px; padding-right: 20px; }
+                body.marcar:not(.sin-mapa) .marcador { display: grid; grid-template-rows: auto minmax(0, 1fr);
+                    grid-template-columns: minmax(0, 1fr) 420px; grid-template-columns: minmax(0, 1fr) min(420px, 56%); }
+                body.marcar:not(.sin-mapa) .centro { grid-column: 1; grid-row: 1 / -1; }
+                body.marcar:not(.sin-mapa) .arriba { grid-column: 2; grid-row: 1; padding: 16px 20px 8px;
+                                                     border-left: 1px solid var(--linea); }
+                body.marcar:not(.sin-mapa) .lista { left: 20px; right: 20px; max-height: 300px; }
+                body.marcar:not(.sin-mapa) .hoja { grid-column: 2; grid-row: 2; max-height: none; border-top: 0;
+                                                   border-left: 1px solid var(--linea); }
+                body.marcar:not(.sin-mapa) .hoja-cuerpo { padding: 8px 20px 0; }
+                body.marcar:not(.sin-mapa) .hoja-pie { padding: 8px 20px 20px; }
+                body.marcar:not(.sin-mapa) #o_dcasa_gps { right: 16px; bottom: 28px; }
+            }
+            /* Solo en la computadora: el panel tiene sitio, lo opcional va abierto. */
+            @media (min-width: 992px) {
+                body.marcar .mas { display: none; }
+                body.marcar .opcionales.cerrado { display: block; }
+            }
+
+            /* --- Sin mapa: una página que baja con scroll, en el mismo orden (título, buscador, el botón del GPS) ---- */
+            body.sin-mapa .marcador { display: flex; flex-direction: column; }
+            body.sin-mapa .hoja, body.sin-mapa .hoja-cuerpo, body.sin-mapa .hoja-punto { display: contents; }
+            body.sin-mapa .mapa-marco { display: none; }
+            body.sin-mapa .hoja-punto .titulo { order: -1; margin: 18px 0 2px; font-size: 1.5rem; gap: 12px; }
+            body.sin-mapa .hoja-punto .burbuja { width: 52px; height: 52px; }
+            body.sin-mapa .hoja-punto .burbuja .o_dcasa_icono { width: 28px; height: 28px; }
+            body.sin-mapa .otra-casa { display: block; }
+            body.sin-mapa .hoja .aviso { margin-top: 8px; }
+            body.sin-mapa .tarjeta { order: 1; }
+            body.sin-mapa .casa { order: 2; }
+            /* El pie se queda pegado al borde de abajo mientras la página baja: «Sí, aquí es» siempre a la vista. */
+            body.sin-mapa .hoja-pie { order: 3; position: sticky; bottom: 0; z-index: 2; padding: 4px 0 12px;
+                                      background: var(--crema); }
+            body.sin-mapa .hoja-pie .falta { margin-top: 8px; }
+            body.sin-mapa .hoja-pie .boton { margin-top: 8px; }
+            /* Sin mapa el respaldo sigue DEBAJO de «Sí, aquí es» (auditoría 2: al aparecer no corre el botón). */
+            body.sin-mapa .respaldo { order: 4; }
+            body.sin-mapa .mas { margin-top: 10px; }
+        ]]></style>
+    </template>
+
     <!-- El pin fijo del centro del mapa (el mapa se mueve debajo). -->
     <template id="pin_svg" name="Ubicación: pin del mapa">
         <svg class="pin" viewBox="0 0 36 48" aria-hidden="true">
@@ -132,7 +280,10 @@
 
     <template id="cabeza" name="Ubicación: cabeza de las páginas sueltas">
         <meta charset="utf-8"/>
-        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <!-- ``a_pantalla`` (solo «marcar la casa»): la página llega hasta los bordes del iPhone y respeta sus zonas
+             seguras con ``env(safe-area-inset-*)``. Las demás páginas quedan como estaban. -->
+        <meta t-if="a_pantalla" name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+        <meta t-else="" name="viewport" content="width=device-width, initial-scale=1"/>
         <meta name="robots" content="noindex, nofollow"/>
         <meta name="referrer" content="strict-origin"/>
         <meta name="theme-color" content="#F9F6ED"/>
@@ -140,11 +291,14 @@
     </template>
 
     <!-- /u/<secreto>: la clienta marca su punto (controllers/publico.py). Variables: empresa, estado (vigente, usado,
-         no_sirve), token, clave_google, nonce, zona, imagen (la vista previa del enlace en WhatsApp). -->
+         no_sirve), token, clave_google, nonce, zona, imagen (la vista previa del enlace en WhatsApp). Con el enlace
+         vigente el ``body`` lleva «marcar vigente» (y «sin-mapa» sin la clave de Google): de ahí cuelgan los estilos
+         de la página a pantalla completa. Los demás estados (tope, usado, no sirve) no cambiaron. -->
     <template id="enlace_pagina" name="Ubicación: marcar el punto de entrega">&lt;!DOCTYPE html&gt;
 <html lang="es">
 <head>
-    <t t-call="dcasa_ubicacion.cabeza"/>
+    <t t-call="dcasa_ubicacion.cabeza"><t t-set="a_pantalla" t-value="estado == 'vigente'"/></t>
+    <t t-if="estado == 'vigente'" t-call="dcasa_ubicacion.marcar_estilos"/>
     <title>📍 Marque su casa en el mapa · <t t-esc="empresa"/></title>
     <!-- La vista previa del enlace en WhatsApp, Instagram y Messenger: se ve un pin en un mapa antes de abrirlo. -->
     <meta property="og:title" content="📍 Marque su casa en el mapa"/>
@@ -152,7 +306,7 @@
     <meta t-if="imagen" property="og:image" t-att-content="imagen"/>
     <meta property="og:type" content="website"/>
 </head>
-<body>
+<body t-att-class="('marcar vigente' if clave_google else 'marcar vigente sin-mapa') if estado == 'vigente' else None">
     <header class="cab"><div class="caja"><p class="marca" t-esc="empresa"/></div></header>
     <main class="caja" id="o_dcasa_ubic" t-att-data-estado="estado" t-att-data-token="token"
           t-att-data-clave="clave_google or ''" t-att-data-nonce="nonce">
@@ -191,83 +345,115 @@
             </div>
         </t>
         <t t-else="">
-            <div id="o_dcasa_formulario">
-                <h1 class="titulo">
-                    <span class="burbuja"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'pin'"/></t></span>
-                    ¿Dónde le entregamos?
-                </h1>
-                <!-- Los mismos pasos que el mensaje del chat (models/herramientas.py: 1️⃣ abra el enlace, 2️⃣ «Mi
-                     ubicación», 3️⃣ el número de casa y «Sí, aquí es»): abrirlo ya fue el 1. -->
-                <button type="button" class="boton" id="o_dcasa_gps">
-                    <span class="paso" aria-hidden="true">2</span>
-                    <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'gps'"/></t>
-                    Mi ubicación
-                </button>
-                <p class="mini sub">¿Es para otra casa? Búsquela 👇</p>
-                <div t-att-class="'mapa-marco' if clave_google else 'mapa-marco sin-mapa'">
-                    <div id="o_dcasa_mapa" class="mapa" role="application" aria-label="Mapa: muévalo hasta su puerta"/>
-                    <span class="pista"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'mover'"/></t>Mueva el mapa</span>
-                    <t t-call="dcasa_ubicacion.pin_svg"/>
+            <!-- De arriba abajo: el buscador, el mapa (con el pin, su etiqueta y «Mi ubicación» flotando) y la hoja.
+                 Los mismos pasos que el mensaje del chat (models/herramientas.py: 1️⃣ abra el enlace, 2️⃣ «Mi
+                 ubicación», 3️⃣ el número de casa y «Sí, aquí es»): abrirlo ya fue el 1. -->
+            <div id="o_dcasa_formulario" class="marcador">
+                <div class="arriba">
+                    <div class="con-icono">
+                        <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'buscar'"/></t>
+                        <input class="campo" id="o_dcasa_buscar" type="search" autocomplete="off" maxlength="60"
+                               enterkeyhint="search" placeholder="Buscar barriada o lugar"
+                               aria-label="Buscar barriada, PH o un lugar conocido"/>
+                    </div>
+                    <ul class="lista" id="o_dcasa_lista"/>
                 </div>
-                <p class="aviso" id="o_dcasa_aviso" aria-live="polite"/>
-                <p class="permiso" id="o_dcasa_permiso"/>
-                <div class="con-icono">
-                    <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'buscar'"/></t>
-                    <input class="campo" id="o_dcasa_buscar" type="search" autocomplete="off" maxlength="60"
-                           placeholder="Buscar barriada o lugar" aria-label="Buscar barriada, PH o un lugar conocido"/>
+                <div class="centro">
+                    <div t-att-class="'mapa-marco' if clave_google else 'mapa-marco sin-mapa'">
+                        <div id="o_dcasa_mapa" class="mapa" role="application" aria-label="Mapa: muévalo hasta su puerta"/>
+                        <!-- La etiqueta sobre el pin: «Mueva el mapa», «Viendo su zona…» o la barriada. La hoja dice
+                             lo mismo a un lector de pantalla. -->
+                        <span class="pista" aria-hidden="true"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'mover'"/></t><span id="o_dcasa_pista">Mueva el mapa</span></span>
+                        <t t-call="dcasa_ubicacion.pin_svg"/>
+                    </div>
+                    <button type="button" class="boton" id="o_dcasa_gps">
+                        <span class="paso" aria-hidden="true">2</span>
+                        <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'gps'"/></t>
+                        Mi ubicación
+                    </button>
+                    <!-- Solo sin mapa (con mapa, el buscador de arriba y el mapa ya lo dicen). -->
+                    <p class="mini sub otra-casa">¿Es para otra casa? Búsquela arriba 👆</p>
                 </div>
-                <ul class="lista" id="o_dcasa_lista"/>
-                <!-- Sin permiso de ubicación y su barriada no está en la tabla (auditoría 2: callejón sin salida): tras un
-                     GPS que falla o una búsqueda vacía, que nos mande la dirección escrita (con lo que buscó y su casa). -->
-                <a t-if="wa_base" class="boton contorno chico" id="o_dcasa_wa_dir" t-att-data-base="wa_base" href="#"
-                   hidden="hidden" rel="noopener noreferrer">💬 Mándenos su dirección por WhatsApp</a>
-                <div class="tarjeta" id="o_dcasa_tarjeta" hidden="hidden" aria-live="polite">
-                    <p class="dato" id="o_dcasa_zona_linea"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'pin'"/></t><span id="o_dcasa_zona"/></p>
-                    <p class="dato precio" id="o_dcasa_precio_linea"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'camion'"/></t><span id="o_dcasa_precio"/></p>
-                    <!-- Sin señal (o el tope): no es que el punto no sirva (auditoría 2). Un toque la vuelve a pedir. -->
-                    <button type="button" class="boton contorno chico" id="o_dcasa_reintentar" hidden="hidden">📶 Sin señal. Toque para reintentar</button>
-                </div>
-                <label class="etiqueta" for="o_dcasa_referencia">
-                    <span class="paso" aria-hidden="true">3</span>
-                    <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'casa'"/></t>Número de casa e indicaciones
-                </label>
-                <input class="campo" id="o_dcasa_referencia" type="text" maxlength="200" autocomplete="off"
-                       placeholder="Ej.: casa 24, portón negro"/>
-                <!-- Opcionales (el dueño, 2026-11-25: «el dolor número uno son los pedidos devueltos»): quién recibe,
-                     otro teléfono y la foto de la casa. Chicos y sin pasos: que no estorben. -->
-                <div class="con-icono chico">
-                    <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'persona'"/></t>
-                    <input class="campo chico" id="o_dcasa_recibe" type="text" maxlength="60" autocomplete="off"
-                           placeholder="¿Quién recibe? (opcional)" aria-label="Quién recibe, si no es usted (opcional)"/>
-                </div>
-                <div class="con-icono chico">
-                    <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'telefono'"/></t>
-                    <input class="campo chico" id="o_dcasa_tel" type="tel" inputmode="tel" maxlength="20"
-                           autocomplete="off" placeholder="Otro teléfono (opcional)"
-                           aria-label="Otro teléfono por si no contesta (opcional)"/>
-                </div>
-                <input class="sr" id="o_dcasa_foto" type="file" accept="image/*"/>
-                <label class="boton contorno chico" for="o_dcasa_foto">
-                    <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'camara'"/></t><span id="o_dcasa_foto_texto">Foto de su casa (opcional)</span></label>
-                <canvas class="foto-vista" id="o_dcasa_foto_vista" hidden="hidden" aria-label="La foto de su casa"/>
-                <p class="aviso" id="o_dcasa_foto_aviso" aria-live="polite"/>
-                <p class="aviso" id="o_dcasa_error" role="alert"/>
-                <!-- Con «Sí, aquí es» apagado, una línea corta dice qué falta («🏠 Escriba su número de casa»). -->
-                <p class="falta" id="o_dcasa_falta" aria-live="polite">📍 Toque «Mi ubicación» o busque su barriada</p>
-                <button type="button" class="boton" id="o_dcasa_confirmar" disabled="disabled">
-                    <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'listo'"/></t>
-                    <span id="o_dcasa_confirmar_texto">Sí, aquí es</span>
-                </button>
-                <!-- Solo con un punto bueno y si «guardar» falló o pasó un rato: un GPS de ±800 m mandado así llegaba
-                     al chat como un punto confiable (auditoría 1). Debajo de «Sí, aquí es», junto al error (auditoría
-                     2: arriba quedaba lejos del aviso, y al aparecer corría el botón). -->
-                <div class="respaldo" id="o_dcasa_respaldo" hidden="hidden">
-                    <p>¿No le funciona? Mándenos su ubicación:</p>
-                    <button type="button" class="boton contorno" id="o_dcasa_copiar">
-                        <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'pin'"/></t>Copiar mi ubicación</button>
-                    <a t-if="wa_base" class="boton contorno" id="o_dcasa_wa" t-att-data-base="wa_base" href="#"
-                       rel="noopener noreferrer">💬 Mandarla por WhatsApp</a>
-                </div>
+                <section class="hoja" aria-label="Su punto de entrega">
+                    <div class="hoja-cuerpo">
+                        <!-- Un mismo sitio, de alto fijo: la pregunta mientras no hay zona; con la zona, la zona y el
+                             precio del envío (así el mapa no cambia de tamaño cada vez que llega una zona). -->
+                        <div class="hoja-punto">
+                            <h1 class="titulo" id="o_dcasa_titulo">
+                                <span class="burbuja"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'pin'"/></t></span>
+                                ¿Dónde le entregamos?
+                            </h1>
+                            <div class="tarjeta" id="o_dcasa_tarjeta" hidden="hidden" aria-live="polite">
+                                <p class="dato" id="o_dcasa_zona_linea"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'pin'"/></t><span id="o_dcasa_zona"/></p>
+                                <p class="dato precio" id="o_dcasa_precio_linea"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'camion'"/></t><span id="o_dcasa_precio"/></p>
+                                <!-- Sin señal (o el tope): no es que el punto no sirva (auditoría 2). Un toque la vuelve a pedir. -->
+                                <button type="button" class="boton contorno chico" id="o_dcasa_reintentar" hidden="hidden">📶 Sin señal. Toque para reintentar</button>
+                            </div>
+                        </div>
+                        <p class="aviso" id="o_dcasa_aviso" aria-live="polite"/>
+                        <p class="permiso" id="o_dcasa_permiso"/>
+                        <!-- El paso 3. En el teléfono, con mapa, sale cuando el sistema reconoce la zona (o cuando hay
+                             que mandar la dirección por WhatsApp) y ya no se va; sin mapa y en la computadora está
+                             siempre. -->
+                        <div class="casa por-venir" id="o_dcasa_casa">
+                            <label class="etiqueta" for="o_dcasa_referencia">
+                                <span class="paso" aria-hidden="true">3</span>
+                                <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'casa'"/></t>Número de casa e indicaciones
+                            </label>
+                            <input class="campo" id="o_dcasa_referencia" type="text" maxlength="200" autocomplete="off"
+                                   enterkeyhint="done" placeholder="Ej.: casa 24, portón negro"/>
+                            <!-- Sin permiso de ubicación y su barriada no está en la tabla (auditoría 2: callejón sin
+                                 salida): tras un GPS que falla o una búsqueda vacía, que nos mande la dirección escrita
+                                 (con lo que buscó y su casa). -->
+                            <a t-if="wa_base" class="boton contorno chico" id="o_dcasa_wa_dir" t-att-data-base="wa_base" href="#"
+                               hidden="hidden" rel="noopener noreferrer">💬 Mándenos su dirección por WhatsApp</a>
+                            <!-- Opcionales (el dueño, 2026-11-25: «el dolor número uno son los pedidos devueltos»): quién
+                                 recibe, otro teléfono y la foto de la casa. Chicos y sin pasos: que no estorben. En el
+                                 teléfono van plegados detrás de este renglón; en la computadora, a la vista. -->
+                            <button type="button" class="mas" id="o_dcasa_mas" aria-expanded="false"
+                                    aria-controls="o_dcasa_opcionales"><span class="mas-signo" aria-hidden="true"/>Quién recibe, teléfono y foto</button>
+                            <div class="opcionales cerrado" id="o_dcasa_opcionales">
+                                <div class="con-icono chico">
+                                    <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'persona'"/></t>
+                                    <input class="campo chico" id="o_dcasa_recibe" type="text" maxlength="60" autocomplete="off"
+                                           placeholder="¿Quién recibe? (opcional)" aria-label="Quién recibe, si no es usted (opcional)"/>
+                                </div>
+                                <div class="con-icono chico">
+                                    <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'telefono'"/></t>
+                                    <input class="campo chico" id="o_dcasa_tel" type="tel" inputmode="tel" maxlength="20"
+                                           autocomplete="off" placeholder="Otro teléfono (opcional)"
+                                           aria-label="Otro teléfono por si no contesta (opcional)"/>
+                                </div>
+                                <input class="sr" id="o_dcasa_foto" type="file" accept="image/*"/>
+                                <label class="boton contorno chico" for="o_dcasa_foto">
+                                    <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'camara'"/></t><span id="o_dcasa_foto_texto">Foto de su casa (opcional)</span></label>
+                                <canvas class="foto-vista" id="o_dcasa_foto_vista" hidden="hidden" aria-label="La foto de su casa"/>
+                                <p class="aviso" id="o_dcasa_foto_aviso" aria-live="polite"/>
+                            </div>
+                        </div>
+                        <!-- Solo con un punto bueno y si «guardar» falló o pasó un rato: un GPS de ±800 m mandado así
+                             llegaba al chat como un punto confiable (auditoría 1). Junto al error y sin correr «Sí, aquí
+                             es» al aparecer (auditoría 2): con mapa, justo encima del pie de la hoja (que no se mueve);
+                             sin mapa, debajo del botón como siempre (``order`` en los estilos). -->
+                        <div class="respaldo" id="o_dcasa_respaldo" hidden="hidden">
+                            <p>¿No le funciona? Mándenos su ubicación:</p>
+                            <button type="button" class="boton contorno" id="o_dcasa_copiar">
+                                <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'pin'"/></t>Copiar mi ubicación</button>
+                            <a t-if="wa_base" class="boton contorno" id="o_dcasa_wa" t-att-data-base="wa_base" href="#"
+                               rel="noopener noreferrer">💬 Mandarla por WhatsApp</a>
+                        </div>
+                    </div>
+                    <!-- El pie de la hoja no se desplaza: el error, qué falta («🏠 Escriba su número de casa») y «Sí,
+                         aquí es», apagado hasta que no falte nada. -->
+                    <div class="hoja-pie">
+                        <p class="aviso" id="o_dcasa_error" role="alert"/>
+                        <p class="falta" id="o_dcasa_falta" aria-live="polite">📍 Toque «Mi ubicación» o busque su barriada</p>
+                        <button type="button" class="boton" id="o_dcasa_confirmar" disabled="disabled">
+                            <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'listo'"/></t>
+                            <span id="o_dcasa_confirmar_texto">Sí, aquí es</span>
+                        </button>
+                    </div>
+                </section>
             </div>
             <div class="listo" id="o_dcasa_hecho" hidden="hidden" role="status">
                 <span class="check"><t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'listo'"/></t></span>
@@ -297,6 +483,29 @@
   var foto = el("o_dcasa_foto"), fotoVista = el("o_dcasa_foto_vista"), fotoAviso = el("o_dcasa_foto_aviso"),
     fotoTexto = el("o_dcasa_foto_texto");
   var MAX_FOTO = 8 * 1024 * 1024, LADO_FOTO = 1600;
+  // La página a pantalla completa (2026-12-28): la etiqueta del pin, la hoja y lo que sale después.
+  var cuerpo = document.body, html = document.documentElement, hoja = document.querySelector(".hoja");
+  var titulo = el("o_dcasa_titulo"), pista = el("o_dcasa_pista"), casa = el("o_dcasa_casa"), aviso = el("o_dcasa_aviso");
+  var mas = el("o_dcasa_mas"), opcionales = el("o_dcasa_opcionales"), mapa = null;
+  var MUEVE = "Mueva el mapa", VIENDO = "Viendo su zona…";
+  // Lo que el mapa avisa y la línea de «qué falta» ya dice (mapa_entrega.js: lejos, buscado, impreciso): en la hoja no
+  // se repite. Si ese archivo cambia el texto, saldrán los dos: no se pierde nada.
+  var REPETIDOS = ["🔍 Acérquese más y ponga el pin en su puerta", "👆 Ahora mueva el mapa hasta su puerta",
+    "👆 Mueva el mapa: ponga el pin en su puerta"];
+  function verAviso() {
+    aviso.classList.toggle("repetido", !!falta.textContent && REPETIDOS.indexOf(aviso.textContent) >= 0);
+  }
+  if (window.MutationObserver) new MutationObserver(verAviso).observe(aviso, { childList: true, characterData: true, subtree: true });
+  // El paso 3 (el número de casa): en el teléfono sale con la primera zona reconocida y ya no se esconde.
+  function revelarCasa() { casa.classList.remove("por-venir"); }
+  function abrirOpcionales(si) {
+    opcionales.classList.toggle("cerrado", !si);
+    mas.setAttribute("aria-expanded", si ? "true" : "false");
+  }
+  mas.addEventListener("click", function () {
+    abrirOpcionales(opcionales.classList.contains("cerrado"));
+    if (!opcionales.classList.contains("cerrado")) opcionales.scrollIntoView({ block: "nearest" });
+  });
 
   // Respaldo (el dueño, 2026-11-25): si algo falla, la clienta copia su ubicación o la manda por WhatsApp; Juan lee el
   // enlace de Google Maps y saca el punto (y lo toma como confiable). Por eso solo sale con un punto BUENO y exacto
@@ -333,7 +542,7 @@
   });
   // Lo que no está en la tabla (o sin permiso de ubicación): la dirección escrita, por WhatsApp. Solo texto: lo que
   // buscó y su casa (sin coordenadas).
-  function verWaDir(si) { if (waDir) waDir.hidden = !si; }
+  function verWaDir(si) { if (waDir) waDir.hidden = !si; if (si) revelarCasa(); }
   if (waDir) waDir.addEventListener("click", function () {
     var partes = ["Hola 👋 Esta es mi dirección de entrega:"];
     if (buscar.value.trim()) partes.push("📍 " + buscar.value.trim());
@@ -379,6 +588,13 @@
     falta.textContent = texto;
     verRespaldo();
     if (puntoParaRespaldo()) verWaDir(false);
+    // La hoja: la pregunta deja su sitio a la zona y el precio; con la zona, sale el número de casa.
+    titulo.classList.toggle("tapado", !tarjeta.hidden);
+    if (zonaValida) revelarCasa();
+    var conZona = zonaValida && !!ultimo && ultimo.bueno;
+    pista.textContent = conZona ? zona.textContent : ultimo && ultimo.bueno && !zonaError ? VIENDO : MUEVE;
+    pista.parentNode.classList.toggle("con-zona", conZona);
+    verAviso();
   }
   function previa() {
     // Sin un punto bueno no hay zona ni precio que mostrar (un GPS de ±800 m sin mapa mostraba el precio como si
@@ -420,9 +636,11 @@
       actualizar();
     });
   }
-  var mapa = window.DcasaMapaEntrega.montar({
+  // ``buscadorArriba``: el aviso vive en la hoja, debajo del buscador (las flechas de «busque su barriada» apuntan 👆).
+  // ``capa``: la página no se desplaza debajo del mapa, así que el mapa se mueve con UN dedo.
+  mapa = window.DcasaMapaEntrega.montar({
     mapa: el("o_dcasa_mapa"), clave: raiz.dataset.clave, nonce: raiz.dataset.nonce, botonGps: el("o_dcasa_gps"),
-    aviso: el("o_dcasa_aviso"),
+    aviso: aviso, buscadorArriba: true, capa: true,
     alCambiar: function (p) {
       ultimo = p;
       zonaValida = false;
@@ -433,7 +651,13 @@
       else reloj = setTimeout(previa, 500);
       actualizar();
     },
-    alSinMapa: function () { var m = document.querySelector(".mapa-marco"); if (m) m.classList.add("sin-mapa"); },
+    alSinMapa: function () {
+      var m = document.querySelector(".mapa-marco");
+      if (m) m.classList.add("sin-mapa");
+      // Sin mapa la página vuelve a bajar con scroll, con todo a la vista.
+      cuerpo.classList.add("sin-mapa");
+      ajustarAlto();
+    },
     permiso: el("o_dcasa_permiso"),
     alFallarGps: function (codigo) {
       sinPermiso = codigo === 1 && !(ultimo && ultimo.lat !== null);
@@ -442,6 +666,46 @@
       if (sinPermiso) { buscar.scrollIntoView({ block: "center", behavior: "smooth" }); buscar.focus({ preventScroll: true }); }
     },
   });
+  // La caja del mapa cambió de tamaño (la hoja creció, salió el teclado): que el punto siga bajo el pin.
+  if (window.ResizeObserver) {
+    var midiendo = false;
+    new ResizeObserver(function () {
+      if (midiendo) return;
+      midiendo = true;
+      requestAnimationFrame(function () { midiendo = false; mapa.alCambiarElTamano(); });
+    }).observe(el("o_dcasa_mapa"));
+  }
+  // El teclado del teléfono tapa la parte de abajo y «dvh» no lo cuenta: la página toma el alto del área que se ve
+  // (visualViewport), así la hoja (el campo y «Sí, aquí es») queda encima del teclado. Con zoom de dedos no se toca.
+  var vv = window.visualViewport;
+  function ajustarAlto() {
+    var pantalla = cuerpo.classList.contains("marcar") && !cuerpo.classList.contains("sin-mapa");
+    var teclado = pantalla && !!vv && vv.scale < 1.02 && html.clientHeight - vv.height > 120;
+    if (teclado) {
+      html.style.setProperty("--alto", Math.round(vv.height) + "px");
+      window.scrollTo(0, 0);
+    } else {
+      html.style.removeProperty("--alto");
+    }
+    cuerpo.classList.toggle("teclado", teclado);
+  }
+  if (vv) {
+    vv.addEventListener("resize", ajustarAlto);
+    vv.addEventListener("scroll", ajustarAlto);
+  }
+  // Escribiendo en la hoja: el campo se trae a la vista (el cuerpo de la hoja se desplaza) y, con el teclado afuera,
+  // la cabecera y el buscador ceden su sitio.
+  hoja.addEventListener("focusin", function (ev) {
+    var campo = ev.target;
+    if (campo.tagName !== "INPUT" || campo.type === "file") return;
+    cuerpo.classList.add("en-hoja");
+    setTimeout(function () {
+      if (document.activeElement === campo) campo.scrollIntoView({ block: "nearest" });
+    }, 350);
+  });
+  hoja.addEventListener("focusout", function () { cuerpo.classList.remove("en-hoja"); });
+  // «Listo» en el teclado lo cierra: queda a la vista «Sí, aquí es».
+  ref.addEventListener("keydown", function (ev) { if (ev.key === "Enter") ref.blur(); });
   reintentar.addEventListener("click", previa);
   // Volvió la señal: se vuelve a pedir la zona sola.
   window.addEventListener("online", function () { if (zonaError && zonaRed) previa(); });
@@ -469,6 +733,7 @@
           b.addEventListener("click", function () {
             mapa.centrar(lugar.lat, lugar.lon, 17, "busqueda");
             lista.textContent = ""; buscar.value = lugar.nombre;
+            buscar.blur(); // se cierra el teclado: que se vea el mapa
           });
           li.appendChild(b); lista.appendChild(li);
         });
@@ -525,20 +790,25 @@
       referencia: ref.value.trim(), recibe: recibe.value.trim(), telefono: tel.value.trim() }).then(function (r) {
       confirmarTexto.textContent = "Sí, aquí es";
       if (!r.ok && r.j.campo === "telefono") {
-        error.textContent = r.j.error; tel.focus(); actualizar(); return;
+        error.textContent = r.j.error; abrirOpcionales(true); tel.focus(); actualizar(); return;
       }
       if (!r.ok) {
         falloGuardar = true;
         actualizar();
         error.textContent = (r.j.error || "No se pudo guardar.") +
-          (respaldo.hidden ? "" : " Mándenos su ubicación aquí abajo 👇");
-        // El respaldo va justo debajo de «Sí, aquí es»: que se vea (auditoría 2).
+          (respaldo.hidden ? "" : " Mándenos su ubicación aquí " +
+            (cuerpo.classList.contains("sin-mapa") ? "abajo 👇" : "arriba 👆"));
+        // El respaldo va junto al error: con mapa, encima del pie de la hoja; sin mapa, debajo de «Sí, aquí es».
+        // Que se vea (auditoría 2).
         if (!respaldo.hidden) respaldo.scrollIntoView({ block: "nearest", behavior: "smooth" });
         return;
       }
       el("o_dcasa_formulario").hidden = true;
       el("o_dcasa_hecho_zona").textContent = zona.textContent;
       el("o_dcasa_hecho").hidden = false;
+      // «¡Listo!» es una página normal otra vez (ya no hay mapa que ocupe la pantalla).
+      cuerpo.classList.remove("marcar");
+      ajustarAlto();
       mapa.destruir();
       window.scrollTo(0, 0);
     });
