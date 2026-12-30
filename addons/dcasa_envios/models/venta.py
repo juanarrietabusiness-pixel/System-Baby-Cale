@@ -245,6 +245,11 @@ class SaleOrderLine(models.Model):
 class SaleOrder(models.Model):
     _inherit = 'sale.order'
 
+    def _dcasa_lugar_vetado(self):
+        """El nombre del lugar a donde esta venta va a domicilio y no se envía, o ``''`` si se puede enviar."""
+        self.ensure_one()
+        return ''
+
     def _dcasa_envio_lineas(self):
         self.ensure_one()
         return self.order_line.filtered(lambda linea: not linea.display_type and linea._dcasa_es_envio())
