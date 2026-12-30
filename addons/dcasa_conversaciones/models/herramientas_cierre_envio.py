@@ -216,9 +216,14 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
             ('estado', '=', 'hecha')], order='id desc', limit=1)
         if ultima and ultima.create_date > desde:
             desde = ultima.create_date
+        # La hora de un mensaje (``ts``) viene en segundos enteros; ``create_date``, con fracciones. Comparadas a secas,
+        # la respuesta de la vendedora en el mismo segundo que el asistente parecía anterior y su envío se perdía: se
+        # compara por segundos y, en empate, manda cuál se guardó después.
+        segundo = desde.replace(microsecond=0)
         mensajes = self.env['dcasa.mensaje'].sudo().search([
             ('conversacion_id', '=', conv.id), ('tipo', '=', 'mensaje'), ('autor', '=', 'vendedora'),
-            ('ts', '>', desde)], order='ts desc, id desc', limit=MAX_MENSAJES_DEL_EQUIPO)
+            ('ts', '>=', segundo)], order='ts desc, id desc', limit=MAX_MENSAJES_DEL_EQUIPO)
+        mensajes = mensajes.filtered(lambda m: m.ts > segundo or m.create_date >= desde)
         del_envio = next((m for m in mensajes if RE_MENCIONA_ENVIO.search(m.texto or '')), None)
         return envio_dicho(del_envio.texto) if del_envio else None
 
