@@ -28,7 +28,8 @@
 // (una cifra inventada, una promesa) se le devuelve al modelo una vez para que lo redacte bien;
 // si insiste, se quita la oración. Nunca sale al cliente.
 
-import { cabeEnElRango, comoPeso, ladoDelRango, pesoLegible, rangoDePeso, rangoLegible, renglonDeLaTalla, tallasParaElPeso, type Peso, type RangoDePeso } from "./peso";
+import { cabeEnElRango, comoPeso, ladoDelRango, pesoLegible, rangoDePeso, rangoLegible, renglonDeLaTalla, tallasQueConvienen, type Peso, type RangoDePeso, type TallaParaElPeso } from "./peso";
+import { esCombo, familiaDeInteres, familiaPrincipal } from "./familia";
 import {
   afirmaDisponible,
   cajaDeLaPresentacion,
@@ -40,6 +41,7 @@ import {
   diceQueNoHay,
   hablaDeOtroProducto,
   nombraTalla,
+  palabrasDistintivas,
   productoNombrado,
   productosMencionados,
   productosNombrados,
@@ -72,6 +74,8 @@ export type TipoProblema =
   | "precio_de_otra_talla"
   | "cantidad_de_otra_talla"
   | "talla_agotada"
+  | "producto_agotado"
+  | "niega_talla_que_hay"
   | "cantidad_inventada"
   | "talla_sin_peso"
   | "talla_por_edad"
@@ -109,6 +113,12 @@ export interface TallaPorPeso {
    * se respeta (conversación 429, 2026-12-17: se le avisa una vez, no se le insiste).
    */
   yaAvisadas?: readonly string[];
+  /** Lo último que pidió la clienta nombrando un producto: lo que se le recomiende es primero de esa marca (falla 6, 2026-12-30). */
+  pedido?: string;
+  /** El peso lo dio hace poco, en esta misma conversación: no se le pide que lo confirme. */
+  recienDado?: boolean;
+  /** Las tallas que ya pagó (mandó el comprobante después de pedirlas): su pedido está hecho y no se le discute la talla. */
+  yaCompradas?: readonly string[];
 }
 
 export interface ContextoRevision {
@@ -1534,8 +1544,11 @@ export function repararConElCatalogo(limpio: string, ctx: ContextoRevision): str
     if (por[i].some((p) => p.tipo === "talla_de_otro_peso" || p.tipo === "talla_pedida_de_otro_peso")) cambioLaTalla = true;
     for (const hecho of por[i].map((p) => p.hecho)) {
       if (!hecho || salida.includes(hecho)) continue;
-      if (analizar(hecho, ctx).graves.length > 0) continue;
-      salida.push(hecho);
+      const suyos = analizar(hecho, ctx).graves;
+      // «La XL de … está agotada» cuando otro de la marca sí la tiene: sale con ese dato.
+      const mejor = suyos.length > 0 && suyos.every((g) => g.tipo === "niega_talla_que_hay") ? suyos[0].hecho : undefined;
+      if (suyos.length > 0 && (!mejor || salida.includes(mejor) || analizar(mejor, ctx).graves.length > 0)) continue;
+      salida.push(mejor ?? hecho);
     }
   });
   return salida.join(" ").replace(/ *\n+ */g, "\n").trim();
@@ -1637,6 +1650,10 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
       "si no la tienes, consúltala con ver_producto)",
     talla_agotada:
       "nombrar u ofrecer una talla que hoy está agotada (no la ofrezcas ni la pongas en la lista: dile que esa talla se agotó y ofrécele la que sí hay y le sirve por su peso, con su rango de peso)",
+    producto_agotado: "ofrecer un producto que hoy está agotado (no lo nombres; si la clienta pregunta por él, dile que por ahora no hay)",
+    niega_talla_que_hay:
+      "decir que no hay una talla que SÍ hay hoy, o decir que se agotó en un producto sin contarle que otro de la misma marca sí la tiene " +
+      "(díselo con su caja y su precio)",
     cantidad_inventada:
       "una cantidad de pañales o toallitas (o lo que trae una caja o un paquete) que no salió del catálogo (dila solo tal cual la presentacion " +
       "que devuelven buscar_productos o ver_producto, de la talla que nombras; si no la tienes, consúltala)",
@@ -1649,7 +1666,7 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
       "pide otra, dile en cuáles viene ese producto y cuál otro sí la trae, sin inventarla)",
     talla_pedida_de_otro_peso:
       "darle la talla que pidió la clienta sin decirle que no es para el peso de su bebé (díselo una vez, con cariño: por su peso le " +
-      "quedaría pequeña o grande, cuál le sirve, y pregúntale si confirma el peso; si la quiere igual, se respeta)",
+      "quedaría pequeña o grande y cuál le sirve; si acaba de dar el peso no se lo vuelvas a preguntar; si la quiere igual, se respeta)",
     contradice_talla: "una talla distinta de la que ya se le recomendó en la conversación",
     marca_ajena: "una marca que la tienda no vende (habla solo de lo que la tienda tiene)",
     narra_su_trabajo: "contar tus pasos o lo que piensas en vez de contestar (escribe solo lo que se le dice a la clienta, hablándole a ella)",
@@ -2096,13 +2113,27 @@ function problemasDelPeso(o: string, tramos: readonly TramoDeTalla[], catalogo: 
   } else if (recomienda && !conPeso && !pedidas) {
     salida.push({ tipo: "talla_sin_peso", detalle: o.slice(0, 120), hecho: PREGUNTA_DEL_PESO });
   } else if (conPeso && !NO_ES_SU_TALLA.test(bajo)) {
-    salida.push(...tallasQueNoSonDeSuPeso(o, tramos, catalogo, tp, recomienda));
+    salida.push(...tallasQueNoSonDeSuPeso(o, tramos, catalogo, tp, recomienda, ctx.pedidoDelCliente, ctx.marca));
   }
   if (tp.yaRecomendadas && tp.yaRecomendadas.length > 0) {
     const otras = claves.filter((c) => !tp.yaRecomendadas!.includes(c) && !tp.delCliente.includes(c));
     if (otras.length > 0) salida.push({ tipo: "contradice_talla", detalle: `nombra la ${otras.join(", ")} y antes se le recomendó la ${tp.yaRecomendadas.join(", ")}` });
   }
   return salida;
+}
+
+const MAX_QUE_LE_SIRVEN = 2;
+
+/** Las tallas que se le ofrecen por su peso (a lo más dos): de la marca que pidió, y el combo solo si pidió un combo. */
+function lasQueLeSirven(pesos: readonly Peso[], tramos: readonly TramoDeTalla[], catalogo: CatalogoDelTurno, pedido?: string, marca?: string): TallaParaElPeso[] {
+  const principal = familiaPrincipal(catalogo);
+  const pedidos = pedido ? productosNombrados(pedido, catalogo, marca) : [];
+  // Sin pedido, los que nombra la oración, si son de la marca principal (otra marca que puso el modelo no cuenta como pedida).
+  const nombrados = pedidos.length > 0 ? pedidos : [...new Set(tramos.map((t) => t.producto))].filter((p) => !principal || principal.includes(p));
+  const sirven = pesos.flatMap((p) => tallasQueConvienen(p, catalogo, nombrados).primero);
+  const quiereCombo = nombrados.some(esCombo);
+  const deSuClase = sirven.filter((s) => esCombo(s.producto) === quiereCombo);
+  return [...new Set(deSuClase.length > 0 ? deSuClase : sirven)].slice(0, MAX_QUE_LE_SIRVEN);
 }
 
 /**
@@ -2118,6 +2149,8 @@ function tallasQueNoSonDeSuPeso(
   catalogo: CatalogoDelTurno,
   tp: TallaPorPeso,
   recomienda: boolean,
+  pedido?: string,
+  marca?: string,
 ): Problema[] {
   const claves = clavesNombradas(o);
   const pares = [...tramos.flatMap((t) => t.tallas.map((x) => ({ p: t.producto, t: x }))), ...(tramos.length ? [] : tallasConClaves(catalogo, claves))];
@@ -2127,13 +2160,13 @@ function tallasQueNoSonDeSuPeso(
   const pesos = tp.pesos.map(comoPeso);
   const cubre = (x: { rango: RangoDePeso }) => pesos.some((p) => cabeEnElRango(p, x.rango));
   const noCubren = conRango.filter(
-    (x) => !cubre(x) && (tramos.length > 0 || !conRango.some((y) => cubre(y) && y.claves.some((c) => x.claves.includes(c)))),
+    (x) => !cubre(x) && !x.claves.some((c) => tp.yaCompradas?.includes(c)) && (tramos.length > 0 || !conRango.some((y) => cubre(y) && y.claves.some((c) => x.claves.includes(c)))),
   );
   if (noCubren.length === 0) return [];
   const peso = pesos.map(pesoLegible).join(" y ");
-  const productos = [...new Set(conRango.map((x) => x.p))];
-  const sirven = pesos.flatMap((p) => tallasParaElPeso(p, { productos, kits: [], cuentas: [] }));
-  const lista = sirven.slice(0, MAX_HECHOS).map((s) => `la talla ${s.talla.opcion} de ${s.producto.nombre} (${rangoLegible(s.rango)})`);
+  // Se busca en todo el catálogo, no solo en los productos que tienen la talla pedida: con «la L» no salía el de cierre, que no la trae, y sí
+  // otra marca (falla 6, 2026-12-30). Primero la marca que pidió la clienta; si no pidió ninguna, la principal de la tienda.
+  const lista = lasQueLeSirven(pesos, tramos, catalogo, tp.pedido ?? pedido, marca).map((s) => `la talla ${s.talla.opcion} de ${s.producto.nombre} (${rangoLegible(s.rango)})`);
   const pidio = (x: { claves: readonly string[] }) => x.claves.some((c) => tp.delCliente.includes(c));
   const salida: Problema[] = [];
   const ofrecidas = noCubren.filter((x) => !pidio(x));
@@ -2152,7 +2185,7 @@ function tallasQueNoSonDeSuPeso(
     salida.push({
       tipo: "talla_pedida_de_otro_peso",
       detalle: `pidió la ${x.t.opcion} de ${x.p.nombre} (${rangoLegible(x.rango)}) y el bebé pesa ${peso}`,
-      hecho: `Con ${peso}, la talla ${x.t.opcion} de ${x.p.nombre} (${rangoLegible(x.rango)}) le quedaría ${como}.${cual} ¿Me confirma el peso de su bebé?`,
+      hecho: `Con ${peso}, la talla ${x.t.opcion} de ${x.p.nombre} (${rangoLegible(x.rango)}) le quedaría ${como}.${cual}${tp.recienDado ? (lista.length > 1 ? " ¿Cuál prefiere?" : lista.length === 1 ? " ¿Se la preparo?" : "") : " ¿Me confirma el peso de su bebé?"}`,
     });
   }
   return salida;
@@ -2238,6 +2271,96 @@ function tallaQueNoTiene(o: string, catalogo: CatalogoDelTurno, marca?: string):
   return salida;
 }
 
+// ── Lo que hay y lo que no hay (falla 5, 2026-12-30) ──────────────────────────
+
+const estaAgotado = (p: ProductoDelCatalogo): boolean => !!p.agotado || (p.tallas.length > 0 && p.tallas.every((t) => t.disponibilidad === "agotado"));
+
+/** «no tenemos la XL», «se agotó», «no hay», «no está disponible»: dice que no hay (no «no le sirve» ni «no viene en»). */
+const DICE_QUE_SE_ACABO =
+  /(?<![\p{L}])(?:agot\p{L}*|se (?:nos )?acab\p{L}*|sin (?:existencias?|stock)|no (?:la |las |lo |los |nos |me )?(?:tenemos|tengo|hay|quedan?|contamos con|manejamos)|no (?:esta|estan) disponibles?|no disponibles?)(?![\p{L}])/u;
+/** Lo negado es otra cosa (la tienda, el envío, un precio, una más grande…): no se revisa. */
+const NIEGA_OTRA_COSA =
+  /(?<![\p{L}])(?:tienda|local|envios?|entregas?|descuentos?|precios?|muestras?|fotos?|mas (?:grande|pequeñ|pequen|chic|barat|economic)\p{L}*|mayor|menor|otras?|otros?|si|cuando)(?![\p{L}])/u;
+
+/**
+ * Dice que no hay una talla y sí hay (pedían la XL y la XXL, agotadas en un producto y disponibles en otro de la misma marca, y les dijo que
+ * no había). Se mira por pedazos de la oración. Es falso si el producto del que habla la tiene; y si de verdad se agotó en ese, falta contar
+ * que otro de la misma marca sí la tiene (si ella pidió esa talla, y le sirve por su peso si se sabe). No se marca si el mensaje ya nombra ese otro producto.
+ */
+function niegaTallaQueHay(o: string, texto: string, catalogo: CatalogoDelTurno, ctx: ContextoRevision, de: readonly ProductoDelCatalogo[] = []): Problema[] {
+  if (/[¿?]/.test(o)) return [];
+  const pesos = (ctx.tallaPorPeso?.pesos ?? []).map(comoPeso);
+  const leSirve = (t: TallaDelCatalogo) => {
+    const rango = rangoDePeso(t.presentacion);
+    return pesos.length === 0 || rango === null || pesos.some((p) => cabeEnElRango(p, rango));
+  };
+  const hay = (p: ProductoDelCatalogo, clave: string) => p.tallas.find((t) => t.disponibilidad !== null && t.disponibilidad !== "agotado" && clavesDeLaOpcion(t.opcion).includes(clave));
+  const salida: Problema[] = [];
+  for (const pedazo of o.split(/[,;:()]|(?<![\p{L}])(?:pero|aunque)(?![\p{L}])/iu)) {
+    const bajo = sinAcentos(pedazo).toLowerCase();
+    if (!DICE_QUE_SE_ACABO.test(bajo) || NIEGA_OTRA_COSA.test(bajo) || extraerMontos(pedazo).length > 0) continue;
+    const claves = clavesNombradas(pedazo, false);
+    if (claves.length === 0) continue;
+    const nombrados = [pedazo, o].map((t) => productosNombrados(t, catalogo, ctx.marca)).find((l) => l.length > 0) ?? de;
+    if (nombrados.length > 1) continue;
+    const suyo = nombrados[0];
+    if (suyo && suyo.tallas.length === 0) continue;
+    if (!suyo && /combo/.test(sinAcentos(texto).toLowerCase())) continue;
+    // Lo que dice de ese producto es cierto: solo falta contarle del otro si ella pidió esa talla.
+    const laPidio = claves.some((c) => ctx.tallaPorPeso?.delCliente.includes(c));
+    if (suyo && claves.every((c) => hay(suyo, c))) {
+      const hecho = juntarHechos(claves.map((c) => ({ p: suyo, t: hay(suyo, c)! })));
+      salida.push({ tipo: "niega_talla_que_hay", detalle: `la ${claves.join(", ")} de ${suyo.nombre} sí hay hoy`, hecho });
+      continue;
+    }
+    if (suyo && !laPidio) continue;
+    const familia = familiaDeInteres(suyo ? [suyo] : [], catalogo) ?? catalogo.productos;
+    const yaDichos = productosMencionados(texto, catalogo, ctx.marca);
+    // Una talla que el producto sí tiene no se busca en otro; un combo solo se cambia por otro combo.
+    const otras = claves
+      .filter((c) => !suyo || !hay(suyo, c))
+      .flatMap((c) => familia.filter((p) => p !== suyo && esCombo(p) === (suyo ? esCombo(suyo) : false)).flatMap((p) => (hay(p, c) ? [{ p, t: hay(p, c)! }] : [])));
+    if (otras.length === 0 || otras.some(({ p }) => yaDichos.includes(p))) continue;
+    const buenas = otras.filter(({ t }) => leSirve(t)).slice(0, MAX_HECHOS);
+    if (buenas.length === 0) continue;
+    const agotadas = suyo ? suyo.tallas.filter((t) => t.disponibilidad === "agotado" && clavesDeLaOpcion(t.opcion).some((c) => claves.includes(c))) : [];
+    const cual = suyo && agotadas.length > 0 ? `${hechoDeAgotadas(suyo.nombre, agotadas.map((t) => t.opcion))} ` : "";
+    salida.push({
+      tipo: "niega_talla_que_hay",
+      detalle: `${buenas.map(({ p, t }) => `la ${t.opcion} de ${p.nombre}`).join(", ")} sí hay hoy`,
+      hecho: `${cual}Sí hay en otro modelo. ${juntarHechos(buenas) ?? ""}`.trim(),
+    });
+  }
+  return salida;
+}
+
+/** Habla de un pedido hecho (la última unidad que ella compró queda en cero): no es ofrecer. */
+const DE_UN_PEDIDO = /(?<![\p{L}])(?:su (?:pedido|compra|orden|cotizacion|factura)|pag[oó]|pagos?|comprobante|despach\p{L}*|va en camino|entreg\p{L}*)(?![\p{L}])/u;
+
+/**
+ * Ofrece un producto que hoy no hay (el fular vendido del saludo). La guardia solo miraba tallas; uno de una sola presentación no tenía quién
+ * lo frenara. Cuenta también por la primera palabra de su nombre («fulares») si ningún producto que sí hay la comparte.
+ */
+function ofreceProductoAgotado(o: string, catalogo: CatalogoDelTurno, agotados: readonly ProductoDelCatalogo[], ctx: ContextoRevision): Problema[] {
+  const bajo = sinAcentos(o).toLowerCase();
+  if (diceQueNoHay(o) || DE_UN_PEDIDO.test(bajo)) return [];
+  if (!(afirmaDisponible(o) || OFRECE.test(bajo) || RECOMIENDA.test(bajo) || extraerMontos(o).length > 0 || /^\s*[-•*·]/.test(o))) return [];
+  const mencionados = productosMencionados(o, catalogo, ctx.marca);
+  const raiz = (x: string) => x.replace(/(?:es|s)$/, "");
+  const dichas = new Set(normalizar(o).split(" ").map(raiz));
+  const deLaMarca = normalizar(ctx.marca ?? "").split(" ").map(raiz);
+  const compartidas = new Set(catalogo.productos.filter((p) => !estaAgotado(p)).flatMap((p) => normalizar(`${p.nombre} ${p.presentacion ?? ""}`).split(" ").map(raiz)));
+  const suya = (p: ProductoDelCatalogo) => {
+    const nombre = raiz(palabrasDistintivas(p)[0] ?? "");
+    return nombre.length >= 4 && dichas.has(nombre) && !compartidas.has(nombre) && !deLaMarca.includes(nombre);
+  };
+  const malos = agotados.filter((p) => mencionados.includes(p) || suya(p));
+  if (malos.length === 0) return [];
+  const preguntados = ctx.pedidoDelCliente ? productosNombrados(ctx.pedidoDelCliente, catalogo, ctx.marca) : [];
+  const suyo = malos.find((p) => preguntados.includes(p));
+  return [{ tipo: "producto_agotado", detalle: malos.map((p) => `${p.nombre}: hoy no hay`).join("; "), hecho: suyo ? `Por ahora no tenemos ${suyo.nombre.replace(/[.!?]+$/, "")}.` : undefined }];
+}
+
 /**
  * Por cada oración de `oraciones(texto)`, lo que dice de un producto y no es cierto según el catálogo de la conversación:
  *   · de una talla, lo que es de otra: el precio (`precio_de_otra_talla`: «Nateen de cierre talla XL a $50» cuando la XL cuesta $45 y $50
@@ -2252,7 +2375,8 @@ export function revisarTallasPorOracion(texto: string, ctx: ContextoRevision): P
   const lista = oraciones(texto);
   const catalogo: CatalogoDelTurno = ctx.catalogo ?? { productos: [], kits: [], cuentas: [] };
   const conTallas = catalogo.productos.some((p) => p.tallas.length > 0);
-  if (!conTallas && !ctx.cifrasDeProducto && !ctx.tallaPorPeso && !ctx.marcasAjenas?.length) return lista.map(() => []);
+  const agotados = catalogo.productos.filter(estaAgotado);
+  if (!conTallas && agotados.length === 0 && !ctx.cifrasDeProducto && !ctx.tallaPorPeso && !ctx.marcasAjenas?.length) return lista.map(() => []);
   const cuentas = new Set<number>([...catalogo.cuentas, ...cifrasDelEnvio(ctx.envio)]);
   const tramos = conTallas ? tramosPorOracion(texto, catalogo, ctx.marca, ctx.pedidoDelCliente) : lista.map(() => []);
   const de = productosDeCadaOracion(texto, ctx);
@@ -2264,6 +2388,8 @@ export function revisarTallasPorOracion(texto: string, ctx: ContextoRevision): P
     return [
       ...ya,
       ...(conTallas ? tallaQueNoTiene(o, catalogo, ctx.marca) : []),
+      ...(conTallas ? niegaTallaQueHay(o, texto, catalogo, ctx, de[i]) : []),
+      ...(agotados.length > 0 && !ya.some((p) => p.tipo === "talla_agotada") ? ofreceProductoAgotado(o, catalogo, agotados, ctx) : []),
       ...(ctx.cifrasDeProducto ? sinRespaldoDelCatalogo(o, tramos[i] ?? [], catalogo, cuentas, ctx, ya, de[i]) : []),
       ...(ctx.tallaPorPeso ? problemasDelPeso(o, tramos[i] ?? [], catalogo, ctx) : []),
       ...marcasAjenasEn(o, ctx.marcasAjenas),

@@ -88,7 +88,8 @@ export class CatalogoVisto {
     if (!esObjeto(resultado)) return;
     if (HERRAMIENTAS_DEL_CATALOGO.has(herramienta)) {
       const fichas =
-        CON_LISTA_DE_PRODUCTOS.has(herramienta) ? (Array.isArray(resultado.productos) ? resultado.productos : []) : herramienta === "ver_producto" ? [esObjeto(resultado.producto) ? resultado.producto : resultado] : [];
+        // `agotados` (solo tallas_de_hoy): los de una sola presentación que hoy no hay, para no ofrecerlos (2026-12-30).
+        CON_LISTA_DE_PRODUCTOS.has(herramienta) ? [resultado.productos, resultado.agotados].flatMap((l) => (Array.isArray(l) ? (l as unknown[]) : [])) : herramienta === "ver_producto" ? [esObjeto(resultado.producto) ? resultado.producto : resultado] : [];
       for (const f of fichas) {
         if (!esObjeto(f)) continue;
         this.anotarFicha(f, herramienta === "tallas_de_hoy");
@@ -298,9 +299,9 @@ export function encimaDe(debajo: CatalogoDelTurno, arriba: CatalogoDelTurno): Ca
   };
 }
 
-/** «Pañales Nateen De Cierre talla RN» de cada talla agotada del catálogo (para la nota del turno). */
+/** «Pañales Nateen De Cierre talla RN» de cada talla agotada, y los de una sola presentación que hoy no hay (para la nota del turno). */
 export function tallasAgotadas(c: CatalogoDelTurno): string[] {
-  return c.productos.flatMap((p) => p.tallas.filter((t) => t.disponibilidad === "agotado").map((t) => `${p.nombre} talla ${t.opcion}`));
+  return c.productos.flatMap((p) => p.agotado ? [p.nombre] : p.tallas.filter((t) => t.disponibilidad === "agotado").map((t) => `${p.nombre} talla ${t.opcion}`));
 }
 
 /** Todos los precios del catálogo (de cada talla, el general, el del par, el combo y los kits): respaldan una cifra como cualquier herramienta. */

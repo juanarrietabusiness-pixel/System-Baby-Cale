@@ -98,7 +98,7 @@ function palabras(texto: string): string[] {
 }
 
 /** Lo que distingue al producto en su nombre: sus palabras de 3 letras o más (o con números) que no son genéricas. */
-function distintivas(producto: ProductoDelCatalogo): string[] {
+export function palabrasDistintivas(producto: ProductoDelCatalogo): string[] {
   const todas = [...new Set(palabras(producto.nombre).filter((p) => p.length >= 3 || /\d/.test(p)))];
   const propias = todas.filter((p) => !generica(p));
   return propias.length ? propias : todas;
@@ -107,9 +107,9 @@ function distintivas(producto: ProductoDelCatalogo): string[] {
 /** Las palabras distintivas del producto que aparecen en el texto, o null si no lo nombra (hacen falta dos, o todas si tiene menos). */
 function nombra(texto: string, producto: ProductoDelCatalogo, sinMarca: string): string[] | null {
   const codigo = normalizar(producto.codigo);
-  if (codigo && ` ${sinMarca} `.includes(` ${codigo} `)) return ["#codigo", ...distintivas(producto)];
+  if (codigo && ` ${sinMarca} `.includes(` ${codigo} `)) return ["#codigo", ...palabrasDistintivas(producto)];
   const del_texto = sinMarca.split(" ").filter(Boolean);
-  const propias = distintivas(producto);
+  const propias = palabrasDistintivas(producto);
   const dichas = propias.filter((p) => del_texto.some((t) => mismaPalabra(t, p)));
   return propias.length > 0 && dichas.length >= Math.min(2, propias.length) ? dichas : null;
 }
@@ -144,7 +144,7 @@ function hallar(texto: string, catalogo: CatalogoDelTurno, marca?: string): Hall
     const dichas = nombra(texto, p, sinMarca);
     return dichas ? [{ p, dichas }] : [];
   });
-  const entero = (h: Hallado) => h.dichas.length >= distintivas(h.p).length;
+  const entero = (h: Hallado) => h.dichas.length >= palabrasDistintivas(h.p).length;
   return hallados.filter((h) => entero(h) || !hallados.some((o) => o !== h && entero(o) && h.dichas.every((x) => o.dichas.includes(x))));
 }
 
