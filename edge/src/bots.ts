@@ -112,6 +112,7 @@ const RUTAS_ACCESO = [
   "/socios/entrar",
   "/socios/registro",
   "/socios/pin",
+  "/mi-cuenta/google", // «Entrar con Google» (addons/dcasa_google): el celular y el código de 6 números
   "/choferes/entrar", // «Mis entregas» (addons/dcasa_choferes): celular y PIN de un chofer
   "/choferes/pin",
 ];

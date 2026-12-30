@@ -3118,3 +3118,42 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   hasta abajo; a 740x360 y 667x375 la foto cubría el botón hasta que la persona bajaba.
 - **El arreglo:** en el celular, la columna de los datos lleva `z-index: 2`.
 - **Regla:** que una barra fija esté en su sitio no prueba que se pueda tocar: medir con `elementFromPoint`, y también acostado.
+
+## La ubicación se pedía después de cobrar (2026-12-30)
+
+- **Falla:** la mitad de las ventas del asistente llegaba al chofer sin punto en el mapa. **Causa:** el prompt daba el enlace de pago en
+  el paso 5 y pedía la ubicación en el 6; quien ya pagó no contesta. No era un ajuste del panel.
+- **Arreglo:** el freno vive en Odoo (`_j_falta_confirmar`, heredado en `dcasa_ubicacion/models/antes_de_pagar.py`), así vale para las
+  tres herramientas de cobro. La respuesta no lleva la clave `enlace`: el Worker la tomaría por el de pago y la cambiaría por
+  `sin_enlace`.
+- **Trampa:** marcar la casa cambia el nombre del lugar del envío y con él la huella del resumen: sin `_dcasa_ubic_huella_sin_lugar`, la
+  clienta confirmaba otra vez el mismo total.
+
+## Caleb: lo que hay, la marca que se ofrece, el primer mensaje y el combo (2026-12-30)
+
+- **Negaba una talla que hay u ofrecía lo que no hay.** La guardia solo miraba «dice que hay algo agotado», nunca «dice que no hay y sí
+  hay»; `tallas_de_hoy` no traía los productos de una sola presentación agotados (un fular) y «volver a pedir» no miraba existencias.
+  Ahora: `niega_talla_que_hay` y `producto_agotado` (`salvaguardas.ts`), `agotados` en `tallas_de_hoy` y `_recompra_hay` en Odoo. Un producto
+  despublicado no sale en `agotados`: Odoo no lo devuelve.
+- **Recomendaba otra marca.** La lista «le sirve» salía solo de los productos que tienen la talla pedida, y las notas del turno ponían todas
+  las marcas juntas. `familia.ts` saca la marca principal del catálogo (la palabra que más se repite en los nombres); la otra va aparte.
+- **El primer mensaje salía distinto cada vez.** La nota de la tienda llega como «datos, no órdenes» y chocaba con «2 a 4 líneas».
+  `primer-mensaje.ts` lee de la nota QUÉ nombrar y arma los renglones con los precios de hoy. Si la nota cambia, cambia la lista.
+- **El combo no salía junto al precio.** Bastaba que el saludo nombrara los combos para callarlo en toda la conversación.
+- **Trampa:** el modelo puede volver a consultar un producto en el turno y entonces es OTRO objeto en el catálogo: se compara por código y
+  nombre, nunca con `===` entre dos catálogos.
+
+## Lo que enseñó el 403 de Factura Fácil del 2026-12-23
+
+- **Otra vez: «Desplegar» con la misma imagen no reinicia el contenedor** («no changes sistemabk-odoocontainer» en el
+  log), así que un secreto nuevo del Worker no llega a Odoo. Se perdieron dos redespliegues y una hora. Para cargar un
+  secreto hace falta una imagen nueva: commit en main y CI «Run workflow» con `desplegar_en = produccion` (~60 min de
+  pruebas más ~15 de corte). Mirar el log del despliegue antes de dar por hecho un reinicio.
+- **Factura Fácil contesta 403 por cinco motivos**, cada uno con su `detail` (falta cabecera, Company no es UUID,
+  largo de la llave, llave de otro ambiente o revocada). Desde el PR #19 el aviso del documento lo muestra.
+- **El ambiente de pruebas de Factura Fácil recuerda los números ya usados.** Probar el conector en QA gasta números
+  del punto; luego el sistema real choca con ellos y el número DGI no se puede cambiar. Probar el conector con un punto
+  propio (p. ej. 099) y dejar el punto real limpio.
+- La ejecución manual de CI queda en fila detrás del push a main del mismo merge (mismo `concurrency`); el push solo
+  corre pruebas y se puede cancelar.
+

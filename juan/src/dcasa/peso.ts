@@ -11,6 +11,7 @@
 //
 // Aquí no se inventa ningún rango: sale solo de la presentación que devolvió Odoo. Sin rango en la ficha, esa talla no se calcula.
 
+import { familiaDeInteres, familiaPrincipal } from "./familia";
 import { cajaDeLaPresentacion, tallaDeLaOpcion, type CatalogoDelTurno, type ProductoDelCatalogo, type TallaDelCatalogo } from "./tallas";
 import { sinAcentos } from "./texto";
 
@@ -205,6 +206,19 @@ export function tallasParaElPeso(peso: number | Peso, catalogo: CatalogoDelTurno
   return salida;
 }
 
+/**
+ * Las tallas para ese peso en el orden en que se ofrecen: primero las de la marca que pidió la clienta (o, si no pidió ninguna, la principal
+ * de la tienda: `familiaDeInteres`); las de otra marca, aparte. Si de la primera no hay ninguna que le sirva, van las otras.
+ */
+export function tallasQueConvienen(peso: number | Peso, catalogo: CatalogoDelTurno | undefined, nombrados: readonly ProductoDelCatalogo[] = []): { primero: TallaParaElPeso[]; otras: TallaParaElPeso[] } {
+  const sirven = tallasParaElPeso(peso, catalogo);
+  const familia = catalogo ? familiaDeInteres(nombrados, catalogo) : null;
+  const suyas = familia ? sirven.filter((s) => familia.includes(s.producto)) : sirven;
+  // El producto que pidió, antes que los demás de su marca.
+  const orden = [...suyas].sort((a, b) => Number(nombrados.includes(b.producto)) - Number(nombrados.includes(a.producto)));
+  return suyas.length > 0 ? { primero: orden, otras: sirven.filter((s) => !suyas.includes(s)) } : { primero: sirven, otras: [] };
+}
+
 /** Las tallas agotadas en las que cabe ese peso (para decir que se agotó, nunca para ofrecerla). */
 export function agotadasParaElPeso(peso: number | Peso, catalogo: CatalogoDelTurno | undefined): TallaParaElPeso[] {
   const salida: TallaParaElPeso[] = [];
@@ -228,11 +242,14 @@ const MAX_TALLAS_EN_LA_NOTA = 6;
  * La nota del turno con el peso (va al bloque dinámico, corta): el peso en las dos unidades y, con el catálogo que ya se consultó en la
  * conversación, qué tallas le sirven por el rango de su ficha. Sin catálogo, solo el peso y cómo escoger.
  */
-export function notaDelPeso(pesos: readonly Peso[], catalogo: CatalogoDelTurno | undefined): string {
+export function notaDelPeso(pesos: readonly Peso[], catalogo: CatalogoDelTurno | undefined, nombrados: readonly ProductoDelCatalogo[] = []): string {
   if (pesos.length === 0) return "";
+  const enPalabras = (l: readonly TallaParaElPeso[]) => l.map((s) => `${s.producto.nombre} talla ${s.talla.opcion} (${rangoLegible(s.rango)})`).join("; ");
   const partes = pesos.map((p) => {
-    const sirven = tallasParaElPeso(p, catalogo).slice(0, MAX_TALLAS_EN_LA_NOTA);
-    const lista = sirven.map((s) => `${s.producto.nombre} talla ${s.talla.opcion} (${rangoLegible(s.rango)})`).join("; ");
+    // Primero la marca que pidió (o la principal de la tienda); otra marca va aparte: antes iban juntas y el modelo ofrecía cualquiera.
+    const { primero, otras } = tallasQueConvienen(p, catalogo, nombrados);
+    const lista = enPalabras(primero.slice(0, MAX_TALLAS_EN_LA_NOTA));
+    const deOtra = enPalabras(otras.slice(0, MAX_TALLAS_EN_LA_NOTA));
     // La que cubre su peso pero está agotada hoy (2026-12-17): se le dice que se agotó, nunca se le ofrece.
     const agotadas = agotadasParaElPeso(p, catalogo)
       .slice(0, MAX_TALLAS_EN_LA_NOTA)
@@ -241,6 +258,7 @@ export function notaDelPeso(pesos: readonly Peso[], catalogo: CatalogoDelTurno |
     return (
       `Peso del bebé que dio la clienta: ${pesoLegible(p)}.` +
       (lista ? ` Por el rango de peso de la ficha, le sirven SOLO: ${lista}; ninguna otra talla.` : "") +
+      (deOtra ? ` De otra marca también cubre ese peso: ${deOtra}; no la ofrezcas por tu cuenta: solo si la clienta la pide por su nombre o en el caso que diga el conocimiento de la tienda.` : "") +
       (agotadas ? ` Para ese peso, AGOTADAS hoy: ${agotadas}: no las ofrezcas; si la clienta pregunta por una, dile que se agotó.` : "") +
       (!lista && agotadas ? " Ninguna talla que haya hoy cubre ese peso: dile que se agotó; cuándo llega se lo confirma el equipo." : "")
     );
@@ -278,7 +296,9 @@ const MAX_PRODUCTOS_EN_LA_NOTA = 12;
  * modelo solo le pasaba las agotadas, y si no consultaba el catálogo escribía precios de memoria. Las agotadas no van.
  */
 export function notaDePreciosDeHoy(catalogo: CatalogoDelTurno): string {
-  const fichas = catalogo.productos.flatMap((p) => {
+  const familia = familiaPrincipal(catalogo);
+  const deOtraMarca = (p: ProductoDelCatalogo) => !!familia && p.tallas.length > 0 && !familia.includes(p);
+  const ficha = (p: ProductoDelCatalogo): string[] => {
     const nombre = p.nombre.replace(/[<>«»]/g, "");
     if (p.tallas.length > 0) {
       const tallas = p.tallas.filter((t) => t.disponibilidad !== "agotado").map(renglonDeLaTalla).filter((r): r is string => !!r);
@@ -287,11 +307,14 @@ export function notaDePreciosDeHoy(catalogo: CatalogoDelTurno): string {
     if (p.agotado || p.precios.length !== 1) return [];
     const promo = p.comboSugerido ? ` (${p.comboSugerido.nombre.replace(/[<>«»]/g, "")}: a ${p.comboSugerido.precioTexto})` : "";
     return [`${nombre}: ${p.presentacion ? `${p.presentacion.replace(/[<>«»]/g, "").slice(0, 120)}, ` : ""}a $${p.precios[0].toFixed(2)}${promo}`];
-  });
+  };
+  const fichas = catalogo.productos.filter((p) => !deOtraMarca(p)).flatMap(ficha).slice(0, MAX_PRODUCTOS_EN_LA_NOTA);
+  const otras = catalogo.productos.filter(deOtraMarca).flatMap(ficha).slice(0, MAX_PRODUCTOS_EN_LA_NOTA - fichas.length);
+  if (otras.length > 0) fichas.push("De otra marca (no la ofrezcas por tu cuenta: solo si la clienta la pide por su nombre o en el caso que diga el conocimiento de la tienda):", ...otras);
   if (fichas.length === 0) return "";
   return (
     "Precios de hoy, de Odoo. Cada precio es solo de ese producto y esa talla: no uses el de otro producto ni uno de memoria. Si das una " +
-    `lista de tallas, copia los renglones de ese producto tal cual.\n${fichas.slice(0, MAX_PRODUCTOS_EN_LA_NOTA).join("\n")}`
+    `lista de tallas, copia los renglones de ese producto tal cual.\n${fichas.join("\n")}`
   );
 }
 

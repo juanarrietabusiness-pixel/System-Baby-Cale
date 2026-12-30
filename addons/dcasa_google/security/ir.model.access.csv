@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_google_vinculo_vendedora,google vinculo vendedora,model_dcasa_google_vinculo,sales_team.group_sale_salesman,1,0,0,0
+access_google_vinculo_sistema,google vinculo sistema,model_dcasa_google_vinculo,base.group_system,1,0,0,0
+access_google_freno_sistema,google freno sistema,model_dcasa_google_freno,base.group_system,0,0,0,0
+access_google_codigo_sistema,google codigo sistema,model_dcasa_google_codigo,base.group_system,0,0,0,0

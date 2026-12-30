@@ -734,6 +734,25 @@ LISTA_BLANCA = {
         SIN_SUDO + ' Exige contabilidad para proveedores; solo devuelve la acción de la lista con su dominio.',
     ('dcasa_invoice', 'product.product', 'get_product_multiline_description_sale'):
         OVERRIDE + ' Solo quita la referencia del proveedor del nombre de la línea si la empresa lo pide; sin sudo().',
+    # --- dcasa_google -------------------------------------------------------------------
+    ('dcasa_google', 'res.partner', 'create'): OVERRIDE + ' Solo impide escribir a mano el correo verificado.',
+    ('dcasa_google', 'res.partner', 'write'):
+        OVERRIDE + ' Impide escribir a mano el correo verificado y lo quita si el correo de la ficha cambia.',
+    ('dcasa_google', 'res.partner', 'action_dcasa_google_codigo'):
+        'Botón «Vincular Google» de la ficha: exige Ventas (o Gerencia con «Solo Gerencia da el código») en el '
+        'servidor, antes de cualquier sudo(); el código sale una sola vez y queda la nota con quién lo generó.',
+    ('dcasa_google', 'res.partner', 'action_dcasa_google_quitar'):
+        'Botón «Quitar Google» de la ficha: exige sales_team.group_sale_manager y deja registro y nota.',
+    ('dcasa_google', 'dcasa.google.vinculo', 'write'):
+        'Solo BLOQUEA: el registro de Google de una ficha no se edita, con ningún usuario ni con sudo().',
+    ('dcasa_google', 'dcasa.google.vinculo', 'unlink'):
+        'Solo BLOQUEA: el registro de Google de una ficha no se borra, con ningún usuario ni con sudo().',
+    ('dcasa_google', 'res.config.settings', 'get_values'):
+        OVERRIDE + ' Solo agrega si ya hay un secreto de Google guardado (nunca el secreto) y la dirección de regreso; '
+                   'res.config.settings es solo de administradores.',
+    ('dcasa_google', 'res.config.settings', 'set_values'):
+        OVERRIDE + ' Guarda el secreto del cliente de Google en el proveedor (campo solo de administradores); '
+                   'res.config.settings es solo de administradores.',
     # --- dcasa_socios -------------------------------------------------------------------
     ('dcasa_socios', 'res.partner', 'create'): OVERRIDE,
     ('dcasa_socios', 'res.partner', 'write'): OVERRIDE,

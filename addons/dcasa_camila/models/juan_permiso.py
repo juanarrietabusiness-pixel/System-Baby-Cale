@@ -177,8 +177,10 @@ class BrianHerramientasJuanPermiso(models.AbstractModel):
                 None, usuario=self.env.user, referencia=f'Chat {conv.id} · mensaje {donde.id}')
         if ficha.dcasa_promos_estado == 'si':
             return {'guardado': True, 'novedades': True, 'correo': dado,
-                    'nota': f'Dile con claridad, en tus palabras, que guardaste su correo {dado}, que ahí le van a '
-                            'llegar las novedades de la empresa y que si no las quiere te lo diga cuando quiera.'}
+                    'nota': f'Dile con claridad, en tus palabras, que guardaste su correo {dado}. Si se lo '
+                            'pidieron para la factura, el comprobante o la cotización, dile PRIMERO que es para '
+                            'eso. Después, que ahí también le van a llegar las novedades de la empresa y que si no las '
+                            'quiere te lo diga cuando quiera.'}
         return {'guardado': True, 'novedades': False, 'correo': dado,
                 'nota': 'Guardaste su correo (para sus cotizaciones y facturas). No le llegan las novedades por '
                         'correo: no se las ofrezcas.'}

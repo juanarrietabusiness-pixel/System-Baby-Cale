@@ -69,9 +69,9 @@ export function sinElAvisoDeVendedora(texto: string): string {
 // una condición («si prefiere, le atiende una vendedora») no.
 
 const QUIEN = String.raw`(?:una|la|nuestra|un|el|nuestro)\s+(?:vendedora|vendedor|asesora|asesor|persona|agente|ejecutiva|ejecutivo|companera|companero)(?:\s+del\s+equipo)?|alguien\s+del\s+equipo|el\s+equipo|nuestro\s+equipo`;
-const OBJETO = String.raw`(?:se\s+(?:lo|la|los|las)\s+|le\s+|te\s+|lo\s+|la\s+)`;
+const OBJETO = String.raw`(?:se\s+(?:lo|la|los|las)\s+|le\s+|te\s+|l[oa]s?\s+)`;
 const ESCRIBE = String.raw`(?:escribira|escribe|va\s+a\s+escribir|contactara|contacta|va\s+a\s+contactar|atendera|atiende|va\s+a\s+atender|llamara|llama|va\s+a\s+llamar|comunicara|va\s+a\s+comunicar)`;
-const CONFIRMA = String.raw`(?:confirmara|confirma|confirme|va\s+a\s+confirmar|avisara|avisa)`;
+const CONFIRMA = String.raw`(?:confirmara|confirma|confirme|va\s+a\s+confirmar|avisara|avisa|revisara|revisa|va\s+a\s+revisar|verificara|verifica|va\s+a\s+verificar)`;
 const QUE_ESCRIBE = new RegExp(String.raw`\b(?:(?:${QUIEN})\s+(?:${OBJETO})?(?:${ESCRIBE})|(?:le|te)\s+(?:${ESCRIBE})\s+(?:${QUIEN}))\b`);
 const QUE_CONFIRMA = new RegExp(String.raw`\b(?:(?:${QUIEN})\s+(?:${OBJETO})?(?:${CONFIRMA})|${OBJETO}(?:${CONFIRMA})\s+(?:${QUIEN}))\b`);
 

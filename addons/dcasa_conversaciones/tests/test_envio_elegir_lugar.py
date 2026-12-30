@@ -274,6 +274,78 @@ class TestElegirElLugarDelEnvio(EnviosJuanCase):
 
 
 @tagged('post_install', '-at_install')
+class TestNoSeLeRepiteLaPregunta(EnviosJuanCase):
+    """Lo del 30 de diciembre (conversaciones 487, 638, 711 y 736): escogió de la lista y le volvió la misma lista, dio
+    su barriada con su corregimiento y le ofrecieron comercios, dijo «soy de …» y entendió que no se llegaba."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.Lugar = cls.env['dcasa.envio.lugar'].with_user(cls.gerencia)
+        cls.escuelas = cls.Lugar.create([
+            {'name': f'Escuela Inventada {cual}', 'tipo': 'referencia', 'corr': corr, 'dist': 'Panamá', 'km': km}
+            for cual, corr, km in (('Norte', 'Monte Prisma', 12.0), ('Sur', 'Parque Lejano', 25.0),
+                                   ('Este', 'Monte Prisma', 38.0))])
+
+    def dice(self, texto, hace=0):
+        self.registrar(texto, id_externo=self.conv.id_externo, ts=fields.Datetime.now() + timedelta(seconds=1 - hace))
+
+    def test_su_numero_vale_aunque_el_modelo_mande_otra_cosa(self):
+        lista = self.una(lugar='escuela inventada')
+        self.assertEqual(lista['estado'], 'varios', lista)
+        segunda = lista['opciones'][1]
+        self.dice('2')
+        datos = self.una(lugar='escuela inventada')          # el modelo repite lo primero que ella escribió
+        self.assertEqual(datos['estado'], 'precio', datos)
+        self.assertEqual(datos['lugar']['lugar_id'], segunda['lugar_id'])
+
+    def test_ya_te_dije_y_el_numero(self):
+        segunda = self.una(lugar='escuela inventada')['opciones'][1]
+        self.dice('ya te dije, la 2')
+        self.assertEqual(self.una(lugar='ya te dije, la 2')['lugar']['lugar_id'], segunda['lugar_id'])
+
+    def test_el_confirmado_dicho_mas_corto_no_vuelve_a_la_lista(self):
+        self.envio(lugar=self.escuelas[1].name)
+        datos = self.una(lugar='escuela inventada')
+        self.assertEqual((datos['estado'], datos['lugar']['lugar_id']), ('precio', self.escuelas[1].id))
+
+    def test_su_barriada_y_su_corregimiento_en_cualquier_orden(self):
+        barriada = self.Lugar.create({'name': 'Loma Ficticia', 'tipo': 'barrio', 'corr': '30 de Prueba',
+                                      'dist': 'Panamá', 'km': 20.0})
+        self.Lugar.create([{'name': nombre, 'tipo': 'referencia', 'corr': '30 de Prueba', 'dist': 'Panamá', 'km': km}
+                           for nombre, km in (('parque de Loma Ficticia', 21.0), ('Mini Super Loma Ficticia', 30.0))])
+        for texto in ('La 30 de prueba _ loma ficticia', 'Loma Ficticia, 30 de Prueba', 'barriada loma ficticia'):
+            with self.subTest(texto=texto):
+                self.conv.sudo().envio_eleccion = False
+                datos = self.una(lugar=texto)
+                self.assertEqual((datos['estado'], datos['lugar']['lugar_id']), ('confirmar_lugar', barriada.id))
+
+    def test_solo_el_distrito_si_llegamos_y_cual_barriada(self):
+        self.Lugar.create([{'name': f'Sector {n} de Pueblo Ficticio', 'tipo': 'barrio', 'corr': f'Zona {n}',
+                            'dist': 'Pueblo Ficticio', 'km': 20.0 + n} for n in range(1, 5)])
+        datos = self.una(lugar='soy de pueblo ficticio')
+        self.assertEqual(datos['estado'], 'pedir_barriada', datos)
+        self.assertIn('Sí llegamos a Pueblo Ficticio', datos['frase_para_el_cliente'])
+        self.assertNotIn('$', json.dumps(datos, ensure_ascii=False))
+
+    def test_si_todos_cuestan_lo_mismo_no_se_le_hace_escoger(self):
+        lugares = self.Lugar.create([
+            {'name': f'{antes}Rincón Simulado', 'tipo': tipo, 'corr': corr, 'dist': 'Panamá', 'km': 22.0}
+            for antes, tipo, corr in (('Farmacia ', 'referencia', 'Monte Prisma'),
+                                      ('Altos de ', 'barrio', 'Parque Lejano'))])
+        datos = self.una(lugar='rincon simulado')
+        self.assertEqual((datos['estado'], datos['lugar']['lugar_id']), ('precio', lugares[1].id), datos)
+        self.conv.sudo().envio_eleccion = False
+        lugares[0].sudo().km = 45.0                         # uno cuesta distinto: hay que preguntar cuál
+        self.assertEqual(self.una(lugar='rincon simulado')['estado'], 'varios')
+
+    def test_con_una_palabra_que_no_es_del_lugar_no_se_supone_el_precio(self):
+        self.Lugar.create([{'name': f'Rincón Simulado {n}', 'tipo': 'barrio', 'corr': 'Monte Prisma', 'dist': 'Panamá',
+                            'km': 22.0} for n in ('A1', 'B2')])
+        self.assertNotEqual(self.una(lugar='rincon simulado de los pinos')['estado'], 'precio')
+
+
+@tagged('post_install', '-at_install')
 class TestElLugarDeConfianza(EnviosJuanCase):
     """El chat de la tienda (sin conversación) sigue como antes: no hay dónde recordar, ni a quién preguntarle."""
 

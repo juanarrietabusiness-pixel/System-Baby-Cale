@@ -246,6 +246,10 @@ class SaleOrderEnlaceVigencia(models.Model):
                 facturas and all(f.payment_state in ('paid', 'in_payment') for f in facturas)
                 and orden.invoice_status != 'to invoice'):
             return self.env._('El pedido %s ya está pagado. No se le cobró otra vez.', orden.name)
+        if facturas.filtered(lambda f: f.payment_state == 'partial'):
+            # Caja ya le registró una parte: el enlace cobra el total, y sería cobrarle esa parte dos veces.
+            return self.env._('El pedido %s ya tiene un pago registrado. Escríbanos y le decimos cuánto le falta. No '
+                              'se le cobró nada.', orden.name)
         if orden.dcasa_validacion_pago_ids.filtered(lambda v: v.estado == 'pendiente'):
             return self.env._('Ya recibimos su comprobante del pedido %s y lo estamos revisando. No se le cobró otra '
                               'vez.', orden.name)

@@ -97,7 +97,9 @@ el mismo número); qué contesta anular dos veces y el plazo para anular; si not
 2. `cambiar_factura_electronica encendida=false`.
 3. El dueño reemplaza en el Worker `sistemabk` los secretos `FACTURAFACIL_COMPANY`, `FACTURAFACIL_API_KEY` y
    `FACTURAFACIL_BRANCH` por los de producción (nunca en el chat).
-4. Volver a desplegar la misma imagen (Actions › Desplegar, con respaldo): el contenedor lee los secretos al arrancar.
+4. Subir una **imagen nueva** (un commit nuevo en `main` y Actions › CI/CD › Run workflow con `desplegar_en =
+   produccion`, con respaldo): el contenedor lee los secretos solo al arrancar, y «Desplegar» con la misma imagen
+   **no** lo reinicia (el log dice «no changes»; comprobado dos veces el 2026-12-23). Avisar al dueño la hora del corte.
 5. `cambiar_factura_electronica ambiente=produccion punto_de_facturacion=<el real>`: con un punto distinto del de las
    pruebas, la numeración de producción empieza en 0000000001.
 6. `cambiar_factura_electronica encendida=true` y vigilar la primera venta con `estado_factura_electronica`.

@@ -83,6 +83,8 @@ from . import envio_regiones as ER
 from .herramientas_juan import GRUPOS, PREFIJO
 
 MAX_LUGAR = 120
+# Lo que la gente pone antes de su lugar y no lo nombra («soy de…», «vivo en…», «es para…»).
+ANTES_DE_SU_LUGAR = frozenset('soy vivo vivimos estoy estamos somos seria es para hasta por favor'.split())
 MAX_OPCIONES = 5
 MAX_PARECIDOS = 3
 # Para decidir si el lugar es claro se miran todas las coincidencias (hasta el máximo de la búsqueda); se muestran 5.
@@ -114,7 +116,7 @@ ORDINALES = {
 }
 RELLENO_DE_ELEGIR = frozenset((
     'el la los las lo es son de del opcion numero num nro no n seria sera esa ese esta este eso mi mio mia lugar que '
-    'por favor porfa si ok dale bueno pues creo yo y a en option').split(' '))
+    'por favor porfa si ok dale bueno pues creo yo y a en option ya te le se dije dicho').split(' '))
 RE_NO_ALFANUMERICO = re.compile(r'[^a-z0-9ñ]+')
 SIN_CAMBIO = object()       # ``_j_envio_recordar``: lo que no se pasa se queda como estaba
 # Con la clienta que ya escogió el motorizado en Panamá Oeste: el precio, sin volver a preguntarle (``elegir_via``).
@@ -371,7 +373,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         eso si en el grupo hay uno revisado, y el revisado es el que representa al grupo (M-3)."""
         grupos = {}
         for tarjeta in resultados:
-            grupos.setdefault(cls._j_envio_como_lo_ve(tarjeta), []).append(tarjeta)
+            # Sin tildes ni mayúsculas: «José» y «Jose» son el mismo lugar para la clienta (conversación 487).
+            grupos.setdefault(buscador.sin_tildes(cls._j_envio_como_lo_ve(tarjeta)), []).append(tarjeta)
         salida = []
         for grupo in grupos.values():
             cuentan = grupo
@@ -385,15 +388,18 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         """¿Hay otro lugar que el cliente ve igual (mismo nombre, corregimiento y distrito), revisado por Gerencia, y
         que no cuesta lo mismo? Entonces el cliente no puede decir cuál es y no se da ningún precio (I4). Un gemelo «Por
         revisar» no le quita el precio al lugar de verdad (M-3)."""
-        lugar = self.env['dcasa.envio.lugar'].sudo().browse(tarjeta['id'])
-        patron = (lugar.name or '').replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-        otros = self.env['dcasa.envio.lugar'].sudo().search(
-            [('name', '=ilike', patron), ('dist', '=', lugar.dist), ('id', '!=', lugar.id), ('revisado', '=', True)],
-            limit=MAX_OPCIONES)
-        como_lo_ve = self._j_envio_como_lo_ve(tarjeta)
+        Lugar = self.env['dcasa.envio.lugar'].sudo()
+        lugar = Lugar.browse(tarjeta['id'])
+        nombre = buscador.sin_tildes(lugar.name)
+        indice, ids = Lugar._indice()
+        iguales = [i for i, otro in zip(ids, indice.lugares, strict=True)
+                   if i != lugar.id and buscador.sin_tildes(otro.get('nombre')) == nombre]
+        otros = Lugar.search([('id', 'in', iguales), ('dist', '=', lugar.dist), ('revisado', '=', True)],
+                             limit=MAX_OPCIONES)
+        como_lo_ve = buscador.sin_tildes(self._j_envio_como_lo_ve(tarjeta))
         for otro in otros:
             gemela = self._j_envio_tarjeta(otro)
-            if self._j_envio_como_lo_ve(gemela) == como_lo_ve and \
+            if buscador.sin_tildes(self._j_envio_como_lo_ve(gemela)) == como_lo_ve and \
                     (gemela['con_precio'], gemela.get('total')) != (tarjeta['con_precio'], tarjeta.get('total')):
                 return True
         return False
@@ -422,7 +428,95 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             iguales = [g for g in grupos if buscado in (
                 list(dict.fromkeys(buscador.tokens(f"{g[0]['nombre']} {zona}")))
                 for zona in (g[0].get('corr'), f"{g[0].get('corr')} {g[0].get('dist')}"))]
+        if not iguales and buscado:               # su barriada y su zona, en cualquier orden y sin nada más
+            iguales = [g for g in grupos if self._j_envio_es_su_nombre_y_su_zona(buscado, g[0])]
         return iguales[0] if len(iguales) == 1 else (None, None)
+
+    @staticmethod
+    def _j_envio_es_su_nombre_y_su_zona(dichas, tarjeta):
+        """¿Escribió el nombre entero de este lugar y lo demás es solo su zona? («24 de Diciembre, Felipillo» es la
+        barriada, no la lavandería ni el parque que se llaman como ella: conversación 736, 2026-12-29.)"""
+        nombre = buscador.tokens(tarjeta['nombre'])   # entero: «Ensayo» solo no es «PH Torre Ensayo»
+        zona = {p for parte in ('corr', 'dist', 'prov') for p in buscador.tokens(tarjeta.get(parte))}
+        resto = set(dichas) - set(nombre) - buscador.GENERICAS - ANTES_DE_SU_LUGAR
+        return bool(nombre) and set(nombre) <= set(dichas) and resto <= zona
+
+    @api.model
+    def _j_envio_solo_dijo_el_distrito(self, texto, tarjetas):
+        """El distrito de estos lugares si lo único que escribió fue eso («soy de Chorrera», conversación 711): no hay
+        lista que valga entre cien barriadas; se le dice que sí llegamos y se le pregunta la suya."""
+        dichas = set(buscador.tokens(texto)) - buscador.GENERICAS - ANTES_DE_SU_LUGAR
+        distritos = {t.get('dist') for t in tarjetas if t.get('dist')}
+        suyos = [d for d in distritos if dichas and dichas <= set(buscador.tokens(d))]
+        return suyos[0] if len(suyos) == 1 else None
+
+    @staticmethod
+    def _j_envio_pedir_barriada(distrito):
+        return {
+            'estado': 'pedir_barriada', 'motivo': 'solo_distrito', 'distrito': distrito,
+            'frase_para_el_cliente': f'Sí llegamos a {distrito}. ¿En qué barriada o sector está?',
+            'instruccion': 'Solo dijo el distrito: dile que SÍ llegamos y hazle esa pregunta tal cual, sin darle una '
+                           'lista de lugares ni ningún precio. Cuando conteste, vuelve a llamar con lugar=lo que '
+                           'escriba.',
+        }
+
+    @api.model
+    def _j_envio_sin_hacerla_escoger(self, conv, memoria, texto):
+        """Salieron varios lugares: ¿se puede contestar sin mandarle la lista? Todos en su corregimiento y al mismo
+        precio, solo dijo el distrito, o todos se llaman así y cuestan lo mismo. Si no, ``None``: se pregunta cuál."""
+        todos_iguales = self._j_envio_todos_en_un_corregimiento(conv, memoria, texto)
+        if todos_iguales:
+            return todos_iguales
+        encontrados = self.env['dcasa.envio.lugar'].sudo().buscar_para_cotizar(texto, limite=MAX_OPCIONES)
+        distrito = self._j_envio_solo_dijo_el_distrito(texto, encontrados['resultados'])
+        if distrito:
+            return self._j_envio_todo_el_distrito_por_la_agencia(conv, texto, distrito) \
+                or self._j_envio_pedir_barriada(distrito)
+        return self._j_envio_todos_cuestan_lo_mismo(conv, texto)
+
+    @api.model
+    def _j_envio_todo_el_distrito_por_la_agencia(self, conv, texto, distrito):
+        """Si a todo ese distrito se manda por la agencia, preguntarle la barriada no cambia nada: esa respuesta de una
+        vez. ``None`` si a algún lugar sí llega el motorizado."""
+        encontrados = self.env['dcasa.envio.lugar'].sudo().buscar_para_cotizar(texto, limite=MAX_COINCIDENCIAS)
+        tarjetas = [t for t in encontrados['resultados'] if t.get('dist') == distrito]
+        if len(encontrados['resultados']) < encontrados['total'] or any(t['con_precio'] for t in tarjetas):
+            return None
+        respuesta = None
+        for tarjeta in tarjetas:
+            respuesta = self._j_envio_por_region_del_lugar(conv, tarjeta, destino=distrito)
+            if not respuesta or respuesta['estado'] != 'agencia':
+                return None
+        return respuesta
+
+    @api.model
+    def _j_envio_todos_cuestan_lo_mismo(self, conv, texto):
+        """Todos los lugares que se llaman como ella escribió están en su distrito y cuestan lo mismo: se le da ese
+        precio sin hacerla escoger de una lista (nota del dueño sobre el envío; conversación 638). ``None`` si alguno
+        cuesta distinto, no tiene precio, falta revisarlo o solo se le parece."""
+        encontrados = self.env['dcasa.envio.lugar'].sudo().buscar_para_cotizar(texto, limite=MAX_COINCIDENCIAS)
+        tarjetas = encontrados['resultados']
+        if len(tarjetas) < 2 or len(tarjetas) < encontrados['total']:
+            return None
+        if len({(t['dist'], t['prov'], t.get('total')) for t in tarjetas}) != 1:
+            return None
+        dichas = set(buscador.tokens(texto)) - buscador.GENERICAS - ANTES_DE_SU_LUGAR
+        zona = {p for t in tarjetas for parte in ('corr', 'dist', 'prov') for p in buscador.tokens(t.get(parte))}
+        suyas = dichas - zona
+        if not suyas or not all(suyas <= set(buscador.tokens(t['nombre'])) for t in tarjetas) \
+                or any(self._j_envio_sin_precio_para_el_cliente(t) for t in tarjetas):
+            return None
+        # El que la representa: el corregimiento o la barriada antes que un edificio o un comercio.
+        orden = {tipo: i for i, tipo in enumerate(buscador.TIPOS)}
+        Lugar = self.env['dcasa.envio.lugar'].sudo()
+        tarjeta = min(tarjetas, key=lambda t: orden.get(Lugar.browse(t['id']).tipo, len(orden)))
+        datos = self._j_envio_precio(conv, tarjeta, destino=texto)
+        if datos.get('estado') in ('precio', 'elegir_via'):
+            self._j_envio_recordar(conv, opciones=None, pendiente=None, buscado=texto,
+                                   confirmado=self._j_envio_candidato(tarjeta))
+            datos['instruccion'] += (' Hay varios lugares con ese nombre y todos cuestan lo mismo: no le '
+                                     'preguntes cuál es.')
+        return datos
 
     @herramienta(
         nombre=PREFIJO + 'cotizar_envio',
@@ -776,7 +870,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             escogido = self._j_envio_con_lo_que_escogio(conv, memoria, texto)
             if escogido:                          # «motorizado» o «Ferguson», después de «elegir_via»
                 return escogido
-        candidato, respuesta = self._j_envio_resolver(memoria, texto, lugar_id)
+        candidato, respuesta, de_ella = self._j_envio_cual_escogio(conv, memoria, texto, lugar_id)
         if respuesta:
             return respuesta
         if candidato:
@@ -798,7 +892,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         elegido = self._j_envio_candidato(tarjeta)
         ya_confirmado = (memoria.get('confirmado') or {}).get('lugar_id') == elegido['lugar_id']
         preguntado = (memoria.get('pendiente') or {}).get('lugar_id') == elegido['lugar_id']
-        if not ya_confirmado and not (preguntado and lugar_confirmado):
+        # Si lo escogió ella misma de la lista (su número o el nombre que copió), ya contestó: no se le repite.
+        ya_lo_escogio = bool(de_ella) and de_ella['lugar_id'] == elegido['lugar_id']
+        if not ya_confirmado and not ya_lo_escogio and not (preguntado and lugar_confirmado):
             # Primero, «¿El envío es para …?», sin precio. Sin esa pregunta antes, un «true» no vale.
             self._j_envio_recordar(conv, pendiente=elegido)
             return self._j_envio_confirmar_lugar(tarjeta, elegido)
@@ -806,6 +902,49 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         if datos.get('estado') in ('precio', 'elegir_via'):
             self._j_envio_recordar(conv, opciones=None, pendiente=None, confirmado=elegido)
         return datos
+
+    @api.model
+    def _j_envio_cual_escogio(self, conv, memoria, texto, lugar_id):
+        """``(opción, respuesta, de_ella)``: el lugar ya mostrado del que se habla, o la respuesta que toca (la lista
+        otra vez), o nada: hay que buscarlo. Lo que ELLA escribió manda sobre cómo lo mandó el modelo (conversación 487:
+        contestó «2» y le volvió la lista); ``de_ella`` es esa opción."""
+        candidato, respuesta = self._j_envio_resolver(memoria, texto, lugar_id)
+        de_ella, fue_lo_ultimo = self._j_envio_lo_que_escogio_ella(conv, memoria)
+        if de_ella and (fue_lo_ultimo or candidato or respuesta):
+            return de_ella, None, de_ella
+        if not respuesta and not candidato and lugar_id is None:
+            candidato = self._j_envio_sigue_siendo_el_confirmado(memoria, texto)
+        return candidato, respuesta, de_ella
+
+    @api.model
+    def _j_envio_lo_que_escogio_ella(self, conv, memoria):
+        """``(opción, fue_lo_último)``: la opción de la lista que la clienta escogió con sus palabras («2», «ya te dije,
+        la 2», el nombre que copió), leída de SUS mensajes posteriores a la lista y no de lo que mandó el modelo. Sin
+        una clara, ``(None, False)``."""
+        opciones = memoria.get('opciones')
+        if not opciones:
+            return None, False
+        mensajes = self.env['dcasa.mensaje'].sudo().search([
+            ('conversacion_id', '=', conv.id), ('tipo', '=', 'mensaje'), ('autor', '=', 'cliente'),
+            ('ts', '>=', memoria['opciones_el'])], order='ts desc, id desc', limit=MAX_OPCIONES)
+        for posicion, mensaje in enumerate(mensajes):
+            como, elegidos = self._j_envio_elegir(mensaje.texto or '', {'opciones': opciones})
+            if como == 'uno':
+                return elegidos[0], posicion == 0
+        return None, False
+
+    @api.model
+    def _j_envio_sigue_siendo_el_confirmado(self, memoria, texto):
+        """El lugar que ya confirmó, si lo que se busca ahora es ese mismo dicho más corto («Escuela Prueba» por
+        «Colegio Escuela Prueba (Monte Prisma)»): no se le muestra otra vez la lista. Con una palabra que no es de ese
+        lugar (otro corregimiento, otro nombre) o con una lista nueva por contestar, ``None``: se busca."""
+        confirmado = memoria.get('confirmado')
+        if not confirmado or memoria.get('opciones'):
+            return None
+        dichas = {p for p in buscador.tokens(texto) if p not in buscador.GENERICAS}
+        nombre = set(buscador.tokens(confirmado.get('nombre')))
+        zona = {p for parte in confirmado.get('partes') or [] for p in buscador.tokens(parte)}
+        return confirmado if dichas <= nombre | zona and dichas & (nombre - zona) else None
 
     @api.model
     def _j_envio_busqueda_nueva(self, conv, memoria, texto):
@@ -820,9 +959,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             return None, por_su_corregimiento
         tarjeta = self._j_envio_buscar(texto)
         if tarjeta.get('estado') == 'varios':
-            todos_iguales = self._j_envio_todos_en_un_corregimiento(conv, memoria, texto)
-            if todos_iguales:                     # todos en su corregimiento y al mismo precio: nada que escoger
-                return None, todos_iguales
+            sin_escoger = self._j_envio_sin_hacerla_escoger(conv, memoria, texto)
+            if sin_escoger:
+                return None, sin_escoger
         self._j_envio_recordar(conv, buscado=texto)
         if 'estado' in tarjeta:
             return None, self._j_envio_recordar_busqueda(conv, tarjeta)
@@ -839,7 +978,11 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             if como == 'numero_sin_lista':
                 return None, self._j_envio_lista_vencida()
             if como == 'ambiguo':
-                return None, self._j_envio_otra_vez_la_lista(memoria)
+                # Dos opciones que se llaman igual: el lugar_id dice cuál de ESAS (y se le confirma antes del precio).
+                ofrecido = self._j_envio_ofrecido(memoria, lugar_id)
+                if not ofrecido or ofrecido['lugar_id'] not in {c['lugar_id'] for c in elegidos}:
+                    return None, self._j_envio_otra_vez_la_lista(memoria)
+                candidato = ofrecido
             if como == 'uno':
                 candidato = elegidos[0]
         if lugar_id is None:

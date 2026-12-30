@@ -223,6 +223,13 @@ class ResPartner(models.Model):
     # Ficha
     # ------------------------------------------------------------------------
 
+    def _dcasa_reclamar_exige_codigo(self):
+        """¿Para ponerle PIN por primera vez a esta ficha en ``/socios/registro`` hace falta el código de socio? Sí, si
+        tiene puntos o compras; ``dcasa_google`` agrega la ficha que ya tiene un Google ligado."""
+        self.ensure_one()
+        ficha = self.commercial_partner_id.sudo()
+        return ficha.dcasa_saldo > 0 or ficha._dcasa_tiene_compras()
+
     def _dcasa_titular(self):
         """La ficha de la persona dueña de este contacto: su ficha comercial. ``dcasa_contactos`` lo cambia para el
         contacto que escribió en la tienda un visitante sin cuenta con el celular o el correo de una ficha (esa ficha es

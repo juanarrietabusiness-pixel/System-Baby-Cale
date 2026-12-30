@@ -117,6 +117,49 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-30: la casa en el mapa antes del enlace de pago (`dcasa_ubicacion`, `juan/`). SIN desplegar
+
+- Pedido de Juan. Con el resumen confirmado sale primero el enlace del mapa y después el de pago; lo exige Odoo. Sin
+  la casa en el mapa Caleb no cobra; si ella no puede marcarla, la ayuda una persona (ver UBICACION.md). Falta verlo con una compra de verdad por WhatsApp.
+- Regla nueva en CLAUDE.md: el sí de Juan en Chatman es el sí aquí, y producción empieza a las 6:00 p. m.
+
+### 2026-12-30: Caleb no repite la pregunta del lugar ni pierde la venta (conversación 487), enlace de pago y buscador. SIN desplegar
+
+- **Cierre:** `cotizar` se reintenta una vez sin duplicar; si falla otra vez, la conversación pasa a una vendedora con lo que pidió.
+- **Aviso al equipo:** Odoo rechaza preguntas de menos de 3 letras («si»); ahora va con lo que Caleb había preguntado.
+- **Lugar:** manda lo que ella escribió; se entiende «corregimiento, barriada»; con el distrito solo se pide la barriada (o se dice que va
+  por la agencia); si todos cuestan lo mismo, se da el precio. Nunca se dice «no llegamos» sin `no_enviamos`.
+- **Ráfagas:** si la clienta sigue escribiendo, la respuesta se rehace hasta dos veces.
+- **Voz y correo:** contesta la nota ya pasada a texto (724) y dice que el correo es para la factura (364).
+- **Enlace de pago:** con la factura pagada en parte no cobra el total. **Buscador:** fuera «Busca con una foto». **/u:** a pantalla completa.
+- Dependabot #1, #4, #8, #13, #15, #16 y #17 van juntos (el #12, no).
+
+### 2026-12-30: entrar a Mi cuenta con Google (`dcasa_google`). Odoo y borde, SIN desplegar y APAGADO
+
+- Se trajo el módulo de los negocios hermanos y se adaptó: sin tienda física (el código del equipo va por WhatsApp al celular de la
+  ficha), sin prometer puntos mientras `puntos.json` siga en PENDIENTE, con la marca de Baby Caleb y su propio marco de correo.
+- Fuera del módulo: el gancho `_dcasa_reclamar_exige_codigo` en `dcasa_socios`, la clase `acceso` en `dcasa_correo`, los estilos en
+  `dcasa_mi_cuenta`, el borde (freno, sin caché, sin repetir), `ODOO_MODULES` y la Guía.
+- Pasos para encenderlo: [MI_CUENTA_GOOGLE.md](MI_CUENTA_GOOGLE.md).
+
+### 2026-12-30: Caleb, fallas 5 a 8 (lo que hay, la marca, el primer mensaje y el combo). `juan/` y `addons/dcasa_conversaciones`; SIN subir a producción
+
+Causas y arreglos en `docs/CONTEXTO_AGENTICO.md` («Caleb: lo que hay, la marca que se ofrece…»). Pruebas: `juan/test/dcasa/fallas-5-a-8.test.ts`,
+`test_tallas_agotadas.py` y `test_recompra.py`. Falta comprobar la lista del primer mensaje con la nota real de la tienda.
+
+### 2026-12-29: con el celular acostado se puede agregar al carrito (PR #42). EN PRODUCCIÓN
+
+ABRINAY vio las capturas de staging y contestó «Aprobamos los dos» (su sí y el de Juan). En la principal: `55a4ef6`.
+- **Qué cambió.** Con el celular acostado la foto tapaba «Agregar al carrito»; ahora la barra queda por encima. Parado sigue igual.
+- **Desplegar 52638121573** (6:36 a 6:49 p. m., con respaldo): `app_version` `87309b4c3e4b46820b3ae832a85166bd29b5414f`, `imagen_digest`
+  `sha256:4321cf4e3cb3716ca5044706d9480bdc476716823830953cb1fe687e9b4d8f50`. La tienda estuvo arrancando unos 2 minutos.
+- **Para volver atrás:** `80fd8c9aaec4e412be622e8b96c10926c06c34c8`, `sha256:0e341666434f6de97027b84d9635a790d094f3a583071bec2f91cbe1eaaa2da8`.
+- **Comprobado en vivo** con un navegador que imita el celular (740x360, 667x375, 390x844), no con un teléfono real. Al medir hay que
+  cerrar antes el aviso de cookies: también tapa el botón hasta que se contesta.
+- **Sigue: el freno de precios de Caleb** (`juan/src/dcasa/salvaguardas.ts`, probado con datos inventados, sin caso real). Deja pasar el
+  precio de otro producto si no hay tallas, y frena dos frases correctas: la caja junto a su combo, y la caja más las toallitas con su
+  suma. Está en debate en Chatman (tema 16); no se programa hasta que ABRINAY decida.
+
 ### 2026-12-28: Caleb no da por hecho que el pedido ya salió. Solo `juan/`; SIN subir a producción
 
 - **Qué pasó.** Conversación 497: Caleb le dijo a un cliente que el motorizado iba en camino, sin que nadie lo hubiera
@@ -255,6 +298,17 @@ es entender (cómo se vende, en el conocimiento). Lo que cambió:
 
 Las fichas del conocimiento se cambian por MCP después de desplegar (copia de las de antes en los archivos del proyecto).
 Sigue: leer las conversaciones de los primeros días.
+
+### 2026-12-23 (tarde): primera factura electrónica autorizada por Factura Fácil en pruebas. EN PRODUCCIÓN (`2144c43`, PR #19)
+
+Las facturas de prueba daban 403. Causa doble: las claves de pruebas que había en el Worker no servían, y las nuevas
+que pegó el dueño no llegaban a Odoo porque **dos «Desplegar» con la misma imagen no reiniciaron el contenedor**
+(«no changes»). Se unió el PR #19 (el aviso del 401/403 muestra el `detail` de Factura Fácil) y se subió con CI
+«Run workflow» → produccion: claves aceptadas. INV/2026/00082 y 00083 quedaron «Rechazado» para siempre: tomaron los
+números 001-0000000001 y 002 que ya habían usado en QA las pruebas del conector del 2026-12-18. El diario Ventas pasó
+al punto **002** y INV/2026/00085 (ZZ, $20 exento) quedó **autorizada**. Siguen los escenarios de QA de Factura Fácil
+(contribuyente, gobierno, extranjero, nota de crédito, descuento de línea y global) y luego pedir las claves de
+producción.
 
 ### 2026-12-23: errores frecuentes de Caleb (tallas con peso en el nombre, respuestas dobles, seguimientos). Solo Caleb
 

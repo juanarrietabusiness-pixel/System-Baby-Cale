@@ -16,6 +16,7 @@ class TestPolitica(BaseCase):
             (('res.users', False, False, 'prueba'), 'prueba'),
             (('account.move', 'comment', True, 'inventada'), 'odoo'),
             (('res.users', 'email_outgoing', False, None), 'acceso'),
+            (('res.partner', 'email_outgoing', False, 'acceso'), 'acceso'),   # el código de «Entrar con Google»
             (('account.move', 'comment', True, None), 'documento'),
             (('sale.order', 'comment', True, None), 'documento'),
             (('sale.order', 'comment', False, None), 'odoo'),

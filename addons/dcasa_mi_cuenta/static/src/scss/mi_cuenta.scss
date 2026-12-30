@@ -1221,3 +1221,274 @@ $mc-estrella-vacia: #D5D0C4;
 .o_dcasa_mc_opinion_rechazada {
     color: $mc-muted;
 }
+
+// ---------------------------------------------------------------------------
+// Entrar con Google encendido (dcasa_google): una tarjeta centrada con «Ingresa con Google» grande, una raya «o» y el
+// celular y el PIN plegados. El título lo da la cabecera («Entra a tu cuenta»); la tarjeta no lo repite.
+// ---------------------------------------------------------------------------
+
+.o_dcasa_mc_entrar_google {
+    position: relative;
+    z-index: 2;
+    max-width: 34rem;
+    margin: 0 auto;
+}
+
+.o_dcasa_mc_login {
+    background: $mc-surface;
+    border: 1px solid $mc-line;
+    border-radius: 24px;
+    box-shadow: $mc-sombra;
+    padding: 1.75rem 1.25rem 1.5rem;
+    text-align: center;
+
+    @media (min-width: 576px) {
+        padding: 2.25rem 2.5rem 2rem;
+    }
+}
+
+.o_dcasa_mc_login_icono {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    background: $mc-accent;
+    color: $mc-accent-fg;
+    font-size: 1.5rem;
+    margin-bottom: .75rem;
+}
+
+.o_dcasa_mc_login_sub {
+    color: $mc-muted;
+    margin: 0 0 1.5rem;
+}
+
+.o_dcasa_mc_login_nota {
+    color: $mc-muted;
+    font-size: .9375rem;
+    margin: .625rem 0 0;
+}
+
+// En /web/login el botón iba a todo lo ancho de la página (fuera del recuadro de Odoo): queda centrado y del ancho
+// del recuadro de entrar (el de «Elija un usuario» o el del correo y la contraseña).
+.o_dcasa_google_login {
+    max-width: 26rem;
+    margin: 2rem auto 0;
+    padding-inline: 1rem;
+}
+
+// El botón de Google, según su guía de marca: fondo blanco, filo #747775, texto #1F1F1F, la «G» de cuatro colores
+// sin cambios. Grande (≥ 56 px) y con la flecha a la derecha.
+.o_dcasa_gbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: .875rem;
+    width: 100%;
+    min-height: 3.5rem;
+    padding: .625rem 1.25rem;
+    background: #FFFFFF;
+    color: #1F1F1F;
+    border: 1px solid #747775;
+    border-radius: 999px;
+    font-family: 'Roboto', Arial, sans-serif;
+    font-weight: 500;
+    font-size: 1.125rem;
+    line-height: 1.2;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+
+    &:hover {
+        background: #F8FAFF;
+        border-color: $mc-fg;
+    }
+
+    &:focus-visible {
+        @include mc-foco;
+    }
+
+    .o_dcasa_gbtn_logo {
+        display: inline-flex;
+        flex: 0 0 auto;
+        padding-right: .875rem;
+        border-right: 1px solid #DADCE0;
+
+        svg {
+            width: 24px;
+            height: 24px;
+            display: block;
+        }
+    }
+
+    .o_dcasa_gbtn_texto {
+        flex: 1 1 auto;
+    }
+
+    .o_dcasa_gbtn_flecha {
+        flex: 0 0 auto;
+        color: #1F1F1F;
+    }
+
+    &.o_dcasa_gbtn_compacto {
+        width: auto;
+        min-height: 2.75rem;
+        padding: .375rem 1rem;
+        font-size: 1rem;
+        gap: .625rem;
+
+        .o_dcasa_gbtn_logo {
+            padding-right: 0;
+            border-right: 0;
+
+            svg {
+                width: 20px;
+                height: 20px;
+            }
+        }
+    }
+}
+
+.o_dcasa_mc_login_o {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin: 1.25rem 0;
+    color: $mc-muted;
+
+    &::before,
+    &::after {
+        content: '';
+        flex: 1;
+        border-top: 1px solid $mc-line;
+    }
+}
+
+.o_dcasa_mc_login_otras {
+    display: flex;
+    align-items: center;
+    gap: .875rem;
+    width: 100%;
+    min-height: 3.5rem;
+    padding: .75rem 1rem;
+    background: $mc-bg;
+    border: 1px solid $mc-control;
+    border-radius: 16px;
+    color: $mc-fg;
+    text-align: left;
+
+    &:focus-visible {
+        @include mc-foco;
+    }
+
+    .o_dcasa_mc_login_otras_icono {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 2.5rem;
+        height: 2.5rem;
+        border-radius: 50%;
+        background: rgba($mc-sage, .3);
+        color: $mc-fg;
+        font-size: 1.375rem;
+    }
+
+    .o_dcasa_mc_login_otras_texto {
+        display: grid;
+        flex: 1 1 auto;
+    }
+
+    .o_dcasa_mc_login_otras_titulo {
+        font-weight: 600;
+        color: $mc-fg;
+    }
+
+    .o_dcasa_mc_login_otras_sub {
+        font-size: .875rem;
+        color: $mc-muted;
+    }
+
+    .o_dcasa_mc_login_chevron {
+        color: $mc-fg;
+        transition: transform .2s ease;
+    }
+
+    &:not(.collapsed) .o_dcasa_mc_login_chevron {
+        transform: rotate(180deg);
+    }
+}
+
+.o_dcasa_mc_login_panel {
+    text-align: left;
+    margin-top: .75rem;
+
+    .o_dcasa_mc_form {
+        background: $mc-bg;
+        border-radius: 1rem;
+        padding: 1rem;
+    }
+
+    .o_dcasa_mc_login_enlaces {
+        text-align: center;
+        margin: .75rem 0 .5rem;
+    }
+
+    .o_dcasa_mc_otra {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        color: $mc-accent-strong;
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+}
+
+// La pantalla de vuelta de Google y «Mis datos»: «Crear mi cuenta» primero; «¿Ya compraste antes?», plegado.
+.o_dcasa_mc_google_primero {
+    border-color: $mc-accent-edge;
+
+    strong {
+        overflow-wrap: anywhere;   // un correo largo no se sale de la tarjeta a 390 px
+    }
+
+    .o_dcasa_mc_btn_google {
+        min-height: 3.25rem;
+        font-weight: 600;
+        white-space: normal;
+    }
+}
+
+.o_dcasa_mc_ya_compre {
+    > summary {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        color: $mc-accent-strong;
+        font-family: $mc-fuente;
+        font-weight: 600;
+        font-size: 1.0625rem;
+    }
+}
+
+// El checkout sin cuenta con Google encendido: el botón de Google arriba del formulario, a lo ancho.
+.o_dcasa_google_checkout_fila {
+    max-width: 34rem;
+
+    .o_dcasa_gbtn {
+        min-height: 3.25rem;
+    }
+
+    .o_dcasa_google_checkout_nota {
+        color: $mc-muted;
+        font-size: .9375rem;
+        margin: .5rem 0 0;
+    }
+}
+
+.o_dcasa_gbtn_compacto {
+    white-space: nowrap;
+}

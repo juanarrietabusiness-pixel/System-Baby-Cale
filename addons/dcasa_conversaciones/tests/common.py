@@ -70,6 +70,10 @@ class JuanCase(TransactionCase):
         # Las pruebas corren a cualquier hora: «De noche nadie recibe clientes» (encendido de fábrica) dependería del
         # reloj. Las de esa regla lo encienden con el reloj quieto (``test_avisos_noche.py``).
         cls.ajustes.reparto_nadie_de_noche = False
+        # «La casa en el mapa antes de pagar» (dcasa_ubicacion, encendida de fábrica) tiene sus pruebas en su módulo
+        # (``test_antes_de_pagar.py``); aquí se prueba el cobro solo, con o sin ese módulo instalado.
+        if 'ubicacion_antes_de_pagar' in cls.ajustes._fields:
+            cls.ajustes.ubicacion_antes_de_pagar = False
         sin_regiones_de_envio(cls.env)
         cls.juan = cls.env.ref('dcasa_conversaciones.user_juan')
         cls.vendedora = new_test_user(

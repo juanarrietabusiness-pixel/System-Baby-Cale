@@ -8,6 +8,7 @@
         <field name="inherit_id" ref="dcasa_conversaciones.view_dcasa_juan_ajustes_form"/>
         <field name="arch" type="xml">
             <field name="comprobante_automatico" position="after">
+                <field name="ubicacion_antes_de_pagar"/>
                 <field name="ubicacion_automatica"/>
             </field>
         </field>

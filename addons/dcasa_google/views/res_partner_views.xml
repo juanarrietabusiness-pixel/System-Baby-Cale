@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- La ficha: lo que el equipo ve y hace con el Google del cliente. -->
+    <record id="view_partner_form_dcasa_google" model="ir.ui.view">
+        <field name="name">res.partner.form.dcasa.google</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <notebook position="inside">
+                <page string="Google" name="dcasa_google" groups="sales_team.group_sale_salesman" invisible="parent_id">
+                    <group>
+                        <field name="dcasa_google_estado"/>
+                        <field name="dcasa_google_ligado" invisible="1"/>
+                    </group>
+                    <p class="text-muted">El cliente entra a Mi cuenta con su Google (babycaleb.com/mi-cuenta). Para ligarlo
+                        escribe su celular y le llega un código al correo de su ficha. Si no tiene correo, genera el código
+                        aquí y mándaselo por WhatsApp al celular de esta ficha, nunca a otro número: queda anotado quién lo generó.</p>
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <button name="action_dcasa_google_codigo" type="object" string="Vincular Google" class="btn-primary"
+                                groups="sales_team.group_sale_salesman"
+                                confirm="Esto genera un código para mandárselo por WhatsApp al celular de esta ficha. ¿Te escribe desde ese número?"/>
+                        <button name="action_dcasa_google_quitar" type="object" string="Quitar Google"
+                                invisible="not dcasa_google_ligado" groups="sales_team.group_sale_manager"
+                                confirm="El cliente ya no entrará con Google. ¿Seguir?"/>
+                    </div>
+                    <field name="dcasa_google_vinculo_ids" readonly="1">
+                        <list limit="20">
+                            <field name="momento"/>
+                            <field name="accion"/>
+                            <field name="google_correo"/>
+                            <field name="canal"/>
+                            <field name="ip"/>
+                            <field name="agente" optional="hide"/>
+                            <field name="actor_id" optional="hide"/>
+                        </list>
+                    </field>
+                </page>
+            </notebook>
+        </field>
+    </record>
+</odoo>

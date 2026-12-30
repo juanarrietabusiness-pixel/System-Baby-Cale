@@ -284,6 +284,8 @@ class SociosDcasa(http.Controller):
         if not codigo_ok and ficha._dcasa_tiene_compras():
             raise UserError('Ya tienes compras registradas con ese número. Para entrar, escribe el código de socio '
                             'que aparece en tu factura, o escríbenos por WhatsApp y te ayudamos.')
+        if not codigo_ok and ficha._dcasa_reclamar_exige_codigo():
+            raise UserError('Ese número ya está en una cuenta. Si es tuyo, escríbenos por WhatsApp y te ayudamos.')
         if ficha.dcasa_socio_estado == 'suspendido':
             raise UserError('Tu cuenta está suspendida. Escríbenos por WhatsApp y lo revisamos.')
         valores = {

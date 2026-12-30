@@ -92,6 +92,7 @@ export function bloqueDeEnvioPorUbicacion(envios: readonly unknown[]): string {
     "Contéstele con el precio del envío usando su frase_para_el_cliente, como cuando consultas cotizar_envio. Si no encontró el lugar o hay que cotizarlo aparte, dígaselo con honestidad. " +
     "Al final de ese mismo mensaje, si todavía no tiene su número de casa o las indicaciones para el motorizado, pregúnteselas una sola vez con la pregunta de las indicaciones; cuando conteste, guardar_indicaciones. " +
     "La cotización lleva siempre el envío: si hay cotización y no lo tiene, súmelo en ese mismo turno con agregar_envio, sin preguntarle. " +
+    "Si ya había confirmado su pedido y solo faltaba su ubicación para pagar, llame en este mismo turno a enlace_de_pago y dele su frase con el total y el enlace: no le repita el resumen ni le pregunte si lo suma. " +
     "Para volver a cotizarlo, llama a cotizar_envio sin lugar: usa el punto guardado.\n" +
     "</envio_por_ubicacion>"
   );

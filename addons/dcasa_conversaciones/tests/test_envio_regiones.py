@@ -259,6 +259,20 @@ class TestEnvioPorRegion(CierreEnvioCase):
         otra = self.conversacion(nombre='Otra', id_externo='50769990011')
         self.assertNotIn(self.una(conv=otra, lugar='motorizado')['estado'], ('agencia', 'precio', 'elegir_via'))
 
+    def test_solo_dijo_el_distrito_y_todo_va_por_la_agencia(self):
+        """«Soy de Chorrera» (conversación 711): se le dice de una vez cómo llega, sin lista ni pregunta."""
+        self.ajustes.envio_ambas_lugares = 'Panamá Oeste, Pueblo Ficticio'
+        self.env['dcasa.envio.lugar'].with_user(self.gerencia).create([
+            {'name': f'Zona {n}', 'tipo': 'corregimiento', 'corr': f'Zona {n}', 'dist': 'Pueblo Ficticio',
+             'km': 900.0 + n} for n in range(1, 4)])
+        datos = self.una(lugar='pueblo ficticio')
+        self.assertEqual((datos['estado'], (datos.get('agencia') or {}).get('destino')), ('agencia', 'Pueblo Ficticio'),
+                         datos)
+        self.env['dcasa.envio.lugar'].with_user(self.gerencia).create({
+            'name': 'Zona 9', 'tipo': 'corregimiento', 'corr': 'Zona 9', 'dist': 'Pueblo Ficticio', 'km': 12.0})
+        datos = self.una(lugar='pueblo ficticio')     # a uno sí llega el motorizado: hace falta la barriada
+        self.assertEqual(datos['estado'], 'pedir_barriada', datos)
+
     def test_panama_oeste_sin_precio_del_motorizado_va_por_la_agencia(self):
         self.ajustes.envio_ambas_lugares = 'Panamá Oeste, Provincia Lejana'
         datos = self.envio(lugar='Pueblo Lejano')            # más de 300 km: el motorizado se cotiza aparte
