@@ -35,6 +35,22 @@ class TestFichaGoogle(GoogleComun, TransactionCase):
             'name': 'CLIENTE PORTAL', 'login': 'cliente_portal_google', 'group_ids': [Command.set(
                 [grupos('base.group_portal').id])]})
 
+    # --- La cuenta que se puede dejar ---------------------------------------------------------------------------------
+
+    def test_solo_se_deja_una_ficha_vacia_y_nunca_la_de_un_proveedor_ni_la_que_tiene_facturas(self):
+        def cuenta(numero):
+            ficha = self.env['res.partner'].create({'name': f'CUENTA {numero}'})   # sin código de socio
+            return self.usuario_de(ficha, f'cuenta{numero}@ejemplo.com')
+
+        vacia, proveedor, con_factura = cuenta(1), cuenta(2), cuenta(3)
+        self.assertTrue(self.google._cuenta_que_se_puede_dejar(vacia))
+        proveedor.partner_id.supplier_rank = 1
+        self.assertFalse(self.google._cuenta_que_se_puede_dejar(proveedor))
+        diario = self.env['account.journal'].create({'name': 'Ventas Google', 'code': 'VGOO', 'type': 'sale'})
+        self.env['account.move'].create({'move_type': 'out_invoice', 'journal_id': diario.id,
+                                         'partner_id': con_factura.partner_id.id})
+        self.assertFalse(self.google._cuenta_que_se_puede_dejar(con_factura))
+
     # --- «Vincular Google» --------------------------------------------------------------------------------------------
 
     def test_la_vendedora_genera_el_codigo_y_sale_una_sola_vez_en_pantalla(self):
