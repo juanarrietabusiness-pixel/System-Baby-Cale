@@ -187,6 +187,7 @@ describe("notas de voz", () => {
     const g = m.guion([{ texto: "Claro, te ayudo con la cama queen." }]);
     await m.conversar("", conArchivo("audio", "audio/ogg", "nota.ogg"));
     expect(g.prompts()[0]).toContain("(nota de voz) busco una cama queen");
+    expect(g.prompts()[0]).toContain("nunca digas que no oyes las notas de voz"); // conversación 724: la leyó y dijo que no podía
     expect(g.prompts()[0]).not.toContain("no puedes escuchar");
     expect(m.odoo.de("anotar_conversacion")).toHaveLength(0);
   });
