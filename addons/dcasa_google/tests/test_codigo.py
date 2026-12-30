@@ -414,6 +414,7 @@ class TestCodigo(GoogleComun, TransactionCase):
         with self.assertRaises(UserError):
             self.google._quitar(self.ana, IP, '', solo_usuario=intruso)
         self.assertEqual(usuario.oauth_uid, SUB, 'No se tocó')
+        self.ana._dcasa_guardar_pin('482915')   # le queda otra forma de entrar
         self.google._quitar(self.ana, IP, '', solo_usuario=usuario)
         self.assertFalse(usuario.oauth_uid)
 

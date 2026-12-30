@@ -5,3 +5,4 @@ from . import test_ficha
 from . import test_sin_freno
 from . import test_privacidad
 from . import test_acceso
+from . import test_revision

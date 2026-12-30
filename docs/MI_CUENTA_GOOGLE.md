@@ -4,7 +4,8 @@ Que un cliente, sea socio o no, pueda entrar a **Mi cuenta** con su cuenta de Go
 sus direcciones y cómo va su entrega. El celular y el PIN siguen funcionando igual.
 
 > **Estado (2026-12-30):** el módulo se instala solo con el despliegue y queda **APAGADO**. Sin ID y secreto de Google no sale
-> ningún botón y la pantalla de entrar es la de siempre. Lo enciende el dueño con los pasos de abajo.
+> ningún botón, ni la pestaña «Google» de la ficha, ni el párrafo de Google en la política de privacidad. Lo enciende el dueño
+> con los pasos de abajo.
 
 ## Qué ve el cliente (encendido)
 
@@ -12,13 +13,19 @@ sus direcciones y cómo va su entrega. El celular y el PIN siguen funcionando ig
    mismo botón sale en «¿Ya tienes cuenta?» al pagar y en `/web/login`.
 2. Google le pide elegir su cuenta. Al volver:
    - Si ese Google ya está ligado, entra directo.
-   - Si el correo que Google comprobó es el de **una sola** ficha y esa ficha no tiene usuario, se liga y entra.
+   - Si el correo que Google comprobó es el de **una sola** ficha y esa ficha no tiene usuario, se liga y entra. **No** si la ficha
+     tiene PIN y nadie comprobó su correo: en `/socios/registro` cualquiera escribe cualquier correo.
    - Si no, ve **«Crear mi cuenta»** (es nuevo) y, plegado, **«¿Ya compraste antes? Une tus compras»**: escribe su celular y un
      código de 6 números.
 3. **Puede hacerse socio sin haber comprado:** en «Mis datos» toca «Hazte socio», escribe su celular, elige su PIN y acepta los
    términos. También después de comprar. Mientras las cifras del programa sigan en PENDIENTE (`puntos.json`), la página no
    promete puntos.
-4. En **Mis datos › Tu acceso** liga o quita su Google.
+4. En **Mis datos › Tu acceso** liga o quita su Google. No lo puede quitar si es su única forma de entrar (sin PIN que abra ni
+   contraseña). Gerencia sí puede.
+
+**Si su correo ya está en una cuenta con PIN y nadie lo comprobó:** al tocar «Crear mi cuenta» se le avisa. Si esa cuenta es suya, abre
+«¿Ya compraste antes?» y el código se lo da el equipo por WhatsApp (por correo no sale). Si no es suya, toca «Crear una cuenta aparte»:
+la otra ficha no se toca y queda una nota para el equipo.
 
 ## Encenderlo: los pasos en Google (una sola vez)
 
@@ -58,7 +65,8 @@ sus direcciones y cómo va su entrega. El celular y el PIN siguen funcionando ig
 
    **Guardar.** El botón sale cuando están los tres: encendido, ID y secreto.
 7. Prueba en una ventana privada: `babycaleb.com/mi-cuenta` › «Ingresa con Google».
-8. **Opcional, verificar la marca.** Mientras no se haga, Google puede enseñar el dominio en vez del nombre. En
+8. **Opcional, verificar la marca.** Con Google ya encendido, para que `/privacidad` tenga su párrafo (puede tardar unos minutos en
+   verse: la página se guarda en caché). Mientras no se haga, Google puede enseñar el dominio en vez del nombre. En
    <https://search.google.com/search-console> comprueba que el dominio es tuyo (registro `TXT` en Cloudflare › DNS) y luego en
    «Branding» toca «Verify branding».
 
@@ -77,6 +85,8 @@ hace en Odoo: ficha del cliente › pestaña **Google** › **«Vincular Google�
   persona tenga ese WhatsApp es la prueba de que es ella.
 - Son 6 números: salen **una vez** en pantalla, valen 10 minutos y sirven una vez. No quedan en ninguna nota.
 - Queda anotado quién lo generó y, al usarse, cuándo y desde qué conexión.
+- Si la pantalla avisa «esta ficha ya tiene un PIN», pregúntale si lo puso ella. Si no, Gerencia lo reinicia **antes** de mandar el
+  código: quien puso ese PIN seguiría entrando.
 - Gerencia puede **«Quitar Google»** si el cliente perdió esa cuenta.
 
 En la tienda de prueba no salen correos a clientes: allí se prueba con este código.
@@ -113,17 +123,19 @@ Google ──GET /mi-cuenta/google/vuelta?code&state──▶ el servidor
 
 El correo de Google, el nombre si crea la cuenta con Google, el identificador de esa cuenta y, en el registro, la fecha, la conexión
 (IP) y el navegador de cuando la ligó, cambió o quitó. No se guardan la foto, la contraseña ni los tokens de Google. La sección «Si
-entras con tu cuenta de Google» (`/privacidad#privacidad-google`) la pone este módulo y **sale aunque el botón esté apagado**:
-Google pide que esté publicada antes.
+entras con tu cuenta de Google» (`/privacidad#privacidad-google`) la pone este módulo y **sale solo con Google encendido**, igual que
+el botón y la pestaña de la ficha.
 
 ## Riesgos conocidos
 
 1. **Ligar por el correo confía en el correo de la ficha.** Si alguien dictó el correo de otra persona, la dueña de ese correo
-   entraría a esa ficha. Defensas: solo si la ficha no tiene usuario y nadie más usa ese correo, el aviso, el registro y «Quitar
+   entraría a esa ficha. Defensas: solo si la ficha no tiene usuario ni un PIN con el correo sin comprobar, y nadie más usa ese correo, el aviso, el registro y «Quitar
    Google».
 2. **Quien reciba el código por WhatsApp entra a esa ficha.** Por eso va solo al celular de la ficha. Se puede dejar solo a Gerencia.
 3. **El celular que alguien escribe para hacerse socio no se comprueba**, igual que en `/socios/registro`. Si ya es de otra ficha, pide
-   el código.
+   el código. Quien compra como invitada con ese celular queda dentro de esa ficha, pero el usuario de la ficha no ve esa compra
+   (reglas del portal en `dcasa_contactos/security/portal_compra_sin_cuenta.xml`, que valen también con Google apagado). Los puntos
+   de esa compra sí van a la ficha del celular.
 4. **El secreto de Google queda en la base** (campo solo de administradores, no sale en pantalla).
 5. **Entrar con Google cierra las otras sesiones** de esa cuenta.
 6. No se revisa la firma del `id_token`: llega directo de Google por HTTPS y se compara con una segunda llamada (`userinfo`).

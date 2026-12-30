@@ -3143,6 +3143,18 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **Trampa:** el modelo puede volver a consultar un producto en el turno y entonces es OTRO objeto en el catálogo: se compara por código y
   nombre, nunca con `===` entre dos catálogos.
 
+## Un correo o un celular escrito no prueba de quién es (2026-12-30)
+
+- **Falla (Google, apagado):** la ficha se ligaba sola por el correo aunque ese correo lo hubiera escrito otra persona en
+  `/socios/registro` con su propio PIN: las dos entraban a la misma cuenta. **Arreglo:** con PIN y el correo sin comprobar
+  (`_reclamada_sin_probar_el_correo`) no se liga ni sale el código por correo; la dueña del correo puede crear una cuenta aparte.
+- **Falla (ya estaba en vivo, sin Google):** la compra de una invitada cuelga (`parent_id`) de la ficha dueña del celular, y las reglas
+  del portal de Odoo usan `child_of`: el usuario de esa ficha la veía en `/my/orders`. Poner `commercial_partner_id` propio no
+  bastaba. **Arreglo:** reglas GLOBALES en `dcasa_contactos` (pedidos, facturas, sus líneas y contactos).
+- **Trampa:** las reglas de un mismo grupo se suman con «o»: una regla más para el portal nunca quita nada. Para quitar, la regla va
+  sin grupo y con `user.share` en el dominio, así al equipo no le cambia.
+- **Trampa:** `-i` de un módulo ya instalado no corre sus pruebas aquí: va en `-u`.
+
 ## Lo que enseñó el 403 de Factura Fácil del 2026-12-23
 
 - **Otra vez: «Desplegar» con la misma imagen no reinicia el contenedor** («no changes sistemabk-odoocontainer» en el

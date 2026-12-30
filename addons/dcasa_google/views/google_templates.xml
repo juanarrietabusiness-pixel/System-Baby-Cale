@@ -152,7 +152,9 @@
             <t t-if="google['ligado']">
                 <p class="o_dcasa_mc_nota mb-2"><i class="fa fa-google me-1" aria-hidden="true"/>Tu cuenta entra con Google
                     <t t-if="google['correo']">(<t t-out="google['correo']"/>)</t>.</p>
-                <form action="/mi-cuenta/google/quitar" method="post" class="mb-2">
+                <p t-if="not google['puede_quitar']" class="o_dcasa_mc_nota mb-2">Es tu única forma de entrar: para quitarla,
+                    primero elige tu PIN.</p>
+                <form t-else="" action="/mi-cuenta/google/quitar" method="post" class="mb-2">
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                     <button type="submit" class="btn btn-outline-primary w-100 o_dcasa_mc_btn">
                         <i class="fa fa-unlink me-2" aria-hidden="true"/>Quitar mi Google</button>
@@ -218,11 +220,12 @@
                     entrega, y cuando quieras te haces socio.</p>
                 <form action="/mi-cuenta/google/crear" method="post" class="o_dcasa_mc_formulario" data-captcha="google_crear">
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-                    <button type="submit" class="btn btn-primary btn-lg w-100 o_dcasa_mc_btn o_dcasa_mc_btn_google">Crear mi cuenta</button>
+                    <button type="submit" class="btn btn-primary btn-lg w-100 o_dcasa_mc_btn o_dcasa_mc_btn_google"><t t-if="aparte">Crear una cuenta aparte</t><t t-else="">Crear mi cuenta</t></button>
                     <p class="mt-2 mb-0 o_dcasa_mc_nota o_dcasa_mc_consentimiento">Al continuar aceptas la
                         <a href="/privacidad" target="_blank">política de privacidad</a> y los
                         <a href="/terminos" target="_blank">términos</a>. Guardamos tu nombre y el correo de tu Google para
                         tu cuenta.</p>
+                    <input t-if="aparte" type="hidden" name="aparte" value="1"/>
                 </form>
             </section>
             <details class="o_dcasa_mc_bloque o_dcasa_mc_tarjeta o_dcasa_mc_ya_compre" t-att-open="'open' if error else None">
@@ -376,11 +379,10 @@
     </template>
 
     <!-- Política de privacidad (Ley 81 de 2019 y la política de datos de Google): qué llega de Google y qué se guarda. Sale
-         siempre que el módulo esté instalado, aunque el botón siga apagado: Google pide que esté publicada ANTES de
-         encenderlo y de verificar la marca (docs/MI_CUENTA_GOOGLE.md). -->
+         solo con Google encendido, igual que el botón (docs/MI_CUENTA_GOOGLE.md). -->
     <template id="privacidad_entrar_con_google" inherit_id="website_dcasa.privacidad_cuerpo" name="Privacidad: entrar con Google">
         <xpath expr="//div[@id='privacidad-meta']" position="before">
-            <div id="privacidad-google">
+            <div t-if="env['auth.oauth.provider']._dcasa_google_listo()" id="privacidad-google">
                 <h2>Si entras con tu cuenta de Google</h2>
                 <p>Cuando eliges entrar con Google, Google nos confirma tu nombre y tu correo, y nos da un identificador
                     de tu cuenta. Los guardamos para crear tu cuenta o reconocerte cuando vuelvas, mostrarte tus compras,
