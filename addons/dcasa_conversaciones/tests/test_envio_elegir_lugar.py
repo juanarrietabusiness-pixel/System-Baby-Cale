@@ -299,6 +299,43 @@ class TestNoSeLeRepiteLaPregunta(EnviosJuanCase):
         self.assertEqual(datos['estado'], 'precio', datos)
         self.assertEqual(datos['lugar']['lugar_id'], segunda['lugar_id'])
 
+    def test_lo_ultimo_que_escribio_manda_sobre_su_numero(self):
+        for correccion, posicion in (('ay no, el primero', 0), ('no, mejor la 3', 2), ('perdón, la 1', 0),
+                                     ('no, mejor Escuela Inventada {nombre}', 0)):
+            for modelo in ('numero', 'texto', 'id'):        # lo que mande el modelo no cambia lo que ella dijo
+                with self.subTest(correccion=correccion, modelo=modelo):
+                    self.conv.sudo().envio_eleccion = False
+                    self.conv.mensaje_ids.sudo().filtered(lambda m: m.autor == 'cliente').ts = '2026-01-01 10:00:00'
+                    opciones = self.una(lugar='escuela inventada')['opciones']
+                    texto = correccion.format(nombre=opciones[posicion]['nombre'].split()[-1])
+                    self.dice('2', hace=1)
+                    self.dice(texto)
+                    datos = self.una(**{'numero': {'lugar': '2'}, 'texto': {'lugar': texto},
+                                        'id': {'lugar_id': opciones[1]['lugar_id']}}[modelo])
+                    self.assertEqual((datos['estado'], datos.get('lugar', {}).get('lugar_id')),
+                                     ('precio', opciones[posicion]['lugar_id']), datos)
+
+    def test_si_se_corrige_con_otro_lugar_no_se_cotiza_su_numero(self):
+        opciones = self.una(lugar='escuela inventada')['opciones']
+        self.dice('2', hace=1)
+        self.dice('no, mejor Costa Inventada')
+        for argumentos in ({'lugar': '2'}, {'lugar_id': opciones[1]['lugar_id']}):
+            datos = self.una(**argumentos)
+            self.assertEqual(datos['estado'], 'varios', 'no quedó claro: se le pregunta')
+            self.assertNotIn('$', json.dumps(datos, ensure_ascii=False))
+        datos = self.una(lugar='no, mejor Costa Inventada')
+        self.assertEqual((datos['estado'], datos['lugar']['lugar_id']), ('confirmar_lugar', self.costa.id))
+
+    def test_lo_que_no_la_corrige_no_le_quita_su_numero(self):
+        for despues in ('gracias', '¿cuánto sale?', 'no sé si llega hoy', 'por favor'):
+            with self.subTest(despues=despues):
+                self.conv.sudo().envio_eleccion = False
+                self.conv.mensaje_ids.sudo().filtered(lambda m: m.autor == 'cliente').ts = '2026-01-01 10:00:00'
+                segunda = self.una(lugar='escuela inventada')['opciones'][1]
+                self.dice('2', hace=1)
+                self.dice(despues)
+                self.assertEqual(self.una(lugar='2')['lugar']['lugar_id'], segunda['lugar_id'])
+
     def test_ya_te_dije_y_el_numero(self):
         segunda = self.una(lugar='escuela inventada')['opciones'][1]
         self.dice('ya te dije, la 2')

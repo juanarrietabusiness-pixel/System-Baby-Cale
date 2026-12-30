@@ -118,6 +118,12 @@ RELLENO_DE_ELEGIR = frozenset((
     'el la los las lo es son de del opcion numero num nro no n seria sera esa ese esta este eso mi mio mia lugar que '
     'por favor porfa si ok dale bueno pues creo yo y a en option ya te le se dije dicho').split(' '))
 RE_NO_ALFANUMERICO = re.compile(r'[^a-z0-9ñ]+')
+# Se corrige: «no, mejor …», «ay no, el primero», «me equivoqué» (sin tildes). «No sé si llega hoy» no es corregirse.
+INTERJECCION = r'(?:(?:ay+|uy+|ups|perdon|perdone|disculpe|disculpa|espere|espera)\b\W*)'
+RE_SE_CORRIGE = re.compile(rf'^\W*{INTERJECCION}*(?:no|nop)\s*(?:[,.;:!…]|$|(?:mejor|es|era|el|la|esa?|ese)\b)'
+                           r'|\b(?:mejor|me equivoque|equivocad[oa]|corrijo|quise decir)\b', re.IGNORECASE)
+RE_ANTES_DE_LA_CORRECCION = re.compile(
+    rf'^\W*(?:{INTERJECCION}|(?:no|nop|mejor|me equivoque|corrijo|quise decir)\b\W*)+', re.IGNORECASE)
 SIN_CAMBIO = object()       # ``_j_envio_recordar``: lo que no se pasa se queda como estaba
 # Con la clienta que ya escogió el motorizado en Panamá Oeste: el precio, sin volver a preguntarle (``elegir_via``).
 SOLO_MOTORIZADO = 'juan_envio_solo_motorizado'
@@ -929,7 +935,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         otra vez), o nada: hay que buscarlo. Lo que ELLA escribió manda sobre cómo lo mandó el modelo (conversación 487:
         contestó «2» y le volvió la lista); ``de_ella`` es esa opción."""
         candidato, respuesta = self._j_envio_resolver(memoria, texto, lugar_id)
-        de_ella, fue_lo_ultimo = self._j_envio_lo_que_escogio_ella(conv, memoria)
+        de_ella, fue_lo_ultimo, anulada = self._j_envio_lo_que_escogio_ella(conv, memoria)
+        if anulada and candidato and candidato['lugar_id'] == anulada['lugar_id']:
+            return None, self._j_envio_otra_vez_la_lista(memoria), None     # ya dijo que esa no: se le pregunta
         if de_ella and (fue_lo_ultimo or candidato or respuesta):
             return de_ella, None, de_ella
         if not respuesta and not candidato and lugar_id is None:
@@ -938,20 +946,28 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
 
     @api.model
     def _j_envio_lo_que_escogio_ella(self, conv, memoria):
-        """``(opción, fue_lo_último)``: la opción de la lista que la clienta escogió con sus palabras («2», «ya te dije,
-        la 2», el nombre que copió), leída de SUS mensajes posteriores a la lista y no de lo que mandó el modelo. Sin
-        una clara, ``(None, False)``."""
+        """``(opción, fue_lo_último, anulada)``: la opción de la lista que la clienta escogió con sus palabras («2», «ya
+        te dije, la 2», el nombre que copió), leída de SUS mensajes posteriores a la lista y no de lo que mandó el
+        modelo. Manda lo último que escribió: si después de un número se corrigió («no, mejor …») sin escoger otra de la
+        lista, no hay opción y ``anulada`` es la que ya no quiere. Sin una clara, ``(None, False, None)``."""
         opciones = memoria.get('opciones')
         if not opciones:
-            return None, False
+            return None, False, None
         mensajes = self.env['dcasa.mensaje'].sudo().search([
             ('conversacion_id', '=', conv.id), ('tipo', '=', 'mensaje'), ('autor', '=', 'cliente'),
             ('ts', '>=', memoria['opciones_el'])], order='ts desc, id desc', limit=MAX_OPCIONES)
+        se_corrigio = False
         for posicion, mensaje in enumerate(mensajes):
-            como, elegidos = self._j_envio_elegir(mensaje.texto or '', {'opciones': opciones})
+            texto = buscador.sin_tildes(mensaje.texto or '')
+            como, elegidos = self._j_envio_elegir(texto, {'opciones': opciones})
+            if como != 'uno':
+                corregido = RE_ANTES_DE_LA_CORRECCION.sub('', texto)
+                if corregido != texto:
+                    como, elegidos = self._j_envio_elegir(corregido, {'opciones': opciones})
             if como == 'uno':
-                return elegidos[0], posicion == 0
-        return None, False
+                return (None, False, elegidos[0]) if se_corrigio else (elegidos[0], posicion == 0, None)
+            se_corrigio = se_corrigio or bool(RE_SE_CORRIGE.search(texto))
+        return None, False, None
 
     @api.model
     def _j_envio_sigue_siendo_el_confirmado(self, memoria, texto):
@@ -970,6 +986,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
     def _j_envio_busqueda_nueva(self, conv, memoria, texto):
         """``(tarjeta, None)`` con el lugar claro, o ``(None, respuesta)``: va por la agencia, no se envía, es el precio
         de su corregimiento (``herramientas_envio_corregimiento.py``), hay que preguntar cuál o no está en la tabla."""
+        if RE_SE_CORRIGE.search(buscador.sin_tildes(texto)):    # «no, mejor Costa Inventada»: se busca solo el lugar
+            texto = RE_ANTES_DE_LA_CORRECCION.sub('', texto) or texto
         por_region = self._j_envio_por_region_del_texto(conv, texto)
         if por_region:                            # el interior (por la agencia) o a donde no se envía
             self._j_envio_recordar(conv, opciones=None, pendiente=None)
