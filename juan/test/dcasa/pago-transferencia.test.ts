@@ -244,7 +244,7 @@ describe("el prompt: Yappy primero; la transferencia solo si no puede o no quier
     expect(p).toContain("Con transferencia también, el pago lo valida el equipo con la captura del comprobante.");
     expect(p).not.toContain("Nunca des números de cuenta");
     // El resumen se confirma primero (2026-12-24) y, con «sí» o «dale», enlace_de_pago en el mismo mensaje (3.3).
-    expect(p).toMatch(/si después del resumen dice «sí», «dale», «listo» o «¿cómo pago\?», llama a enlace_de_pago y dale en ese mismo mensaje su frase con el total y el enlace/);
+    expect(p).toMatch(/si después del resumen dice «sí», «dale», «listo» o «¿cómo pago\?», llama a enlace_de_pago y haz lo que diga: .*si devuelve el enlace, dale en ese mismo mensaje su frase con el total y el enlace/);
   });
 
   it("el ejemplo de tono y el último recordatorio", () => {

@@ -26,6 +26,20 @@ corrigen sus fallas (ver «Qué mejora frente a Nébula»).
 - **El panel y Brian (MCP)**: la venta muestra el punto con sus dos botones; Brian da la ubicación de una venta, crea
   el enlace para mandarlo a mano y guarda un enlace de Google Maps que la clienta mandó por otro lado.
 
+## La casa en el mapa antes de pagar (2026-12-30)
+
+Pedido del dueño: «prefiero que el bot le mande el link de dirección al cliente antes de que se cierre una venta». Antes salía
+primero el enlace de pago y la ubicación se pedía después: de las 10 últimas ventas del asistente, 5 quedaron sin punto.
+
+- Confirmado el resumen, `enlace_de_pago` (y `datos_de_transferencia` y `pagar_con_tarjeta`) devuelve `falta_ubicacion` con el
+  enlace del mapa y nada con qué pagar. Lo exige Odoo (`models/antes_de_pagar.py`), no la memoria del modelo.
+- Al marcarla en la página, el mensaje de la tienda ya trae el total y el enlace de pago. Si la comparte con el clip, Caleb se lo
+  da en ese mismo turno. Solo se confirma otra vez si cambió el total.
+- **No frena la venta:** se pide dos veces como mucho; si dice que no puede (`sin_ubicacion=true`) se le cobra igual y el equipo
+  recibe el aviso de pedírsela antes de despachar.
+- Si ya la dio en este chat, no se pide; si es de otra compra, se le pregunta si es ahí. Por la agencia o a retiro, no se pide.
+- Se apaga en *Ajustes de Juan › Pedir la ubicación antes de cobrar* (encendida de fábrica).
+
 ## El mapa a pantalla completa (opción B, 2026-12-27)
 
 Pedido del dueño: el botón de confirmar quedaba debajo del mapa y no se veía. Se trajo la «opción B» de D'CASA, con la

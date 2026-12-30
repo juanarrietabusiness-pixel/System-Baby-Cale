@@ -3119,6 +3119,16 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **El arreglo:** en el celular, la columna de los datos lleva `z-index: 2`.
 - **Regla:** que una barra fija esté en su sitio no prueba que se pueda tocar: medir con `elementFromPoint`, y también acostado.
 
+## La ubicación se pedía después de cobrar (2026-12-30)
+
+- **Falla:** la mitad de las ventas del asistente llegaba al chofer sin punto en el mapa. **Causa:** el prompt daba el enlace de pago en
+  el paso 5 y pedía la ubicación en el 6; quien ya pagó no contesta. No era un ajuste del panel.
+- **Arreglo:** el freno vive en Odoo (`_j_falta_confirmar`, heredado en `dcasa_ubicacion/models/antes_de_pagar.py`), así vale para las
+  tres herramientas de cobro. La respuesta no lleva la clave `enlace`: el Worker la tomaría por el de pago y la cambiaría por
+  `sin_enlace`.
+- **Trampa:** marcar la casa cambia el nombre del lugar del envío y con él la huella del resumen: sin `_dcasa_ubic_huella_sin_lugar`, la
+  clienta confirmaba otra vez el mismo total.
+
 ## Caleb: lo que hay, la marca que se ofrece, el primer mensaje y el combo (2026-12-30)
 
 - **Negaba una talla que hay u ofrecía lo que no hay.** La guardia solo miraba «dice que hay algo agotado», nunca «dice que no hay y sí

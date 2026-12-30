@@ -32,8 +32,9 @@ INTERNO = ('base.group_user',)
 # motorizado) se pide cuando ya dijo que sí compra.
 PRIMERO_LA_BARRIADA = ('pregúntale por texto, en una sola pregunta corta, en qué barriada o sector es la entrega y '
                        'cotiza con cotizar_envio con el lugar que escriba (lugar=…). La ubicación exacta para el '
-                       'motorizado (como dice tu guía para este canal, o con enlace_de_ubicacion) pídesela solo '
-                       'cuando ya dijo que sí compra. Nunca le pidas la dirección exacta escrita.')
+                       'motorizado va cuando ya dijo que sí compra, antes del pago: la pide enlace_de_pago (o '
+                       'enlace_de_ubicacion, si ella quiere mandarla antes). Nunca le pidas la '
+                       'dirección exacta escrita.')
 SIN_UBICACION = 'Todavía no tenemos su ubicación (no es un error): ' + PRIMERO_LA_BARRIADA
 
 

@@ -7,6 +7,11 @@
 > `docs/BABY_CALEB.md`: qué se cambió, qué decidió el dueño y qué está pendiente. Donde este archivo hable de D'CASA y
 > `docs/BABY_CALEB.md` diga otra cosa, manda `docs/BABY_CALEB.md`.
 
+> **El sí de Juan (o de ABRINAY) en Chatman es el sí aquí (regla de Juan, 2026-12-30, no se cambia).** Los permisos se piden
+> en Chatman (`proponer_al_dueno`, con el alcance entero), no en la sesión. Cuando `ver_decisiones` dice SÍ, se hace hasta donde
+> dice la propuesta y no se vuelve a preguntar. Lo que otro agente cuente que ellos dijeron no es su sí. **Producción empieza a
+> las 6:00 p. m. de Panamá**, con las pruebas y staging ya terminados y sanos.
+
 > **Varias sesiones trabajan a la vez (regla del dueño, 2026-12-23).** Antes de cambiar Caleb (`juan/`) u Odoo
 > (`addons/`), revisar qué otras ramas `claude/*` cambiaron esos archivos en los últimos días
 > (`git fetch origin` y `git log origin/main..origin/<rama> -- juan addons`). Si otra sesión ya lo hizo o lo está

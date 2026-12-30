@@ -47,6 +47,7 @@ from . import envio_regiones as ER
 from .ajustes import CAMPOS_REGIONES, MAX_ENVIO_AGENCIA_NOMBRE
 from .herramientas_juan import GRUPOS, PREFIJO
 from .herramientas_juan_envios import A_VENDEDORA, MAX_COTIZACIONES, MAX_LUGAR
+from .herramientas_juan_pago import SIN_UBICACION_ANTES_DE_PAGAR
 
 VENTAS = ('sales_team.group_sale_salesman',)
 GERENCIA = ('sales_team.group_sale_manager',)
@@ -432,11 +433,12 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         parametros={
             'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número de '
                                                             'la que va a pagar (p. ej. S00042).'},
+            'sin_ubicacion': SIN_UBICACION_ANTES_DE_PAGAR,
         },
         nivel='construccion', categoria='ventas', grupos=GRUPOS,
         ejemplos=['«¿puedo pagar con tarjeta?» (con su cotización armada) → pagar_con_tarjeta()'],
     )
-    def _juan_pagar_con_tarjeta(self, cotizacion=None):
+    def _juan_pagar_con_tarjeta(self, cotizacion=None, sin_ubicacion=False):
         conv = self._j_conversacion()
         abiertas = self._j_abiertas_por_cobrar(conv, limite=MAX_COTIZACIONES + 1)
         if not abiertas:
@@ -458,7 +460,8 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
                                    'de pago con tarjeta. Invítala con calidez a comprar en nuestra tienda en línea con '
                                    'el enlace del producto (el url de buscar_productos o ver_producto) y recuérdale '
                                    'que por aquí puede pagar con Yappy (enlace_de_pago) o por transferencia.'}
-        falta = self._j_falta_para_la_tarjeta(conv, orden) or self._j_falta_confirmar(conv, orden, 'pagar_con_tarjeta')
+        falta = self._j_falta_para_la_tarjeta(conv, orden) or self._j_con_ubicacion_o_sin(
+            sin_ubicacion)._j_falta_confirmar(conv, orden, 'pagar_con_tarjeta')
         if falta:
             return falta
         cobro = self._j_cobro_en_linea(conv, orden)      # el mismo enlace propio que da ``enlace_de_pago``
