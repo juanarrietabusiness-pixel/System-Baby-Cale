@@ -14,6 +14,16 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
 - **Celular acostado: «Agregar al carrito» a la vista** (PR #42): en producción.
 - **Freno de precios de Caleb** (productos sin talla, y combos que frena de más): espera la decisión de ABRINAY (ver la bitácora).
+- **Los ocho PR de Dependabot, leídos el 2026-12-30** (nada unido). En verde: #1, #8, #13, #15. En rojo:
+  - **#12 (Baileys 7.0.0-rc14 → 7.3.0): no unir así.** `puente-wa/test/despliegue.test.ts` fija la versión a propósito y
+    `src/poda.ts` se razonó sobre rc14: pide su propio cambio, probado con un WhatsApp de prueba.
+  - **#4, #16 y #17** cambian solo piezas de `juan/`, `edge/` y `puente-wa/`, y lo que falló son pruebas de Odoo, una distinta en
+    cada uno. Todo apunta a pruebas inestables; ninguna se ha reproducido.
+- **Prueba que falla según el segundo en que corre** (#4, `TestEnvioQueDioElEquipo.test_la_cotizacion_del_asistente_lleva_el_envio…`).
+  Causa probable, leída y no reproducida: `_j_envio_del_equipo` pide mensaje `ts` > `create_date` de la acción; `ts` va sin
+  fracciones y `create_date` las lleva, así que en el mismo segundo el mensaje parece anterior y el envío no se suma. En el registro
+  del #4 todo cayó en el segundo 12:08:26; en #16 y #17 cruzó de segundo y pasó. En vivo haría falta que la vendedora contestara
+  en ese mismo segundo. Falta reproducirla y arreglarla.
 
 ## Estado al 2026-12-27
 
