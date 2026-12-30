@@ -18,13 +18,14 @@ import { VIDA_DE_UN_COMENTARIO_MS } from "../canales/metaComentarios";
 import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sinNegritas } from "../canales/tipos";
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
+import { conLaListaDelPrimerMensaje, esSaludoGeneral, notaDelPrimerMensaje, productosDelPrimerMensaje, renglonesDelPrimerMensaje } from "../dcasa/primer-mensaje";
 import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { recortar } from "../dcasa/texto";
 import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
-import { clavesNombradas, ultimoPedido, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
+import { clavesNombradas, productosNombrados, ultimoPedido, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
 import { conElSaludoDeLaHora, conversacionDelSeguimiento, productosAgotadosNombrados, prometeFechaOEntrega, repiteUnMensajeDelBot, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
 import { prometeQueLeConfirman, prometeQueLeEscriben, sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
@@ -332,6 +333,8 @@ const MEMORIA_PARA_EL_SEGUIMIENTO_MS = 30 * 24 * 3600_000;
 const MAX_PRODUCTOS_DEL_SEGUIMIENTO = 3;
 /** El peso del bebé que dio la clienta vale este tiempo: un bebé crece, y un peso viejo no puede frenar la talla de hoy. */
 const PESO_DEL_BEBE_VIGENTE_MS = 30 * 24 * 3600_000;
+/** El peso dado hace menos que esto es de esta misma conversación: no se le pide que lo confirme. */
+const PESO_RECIEN_DADO_MS = 24 * 3_600_000;
 const VENTANA_24H_MS = 23 * 3600_000;
 const MARCA_PIN = "••••";
 const CACHE_DE_HERRAMIENTAS_MS = 60_000;
@@ -2489,8 +2492,10 @@ export class MotorConversacion {
       consultasPrevias.push({ herramienta: "cotizar_envio", resultado: { ok: true, resultado: consultaPrevia("cotizar_envio", envioPorUbicacion, registro, this.deps.urlSitio) } });
     }
     const bloqueDeUbicacion = bloqueDeEnvioPorUbicacion(consultasPrevias.map((c) => (c.resultado as { resultado: unknown }).resultado));
+    // El último producto que pidió por su nombre: lo que se le recomiende por el peso es primero de esa marca.
+    const pedidoPorSuNombre = ultimoPedido(this.mensajes.textosDelCliente(8), catalogoDeFondo, marcaDe(cfg.nombre_publico));
     // El peso que dio la clienta (y qué tallas le sirven según el catálogo ya consultado) o, si solo dio la edad, que pregunte el peso.
-    const notaDelBebe = delPeso.pesos.length ? notaDelPeso(delPeso.pesos, catalogoDeFondo) : delPeso.edad ? notaDeLaEdad(delPeso.edad) : "";
+    const notaDelBebe = delPeso.pesos.length ? notaDelPeso(delPeso.pesos, catalogoDeFondo, pedidoPorSuNombre ? productosNombrados(pedidoPorSuNombre, catalogoDeFondo, marcaDe(cfg.nombre_publico)) : []) : delPeso.edad ? notaDeLaEdad(delPeso.edad) : "";
     const bloqueDelPeso = notaDelBebe ? `\n<peso_del_bebe>${notaDelBebe}</peso_del_bebe>` : "";
     const notaDeHoy = notaDeTallasAgotadas(tallasAgotadas(deHoy));
     const bloqueDeAgotadas = notaDeHoy ? `\n<tallas_agotadas>${notaDeHoy}</tallas_agotadas>` : "";
@@ -2499,6 +2504,12 @@ export class MotorConversacion {
     const bloqueDePrecios = precios ? `\n<precios_de_hoy>${precios}</precios_de_hoy>` : "";
 
     const primera = !this.kv.numero("bienvenida");
+    // El primer mensaje sin decir qué busca: la lista que pide la nota del dueño, con los precios de hoy (`dcasa/primer-mensaje.ts`).
+    const saludaSinDecirQue =
+      primera && !op.extraDinamico && !delPeso.pesos.length && !delPeso.edad && pend.every((f) => !f.adjuntos && !f.contexto) && esSaludoGeneral(textoReciente) &&
+      this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).every((f) => ids.includes(f.id));
+    const delPrimero = saludaSinDecirQue ? renglonesDelPrimerMensaje(productosDelPrimerMensaje(cfg.conocimiento_fijo ?? [], deHoy, marcaDe(cfg.nombre_publico))) : [];
+    const bloqueDelPrimero = delPrimero.length >= 2 ? `\n<primer_mensaje>${notaDelPrimerMensaje(delPrimero)}</primer_mensaje>` : "";
     const estable = promptEstable(cfg);
     const dinamicoBase = (extra = "") =>
       contextoDelChat(cfg, {
@@ -2512,7 +2523,7 @@ export class MotorConversacion {
         permisoDeCorreo: this.kv.texto("permiso_correo") ?? undefined,
         historialPrevio: this.kv.texto("historial_previo") ?? undefined,
         recienDevuelta: this.recienDevuelta(ahora),
-      }) + bloqueDeUbicacion + bloqueDelPeso + bloqueDePrecios + bloqueDeAgotadas + (op.extraDinamico ?? "") + extra;
+      }) + bloqueDeUbicacion + bloqueDelPeso + bloqueDePrecios + bloqueDeAgotadas + bloqueDelPrimero + (op.extraDinamico ?? "") + extra;
     const mensajes = this.mensajesParaElModelo(ids);
 
     // Mientras el modelo piensa y las herramientas consultan a Odoo, el cliente ve «escribiendo…».
@@ -2562,6 +2573,7 @@ export class MotorConversacion {
     }
     const delConocimiento = cifrasDelConocimiento(cfg.conocimiento_fijo ?? []);
     const tallasDelCliente = [...new Set(this.mensajes.textosDelCliente(8).flatMap((t) => clavesNombradas(t)))];
+    const tallasPagadas = this.tallasYaPagadas();
     // Las tallas de las que ya se le dijo que no son para su peso: si la clienta la quiere igual, se respeta (conversación 429).
     const tallasAvisadas = tallasYaAvisadas(this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.rol === "bot").map((f) => f.texto));
     const nombresDeHerramientas = [...defs.map((d) => d.nombre), "enviar_foto_producto", "enviar_video_producto"];
@@ -2579,7 +2591,14 @@ export class MotorConversacion {
       cifrasDeProducto: new Set<number>([...registro.cifras, ...historicasDelEquipo, ...delConocimiento.montos]),
       // Un monto del conocimiento no es el precio de una talla (conversación 587), salvo que lo haya dicho una persona del equipo.
       cifrasDelConocimiento: new Set<number>([...delConocimiento.montos, ...registro.montosDelConocimiento].filter((v) => !historicasDelEquipo.has(v))),
-      tallaPorPeso: { pesos: delPeso.pesos, delCliente: tallasDelCliente, yaAvisadas: tallasAvisadas },
+      tallaPorPeso: {
+        pesos: delPeso.pesos,
+        delCliente: tallasDelCliente,
+        yaAvisadas: tallasAvisadas,
+        pedido: ultimoPedido(this.mensajes.textosDelCliente(8), catalogo, marcaDe(cfg.nombre_publico)),
+        recienDado: delPeso.dadoEl !== null && ahora - delPeso.dadoEl < PESO_RECIEN_DADO_MS,
+        yaCompradas: tallasPagadas,
+      },
       palabrasProhibidas: cfg.palabras_prohibidas,
       nombresHerramientas: nombresDeHerramientas,
       textoDelPrompt: promptDeFugas,
@@ -2647,7 +2666,8 @@ export class MotorConversacion {
     if (!texto) texto = TEXTO_SIN_DATO;
     // El combo de esa talla (o la promo de las toallitas) junto al precio de la caja, con el precio de Odoo (2026-12-19, `combo-sugerido.ts`).
     // No en el turno que armó la cotización: ya escogió.
-    if (texto !== TEXTO_FUGA && texto !== TEXTO_SIN_DATO && !registro.llamadas.some((l) => l.ok && ARMAN_LA_COTIZACION.has(l.nombre))) {
+    if (bloqueDelPrimero && texto !== TEXTO_FUGA && !registro.pasoAVendedora) texto = conLaListaDelPrimerMensaje(texto === TEXTO_SIN_DATO ? "" : texto, delPrimero, ctx) || texto;
+    else if (texto !== TEXTO_FUGA && texto !== TEXTO_SIN_DATO && !registro.llamadas.some((l) => l.ok && ARMAN_LA_COTIZACION.has(l.nombre))) {
       const delBot = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.rol === "bot").map((f) => f.texto);
       texto = conElComboDeLaTalla(texto, ctx.catalogo, delBot, marcaDe(cfg.nombre_publico));
     }
@@ -2832,7 +2852,7 @@ export class MotorConversacion {
    * último que dijo con su unidad en sus mensajes recientes. Un número solo cuenta como peso (en libras) si contesta a «¿cuánto pesa?».
    * También la edad que acaba de dar, para pedir el peso si no se sabe.
    */
-  private pesoDeLaConversacion(pend: readonly FilaMensaje[]): { pesos: Peso[]; edad: string | null } {
+  private pesoDeLaConversacion(pend: readonly FilaMensaje[]): { pesos: Peso[]; edad: string | null; dadoEl: number | null } {
     const ahora = this.deps.ahora();
     const filas = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO);
     let nuevos: Peso[] = [];
@@ -2846,13 +2866,42 @@ export class MotorConversacion {
     }
     if (nuevos.length) {
       this.kv.poner("pesos_del_bebe", JSON.stringify({ pesos: nuevos, t: ahora }));
-      return { pesos: nuevos, edad };
+      return { pesos: nuevos, edad, dadoEl: ahora };
     }
     const guardados = this.pesosGuardados(ahora);
-    if (guardados.length) return { pesos: guardados, edad };
+    if (guardados.length) return { pesos: guardados, edad, dadoEl: this.pesoDadoEl() };
     const recientes = filas.filter((f) => f.rol === "cliente" && ahora - f.ts <= PESO_DEL_BEBE_VIGENTE_MS).slice(-8);
-    const antes = recientes.map((f) => pesosDelTexto(f.texto)).filter((p) => p.length > 0).at(-1) ?? [];
-    return { pesos: antes, edad: antes.length ? null : edad };
+    const ultima = recientes.filter((f) => pesosDelTexto(f.texto).length > 0).at(-1);
+    const antes = ultima ? pesosDelTexto(ultima.texto) : [];
+    return { pesos: antes, edad: antes.length ? null : edad, dadoEl: ultima?.ts ?? null };
+  }
+
+  /** Cuándo dio la clienta el peso guardado. */
+  private pesoDadoEl(): number | null {
+    try {
+      const t = (JSON.parse(this.kv.texto("pesos_del_bebe") ?? "{}") as { t?: unknown }).t;
+      return typeof t === "number" ? t : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Las tallas que pidió antes de mandar el comprobante (falla 6, 2026-12-30: con la venta pagada se le discutía la talla). Si después nombra
+   * una, es una compra nueva y esa sí se revisa.
+   */
+  private tallasYaPagadas(): string[] {
+    const filas = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.rol === "cliente");
+    const pago = filas.reduce((ultimo, f, i) => {
+      try {
+        return ((f.adjuntos ? JSON.parse(f.adjuntos) : []) as AdjuntoLocal[]).some((a) => a.tipo === "imagen" && esComprobante(a.lectura)) ? i : ultimo;
+      } catch {
+        return ultimo;
+      }
+    }, -1);
+    if (pago < 0) return [];
+    const despues = new Set(filas.slice(pago + 1).flatMap((f) => clavesNombradas(f.texto)));
+    return [...new Set(filas.slice(0, pago + 1).flatMap((f) => clavesNombradas(f.texto)))].filter((c) => !despues.has(c));
   }
 
   /** Lo que queda de un turno que SÍ salió: cuántas herramientas usó, los PIN tapados y la pausa si pasó a una vendedora. */

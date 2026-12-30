@@ -19,6 +19,7 @@ from odoo.addons.dcasa_brian.models.registro import herramienta
 from .herramientas_juan import GRUPOS, PREFIJO
 
 MAX_PRODUCTOS_CON_TALLAS = 12
+MAX_AGOTADOS_SIN_TALLAS = 12   # los de una sola presentación que hoy no hay (solo el nombre)
 AGOTADO = 'agotado'
 COMO_USARLAS = ('Una talla «agotado» no se ofrece, no se nombra como opción y no se cotiza: si la clienta la pide o '
                 'por su peso le tocaría, dile que se agotó y ofrécele la talla que sí hay y le sirve por su peso, con '
@@ -59,6 +60,17 @@ class BrianHerramientasJuanTallas(models.AbstractModel):
                                                             'disponibilidad', 'variantes') if clave in ficha})
         return filas
 
+    @api.model
+    def _j_agotados_de_hoy(self):
+        """Los productos publicados de una sola presentación que hoy están agotados (y no se venden sin existencias),
+        solo con su nombre: el fular vendido se ofreció en un saludo porque aquí no aparecía (2026-12-30). El Worker los
+        usa para no ofrecerlos."""
+        agotados = self._j_plantillas_publicadas().filtered(
+            lambda p: p.type != 'combo' and p.product_variant_count == 1 and not self._j_con_variantes(p)
+            and not p.allow_out_of_stock_order and self._j_existencias(p) == AGOTADO)
+        return [{'nombre': p._dcasa_nombre_cliente(), 'codigo': p.dcasa_codigo_publico, 'disponibilidad': AGOTADO}
+                for p in agotados[:MAX_AGOTADOS_SIN_TALLAS]]
+
     @herramienta(
         nombre=PREFIJO + 'tallas_de_hoy',
         descripcion='Todas las tallas de la tienda HOY: de cada producto con tallas, cada talla con su precio, su '
@@ -72,7 +84,9 @@ class BrianHerramientasJuanTallas(models.AbstractModel):
         productos = self._j_tallas_de_hoy()
         agotadas = [f'{p["nombre"]} talla {v["opcion"]}' for p in productos for v in p.get('variantes', [])
                     if v.get('disponibilidad') == AGOTADO]
-        return {'productos': productos, 'agotadas': agotadas, 'nota': COMO_USARLAS}
+        agotados = self._j_agotados_de_hoy()
+        agotadas += [p['nombre'] for p in agotados]
+        return {'productos': productos, 'agotados': agotados, 'agotadas': agotadas, 'nota': COMO_USARLAS}
 
     @api.model
     def _j_talla_agotada(self, variante):

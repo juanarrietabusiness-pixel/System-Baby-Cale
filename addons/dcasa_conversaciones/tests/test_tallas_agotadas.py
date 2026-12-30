@@ -44,6 +44,22 @@ class TestTallasDeHoy(CombosCalebCase):
         self.assertNotIn(self.toallitas.dcasa_codigo_publico, codigos)
         self.assertNotIn(self.mesa.dcasa_codigo_publico, codigos)
 
+    def test_uno_de_una_sola_presentacion_sale_solo_si_esta_agotado(self):
+        """El fular vendido que se ofreció en el saludo (2026-12-30): sale para que no se ofrezca, sin precio."""
+        codigo = self.toallitas.dcasa_codigo_publico
+
+        def agotados():
+            return {p['codigo']: p for p in self.tallas()['agotados']}
+        self.assertNotIn(codigo, agotados())
+        self.sin_toallitas()
+        self.env.invalidate_all()
+        self.assertEqual(agotados()[codigo], {'nombre': self.toallitas._dcasa_nombre_cliente(),
+                                                     'codigo': codigo, 'disponibilidad': AGOTADO})
+        self.assertIn(self.toallitas._dcasa_nombre_cliente(), self.tallas()['agotadas'])
+        # Uno que se vende sin existencias no cuenta como agotado.
+        self.toallitas.allow_out_of_stock_order = True
+        self.assertNotIn(codigo, agotados())
+
     def test_lo_que_no_esta_publicado_no_sale(self):
         self.panal.is_published = False
         codigos = {p['codigo'] for p in self.tallas()['productos']}

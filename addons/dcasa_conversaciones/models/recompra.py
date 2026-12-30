@@ -28,6 +28,7 @@ import re
 from datetime import timedelta
 
 from odoo import api, fields, models
+from odoo.addons.dcasa_base.disponibilidad import AGOTADO
 
 from . import horario as H
 from .ajustes import DIAS_RECOMPRA, MAX_DIAS_RECOMPRA, MIN_DIAS_RECOMPRA  # noqa: F401 — de aquí los leen las pruebas
@@ -169,8 +170,9 @@ class DcasaConversacionRecompra(models.Model):
         ], order='dcasa_pagada_en, id', limit=MAX_CANDIDATAS)
 
     @api.model
-    def _recompra_productos(self, factura):
-        """Los nombres de lo que se llevó (sin servicios, envío ni anticipos), como están en Odoo."""
+    def _recompra_productos(self, factura, solo_lo_que_hay=False):
+        """Los nombres de lo que se llevó (sin servicios, envío ni anticipos), como están en Odoo; con
+        ``solo_lo_que_hay``, sin lo que hoy está agotado o ya no se vende."""
         nombres = []
         for linea in factura.sudo().invoice_line_ids.filtered(lambda linea: linea.display_type == 'product'):
             # El producto de la línea o, si se facturó sin él, el de su línea de la venta. El envío y los anticipos son
@@ -179,9 +181,24 @@ class DcasaConversacionRecompra(models.Model):
                 if producto.type == 'service':
                     continue
                 nombre = producto.with_context(display_default_code=False).display_name
+                if solo_lo_que_hay and not self._recompra_hay(producto, linea):
+                    continue
                 if nombre and nombre not in nombres:
                     nombres.append(nombre)
         return nombres
+
+    @api.model
+    def _recompra_hay(self, producto, linea):
+        """¿Se le puede ofrecer hoy lo mismo? (2026-12-30: ofreció una talla agotada.) Está a la venta y hay,
+        o se vende sin ellas (``allow_out_of_stock_order``, la regla de la tienda). Un combo, solo si hay de cada parte
+        que se llevó (la talla de su pedido)."""
+        plantilla = producto.product_tmpl_id.sudo()
+        if not (producto.active and plantilla.active and plantilla.sale_ok):
+            return False
+        if plantilla.type != 'combo':
+            return plantilla.allow_out_of_stock_order or plantilla._dcasa_disponibilidad(producto) != AGOTADO
+        partes = linea.sudo().sale_line_ids.linked_line_ids.product_id
+        return plantilla._dcasa_disponibilidad_combo(partes) != AGOTADO
 
     @api.model
     def _recompra_revisar(self, factura, ahora, ajustes):
@@ -197,6 +214,10 @@ class DcasaConversacionRecompra(models.Model):
             return vacia, 'no viene de una venta confirmada'
         if not self._recompra_productos(factura):
             return vacia, 'no tiene productos que nombrar'
+        # «El mismo pedido» se ofrece completo o no se ofrece: si algo se agotó, se mira otra vez en la vuelta
+        # siguiente (cada hora, hasta que pasen los ``VENTANA_DIAS``).
+        if self._recompra_productos(factura) != self._recompra_productos(factura, solo_lo_que_hay=True):
+            return vacia, 'algo de lo que se llevó está agotado hoy'
         comercial = factura.commercial_partner_id
         personas = (comercial | factura.partner_id | comercial.with_context(active_test=False).child_ids).exists()
         if any(p.dcasa_no_contactar for p in personas):

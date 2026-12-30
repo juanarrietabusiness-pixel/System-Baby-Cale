@@ -454,6 +454,8 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   precio_de_otra_talla: "un precio que no es el de esa talla (cada talla trae el suyo; el «desde» no es el de todas)",
   cantidad_de_otra_talla: "una cantidad de unidades que no es la de la caja de esa talla (tal cual su presentación)",
   talla_agotada: "ofrecer como disponible una talla que la herramienta marca agotada",
+  producto_agotado: "ofrecer un producto que hoy está agotado",
+  niega_talla_que_hay: "decir que no hay una talla que sí hay",
   // Las de la memoria del catálogo y del peso (2026-12-17): este motor no las enciende hoy, pero si algún día se encienden ya se explican.
   cantidad_inventada: "una cantidad de unidades que no salió del catálogo (tal cual su presentación)",
   talla_sin_peso: "recomendar una talla sin saber el peso del bebé (la talla va solo por el peso)",

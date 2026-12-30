@@ -181,6 +181,8 @@ export const QUE_SE_QUITO: Record<TipoProblema, string> = {
   precio_de_otra_talla: "un precio que no es el de esa talla (cada talla tiene el suyo)",
   cantidad_de_otra_talla: "una cantidad de unidades que no es la de la caja de esa talla",
   talla_agotada: "ofrecer como disponible una talla agotada",
+  producto_agotado: "ofrecer un producto que hoy está agotado",
+  niega_talla_que_hay: "decir que no hay una talla que sí hay",
   cantidad_inventada: "una cantidad de unidades que no salió del catálogo",
   talla_sin_peso: "una talla recomendada sin saber el peso del bebé",
   talla_por_edad: "una talla escogida por la edad del bebé (va solo por el peso)",
