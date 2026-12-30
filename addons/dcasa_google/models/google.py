@@ -349,14 +349,16 @@ class DcasaGoogle(models.AbstractModel):
         usuario = usuario.sudo()
         ficha = usuario.partner_id
         if not (usuario._dcasa_google_apto() and ficha and ficha.commercial_partner_id == ficha
-                and not ficha.parent_id and not ficha.dcasa_socio_codigo):
+                and not ficha.parent_id and not ficha.dcasa_socio_codigo and not ficha.supplier_rank):
             return False
         if len(self._usuarios_de(ficha)) != 1:
             return False
         dominio = [('partner_id', 'child_of', ficha.id)]
-        # sudo-contable-ok: solo-cuenta (pregunta si la ficha tiene alguna factura; no devuelve ningún asiento).
+        # Solo pregunta si la ficha tiene alguna factura de cliente (un proveedor ya quedó fuera arriba): no devuelve
+        # ningún asiento.
+        facturas = dominio + [('move_type', 'in', ('out_invoice', 'out_refund'))]
         return not (self.env['sale.order'].sudo().search_count(dominio, limit=1)
-                    or self.env['account.move'].sudo().search_count(dominio, limit=1)
+                    or self.env['account.move'].sudo().search_count(facturas, limit=1)
                     or self.env['dcasa.movimiento'].sudo().search_count([('partner_id', '=', ficha.id)], limit=1))
 
     @api.model
