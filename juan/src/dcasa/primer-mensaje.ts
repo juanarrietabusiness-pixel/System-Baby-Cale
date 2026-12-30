@@ -15,10 +15,12 @@ import { normalizar, oraciones, sinAcentos } from "./texto";
 
 /** La nota habla del primer mensaje o de quien no dice qué producto busca. */
 const ES_DEL_PRIMER_MENSAJE =
-  /primer mensaje|primera vez|al saludar|saludo|(?:sin (?:decir|nombrar|mencionar)|no (?:dice|nombra|menciona))\s+(?:el |un |ningun |que )?(?:producto|busca|quiere)|informacion general/;
+  /primer mensaje|primera vez|al saludar|saludo|(?:sin (?:decir|nombrar|mencionar)|no (?:ha dicho|dijo|dice|nombra|menciona))\s+(?:el |un |ningun |que )?(?:producto|busca|quiere)|informacion general/;
 const CALLAR = /(?<![\p{L}])(?:nada de|(?:no|nunca) (?:se |le )?(?:nombr|mencion|ofre[cz]|di[gc]|habl|incluy)\p{L}*|sin (?:nombrar|mencionar|ofrecer)|excepto|salvo)(?![\p{L}])/u;
+/** «Velvee y el fular se mencionan solo si preguntan»: toda la oración es de lo que no va en el primer mensaje. */
+const SOLO_SI_PREGUNTA = /\b(?:solo|solamente|unicamente)\s+(?:si|cuando)\b/;
 /** «sin decir el producto», «no dice qué busca»: describe a quien escribe, no lo que hay que callar. */
-const DE_QUIEN_ESCRIBE = /(?:sin (?:decir|nombrar|mencionar)|no (?:dice|nombra|menciona))\s+(?:el |un |ningun |que )?(?:producto|busca|quiere)/g;
+const DE_QUIEN_ESCRIBE = /(?:sin (?:decir|nombrar|mencionar)|no (?:ha dicho|dijo|dice|nombra|menciona))\s+(?:el |un |ningun |que )?(?:producto|busca|quiere)/g;
 
 const MAX_RENGLONES = 8;
 
@@ -58,7 +60,7 @@ export function productosDelPrimerMensaje(conocimiento: readonly EntradaDeConoci
     const si = new Set<ProductoDelCatalogo>();
     const no = new Set<ProductoDelCatalogo>();
     for (const frase of e.contenido.split(/[.;\n]+(?!\d)/)) {
-      let callar = false;
+      let callar = SOLO_SI_PREGUNTA.test(sinAcentos(frase).toLowerCase());
       for (const pedazo of frase.split(/,(?!\d)|:|(?<![\p{L}])[yo](?![\p{L}])/iu)) {
         if (CALLAR.test(sinAcentos(pedazo).toLowerCase().replace(DE_QUIEN_ESCRIBE, " "))) callar = true;
         for (const p of deLaNota(pedazo, catalogo, marca)) (callar ? no : si).add(p);

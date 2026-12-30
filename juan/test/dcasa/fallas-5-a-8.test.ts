@@ -199,6 +199,16 @@ describe("falla 7: la lista del primer mensaje", () => {
     expect(productosDelPrimerMensaje([{ id: 1, titulo: "Garantía", contenido: "Zumo de Cierre y Zumo Pants." }], catalogo())).toEqual([]);
   });
 
+  it("con la nota escrita como la de la tienda: «si no ha dicho el producto» y «se mencionan solo si preguntan»", () => {
+    const real =
+      "Si no ha dicho el producto (saluda, pide información o solo dice una talla), se nombran SIEMPRE estas cuatro cosas y se pregunta cuál le interesa: 1) pañales Zumo de cierre, " +
+      "2) pañales Zumo Pants (tipo pantaloncito), 3) combos de pañales con toallitas, 4) la promoción de toallitas Zumo, con lo que trae y su precio. Los combos y la promoción no se dejan " +
+      "por fuera. Kiwi y el fular se mencionan solo si preguntan o si hacen falta después. En ese mensaje no se pregunta talla ni peso.\n" +
+      "Si responde pañales, de cierre o Pants: se le manda de una vez la lista con tallas.\nEstá caro: la opción más económica que le sirva. No se prometen descuentos.";
+    const deLaTienda = productosDelPrimerMensaje([{ id: 65, titulo: "Cómo atender y vender", contenido: real }], catalogo());
+    expect(renglonesDelPrimerMensaje(deLaTienda).map((r) => r.texto)).toEqual(LISTA);
+  });
+
   it("cada renglón pasa la guardia", () => {
     for (const r of LISTA) expect(tipos(r, ctx()), r).toEqual([]);
   });
