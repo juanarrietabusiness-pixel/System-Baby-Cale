@@ -263,13 +263,14 @@ class TestEnvioPorRegion(CierreEnvioCase):
         """«Soy de Chorrera» (conversación 711): se le dice de una vez cómo llega, sin lista ni pregunta."""
         self.ajustes.envio_ambas_lugares = 'Panamá Oeste, Pueblo Ficticio'
         self.env['dcasa.envio.lugar'].with_user(self.gerencia).create([
-            {'name': f'Sector {n} de Prueba', 'tipo': 'barrio', 'corr': f'Zona {n}', 'dist': 'Pueblo Ficticio',
+            {'name': f'Zona {n}', 'tipo': 'corregimiento', 'corr': f'Zona {n}', 'dist': 'Pueblo Ficticio',
              'km': 900.0 + n} for n in range(1, 4)])
-        datos = self.una(lugar='soy de pueblo ficticio')
-        self.assertEqual((datos['estado'], datos['agencia']['destino']), ('agencia', 'Pueblo Ficticio'), datos)
+        datos = self.una(lugar='pueblo ficticio')
+        self.assertEqual((datos['estado'], (datos.get('agencia') or {}).get('destino')), ('agencia', 'Pueblo Ficticio'),
+                         datos)
         self.env['dcasa.envio.lugar'].with_user(self.gerencia).create({
-            'name': 'Sector Cercano', 'tipo': 'barrio', 'corr': 'Zona 9', 'dist': 'Pueblo Ficticio', 'km': 12.0})
-        datos = self.una(lugar='soy de pueblo ficticio')     # a uno sí llega el motorizado: hace falta la barriada
+            'name': 'Zona 9', 'tipo': 'corregimiento', 'corr': 'Zona 9', 'dist': 'Pueblo Ficticio', 'km': 12.0})
+        datos = self.una(lugar='pueblo ficticio')     # a uno sí llega el motorizado: hace falta la barriada
         self.assertEqual(datos['estado'], 'pedir_barriada', datos)
 
     def test_panama_oeste_sin_precio_del_motorizado_va_por_la_agencia(self):

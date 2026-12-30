@@ -436,7 +436,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
     def _j_envio_es_su_nombre_y_su_zona(dichas, tarjeta):
         """¿Escribió el nombre entero de este lugar y lo demás es solo su zona? («24 de Diciembre, Felipillo» es la
         barriada, no la lavandería ni el parque que se llaman como ella: conversación 736, 2026-12-29.)"""
-        nombre = [p for p in buscador.tokens(tarjeta['nombre']) if p not in buscador.GENERICAS]
+        nombre = buscador.tokens(tarjeta['nombre'])   # entero: «Ensayo» solo no es «PH Torre Ensayo»
         zona = {p for parte in ('corr', 'dist', 'prov') for p in buscador.tokens(tarjeta.get(parte))}
         resto = set(dichas) - set(nombre) - buscador.GENERICAS - ANTES_DE_SU_LUGAR
         return bool(nombre) and set(nombre) <= set(dichas) and resto <= zona
@@ -510,7 +510,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         orden = {tipo: i for i, tipo in enumerate(buscador.TIPOS)}
         Lugar = self.env['dcasa.envio.lugar'].sudo()
         tarjeta = min(tarjetas, key=lambda t: orden.get(Lugar.browse(t['id']).tipo, len(orden)))
-        datos = self._j_envio_precio(conv, tarjeta)
+        datos = self._j_envio_precio(conv, tarjeta, destino=texto)
         if datos.get('estado') in ('precio', 'elegir_via'):
             self._j_envio_recordar(conv, opciones=None, pendiente=None, buscado=texto,
                                    confirmado=self._j_envio_candidato(tarjeta))
