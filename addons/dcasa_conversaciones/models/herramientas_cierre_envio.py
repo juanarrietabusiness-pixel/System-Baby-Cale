@@ -139,9 +139,9 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
 
     @api.model
     def _j_envio_que_sigue_confirmado(self, conv, datos):
-        """Lo último no fue un precio, pero tampoco escogió otro lugar: solo se le volvió a preguntar por el que ya había
-        confirmado (la misma lista, o un número sin lista). Ese sigue siendo su envío (conversación 487: la cotización
-        salió sin él). Si preguntó por otro lugar, no lo encontró o dijo que no era, ``(None, None)``."""
+        """Lo último no fue un precio, pero tampoco escogió otro lugar: solo se le volvió a preguntar por el que ya
+        había confirmado (la misma lista, o un número sin lista). Ese sigue siendo su envío (conversación 487: la
+        cotización salió sin él). Si preguntó por otro lugar, no lo encontró o dijo que no era, ``(None, None)``."""
         confirmado = self._j_envio_memoria(conv).get('confirmado')
         if not confirmado:
             return None, None

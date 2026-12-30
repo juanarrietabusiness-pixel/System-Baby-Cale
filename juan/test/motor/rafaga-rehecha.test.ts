@@ -90,20 +90,24 @@ describe("conversación 322: la clienta escribe mientras el bot piensa y recibe 
     expect(respuestasDelBot(m, antes)).toEqual([SOLO_S, JUNTAS]);
   });
 
-  it("se bota una sola vez seguida: si la clienta vuelve a escribir mientras se rehace, esa respuesta sí sale", async () => {
+  it("se bota dos veces seguidas como mucho: si la clienta sigue escribiendo, la tercera respuesta sí sale", async () => {
     const m = await conversacionEmpezada();
     const antes = m.canal.textos.length;
+    const TERCERA = "Con 7 libras y de cierre, la suya es la S.";
     m.guion([
       { texto: SOLO_S, alGenerar: async () => void (await m.escribir("7 libras")) },
       { texto: JUNTAS, alGenerar: async () => void (await m.escribir("y de cierre")) },
+      { texto: TERCERA, alGenerar: async () => void (await m.escribir("cuánto cuesta")) },
       { texto: OTRA },
     ]);
     await m.escribir("S");
     await m.pasar(16_000); // se bota la primera
-    await m.pasar(16_000); // la rehecha sale aunque llegó «y de cierre»
-    expect(respuestasDelBot(m, antes)).toEqual([JUNTAS]);
-    await m.pasar(16_000); // «y de cierre» tiene su respuesta
-    expect(respuestasDelBot(m, antes)).toEqual([JUNTAS, OTRA]);
+    await m.pasar(16_000); // y la segunda
+    expect(respuestasDelBot(m, antes)).toEqual([]);
+    await m.pasar(16_000); // la tercera sale aunque llegó «cuánto cuesta»
+    expect(respuestasDelBot(m, antes)).toEqual([TERCERA]);
+    await m.pasar(16_000); // «cuánto cuesta» tiene su respuesta
+    expect(respuestasDelBot(m, antes)).toEqual([TERCERA, OTRA]);
   });
 
   // 2026-12-17: un turno que solo dejó una nota o abrió la oportunidad también se rehace; la misma escritura no vuelve a Odoo.

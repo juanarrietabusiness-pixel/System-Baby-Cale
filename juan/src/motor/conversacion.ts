@@ -317,6 +317,9 @@ export const TOPE_DE_RAFAGA_VECES = 3;
 // `cotizar_envio` solo lee (nivel «lectura» en Odoo) pero no va con las de lectura porque no se guarda 60 s: su respuesta depende de la
 // ubicación que la clienta acaba de dar. Faltaba aquí: un turno que cotizaba el envío siempre salía (dos respuestas seguidas, 2026-12-23).
 const NO_CAMBIAN_NADA: ReadonlySet<string> = new Set([...HERRAMIENTAS_DE_LECTURA, "cotizar_envio", "enviar_foto_producto", "enviar_video_producto", ...SE_PUEDEN_REPETIR]);
+/** Cuántas veces seguidas se bota una respuesta porque la clienta sigue escribiendo (con una sola todavía salían dos seguidas: 17 chats
+ * entre el 24 y el 30 de diciembre). La siguiente sale igual: quien no para de escribir también recibe respuesta. */
+const MAX_TURNOS_REHECHOS = 2;
 /** Lo que se guarda de las escrituras de un turno botado para que el rehecho no las repita en Odoo (tope de tamaño del JSON). */
 const MAX_ESCRITURAS_REHECHAS = 8;
 const MAX_LARGO_ESCRITURAS_REHECHAS = 20_000;
@@ -2727,12 +2730,12 @@ export class MotorConversacion {
 
     // ── La clienta siguió escribiendo mientras el bot pensaba («S» y enseguida «7 libras», 2026-12-14): esta respuesta solo
     // contesta lo primero y el turno siguiente contestaría lo otro: dos respuestas seguidas. Si el turno no cambió nada, se bota
-    // sin enviar y lo pendiente (lo de antes y lo nuevo) se contesta junto, en su ráfaga. Una sola vez seguida: quien no para de
+    // sin enviar y lo pendiente (lo de antes y lo nuevo) se contesta junto, en su ráfaga. Dos veces seguidas como mucho: quien no para de
     // escribir recibe la respuesta del turno siguiente igual. Se mira DESPUÉS de preguntarle a Odoo (lo último que se espera antes de
     // enviar): un mensaje que llega en esa espera también cuenta (conversaciones 489 y 494, 2026-12-19).
     if (this.debeRehacerElTurno(ids, registro)) {
       this.log("info", "la clienta escribió mientras el bot pensaba: se contesta todo junto en un solo turno");
-      this.kv.poner("turno_rehecho", true);
+      this.kv.poner("turno_rehecho", (this.kv.numero("turno_rehecho") ?? 0) + 1);
       // La nota o la oportunidad que ya se escribió en Odoo: el turno rehecho reusa esa respuesta y no la vuelve a mandar.
       this.guardarEscriturasDelTurnoBotado(registro);
       this.mensajes.marcarPendientes(ids, true);
@@ -2771,7 +2774,7 @@ export class MotorConversacion {
    * en Odoo y el anterior no se botó ya por lo mismo? Entonces esta respuesta se bota y se contesta todo junto (ver `turnoDeIA`).
    */
   private debeRehacerElTurno(ids: readonly number[], registro: RegistroDelTurno): boolean {
-    if (this.kv.bandera("turno_rehecho")) return false;
+    if ((this.kv.numero("turno_rehecho") ?? 0) >= MAX_TURNOS_REHECHOS) return false;
     if (!registro.llamadas.every((l) => NO_CAMBIAN_NADA.has(l.nombre))) return false;
     return this.mensajes.pendientes().some((f) => f.rol === "cliente" && !ids.includes(f.id));
   }
@@ -2784,7 +2787,7 @@ export class MotorConversacion {
   }
 
   private escriturasDelTurnoBotado(): ReadonlyMap<string, unknown> | undefined {
-    if (!this.kv.bandera("turno_rehecho")) return undefined;
+    if (!this.kv.numero("turno_rehecho")) return undefined;
     const json = this.kv.texto("escrituras_rehechas");
     if (!json) return undefined;
     try {
