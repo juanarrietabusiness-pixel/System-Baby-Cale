@@ -114,7 +114,7 @@ ORDINALES = {
 }
 RELLENO_DE_ELEGIR = frozenset((
     'el la los las lo es son de del opcion numero num nro no n seria sera esa ese esta este eso mi mio mia lugar que '
-    'por favor porfa si ok dale bueno pues creo yo y a en option').split(' '))
+    'por favor porfa si ok dale bueno pues creo yo y a en option ya te le se dije dicho').split(' '))
 RE_NO_ALFANUMERICO = re.compile(r'[^a-z0-9ñ]+')
 SIN_CAMBIO = object()       # ``_j_envio_recordar``: lo que no se pasa se queda como estaba
 # Con la clienta que ya escogió el motorizado en Panamá Oeste: el precio, sin volver a preguntarle (``elegir_via``).
@@ -371,7 +371,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         eso si en el grupo hay uno revisado, y el revisado es el que representa al grupo (M-3)."""
         grupos = {}
         for tarjeta in resultados:
-            grupos.setdefault(cls._j_envio_como_lo_ve(tarjeta), []).append(tarjeta)
+            # Sin tildes ni mayúsculas: «José» y «Jose» son el mismo lugar para la clienta (conversación 487).
+            grupos.setdefault(buscador.sin_tildes(cls._j_envio_como_lo_ve(tarjeta)), []).append(tarjeta)
         salida = []
         for grupo in grupos.values():
             cuentan = grupo
@@ -385,15 +386,18 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         """¿Hay otro lugar que el cliente ve igual (mismo nombre, corregimiento y distrito), revisado por Gerencia, y
         que no cuesta lo mismo? Entonces el cliente no puede decir cuál es y no se da ningún precio (I4). Un gemelo «Por
         revisar» no le quita el precio al lugar de verdad (M-3)."""
-        lugar = self.env['dcasa.envio.lugar'].sudo().browse(tarjeta['id'])
-        patron = (lugar.name or '').replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-        otros = self.env['dcasa.envio.lugar'].sudo().search(
-            [('name', '=ilike', patron), ('dist', '=', lugar.dist), ('id', '!=', lugar.id), ('revisado', '=', True)],
-            limit=MAX_OPCIONES)
-        como_lo_ve = self._j_envio_como_lo_ve(tarjeta)
+        Lugar = self.env['dcasa.envio.lugar'].sudo()
+        lugar = Lugar.browse(tarjeta['id'])
+        nombre = buscador.sin_tildes(lugar.name)
+        indice, ids = Lugar._indice()
+        iguales = [i for i, otro in zip(ids, indice.lugares, strict=True)
+                   if i != lugar.id and buscador.sin_tildes(otro.get('nombre')) == nombre]
+        otros = Lugar.search([('id', 'in', iguales), ('dist', '=', lugar.dist), ('revisado', '=', True)],
+                             limit=MAX_OPCIONES)
+        como_lo_ve = buscador.sin_tildes(self._j_envio_como_lo_ve(tarjeta))
         for otro in otros:
             gemela = self._j_envio_tarjeta(otro)
-            if self._j_envio_como_lo_ve(gemela) == como_lo_ve and \
+            if buscador.sin_tildes(self._j_envio_como_lo_ve(gemela)) == como_lo_ve and \
                     (gemela['con_precio'], gemela.get('total')) != (tarjeta['con_precio'], tarjeta.get('total')):
                 return True
         return False
@@ -777,8 +781,14 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             if escogido:                          # «motorizado» o «Ferguson», después de «elegir_via»
                 return escogido
         candidato, respuesta = self._j_envio_resolver(memoria, texto, lugar_id)
+        # Lo que ELLA escribió manda sobre cómo lo mandó el modelo (conversación 487: contestó «2» y le volvió la lista).
+        de_ella, fue_lo_ultimo = self._j_envio_lo_que_escogio_ella(conv, memoria)
+        if de_ella and (fue_lo_ultimo or candidato or respuesta):
+            candidato, respuesta = de_ella, None
         if respuesta:
             return respuesta
+        if not candidato and lugar_id is None:
+            candidato = self._j_envio_sigue_siendo_el_confirmado(memoria, texto)
         if candidato:
             tarjeta = self._j_envio_tarjeta(self._j_envio_lugar(candidato['lugar_id']))
         else:
@@ -798,7 +808,9 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         elegido = self._j_envio_candidato(tarjeta)
         ya_confirmado = (memoria.get('confirmado') or {}).get('lugar_id') == elegido['lugar_id']
         preguntado = (memoria.get('pendiente') or {}).get('lugar_id') == elegido['lugar_id']
-        if not ya_confirmado and not (preguntado and lugar_confirmado):
+        # Si lo escogió ella misma de la lista (su número o el nombre que copió), ya contestó: no se le pregunta otra vez.
+        ya_lo_escogio = bool(de_ella) and de_ella['lugar_id'] == elegido['lugar_id']
+        if not ya_confirmado and not ya_lo_escogio and not (preguntado and lugar_confirmado):
             # Primero, «¿El envío es para …?», sin precio. Sin esa pregunta antes, un «true» no vale.
             self._j_envio_recordar(conv, pendiente=elegido)
             return self._j_envio_confirmar_lugar(tarjeta, elegido)
@@ -806,6 +818,36 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         if datos.get('estado') in ('precio', 'elegir_via'):
             self._j_envio_recordar(conv, opciones=None, pendiente=None, confirmado=elegido)
         return datos
+
+    @api.model
+    def _j_envio_lo_que_escogio_ella(self, conv, memoria):
+        """``(opción, fue_lo_último)``: la opción de la lista que la clienta escogió con sus palabras («2», «ya te dije, la
+        2», el nombre que copió), leída de SUS mensajes posteriores a la lista y no de lo que mandó el modelo. Sin una
+        clara, ``(None, False)``."""
+        opciones = memoria.get('opciones')
+        if not opciones:
+            return None, False
+        mensajes = self.env['dcasa.mensaje'].sudo().search([
+            ('conversacion_id', '=', conv.id), ('tipo', '=', 'mensaje'), ('autor', '=', 'cliente'),
+            ('ts', '>=', memoria['opciones_el'])], order='ts desc, id desc', limit=MAX_OPCIONES)
+        for posicion, mensaje in enumerate(mensajes):
+            como, elegidos = self._j_envio_elegir(mensaje.texto or '', {'opciones': opciones})
+            if como == 'uno':
+                return elegidos[0], posicion == 0
+        return None, False
+
+    @api.model
+    def _j_envio_sigue_siendo_el_confirmado(self, memoria, texto):
+        """El lugar que ya confirmó, si lo que se busca ahora es ese mismo dicho más corto («Remón Cantera» por «Colegio
+        Remón Cantera (San Francisco)»): no se le muestra otra vez la lista. Con una palabra que no es de ese lugar
+        (otro corregimiento, otro nombre) o con una lista nueva por contestar, ``None``: se busca."""
+        confirmado = memoria.get('confirmado')
+        if not confirmado or memoria.get('opciones'):
+            return None
+        dichas = {p for p in buscador.tokens(texto) if p not in buscador.GENERICAS}
+        nombre = set(buscador.tokens(confirmado.get('nombre')))
+        zona = {p for parte in confirmado.get('partes') or [] for p in buscador.tokens(parte)}
+        return confirmado if dichas <= nombre | zona and dichas & (nombre - zona) else None
 
     @api.model
     def _j_envio_busqueda_nueva(self, conv, memoria, texto):
@@ -839,7 +881,11 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
             if como == 'numero_sin_lista':
                 return None, self._j_envio_lista_vencida()
             if como == 'ambiguo':
-                return None, self._j_envio_otra_vez_la_lista(memoria)
+                # Dos opciones que se llaman igual: el lugar_id dice cuál de ESAS (y se le confirma antes del precio).
+                ofrecido = self._j_envio_ofrecido(memoria, lugar_id)
+                if not ofrecido or ofrecido['lugar_id'] not in {c['lugar_id'] for c in elegidos}:
+                    return None, self._j_envio_otra_vez_la_lista(memoria)
+                candidato = ofrecido
             if como == 'uno':
                 candidato = elegidos[0]
         if lugar_id is None:

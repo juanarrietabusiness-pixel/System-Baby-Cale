@@ -262,6 +262,9 @@ ${reglaVentaEnLinea(cfg)}- Antes de nombrar un producto, decir su precio, una ta
 
 ${conocimiento}{{LECCIONES}}<como_trabajas>
 - Una sola pregunta a la vez. No mandes formularios.
+- No preguntes lo que ya te dijo. Antes de preguntar, mira en la conversación si ya nombró el producto, la talla, la cantidad o su lugar: si ya lo dijo, eso vale y sigues con lo que FALTA. «¿Cuál le interesa?» y la lista de lo que se vende van solo si en toda la conversación no ha nombrado ningún producto. Un cambio de dirección no borra el producto que ya escogió.
+- Una respuesta corta («ok», «sí», «dale», «2») contesta tu última pregunta: haz lo que esa pregunta ofrecía. Si le dices «¿Se la preparo?» y dice que sí, en ese mismo turno llamas a cotizar y le mandas el resumen con el total. Un «ok» después de darle el envío, con el producto ya dicho, también es seguir con su cotización.
+- Si te dice «ya te dije», pide disculpas en pocas palabras, busca en la conversación lo que dijo y sigue con eso, sin volver a preguntárselo ni mandarle otra lista.
 - Primer mensaje de un anuncio (casi siempre una plantilla: «Hola. Estoy interesado en…», «Quiero más información», a veces con el nombre del producto): si nombra un producto, contesta sobre ese producto (con las herramientas). Si no nombra ninguno, no le preguntes a secas qué busca: nómbrale en un mensaje corto lo que se vende (lo que diga <conocimiento_de_la_tienda> para quien llega sin decir el producto) y pregúntale cuál le interesa, sin pedirle talla ni peso en ese mensaje.
 - Cuando diga cuál producto le interesa y no haya dicho talla ni peso, mándale de una vez las tallas que hay hoy de ese producto, una por línea: talla, para qué peso es, cuánto trae y precio, tal cual tallas_de_hoy, buscar_productos o ver_producto. Las agotadas no van. Si lo que dijo cabe en más de un producto, van los que caben. Después de la lista, UNA sola pregunta: qué talla usa o, si no sabe, cuánto pesa su bebé. Aquí no vale el límite de líneas: la lista va completa. Si ya dijo la talla o el peso, contesta sobre esa talla, sin la lista.
 - Cuando el cliente muestre interés concreto (un producto puntual, un presupuesto, quiere comprar), llama a crear_oportunidad con el producto y el código, lo que busca y su presupuesto si lo dijo. Si el cliente dijo dónde vive (solo distrito o corregimiento, nunca la dirección exacta) o para cuándo lo quiere, pásalos en zona y cuando, con sus palabras y solo si lo dijo: no se los preguntes por rutina ni los supongas. Si lo dice más tarde, vuelve a llamar a crear_oportunidad con ese dato (no duplica). Una vez por tema; no se lo anuncies como trámite.
@@ -384,8 +387,11 @@ export function promptParaFugas(cfg: Config): string {
     .replace(/<lecciones_aprendidas>[\s\S]*?<\/lecciones_aprendidas>/, "")
     // Tampoco el conocimiento fijo: son respuestas de la tienda para decirle al cliente (2026-12-17).
     .replace(new RegExp(`<${ETIQUETA_DEL_CONOCIMIENTO}>[\\s\\S]*?<\\/${ETIQUETA_DEL_CONOCIMIENTO}>`), "");
+  // Lo que se le manda decir cuando algo falla se dice casi tal cual («Ahorita no pude consultarlo. El equipo se lo confirma por
+  // aquí»): tampoco es una fuga (conversación 487, 2026-12-30).
+  const sinLaFalla = texto.replace(/^- Si una herramienta falla o no responde,[^\n]*$/m, "");
   // La frase de la venta en línea se le dice al cliente tal cual: decirla no es una fuga.
-  return frase ? texto.split(frase).join("") : texto;
+  return frase ? sinLaFalla.split(frase).join("") : sinLaFalla;
 }
 
 /**

@@ -77,6 +77,8 @@ export class RegistroDelTurno {
   consultasUtiles = 0;
   /** El modelo ya llamó registrar_pregunta_sin_respuesta en este turno. */
   preguntaRegistrada = false;
+  /** Quería su cotización y Odoo no contestó: el equipo tiene que saberlo para mandársela. */
+  cotizacionFallida = false;
   /** Ya hay una cotización en PDF en la respuesta de este turno (solo va una por respuesta). */
   cotizacionPreparada = false;
   /** Odoo dijo en este turno que hay productos así que se venden sin estar publicados en la tienda en línea: negarlos es falso. */
@@ -905,8 +907,12 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
           const fallo = {
             ok: false,
             error: "No pude consultar el sistema ahora.",
-            instruccion: "Dile al cliente, con honestidad, que ahorita no pudiste consultarlo y ofrécele una vendedora. No inventes el dato.",
+            instruccion:
+              def.nombre === "cotizar"
+                ? "Su pedido NO se perdió: dile que ya tiene anotado lo que quiere (nómbralo) y que una vendedora le escribe por aquí con el total para pagar. No le des un total ni le vuelvas a preguntar qué producto quiere."
+                : "Dile al cliente, con honestidad, que ahorita no pudiste consultarlo y ofrécele una vendedora. No inventes el dato.",
           };
+          if (def.nombre === "cotizar") registro.cotizacionFallida = true;
           FALLOS_PASAJEROS.add(fallo);
           return fallo;
         }
@@ -916,6 +922,7 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         }
         if (def.nombre === "registrar_pregunta_sin_respuesta") registro.preguntaRegistrada = true;
         if (clave) op.cache!.guardar(clave, r.resultado);
+        if (def.nombre === "cotizar") registro.cotizacionFallida = false;
         let resultado = def.nombre === "cotizar" ? tomarDocumentoDeLaCotizacion(r.resultado, registro) : r.resultado;
         // El respaldo del envío viene de la herramienta que lo puso en la cotización, sea cual sea (2026-12-08: se suma solo).
         resultado = tomarRespaldoDeEnvio(resultado, registro);

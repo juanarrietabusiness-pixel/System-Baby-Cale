@@ -759,6 +759,14 @@ const ENVIO_COMO_COMPLEMENTO = /\b(?:con|sin|mas|ademas de|aparte de|incluid[oa]
 
 type Tema = "envio" | "promocion" | "cotizacion" | "otro";
 
+/** Las palabras del costo que, solas, siguen hablando del envío de la oración anterior. «El precio» no: puede ser el de un producto. */
+const SUJETO_DEL_COSTO = new Set(["costo", "costos", "coste", "tarifa", "tarifas", "cargo", "monto", "valor", "importe", "cobro", "fee", "cost", "rate", "charge"]);
+/** El costo dicho sin sujeto en la oración que sigue: «Son $5», «Cuesta $5», «Tiene un costo de $5», «Le queda en $5». */
+const COSTO_SIN_SUJETO =
+  /^[^\p{L}\p{N}$]*(?:(?:le|te)\s+)?(?:son|serian?|seran?|es|sale|saldria|cuesta|costaria|queda|quedaria|vale|tiene\s+un\s+(?:costo|valor|cargo)|it's|it is|that's|costs)(?:\s+(?:de|en|a|por|solo|solamente|unos))*\s*(?:usd\s*)?\$/u;
+/** Los productos, el pedido y el total: con ellos en la oración, el costo que sigue puede no ser el del envío. */
+const nombraOtraCosa = (ob: string) => /\b(?:total|subtotal|cotizacion|compra|compras|pedido|orden|order|purchase)\b/.test(ob) || (ob.match(/[a-zñ]+/g) ?? []).some((w) => PRODUCTO.test(w));
+
 interface Tramo {
   inicio: number;
   fin: number;
@@ -816,24 +824,32 @@ function partirEnClausulas(texto: string): Particion {
   const oraciones: Particion["oraciones"] = [];
   const clausulas: Clausula[] = [];
   let anteriorDelEnvio = false;
+  let soloDelEnvio = false; // la oración anterior habla del envío y de nada más
   oracionesConPosicion(texto).forEach((o, i) => {
     const ob = bajo.slice(o.inicio, o.fin);
     const sujeto = sujetoDe(o.inicio, o.fin);
     // Una oración habla del envío si lo nombra, o si sigue a una que habla del envío y trae la promoción, el abono o «gratis» sin otro sujeto,
     // o si su sujeto es una palabra del costo («El costo final es $20», «La tarifa es de $20»: tercera vuelta, B-1).
+    // «El envío va a San Francisco. El costo es $5.»: la cifra es del envío aunque la oración ya no lo nombre (conversación 487: así salió un
+    // costo que no era).
+    const otraCosa = nombraOtraCosa(ob);
+    const hastaLaCifra = ob.slice(0, Math.max(0, ob.indexOf("$")));
+    const sigueElCosto = soloDelEnvio && hastaLaCifra !== "" && !nombraOtraCosa(hastaLaCifra) && (COSTO_SIN_SUJETO.test(ob) || (!!sujeto && SUJETO_DEL_COSTO.has(sujeto)));
     const delEnvio =
+      sigueElCosto ||
       PALABRA_ENVIO.test(ob) ||
       hastaUnLugar(texto.slice(o.inicio, o.fin)).length > 0 ||
       (anteriorDelEnvio && (PALABRA_PROMOCION.test(ob) || gratisDicho(ob)) && (!sujeto || SUJETO_DEL_ENVIO.test(sujeto))) ||
       (anteriorDelEnvio && !!sujeto && NEUTRALES.has(sujeto));
     oraciones.push({ ...o, delEnvio, siguePorElEnvio: anteriorDelEnvio });
     anteriorDelEnvio = delEnvio;
+    soloDelEnvio = delEnvio && !otraCosa;
     if (!delEnvio) {
       clausulas.push({ inicio: o.inicio, fin: o.fin, oracion: i, deEnvio: false });
       return;
     }
     const mascara = ob.replace(/\([^)]*\)/g, (m) => `(${"x".repeat(m.length - 2)})`);
-    let previa = false;
+    let previa = sigueElCosto;
     const agregar = (desde: number, hasta: number) => {
       const cb = ob.slice(desde, hasta).trim();
       if (!cb) return;

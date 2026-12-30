@@ -588,6 +588,8 @@ interface Redaccion {
 
 /** El contexto de una pregunta que salió con TEXTO_SIN_DATO: lo lee el equipo en «Preguntas sin respuesta». */
 const RESUMEN_SIN_DATO = "Registrada automáticamente: el asistente no tenía con qué contestarlo y le dijo que el equipo se lo confirma por aquí.";
+const RESUMEN_COTIZACION_FALLIDA = "Registrada automáticamente: quería comprar y no se pudo armar su cotización. Hay que mandarle el total para pagar.";
+const MOTIVO_COTIZACION_FALLIDA = "Ya dijo que sí y el sistema no contestó al armar su cotización: revisar si quedó hecha en Ventas (con su envío) y mandarle el total para pagar.";
 const RESUMEN_PROMESA = "Registrada automáticamente: el asistente le dijo que el equipo (o una vendedora) se lo confirma por aquí.";
 /** El motivo del pase que hace el Worker cuando el asistente prometió que una persona le escribe y no la pasó (conversación 493). */
 const MOTIVO_PROMESA = "El asistente le dijo al cliente que una persona del equipo le escribe por aquí: atenderlo.";
@@ -2657,7 +2659,7 @@ export class MotorConversacion {
     const anotarParaElEquipo = (resumen: string) => {
       if (anotada) return;
       anotada = true;
-      this.cola.agregar("herramienta", { nombre: "registrar_pregunta_sin_respuesta", argumentos: { pregunta: recortar(textoParaElModelo(textoReciente), 500), resumen } }, ahora);
+      this.cola.agregar("herramienta", { nombre: "registrar_pregunta_sin_respuesta", argumentos: { pregunta: this.preguntaParaElEquipo(textoReciente), resumen } }, ahora);
     };
     if (registro.busquedasFlojas > 0 && registro.consultasUtiles === 0) anotarParaElEquipo("Registrada automáticamente: la base de conocimiento no tenía respuesta.");
     if (texto === TEXTO_SIN_DATO) anotarParaElEquipo(RESUMEN_SIN_DATO);
@@ -2665,6 +2667,17 @@ export class MotorConversacion {
     else if (!registro.pasoAVendedora && prometeQueLeConfirman(texto)) anotarParaElEquipo(RESUMEN_PROMESA);
     this.kv.poner("busqueda_floja", registro.busquedasFlojas > 0 || registro.preguntaRegistrada);
     return { ok: true, r: { texto, registro, modelo: usado.modelo, anotarParaElEquipo } };
+  }
+
+  /**
+   * Lo que se le anota al equipo. Un «sí» o un «2» solo no dice nada (y Odoo no acepta menos de 3 letras: en la conversación 487 el aviso se
+   * perdió): va con lo último que le preguntó el asistente.
+   */
+  private preguntaParaElEquipo(textoReciente: string): string {
+    const dicho = textoParaElModelo(textoReciente).trim();
+    if ((dicho.match(/[\p{L}\p{N}]+/gu) ?? []).length > 2) return recortar(dicho, 500);
+    const antes = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.rol === "bot").at(-1)?.texto ?? "";
+    return recortar(antes ? `Contestó «${dicho}» a: ${antes.replace(/\s+/g, " ")}` : `El cliente escribió: ${dicho}`, 500);
   }
 
   /** `enlace_de_pago` pedido por el Worker, con las mismas reglas que si lo pidiera el modelo. `null` si no se pudo. */
@@ -2697,8 +2710,10 @@ export class MotorConversacion {
     const ahora = this.deps.ahora();
     // Promete que una persona le escribe sin haberla pasado (conversación 493: «Una vendedora le escribirá aquí»): la promesa se cumple
     // pasándola de verdad cuando la respuesta sale. Recién devuelta por una persona no se vuelve a pasar: se le anota al equipo.
-    const prometio = !registro.pasoAVendedora && texto !== TEXTO_SIN_DATO && prometeQueLeEscriben(texto);
-    if (prometio && registro.traspasoFrenado) red.r.anotarParaElEquipo(RESUMEN_PROMESA);
+    // Dijo que sí a su pedido y la cotización falló (conversación 487): no basta con anotarlo, la atiende una persona.
+    const ventaSinCerrar = registro.cotizacionFallida;
+    const prometio = !registro.pasoAVendedora && (ventaSinCerrar || (texto !== TEXTO_SIN_DATO && prometeQueLeEscriben(texto)));
+    if (prometio && registro.traspasoFrenado) red.r.anotarParaElEquipo(ventaSinCerrar ? RESUMEN_COTIZACION_FALLIDA : RESUMEN_PROMESA);
 
     // ── Última puerta: ¿alguien tomó la conversación mientras el bot pensaba? ──
     if (!(await this.puedeEnviar(epoca0, registro.pasoAVendedora))) {
@@ -2744,8 +2759,8 @@ export class MotorConversacion {
     }
     this.kv.poner("fallos_envio", 0);
     if (prometio && !registro.traspasoFrenado && !repetido) {
-      this.log("info", "el asistente prometió que una persona le escribe: se pasa a una vendedora de verdad");
-      this.cola.agregar("herramienta", { nombre: "pasar_a_vendedora", argumentos: { motivo: MOTIVO_PROMESA } }, this.deps.ahora());
+      this.log("info", ventaSinCerrar ? "no se pudo armar su cotización: se pasa a una vendedora" : "el asistente prometió que una persona le escribe: se pasa a una vendedora de verdad");
+      this.cola.agregar("herramienta", { nombre: "pasar_a_vendedora", argumentos: { motivo: ventaSinCerrar ? MOTIVO_COTIZACION_FALLIDA : MOTIVO_PROMESA } }, this.deps.ahora());
       registro.pasoAVendedora = true;
     }
     this.despuesDelTurno(cfg, registro, pend);

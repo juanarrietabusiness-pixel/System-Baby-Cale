@@ -135,7 +135,22 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         if por_agencia:
             destino = (datos.get('agencia') or {}).get('destino')
             return ('agencia', destino) if isinstance(destino, str) and destino.strip() else (None, None)
-        return None, None
+        return self._j_envio_que_sigue_confirmado(conv, datos)
+
+    @api.model
+    def _j_envio_que_sigue_confirmado(self, conv, datos):
+        """Lo último no fue un precio, pero tampoco escogió otro lugar: solo se le volvió a preguntar por el que ya había
+        confirmado (la misma lista, o un número sin lista). Ese sigue siendo su envío (conversación 487: la cotización
+        salió sin él). Si preguntó por otro lugar, no lo encontró o dijo que no era, ``(None, None)``."""
+        confirmado = self._j_envio_memoria(conv).get('confirmado')
+        if not confirmado:
+            return None, None
+        estado, lugar_id = datos.get('estado'), confirmado['lugar_id']
+        en_la_lista = estado == 'varios' and lugar_id in [o.get('lugar_id') for o in datos.get('opciones') or []]
+        if estado not in ('sin_lista', 'lugar_no_ofrecido') and not en_la_lista:
+            return None, None
+        lugar = self.env['dcasa.envio.lugar'].sudo().browse(lugar_id).exists()
+        return ('lugar', lugar) if lugar and lugar.active else (None, None)
 
     @api.model
     def _j_asegurar_envio(self, conv, orden):
