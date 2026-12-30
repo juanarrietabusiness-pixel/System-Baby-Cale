@@ -329,6 +329,72 @@ class TestCompletaYPaga(CompraCase):
         self.orden.with_user(vendedora).action_dcasa_cobrar_sin_envio()
         self.assertTrue(compra._como_lo_ve()['puede_pagar'], 'y no se le pregunta la casa otra vez')
 
+    def casa_sin_tarifa(self):
+        """La cotización va a Costa Inventada y la casa que marca, a Villa Prueba II, que hoy no tiene precio."""
+        self.assertEqual(self.orden._dcasa_envio_lineas().dcasa_envio_lugar_id[:1], self.costa)
+        self.env['dcasa.envio.lugar'].with_user(self.gerencia).search([('name', '=', 'Villa Prueba II')]).write(
+            {'estado': 'sin_dato'})
+
+    def test_con_el_envio_de_otro_lugar_no_se_paga_una_casa_sin_tarifa(self):
+        self.casa_sin_tarifa()
+        compra = self.compra()
+        self.sus_datos(compra)
+        self.marcar(compra)
+        estado = compra._como_lo_ve()
+        self.assertEqual(estado['faltan'], ['envio'])
+        self.assertFalse(estado['puede_pagar'])
+        self.assertTrue(self.tareas('precio del envío'))
+        self.assertIn('costo de su envío', self.orden._dcasa_enlace_puede_abrir_pago(self.orden.amount_total))
+        self.ajustes.datos_transferencia = 'Banco de Prueba\nCuenta 0000-1111'
+        for herramienta in ('enlace_de_pago', 'datos_de_transferencia'):
+            self.assertEqual(self.salida(herramienta, {})['estado'], 'envio_por_confirmar')
+        # Una persona le pone el precio: ya puede pagar.
+        self.orden._dcasa_envio_lineas()[:1].with_user(self.gerencia).write({'price_unit': 21})
+        self.assertTrue(compra._como_lo_ve()['puede_pagar'])
+
+    def test_si_confirma_la_casa_guardada_y_no_tiene_tarifa_tampoco_se_paga(self):
+        self.casa_sin_tarifa()
+        self.llenar()                   # su casa ya estaba en su ficha; el envío es a otro lugar
+        compra = self.compra()
+        self.assertTrue(self.confirmar(compra)['ok'])
+        self.assertEqual(compra._como_lo_ve()['faltan'], ['envio'])
+        self.assertGreater(sum(self.orden._dcasa_envio_lineas().mapped('price_unit')), 0)
+        self.assertTrue(self.tareas('precio del envío'))
+        # «Cobrar sin envío» es sin envío: tampoco se cobra el que se cotizó para otro lugar.
+        self.orden.with_user(self.gerencia).action_dcasa_cobrar_sin_envio()
+        self.assertEqual(sum(self.orden._dcasa_envio_lineas().mapped('price_total')), 0)
+        self.assertTrue(compra._como_lo_ve()['puede_pagar'])
+
+    def test_por_el_clip_con_enlace_unico_el_envio_sale_de_su_casa(self):
+        self.env['dcasa.envio.promocion'].search([]).active = False
+        antes = self.orden.amount_total
+        self.cliente._dcasa_poner_ubicacion(*CERCA, 'whatsapp', confirmada=True)
+        datos = self.salida('enlace_de_pago', {})
+        self.assertEqual(datos['estado'], 'falta_confirmar', datos)
+        self.assertNotIn('/mi-compra/', self.crudo(datos))
+        self.assertNotEqual(self.orden.amount_total, antes)
+        self.dice()
+        datos = self.salida('enlace_de_pago', {})
+        self.assertIn('/mi-compra/', datos['enlace'])
+        self.assertEqual(datos['total'], round(self.orden.amount_total, 2))
+
+    def test_por_el_clip_con_enlace_unico_en_un_lugar_sin_tarifa(self):
+        self.casa_sin_tarifa()
+        self.cliente._dcasa_poner_ubicacion(*CERCA, 'whatsapp', confirmada=True)
+        datos = self.salida('enlace_de_pago', {})
+        self.assertEqual(datos['estado'], 'envio_por_confirmar')
+        self.assertNotIn('/mi-compra/', self.crudo(datos))
+
+    def test_el_envio_a_la_agencia_que_puso_una_persona_no_pide_la_casa(self):
+        self.ajustes.write({'envio_agencia_nombre': 'Agencia Inventada', 'envio_agencia_monto': 3})
+        self.orden._dcasa_envio_lineas().with_user(self.gerencia).write(
+            {'name': 'Envío a domicilio: Agencia Inventada', 'price_unit': 3})
+        self.assertFalse(any(self.orden._dcasa_envio_lineas().mapped('dcasa_envio_agencia')))
+        compra = self.compra()
+        self.sus_datos(compra)
+        self.assertNotIn('casa', compra._como_lo_ve()['faltan'])
+        self.assertIn('hacia Agencia Inventada', self.orden._dcasa_aviso_de_salida())
+
     def test_un_precio_puesto_a_mano_no_cambia_de_direccion_solo(self):
         self.llenar()
         compra = self.compra()

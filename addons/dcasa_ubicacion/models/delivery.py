@@ -158,6 +158,52 @@ class SaleOrder(models.Model):
             return 'ajeno'
         return ''
 
+    def _dcasa_ubic_lugar_del_envio(self):
+        """El lugar para el que el sistema cotizó el envío que lleva este pedido (vacío: sin envío, en $0, por la
+        agencia o con el precio de una persona, que se respeta)."""
+        self.ensure_one()
+        orden = self.sudo()
+        if any(linea._dcasa_envio_ajeno() and linea.price_unit > 0 for linea in orden.order_line):
+            return self.env['dcasa.envio.lugar'].sudo()
+        return orden.order_line.filtered(
+            lambda ln: ln.dcasa_envio_lugar_id and not ln.dcasa_promocion_envio_id and ln.price_unit > 0
+        ).dcasa_envio_lugar_id[:1]
+
+    def _dcasa_ubic_envio_de_otro_lugar(self):
+        """El lugar del envío de este pedido si es OTRO que el de la casa marcada y esa casa no tiene precio en la
+        tabla: ese envío no se cobra, el precio lo pone una persona. Vacío si está bien: también con un vecino de la
+        misma barriada (el PH de al lado), que conserva el precio dado."""
+        self.ensure_one()
+        orden, nada = self.sudo(), self.env['dcasa.envio.lugar'].sudo()
+        cotizado = orden._dcasa_ubic_lugar_del_envio()
+        destino = (orden.partner_shipping_id or orden.partner_id).sudo()
+        punto = destino._dcasa_ubic_punto() if destino.dcasa_ubic_confirmada else None
+        if not cotizado or not punto or orden._dcasa_envio_por_ubicacion() or orden._dcasa_lugar_vetado() \
+                or cotizado == destino._dcasa_ubic_lugar_al_dia(punto):
+            return nada
+        Ubicacion = self.env['dcasa.ubicacion']
+        casa = Ubicacion._zona(*punto)
+        suya = {'barriada': cotizado.name, 'distrito': cotizado.dist}
+        if cotizado.tipo == 'corregimiento':
+            suya = {'corregimiento': cotizado.name, 'distrito': cotizado.dist}
+        elif cotizado.tipo != 'barrio' and geo.punto(cotizado.lat, cotizado.lon):
+            suya = Ubicacion._zona(cotizado.lat, cotizado.lon)
+            suya = {'barriada': suya['barriada'], 'distrito': suya['distrito']}
+        misma = all(valor and valor == casa.get(clave) for clave, valor in suya.items())
+        return nada if misma else cotizado
+
+    def _dcasa_ubic_envio_a_su_casa(self):
+        """Marcó su casa por el clip y nadie volvió a cotizar: si el envío del sistema es de otro lugar que el de su
+        casa y esa casa tiene precio, se rehace con ella. Devuelve ``True`` si lo rehízo."""
+        self.ensure_one()
+        orden = self.sudo()
+        cotizado, envio = orden._dcasa_ubic_lugar_del_envio(), orden._dcasa_envio_por_ubicacion()
+        if not cotizado or not envio or cotizado == envio['lugar'] or orden.state not in ('draft', 'sent') \
+                or orden.locked or not orden.carrier_id.dcasa_por_cotizar or orden._dcasa_ubic_no_recalcular():
+            return False
+        orden._dcasa_apartar_cotizacion()   # el envío puede cambiar el total: que no se cruce con su pago
+        return orden._dcasa_ubic_envio_al_punto()
+
     def _dcasa_ubic_nota_sin_recalcular(self, zona, motivo):
         """La nota al equipo cuando el envío no se recalculó (sin coordenadas)."""
         self.ensure_one()

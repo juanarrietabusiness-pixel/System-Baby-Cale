@@ -46,7 +46,7 @@ from . import crm_reglas as R
 from . import envio_regiones as ER
 from .ajustes import CAMPOS_REGIONES, MAX_ENVIO_AGENCIA_NOMBRE
 from .herramientas_juan import GRUPOS, PREFIJO
-from .herramientas_juan_envios import A_VENDEDORA, MAX_COTIZACIONES, MAX_LUGAR
+from .herramientas_juan_envios import A_VENDEDORA, DICE_AGENCIA, MAX_COTIZACIONES, MAX_LUGAR
 from .herramientas_juan_pago import SIN_UBICACION_ANTES_DE_PAGAR
 
 VENTAS = ('sales_team.group_sale_salesman',)
@@ -71,6 +71,8 @@ RE_LUGAR_DICHO = re.compile(r'\b(?:env[ií]o|delivery)\s+(?:a|al|para|hasta)\s+(
 RE_CONDICION_DEL_ENVIO = re.compile(r'\b(?:gratis|desde|a partir|m[ií]nimo|compras? de|descuento|promoci[oó]n)\b',
                                     re.IGNORECASE)
 VIGENCIA_ENVIO_DEL_EQUIPO = timedelta(hours=72)
+# Lo que va antes del destino en la línea de un envío («Envío a domicilio: el Ferguson»).
+ANTES_DEL_DESTINO = frozenset('envio delivery flete domicilio a al el la por para hasta de terminal'.split())
 MAX_MENSAJES_DEL_EQUIPO = 20
 NUNCA_CONFIRMES = (' El pago lo valida siempre una persona: nunca le digas que está pagado ni que ya quedó; cuando '
                    'mande la captura, sigue lo de los comprobantes.')
@@ -98,6 +100,29 @@ def envio_dicho(texto):
         return None
     lugar = RE_LUGAR_DICHO.search(texto)
     return montos.pop(), (lugar.group(1).strip() if lugar else '')
+
+
+class SaleOrderPorAgencia(models.Model):
+    _inherit = 'sale.order'
+
+    def _dcasa_envio_agencia_de(self):
+        """La agencia por la que va este pedido, o ``''``. La que marcó el sistema (``dcasa_envio_agencia``) o, si el
+        envío lo puso una persona, la que nombra su línea («El envío al Ferguson es de $2.50» → «Envío a domicilio:
+        Ferguson»): esa línea no lleva la marca, porque entonces el sistema la reemplazaría sola."""
+        self.ensure_one()
+        lineas = self.sudo()._dcasa_envio_lineas()
+        marcada = next((nombre for nombre in lineas.mapped('dcasa_envio_agencia') if nombre), '')
+        if marcada:
+            return marcada
+        nombre = ' '.join((self.env['dcasa.juan.ajustes'].sudo().obtener().envio_agencia_nombre or '').split())
+        agencia = ER.palabras(nombre)
+        for linea in lineas.filtered(lambda ln: ln._dcasa_envio_ajeno()):
+            destino = ER.palabras((linea.name or '').split('\n')[0])
+            while destino and destino[0] in ANTES_DEL_DESTINO:
+                destino.pop(0)
+            if destino and (destino[0] in DICE_AGENCIA or agencia and destino[:len(agencia)] == agencia):
+                return nombre or self.env._('la agencia')
+        return ''
 
 
 class BrianHerramientasCierreEnvio(models.AbstractModel):
