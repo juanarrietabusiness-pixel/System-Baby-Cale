@@ -116,8 +116,11 @@ class BrianHerramientasAntesDePagar(models.AbstractModel):
     @api.model
     def _j_falta_confirmar(self, conv, orden, herramienta):
         self._j_mismo_pedido_con_su_casa(conv, orden)
-        falta = super()._j_falta_confirmar(conv, orden, herramienta)
-        return falta or self._j_falta_ubicacion(conv, orden, herramienta)
+        falta = super()._j_falta_confirmar(conv, orden, herramienta) \
+            or self._j_falta_ubicacion(conv, orden, herramienta)
+        # Con su casa ya en el mapa: si ahí no enviamos, no se le da con qué pagar.
+        vetado = '' if falta else orden.sudo()._dcasa_lugar_vetado()
+        return dict(self._j_envio_no_enviamos(vetado), motivo='vetado') if vetado else falta
 
     @api.model
     def _j_falta_ubicacion(self, conv, orden, herramienta):
@@ -203,6 +206,8 @@ class UbicacionEnlaceAntesDePagar(models.Model):
         orden._dcasa_apartar_cotizacion()   # el envío puede cambiar el total: que no se cruce con su pago
         if orden._dcasa_envio_por_ubicacion() and not orden._dcasa_ubic_no_recalcular():
             orden._dcasa_ubic_envio_al_punto()
+        if orden._dcasa_lugar_vetado():
+            return None                     # el mensaje de siempre ya dice que ahí no enviamos
         donde, casa = geo.donde(zona), geo.texto_corto(destino.dcasa_referencia, 80)
         recibido = (self.env._('✅ ¡Listo! Ya tenemos su casa: %s.', donde) if donde
                     else self.env._('✅ ¡Listo! Ya tenemos su casa.'))

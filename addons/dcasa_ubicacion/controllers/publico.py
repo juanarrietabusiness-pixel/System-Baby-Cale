@@ -125,14 +125,17 @@ def _pagina(plantilla, valores, con_mapa=False, status=200):
         'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()'}))
 
 
-def vista_previa(env, lat, lon, texto='', con_mapa=True):
+def vista_previa(env, lat, lon, texto='', con_mapa=True, orden=None):
     """Lo que la página muestra antes de confirmar: la zona, el precio (o «se lo confirmamos») y, si lo escrito nombra
     otro distrito, el aviso (sin mapa no dice «mueva el mapa»). ``UbicacionInvalida`` si el punto no sirve. No guarda
     nada."""
     Ubicacion = env['dcasa.ubicacion']
     _lat, _lon, zona = Ubicacion._validar(lat, lon)
-    precio = Ubicacion._precio(zona['lugar'])
+    vetado = Ubicacion._no_enviamos(zona, orden)
+    precio = {'con_precio': False} if vetado else Ubicacion._precio(zona['lugar'])
     return {
+        # A donde no enviamos, la página lo dice en vez del precio.
+        'no_enviamos': vetado,
         'zona': zona['texto'],
         'barriada': zona['barriada'], 'corregimiento': zona['corregimiento'], 'distrito': zona['distrito'],
         'provincia': zona['provincia'],
@@ -263,10 +266,10 @@ class UbicacionPublica(http.Controller):
             return _json({'error': 'Este enlace ya no sirve.'}, 404)
         cuerpo = _cuerpo() or {}
         try:
-            datos = vista_previa(request.env, cuerpo.get('lat'), cuerpo.get('lon'))
+            datos = vista_previa(request.env, cuerpo.get('lat'), cuerpo.get('lon'), orden=enlace.orden_id.sudo())
             if _pedido_ya_cobrado(enlace):
                 # La venta ya está confirmada: nada de «Envío $15» (auditoría 1).
-                datos.update(precio=None, mostrar_precio=False)
+                datos.update(precio=None, mostrar_precio=False, no_enviamos='')
             return _json(datos)
         except UbicacionInvalida as error:
             return _json({'error': str(error.args[0]), 'motivo': error.motivo}, 422)
