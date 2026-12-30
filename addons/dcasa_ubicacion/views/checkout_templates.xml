@@ -224,6 +224,7 @@
         <xpath expr="//div[hasclass('d-flex')]" position="before">
             <t t-set="dcasa_orden" t-value="website_sale_order or request.cart"/>
             <t t-set="dcasa_envio_ubic" t-value="dm.dcasa_por_cotizar and dcasa_orden and dcasa_orden._dcasa_envio_por_ubicacion()"/>
+            <t t-set="dcasa_vetado" t-value="dm.dcasa_por_cotizar and dcasa_orden and dcasa_orden._dcasa_sin_domicilio()"/>
         </xpath>
         <xpath expr="//span[@name='o_delivery_method_name']" position="replace">
             <t t-if="dcasa_envio_ubic">
@@ -232,10 +233,12 @@
                        t-esc="'Hasta ' + dcasa_envio_ubic['lugar'].name + (', ' + dcasa_envio_ubic['lugar'].dist if dcasa_envio_ubic['lugar'].dist else '')"/>
             </t>
             <span t-else="" name="o_delivery_method_name" t-field="dm.name"/>
-            <small t-if="dm.dcasa_por_cotizar" class="d-block text-muted o_dcasa_entrega_externa">La entrega la hace un proveedor externo.</small>
+            <!-- A donde no enviamos (Envíos › Lugares a donde no enviamos): se dice aquí por qué no se puede escoger. -->
+            <small t-if="dcasa_vetado" class="d-block o_dcasa_no_enviamos">Por ahora no llevamos a domicilio a <t t-esc="dcasa_vetado"/>. Elija otra dirección.</small>
+            <small t-elif="dm.dcasa_por_cotizar" class="d-block text-muted o_dcasa_entrega_externa">La entrega la hace un proveedor externo.</small>
         </xpath>
         <xpath expr="//span[hasclass('o_wsale_delivery_price_badge')]" position="attributes">
-            <attribute name="t-attf-class">o_wsale_delivery_price_badge text-muted fw-bold text-end {{'o_dcasa_por_cotizar' if dm.dcasa_por_cotizar and not dcasa_envio_ubic else ''}}</attribute>
+            <attribute name="t-attf-class">o_wsale_delivery_price_badge text-muted fw-bold text-end {{'o_dcasa_vetado d-none' if dcasa_vetado else 'o_dcasa_por_cotizar' if dm.dcasa_por_cotizar and not dcasa_envio_ubic else ''}}</attribute>
         </xpath>
     </template>
 

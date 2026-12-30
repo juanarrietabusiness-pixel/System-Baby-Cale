@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Los cuatro que el dueño ya tenía en «A donde no enviamos» de Ajustes de Juan (2026-12-17). Ninguno nuevo: los
+         demás los investiga y los veta Gerencia en la pantalla. La migración de dcasa_conversaciones los deja como
+         los tenga cada negocio. -->
+    <record id="veto_darien" model="dcasa.envio.veto">
+        <field name="name">Darién</field>
+        <field name="nivel">provincia</field>
+    </record>
+    <record id="veto_meteti" model="dcasa.envio.veto">
+        <field name="name">Metetí</field>
+        <field name="nivel">lugar</field>
+        <field name="prov">Darién</field>
+    </record>
+    <record id="veto_yaviza" model="dcasa.envio.veto">
+        <field name="name">Yaviza</field>
+        <field name="nivel">lugar</field>
+        <field name="prov">Darién</field>
+    </record>
+    <record id="veto_la_palma" model="dcasa.envio.veto">
+        <field name="name">La Palma</field>
+        <field name="nivel">lugar</field>
+        <field name="prov">Darién</field>
+    </record>
+</odoo>

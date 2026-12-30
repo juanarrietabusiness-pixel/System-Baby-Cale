@@ -26,7 +26,7 @@ from lxml import etree
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from ..motor import buscador, choferes
+from ..motor import buscador, choferes, vetos
 from ..motor import tarjeta as motor_tarjeta
 from ..motor.tarifa import Tarifa
 from ..motor.texto import dinero, js_round
@@ -112,15 +112,20 @@ class EnvioLugar(models.Model):
     tarifa_base = fields.Float('Tarifa base', compute='_compute_precio', digits=(10, 2))
     cargos_txt = fields.Char('Cargos aparte', compute='_compute_precio')
     cotizar_aparte = fields.Boolean('Se cotiza aparte', compute='_compute_precio')
+    veto_txt = fields.Char('¿No enviamos?', compute='_compute_precio',
+                           help='Vacío: se envía. Se cambia aquí con «No enviar aquí» o en Envíos › Lugares a donde no '
+                                'enviamos.')
 
     _km_positivo = models.Constraint('CHECK(km >= 0)', 'Los kilómetros no pueden ser negativos.')
 
     # --- Precio (lista, ficha y exportar a Excel) ---------------------------------------------------------------------
-    @api.depends('km', 'km_medido', 'estado', 'peaje')
+    @api.depends('km', 'km_medido', 'estado', 'peaje', 'name', 'alias', 'tipo', 'corr', 'dist', 'prov')
     def _compute_precio(self):
         tarifa = self.env['dcasa.envio.tarifa']._vigente_motor()
         for lugar in self:
-            cotizacion = motor_tarjeta.cotizar_lugar(tarifa, lugar._como_motor()) if tarifa else None
+            datos = lugar._como_motor()
+            lugar.veto_txt = motor_tarjeta.texto_del_veto(datos['veto']).capitalize() if datos['veto'] else False
+            cotizacion = motor_tarjeta.cotizar_lugar(tarifa, datos) if tarifa else None
             if cotizacion:
                 lugar.precio_envio = cotizacion['total']
                 lugar.tarifa_base = cotizacion['base']
@@ -130,19 +135,22 @@ class EnvioLugar(models.Model):
                 lugar.cotizar_aparte = False
             else:
                 lugar.precio_envio = lugar.tarifa_base = 0.0
-                lugar.precio_envio_txt = 'Cotizar aparte' if tarifa else 'Sin tarifa'
+                lugar.precio_envio_txt = 'No enviamos' if datos['veto'] else 'Cotizar aparte' if tarifa \
+                    else 'Sin tarifa'
                 lugar.cargos_txt = ''
                 lugar.cotizar_aparte = True
 
     def _como_motor(self):
         """El lugar con la forma del HTML (la que entiende el motor)."""
         self.ensure_one()
-        return lugar_para_el_motor({
+        datos = lugar_para_el_motor({
             'name': self.name, 'tipo': self.tipo, 'cat': self.cat, 'corr': self.corr, 'corr_exacto': self.corr_exacto,
             'dist': self.dist, 'prov': self.prov, 'km': self.km, 'km_medido': self.km_medido, 'peaje': self.peaje,
             'estado': self.estado, 'fuente_km': self.fuente_km, 'alias': self.alias, 'lat': self.lat,
             'lon': self.lon, 'nota': self.nota, 'agregado': self.agregado,
         })
+        Veto = self.env['dcasa.envio.veto']
+        return dict(datos, veto=Veto._corto(Veto._de_un_lugar(datos, self.id)))
 
     # --- Quién puede qué ----------------------------------------------------------------------------------------------
     @api.model
@@ -280,6 +288,36 @@ class EnvioLugar(models.Model):
             {'editado_por': False, 'editado_el': False})
         return True
 
+    # --- A dónde no se envía (``models/veto.py``) -------------------------------------------------------------------
+    def action_vetar(self):
+        """«No enviar aquí». Desde la ficha, abre el veto ya lleno con este lugar para escoger el alcance; desde la
+        lista, con uno o varios marcados, los veta de una vez («de ninguna forma»)."""
+        self._exigir_gerencia()
+        Veto = self.env['dcasa.envio.veto']
+        if len(self) == 1:
+            return {'type': 'ir.actions.act_window', 'name': self.env._('No enviar aquí'), 'target': 'new',
+                    'res_model': Veto._name, 'view_mode': 'form', 'views': [(False, 'form')],
+                    'context': {f'default_{campo}': valor for campo, valor in Veto._valores_del_lugar(self).items()}}
+        for lugar in self:
+            Veto._vetar(Veto._valores_del_lugar(lugar))
+        return True
+
+    def action_quitar_veto(self):
+        """Vuelve a enviarse a estos lugares: archiva el veto que es de cada uno. Si lo que lo veta es más grande (su
+        distrito, su provincia), dice cuál es: quitarlo soltaría también a los demás."""
+        self._exigir_gerencia()
+        Veto = self.env['dcasa.envio.veto']
+        for lugar in self:
+            suyos = Veto.browse([v['id'] for v in Veto._de_un_lugar(lugar._como_motor(), lugar.id)])
+            propios = suyos.filtered(lambda v, lugar=lugar: v.nivel == 'lugar' or (
+                v.nivel == lugar.tipo and vetos.clave(v.name) == vetos.clave(lugar.name)))
+            if suyos - propios:
+                raise UserError(self.env._(
+                    '«%(lugar)s» queda dentro de «%(veto)s», a donde no enviamos. Si ya se envía ahí, apáguelo en '
+                    'Envíos › Lugares a donde no enviamos.', lugar=lugar.name, veto=(suyos - propios)[0].name))
+            propios.write({'active': False})
+        return True
+
     # --- El índice en memoria --------------------------------------------------------------------------------------
     @api.model
     def _subir_version(self):
@@ -343,8 +381,10 @@ class EnvioLugar(models.Model):
         tarifa = Tarifa_._vigente_motor() or Tarifa({})
         posiciones = indice.buscar(texto, tipo, distrito)
         resultados = []
+        Veto = self.env['dcasa.envio.veto']
         for posicion in posiciones[:limite]:
             lugar = indice.lugares[posicion]
+            lugar = dict(lugar, veto=Veto._corto(Veto._de_un_lugar(lugar, ids[posicion])))
             datos = motor_tarjeta.tarjeta(lugar, tarifa)
             datos.update(id=ids[posicion], dist=lugar['dist'], prov=lugar['prov'], corr=lugar['corr'],
                          cat=lugar['cat'], agregado=bool(lugar.get('agregado')))
@@ -409,13 +449,15 @@ class EnvioLugar(models.Model):
         """«Usar mi ubicación»: hasta 3 lugares de la tabla a no más de 3 km de ``lat``, ``lon`` (ya validados), del
         más cercano al más lejano. La ubicación no se guarda en ningún lado."""
         self._exigir_lectura()
-        indice, _ids = self._indice()
+        indice, ids = self._indice()
+        Veto = self.env['dcasa.envio.veto']
         Tarifa_ = self.env['dcasa.envio.tarifa']
         tarifa = Tarifa_._vigente_motor() or Tarifa({})
         aprobada = Tarifa_._estado_publico()['aprobada']
         resultados = []
         for posicion, metros in choferes.cercanos(indice.lugares, lat, lon):
             lugar = indice.lugares[posicion]
+            lugar = dict(lugar, veto=Veto._corto(Veto._de_un_lugar(lugar, ids[posicion])))
             tarjeta = dict(motor_tarjeta.tarjeta(lugar, tarifa), corr=lugar['corr'], dist=lugar['dist'])
             resultados.append(choferes.para_chofer(tarjeta, aprobada, metros))
         return {'resultados': resultados, 'mensaje': '' if resultados else choferes.NADA_CERCA,

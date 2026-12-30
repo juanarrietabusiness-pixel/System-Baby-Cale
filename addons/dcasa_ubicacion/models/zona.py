@@ -32,8 +32,8 @@ _consultas_de_hoy = [None, 0]       # [día, cuántas] — el tope diario de Geo
 
 
 class UbicacionInvalida(UserError):
-    """Un punto que no sirve. ``motivo``: ``coordenadas`` (no son números de Panamá) o ``fuera_de_panama`` (con la
-    tabla cargada, no hay ningún lugar a 25 km: mar, Costa Rica o Colombia)."""
+    """Un punto que no sirve. ``motivo``: ``coordenadas`` (no son números de Panamá), ``fuera_de_panama`` (con la
+    tabla cargada, no hay ningún lugar a 25 km: mar, Costa Rica o Colombia) o ``vetado`` (ahí no enviamos)."""
 
     def __init__(self, mensaje, motivo):
         super().__init__(mensaje)
@@ -89,12 +89,42 @@ class DcasaUbicacion(models.AbstractModel):
         return sorted({lugar['dist'] for lugar in indice.lugares if lugar.get('dist')})
 
     @api.model
+    def _donde_del_veto(self, zona):
+        """La zona de un punto como la compara el veto (``dcasa.envio.veto._de_un_lugar``)."""
+        donde = {'nombre': zona.get('barriada') or '', 'corr': zona.get('corregimiento') or '',
+                 'dist': zona.get('distrito') or '', 'prov': zona.get('provincia') or ''}
+        lugar = zona.get('lugar')
+        # Un edificio o un comercio vecino pone el precio, pero no es donde vive: con su barriada, manda la barriada.
+        if lugar and not (donde['nombre'] and lugar.tipo == 'edificio'):
+            donde['lugar_id'] = lugar.id
+        return donde
+
+    @api.model
+    def _vetos(self, zona):
+        """Los vetos (Envíos › Lugares a donde no enviamos) que alcanzan a la zona de un punto (``_zona``): por su
+        barriada, corregimiento, distrito o provincia, o por el lugar de la tabla que le pone el precio."""
+        return self.env['dcasa.envio.veto'].sudo()._de_un_lugar(self._donde_del_veto(zona))
+
+    @api.model
+    def _no_enviamos(self, zona, orden=None):
+        """Lo que lee la clienta si a ese punto no se le lleva a domicilio, o ``''``. ``orden``: su venta, si se sabe
+        (vale la excepción que le haya puesto Gerencia)."""
+        vetos = self._vetos(zona)
+        if vetos and orden:
+            vetos = orden._dcasa_vetos_sin_excepcion(vetos)
+        if not vetos:
+            return ''
+        if vetos[0]['alcance'] == 'todo':
+            return self.env._('Por ahora no enviamos a %s', vetos[0]['nombre'])
+        return self.env._('Por ahora no llevamos a domicilio a %s', vetos[0]['nombre'])
+
+    @api.model
     def _precio(self, lugar):
         """El precio del envío al lugar que puso la zona, con las mismas reglas con que Juan se lo da a un cliente:
         la tarifa aprobada por Gerencia, el lugar revisado y con precio (no «se cotiza aparte»).
 
         ``{'con_precio': True, 'total', 'total_txt', 'lugar'}`` o ``{'con_precio': False, 'motivo'}`` con motivo
-        ``sin_lugar``, ``en_revision``, ``sin_revisar`` o ``aparte``."""
+        ``sin_lugar``, ``en_revision``, ``sin_revisar``, ``aparte`` o ``vetado`` (ahí no enviamos)."""
         if not lugar:
             return {'con_precio': False, 'motivo': 'sin_lugar'}
         Tarifa = self.env['dcasa.envio.tarifa'].sudo()
@@ -103,6 +133,8 @@ class DcasaUbicacion(models.AbstractModel):
         lugar = lugar.sudo()
         if not lugar.exists() or not lugar.active:
             return {'con_precio': False, 'motivo': 'sin_lugar'}     # un lugar archivado ya no da precio
+        if lugar._como_motor().get('veto'):
+            return {'con_precio': False, 'motivo': 'vetado'}
         if not lugar.revisado:
             return {'con_precio': False, 'motivo': 'sin_revisar'}
         cotizacion = Tarifa.cotizar_lugar(lugar)

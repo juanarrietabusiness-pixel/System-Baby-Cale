@@ -4,7 +4,8 @@
   sin pedir la barriada ni pasar a una persona; la cotización y el enlace de pago lo llevan como el envío.
 * Panamá Oeste: el motorizado o la agencia, lo que prefiera la clienta (estado ``elegir_via``); lo que escoja va a la
   cotización.
-* Darién: «por el momento no enviamos» (estado ``no_enviamos``), sin cifras.
+* Darién: «por el momento no enviamos» (estado ``no_enviamos``), sin cifras. Desde el 2026-12-30 esa lista son los
+  vetos de Envíos › Lugares a donde no enviamos (``test_envio_vetado.py``).
 * La ciudad de Panamá: solo el motorizado, como siempre.
 * Las tres listas se cambian en Ajustes de Juan y por MCP (``ver_envio_por_agencia`` / ``cambiar_envio_por_agencia``).
 

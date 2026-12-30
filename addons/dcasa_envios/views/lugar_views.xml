@@ -7,6 +7,13 @@
         <field name="model">dcasa.envio.lugar</field>
         <field name="arch" type="xml">
             <list string="Lugares de envío">
+                <header>
+                    <button name="action_vetar" type="object" string="No enviar aquí"
+                            groups="dcasa_base.group_gerencia,base.group_system"
+                            confirm="¿Vetar estos lugares? No se podrá pagar un envío ahí, de ninguna forma."/>
+                    <button name="action_quitar_veto" type="object" string="Ya enviamos aquí"
+                            groups="dcasa_base.group_gerencia,base.group_system"/>
+                </header>
                 <field name="name"/>
                 <field name="tipo"/>
                 <field name="cat" optional="show"/>
@@ -20,6 +27,7 @@
                        decoration-info="estado == 'lancha'"
                        decoration-danger="estado in ('sin_carretera', 'no_encontrado', 'fuera', 'sin_dato')"/>
                 <field name="precio_envio_txt"/>
+                <field name="veto_txt" optional="show" decoration-danger="True"/>
                 <field name="revisado" string="Revisado" optional="show"/>
                 <field name="precio_envio" optional="hide"/>
                 <field name="tarifa_base" optional="hide"/>
@@ -47,8 +55,15 @@
                             groups="dcasa_base.group_gerencia,base.group_system"
                             invisible="origen != 'archivo' or not editado_el"
                             help="La próxima carga del archivo vuelve a poner sus datos en este lugar."/>
+                    <button name="action_vetar" type="object" string="No enviar aquí"
+                            groups="dcasa_base.group_gerencia,base.group_system" invisible="veto_txt"/>
+                    <button name="action_quitar_veto" type="object" string="Ya enviamos aquí"
+                            groups="dcasa_base.group_gerencia,base.group_system" invisible="not veto_txt"/>
                 </header>
                 <sheet>
+                    <div class="alert alert-danger" role="status" invisible="not veto_txt">
+                        <field name="veto_txt" class="d-inline fw-bold"/> (Envíos › Lugares a donde no enviamos).
+                    </div>
                     <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
                     <div class="alert alert-warning" role="status" invisible="revisado">
                         Lo agregó alguien del equipo. La calculadora lo usa, pero Juan no le da este precio a un cliente

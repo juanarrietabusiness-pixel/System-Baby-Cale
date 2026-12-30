@@ -1,1 +1,1 @@
-from . import choferes  # noqa: F401
+from . import choferes, vetos  # noqa: F401

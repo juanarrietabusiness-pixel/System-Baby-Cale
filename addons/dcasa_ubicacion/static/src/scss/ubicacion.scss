@@ -216,6 +216,12 @@ $dcasa-ubic-control: rgba(27, 50, 70, .55); // el borde de lo que se toca: 3.26:
     .o_dcasa_ubic_dato_precio {
         font-size: 1.2rem;
         font-weight: 700;
+
+        // A donde no enviamos: en vez del precio, lo dice (Envíos › Lugares a donde no enviamos).
+        &.o_dcasa_no_enviamos {
+            font-size: 1.05rem;
+            color: #9b1c1c;
+        }
     }
 
     // Con el aviso de cruce: «📍 Es aquí» / «🏠 Es otra casa». Sin señal: «📶 Sin señal. Toque para reintentar».
@@ -894,6 +900,21 @@ html.o_dcasa_con_capa {
     &.o_dcasa_por_cotizar {
         overflow: visible;
         text-overflow: clip;
+    }
+}
+
+// «Por ahora no llevamos a domicilio a …», en el método de entrega: legible aunque Odoo atenúe la opción apagada.
+.o_dcasa_no_enviamos {
+    font-weight: 600;
+    color: #9b1c1c;
+}
+
+.form-check-input:disabled ~ .form-check-label:has(.o_dcasa_no_enviamos),
+.form-check-input[disabled] ~ .form-check-label:has(.o_dcasa_no_enviamos) {
+    opacity: 1;
+
+    [name="o_delivery_method_name"] {
+        opacity: .6;
     }
 }
 

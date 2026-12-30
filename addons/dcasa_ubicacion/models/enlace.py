@@ -15,6 +15,7 @@ from markupsafe import Markup, escape
 from odoo import api, fields, models
 
 from ..motor import geo
+from .zona import UbicacionInvalida
 
 _logger = logging.getLogger(__name__)
 
@@ -137,6 +138,11 @@ class UbicacionEnlace(models.Model):
         vez). La foto de la casa va aparte (``POST /u/<secreto>/foto``), apenas la toma."""
         self.ensure_one()
         enlace = self.sudo()
+        _lat, _lon, donde = self.env['dcasa.ubicacion']._validar(lat, lon)
+        no_enviamos = enlace._no_enviamos(donde)
+        if no_enviamos:
+            raise UbicacionInvalida(self.env._('%s. Marque otra dirección o escríbanos por WhatsApp.', no_enviamos),
+                                    'vetado')
         zona = enlace.partner_id._dcasa_poner_ubicacion(lat, lon, origen, precision=precision,
                                                         referencia=referencia, confirmada=True)
         enlace.partner_id._dcasa_poner_quien_recibe(recibe=recibe or None, telefono=telefono or None, al_dia=False)
@@ -182,6 +188,14 @@ class UbicacionEnlace(models.Model):
                 conv._dcasa_escribir_como_asistente(self._texto_para_la_clienta(zona))
         except Exception:   # noqa: BLE001 — el punto ya quedó; el aviso es un extra
             _logger.exception('Ubicación: no se pudo avisar por el chat a la conversación %s', conv.id)
+
+    def _no_enviamos(self, zona):
+        """Lo que se le dice si a ese punto no se le lleva, o ``''``. Con la venta ya confirmada nunca: lo pagado se
+        entrega donde diga."""
+        orden = self.orden_id.sudo()
+        if orden and orden.state not in ('draft', 'sent'):
+            return ''
+        return self.env['dcasa.ubicacion']._no_enviamos(zona, orden)
 
     def _texto_para_la_clienta(self, zona):
         """«✅ ¡Listo! Recibimos su ubicación: Brisas del Golf, San Miguelito. 🚚 Envío $5.00. ¿Se lo sumamos a su

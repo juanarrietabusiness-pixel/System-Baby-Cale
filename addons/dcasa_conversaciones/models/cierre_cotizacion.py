@@ -214,6 +214,7 @@ class SaleOrderCierre(models.Model):
              'ya tiene una venta o una factura después de esta cotización'),
             (lambda: not orden._dcasa_lleva_envio(conv, sumar_envio), 'sin_aviso',
              'su cotización no lleva el envío y el total es siempre productos más envío'),
+            (orden._dcasa_lugar_vetado, 'sin_aviso', 'va a un lugar a donde no enviamos'),
             (lambda: not conv._dcasa_puede_escribir_ya(ajustes, ahora), 'sin_aviso',
              'fuera de la ventana de 24 horas del canal'),
             (lambda: conv.ultimo_mensaje_cliente and conv.ultimo_mensaje_cliente > ahora - CONVERSANDO, 'esperar',

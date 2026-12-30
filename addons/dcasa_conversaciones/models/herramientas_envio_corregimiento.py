@@ -63,7 +63,7 @@ class BrianHerramientasEnvioCorregimiento(models.AbstractModel):
         sirven = []
         for lugar_id, lugar in nombrados:
             tarjeta = self._j_envio_tarjeta(Lugar.browse(lugar_id))
-            region = self._j_envio_region(self._j_envio_donde_queda(tarjeta))[0]
+            region = self._j_envio_region_del_lugar(tarjeta)[0]
             if region in (None, ER.AMBAS) and not self._j_envio_sin_precio_para_el_cliente(tarjeta):
                 sirven.append((tarjeta, lugar))
         if len(sirven) != 1:

@@ -16,5 +16,6 @@ Panamá). Ver docs/ENVIOS.md.
 * :mod:`.promocion` — la promoción de envío (gratis o abono): el precio con la promoción y la frase para el cliente.
 * :mod:`.choferes` — lo único que ve un chofer con su enlace (nombre, zona, precio y ruta) y el lugar más cercano a su
   ubicación.
+* :mod:`.vetos` — a dónde no se envía: cómo se reconoce un lugar vetado por su zona o por lo que escribió la clienta.
 """
-from . import archivo, buscador, choferes, promocion, tarifa, tarjeta, texto  # noqa: F401
+from . import archivo, buscador, choferes, promocion, tarifa, tarjeta, texto, vetos  # noqa: F401

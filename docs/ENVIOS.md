@@ -419,6 +419,32 @@ Gerencia toque **«Marcar revisado»** en su ficha (queda quién y cuándo; filt
 kilómetros y la provincia de un lugar solo los cambian Gerencia y los administradores. La migración `19.0.1.2.0` dejó
 «Por revisar» los lugares que ya había agregado el equipo; los de la tabla cargada nacen revisados.
 
+## Lugares a donde no enviamos (el dueño, 2026-12-30)
+
+**Envíos › Lugares a donde no enviamos.** Gerencia y los administradores vetan una provincia, un distrito, un
+corregimiento o un lugar puntual, con un motivo interno (la clienta nunca lo ve). También con **«No enviar aquí»** /
+**«Ya enviamos aquí»** en la ficha y en la lista de Lugares. Un veto no se borra, se apaga; cada cambio queda en su
+historial con quién y cuándo.
+
+* **Dos alcances.** «No enviamos de ninguna forma» o «A domicilio no, por la agencia sí» (el interior con Ferguson). Con
+  la agencia apagada en Ajustes de Juan, el segundo tampoco se envía.
+* **Una sola lista.** «A donde no enviamos» de Ajustes de Juan y `lugares_sin_envio` de `cambiar_envio_por_agencia` leen
+  y escriben estos mismos vetos (los de «ninguna forma»). Un veto manda sobre las listas de la agencia y de Panamá Oeste.
+  La migración `19.0.1.11.0` de `dcasa_conversaciones` pasa lo que cada negocio tenga en su lista, ni uno más ni uno menos;
+  la columna vieja queda en la base sin usarse, por si hay que volver atrás.
+* **De fábrica, solo los cuatro que ya estaban**: Darién, Metetí, Yaviza y La Palma (de Darién). Chepo sigue por la
+  agencia. Los demás los decide el dueño en la pantalla, no el código.
+* **Cómo se reconoce** (`motor/vetos.py`): sin tildes ni mayúsculas y por palabras enteras; «Calle Colón», «Plaza
+  Herrera» o «Barrio Colón» no son la provincia; con distrito o provincia, «La Palma» de Darién no veta otra La Palma.
+* **Dónde se exige, en el servidor**: calculadora y `cotizar_envio`, poner el envío en una cotización, el asistente, la
+  página del mapa (`/u`: no guarda el punto), el pago de la tienda y la página del pedido (enlace de pago: ni pagar ni
+  firmar). Todo sale de `sale.order._dcasa_lugar_vetado()` (`models/venta_veto.py`): el nombre del lugar o `''`.
+* **Qué no frena**: el retiro en tienda, una venta confirmada, y una venta con un pago en proceso, autorizado o hecho.
+* **La excepción**: en la venta, Gerencia toca «Enviar de todas formas» y escribe por qué. Vale para esa venta y ese lugar.
+* **Brian/MCP**: `ver_lugares_sin_envio`, `vetar_lugar_de_envio` y `quitar_veto_de_envio` (las dos últimas, solo una
+  persona de Gerencia y con confirmación; un agente de IA no cambia vetos). Pruebas: `tests/test_vetos.py`,
+  `dcasa_conversaciones/tests/test_envio_vetado.py` y `dcasa_ubicacion/tests/test_vetados.py`.
+
 ## El envío no es venta: se le paga al motorizado (2026-12-08)
 
 Pedido del dueño: lo que la clienta paga por el envío es del motorizado, no es venta. Archivos:

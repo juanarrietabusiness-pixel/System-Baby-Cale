@@ -88,8 +88,9 @@ class BrianHerramientasCierre(models.AbstractModel):
                                    'ese día.'}
         # Ese día se le escribe con el total: siempre productos más envío (decisión del dueño, 2026-12-08). La de una
         # persona no se toca: por eso va después.
-        if self._j_asegurar_envio(conv, orden)['estado'] in ('falta', 'no_se_pudo'):
-            return self._j_sin_envio('anotar_fecha_de_pago', que='compromiso de fecha')
+        envio = self._j_asegurar_envio(conv, orden)
+        if envio['estado'] in ('falta', 'no_se_pudo'):
+            return self._j_sin_envio('anotar_fecha_de_pago', que='compromiso de fecha', envio=envio)
         orden.write({'dcasa_fecha_pago_acordada': dia, 'dcasa_aviso_cierre': False, 'dcasa_aviso_cierre_el': False})
         orden._dcasa_alargar_vencimiento()
         if conv.pago_enlace_orden_id == orden:

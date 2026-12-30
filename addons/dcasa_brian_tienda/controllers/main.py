@@ -59,7 +59,7 @@ MAX_ENVIO_POR_CONEXION_HORA = 30   # y por conexión (IPv4 entera o /64), contad
 # borde (``sale_order_id``), así que no hace falta que dcasa_tienda_borde la tenga entre sus claves neutras.
 SESION_ENVIO = 'dcasa_brian_envio'
 # Lo que Odoo dice cuando no suma el envío, con el motivo que entiende la página (y el Worker: ``MOTIVOS_DEL_ENVIO``).
-MOTIVO_DEL_ENVIO = {'confirmada': 'ajeno', 'ajeno': 'ajeno', 'sin_transportista': 'sin_tarifa'}
+MOTIVO_DEL_ENVIO = {'confirmada': 'ajeno', 'ajeno': 'ajeno', 'sin_transportista': 'sin_tarifa', 'vetado': 'aparte'}
 _SEMAFORO_PDF = threading.BoundedSemaphore(MAX_PDF_A_LA_VEZ)
 TEXTO_SIN_PDF = 'Por ahora no podemos armar más cotizaciones. Inténtalo en un rato o escríbenos por WhatsApp.'
 TEXTO_PDF_OCUPADO = 'Estamos armando otras cotizaciones. Inténtalo de nuevo en unos segundos.'
