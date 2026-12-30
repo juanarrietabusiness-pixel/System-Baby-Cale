@@ -57,6 +57,17 @@ class TestMotorDeVetos(TransactionCase):
         self.assertEqual(self.dice('Colón', colon, herrera), ['Colón'])
         self.assertEqual(self.dice('Calle 4, Colón', colon, herrera), ['Colón'])
 
+    def test_la_via_hacia_una_provincia_no_es_la_provincia(self):
+        darien = veto('Darién', 'provincia')
+        for texto in ('Tortí, Chepo, vía a Darién', 'Chepo, carretera hacia Darién', 'Tortí, autopista a Darién km 5'):
+            with self.subTest(texto=texto):
+                self.assertEqual(self.dice(texto, darien, estricto=True), [])
+        # Si no nombra otro lugar, o el que nombra también está vetado, sigue siendo Darién.
+        for texto in ('vía a Darién', 'La Palma de Chepigana, carretera a Darién', 'el envío es hacia Darién',
+                      'vivo en Chepo pero es para Darién', 'Chepo, vía a Darién, Darién'):
+            with self.subTest(texto=texto):
+                self.assertEqual(self.dice(texto, darien, estricto=True), ['Darién'])
+
     def test_la_palma_de_darien_no_veta_a_la_otra(self):
         palma = veto('La Palma', prov='Darién')
         self.assertEqual(self.dice('La Palma, Las Tablas', palma, estricto=True), [])

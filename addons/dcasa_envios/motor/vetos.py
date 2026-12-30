@@ -12,8 +12,9 @@ Se reconoce de dos maneras:
 * :func:`de_un_texto`: con lo que escribió la clienta. Palabras enteras y seguidas, sin tildes ni mayúsculas; «Calle
   Colón», «Plaza Herrera» o «Barrio Colón» no son la provincia (``NOMBRE_DE_OTRA_COSA``), un nombre más largo que lo
   contiene es otro lugar («Isla Colón» no es «Colón») y, si el texto nombra otro distrito u otra provincia, el veto de
-  un lugar que queda en otra parte no vale. Un nombre que se repite en el país (hay otro igual que sí se atiende) no
-  veta solo por el texto: se pregunta cuál es; con ``estricto`` (ya no hay a quién preguntar) sí.
+  un lugar que queda en otra parte no vale. «Chepo, vía a Darién» es Chepo; «vía a Darién», sola, sí es Darién. Un
+  nombre que se repite en el país (hay otro igual que sí se atiende) no veta solo por el texto: se pregunta cuál es;
+  con ``estricto`` (ya no hay a quién preguntar) sí.
 """
 import re
 
@@ -36,6 +37,8 @@ NOMBRE_DE_OTRA_COSA = frozenset((
     'hotel', 'super', 'supermercado', 'mall', 'centro', 'comercial', 'restaurante', 'farmacia', 'iglesia',
     'parroquia', 'estadio', 'terminal', 'banco', 'cooperativa',
 ))
+# «Tortí, Chepo, vía a Darién»: dice por dónde queda, no a dónde va.
+VIAS, HACIA = frozenset(('via', 'carretera', 'autopista')), frozenset(('a', 'al', 'hacia'))
 RE_NO_ALFANUMERICO = re.compile(r'[^a-z0-9]+')
 
 
@@ -168,12 +171,32 @@ def ordenar(vetos):
     return sorted(vetos, key=lambda v: (v['alcance'] != TODO, niveles.index(v['nivel'])))
 
 
+def _solo_es_la_via(veto, dichas, inicio, conocidos):
+    """¿El nombre en ``inicio`` es solo hacia dónde va la vía, y el texto nombra otro lugar que el veto no alcanza?"""
+    if inicio < 2 or dichas[inicio - 1] not in HACIA or dichas[inicio - 2] not in VIAS:
+        return False
+    i, otro = 0, False
+    while i < len(dichas):
+        for largo in range(min(MAX_PALABRAS, len(dichas) - i), 0, -1):
+            zonas = conocidos.donde.get(' '.join(dichas[i:i + largo]))
+            if zonas and not i <= inicio < i + largo and ' '.join(dichas[i:i + largo]) not in EL_PAIS:
+                if any(_alcanza(veto, *zona) for zona in zonas):
+                    return False
+                otro = True
+                i += largo - 1
+                break
+        i += 1
+    return otro
+
+
 def _texto_nombra(veto, dichas, conocidos, estricto, dist, prov):
     for nombre in (veto['nombre'], *(veto.get('alias') or ())):
         llave = clave(nombre)
         if llave in EL_PAIS:
             continue
         for inicio, fin in tramos(dichas, nombre):
+            if _solo_es_la_via(veto, dichas, inicio, conocidos):
+                continue
             largo = conocidos.mas_largo(dichas, inicio, fin)
             if largo:           # «Isla Colón» no es «Colón»; «Chepo Centro», si queda en Chepo, sí
                 if any(_alcanza(veto, *zona) for zona in conocidos.donde.get(largo) or ()):
