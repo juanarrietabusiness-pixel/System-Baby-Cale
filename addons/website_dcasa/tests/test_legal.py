@@ -57,7 +57,7 @@ class TestPaginasLegales(HttpCase):
         self.assertNotIn('muebles', seccion)
         self.assertNotIn('No usamos cookies de publicidad', html)
         self.assertIn('Solo si las aceptas en el aviso de cookies', html)
-        self.assertIn('Última actualización: 9 de diciembre de 2026', html)
+        self.assertIn('Última actualización: 30 de diciembre de 2026', html)
 
     def test_terminos(self):
         respuesta = self.url_open('/terminos')

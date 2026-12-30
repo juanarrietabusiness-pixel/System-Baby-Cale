@@ -102,6 +102,10 @@ describe("límite de intentos", () => {
     expect(cubetaDe("POST", "/es/web/reset_password")).toBe("acceso");
     expect(cubetaDe("POST", "/web/signup")).toBe("acceso");
     expect(cubetaDe("POST", "/socios/entrar")).toBe("acceso");
+    // «Entrar con Google» a Mi cuenta (addons/dcasa_google): el celular y el código de 6 números.
+    expect(cubetaDe("POST", "/mi-cuenta/google/codigo")).toBe("acceso");
+    expect(cubetaDe("POST", "/mi-cuenta/google/confirmar")).toBe("acceso");
+    expect(cubetaDe("GET", "/mi-cuenta/google/vuelta")).toBeNull();
     // «Mis entregas» (choferes): entrar con celular y PIN y cambiar el PIN llevan el mismo freno que /socios.
     expect(cubetaDe("POST", "/choferes/entrar")).toBe("acceso");
     expect(cubetaDe("POST", "/es/choferes/pin")).toBe("acceso");
