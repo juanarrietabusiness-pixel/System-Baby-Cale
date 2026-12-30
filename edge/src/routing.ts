@@ -118,6 +118,7 @@ const NEVER_CACHE_PREFIXES = [
   "/u/",
   "/entrega/",
   "/choferes",
+  "/mi-cuenta/google", // «Entrar con Google» (addons/dcasa_google): el regreso trae un código de un solo uso
 ];
 
 /**
@@ -392,9 +393,9 @@ const LECTURAS_DCASA = new Set([
 /** Rutas POST de Odoo que solo leen. */
 const RUTAS_DE_LECTURA = new Set(["/web/action/load"]);
 
-/** GET de Odoo que cambian algo: un código de un solo uso (correo de Google o Microsoft, entrar con OAuth) o la respuesta
+/** GET de Odoo que cambian algo: un código de un solo uso (correo de Google o Microsoft, entrar con OAuth o con Google en Mi cuenta) o la respuesta
  * a una invitación del calendario (escribe en el historial). */
-const GET_QUE_CAMBIAN = /^\/(?:google_gmail\/confirm|microsoft_outlook\/confirm|auth_oauth\/|calendar\/meeting\/)/;
+const GET_QUE_CAMBIAN = /^\/(?:google_gmail\/confirm|microsoft_outlook\/confirm|auth_oauth\/|mi-cuenta\/google\/|calendar\/meeting\/)/;
 
 /**
  * ¿Se puede repetir esta petición si el enlace con el contenedor se cae a mitad («Network connection lost.»)?

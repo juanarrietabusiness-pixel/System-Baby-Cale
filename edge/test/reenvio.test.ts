@@ -162,6 +162,7 @@ describe("qué se puede repetir", () => {
     expect(esRepetible("GET", "/google_gmail/confirm")).toBe(false);
     expect(esRepetible("GET", "/microsoft_outlook/confirm")).toBe(false);
     expect(esRepetible("GET", "/auth_oauth/signin")).toBe(false);
+    expect(esRepetible("GET", "/mi-cuenta/google/vuelta")).toBe(false);
     expect(esRepetible("GET", "/calendar/meeting/accept")).toBe(false);
     expect(esRepetible("GET", "/calendar/meeting/decline")).toBe(false);
     expect(esRepetible("GET", "/odoo/calendar")).toBe(true);
