@@ -12,9 +12,9 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
 ## Estado al 2026-12-30
 
-- **La casa en el mapa antes del enlace de pago**: programado y probado en local; va en la publicación del 2026-12-30.
-- **Entrar a Mi cuenta con Google** (`dcasa_google`): probado en local, sin desplegar y apagado. Falta que el dueño cree las
-  credenciales en Google y las pegue en Ajustes ([MI_CUENTA_GOOGLE.md](MI_CUENTA_GOOGLE.md)).
+- **La casa en el mapa antes del enlace de pago**: en producción desde el 2026-12-30 (PR #43). Falta una compra de verdad.
+- **Entrar a Mi cuenta con Google** (`dcasa_google`): en producción y apagado. **No encenderlo** hasta cerrar lo que halló
+  la revisión del 2026-12-30; después, el dueño crea las credenciales en Google y las pega en Ajustes ([MI_CUENTA_GOOGLE.md](MI_CUENTA_GOOGLE.md)).
 
 ## Estado al 2026-12-29
 

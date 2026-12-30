@@ -117,13 +117,25 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
-### 2026-12-30: la casa en el mapa antes del enlace de pago (`dcasa_ubicacion`, `juan/`). SIN desplegar
+### 2026-12-30: todo lo del día EN PRODUCCIÓN (PR #43) y lo que sigue
+
+- **Desplegar 52859123911** (6:08 a 6:22 p. m., con respaldo): `app_version` `2a630152e539e9eee47c8b5583f112a21ec56585`, `imagen_digest`
+  `sha256:6c199689b0cb12f5b8c801205607d02ee0e23cc5754563a575ff90231ddc1738`. Después, Desplegar Juan 52861355937. CI 52826906005 en verde.
+- Van las cuatro entradas del 2026-12-30 que siguen. El puente de WhatsApp no se tocó (solo cambiaron piezas para programar).
+- **Vuelta atrás:** `87309b4c3e4b46820b3ae832a85166bd29b5414f` con `sha256:4321cf4e3cb3716ca5044706d9480bdc476716823830953cb1fe687e9b4d8f50`.
+- **Google NO se enciende todavía:** la revisión adversarial encontró cómo ver compras ajenas con la entrada encendida. Primero se arregla.
+- Abierto en cobros: envío por agencia dado en el chat también pide el mapa; corregirse en la misma ráfaga puede dejar la opción vieja;
+  el freno de «ya tiene un pago» no mira facturas de anticipo.
+- **Sin desplegar:** el enlace único (`dcasa_compra`) y los lugares vetados (`dcasa_envios`), en la rama de trabajo.
+- Falta verlo con una compra de verdad por WhatsApp.
+
+### 2026-12-30: la casa en el mapa antes del enlace de pago (`dcasa_ubicacion`, `juan/`). EN PRODUCCIÓN
 
 - Pedido de Juan. Con el resumen confirmado sale primero el enlace del mapa y después el de pago; lo exige Odoo. Sin
   la casa en el mapa Caleb no cobra; si ella no puede marcarla, la ayuda una persona (ver UBICACION.md). Falta verlo con una compra de verdad por WhatsApp.
 - Regla nueva en CLAUDE.md: el sí de Juan en Chatman es el sí aquí, y producción empieza a las 6:00 p. m.
 
-### 2026-12-30: Caleb no repite la pregunta del lugar ni pierde la venta (conversación 487), enlace de pago y buscador. SIN desplegar
+### 2026-12-30: Caleb no repite la pregunta del lugar ni pierde la venta (conversación 487), enlace de pago y buscador. EN PRODUCCIÓN
 
 - **Cierre:** `cotizar` se reintenta una vez sin duplicar; si falla otra vez, la conversación pasa a una vendedora con lo que pidió.
 - **Aviso al equipo:** Odoo rechaza preguntas de menos de 3 letras («si»); ahora va con lo que Caleb había preguntado.
@@ -134,7 +146,7 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 - **Enlace de pago:** con la factura pagada en parte no cobra el total. **Buscador:** fuera «Busca con una foto». **/u:** a pantalla completa.
 - Dependabot #1, #4, #8, #13, #15, #16 y #17 van juntos (el #12, no).
 
-### 2026-12-30: entrar a Mi cuenta con Google (`dcasa_google`). Odoo y borde, SIN desplegar y APAGADO
+### 2026-12-30: entrar a Mi cuenta con Google (`dcasa_google`). EN PRODUCCIÓN y APAGADO
 
 - Se trajo el módulo de los negocios hermanos y se adaptó: sin tienda física (el código del equipo va por WhatsApp al celular de la
   ficha), sin prometer puntos mientras `puntos.json` siga en PENDIENTE, con la marca de Baby Caleb y su propio marco de correo.
@@ -142,7 +154,7 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
   `dcasa_mi_cuenta`, el borde (freno, sin caché, sin repetir), `ODOO_MODULES` y la Guía.
 - Pasos para encenderlo: [MI_CUENTA_GOOGLE.md](MI_CUENTA_GOOGLE.md).
 
-### 2026-12-30: Caleb, fallas 5 a 8 (lo que hay, la marca, el primer mensaje y el combo). `juan/` y `addons/dcasa_conversaciones`; SIN subir a producción
+### 2026-12-30: Caleb, fallas 5 a 8 (lo que hay, la marca, el primer mensaje y el combo). `juan/` y `addons/dcasa_conversaciones`. EN PRODUCCIÓN
 
 Causas y arreglos en `docs/CONTEXTO_AGENTICO.md` («Caleb: lo que hay, la marca que se ofrece…»). Pruebas: `juan/test/dcasa/fallas-5-a-8.test.ts`,
 `test_tallas_agotadas.py` y `test_recompra.py`. Falta comprobar la lista del primer mensaje con la nota real de la tienda.
