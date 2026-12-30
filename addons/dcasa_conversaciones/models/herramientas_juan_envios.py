@@ -480,6 +480,12 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         vez. ``None`` si a algún lugar sí llega el motorizado."""
         encontrados = self.env['dcasa.envio.lugar'].sudo().buscar_para_cotizar(texto, limite=MAX_COINCIDENCIAS)
         tarjetas = [t for t in encontrados['resultados'] if t.get('dist') == distrito]
+        vetos = self.env['dcasa.envio.veto'].sudo()._de_un_lugar(
+            {'dist': distrito, 'prov': tarjetas[0].get('prov') if tarjetas else ''})
+        if vetos:                     # el distrito entero (o su provincia): no se le pregunta la barriada
+            cual, lugar, agencia = self._j_envio_region_con_veto(vetos[0], '')
+            return self._j_envio_no_enviamos(lugar) if cual == ER.SIN_ENVIO \
+                else self._j_envio_por_la_agencia(conv, distrito, 'interior', agencia)
         if len(encontrados['resultados']) < encontrados['total'] or any(t['con_precio'] for t in tarjetas):
             return None
         respuesta = None
@@ -643,27 +649,41 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
     # ------------------------------------------------------------------
 
     @api.model
-    def _j_envio_region(self, texto):
-        """``(region, lugar, agencia)``: la región del texto según las listas de Ajustes de Juan (``envio_regiones``),
-        el lugar de la lista que la nombró y ``(nombre, monto)`` de la agencia. Con la agencia apagada, el interior y
-        Panamá Oeste se cotizan como antes (``(None, None, None)``); a donde no se envía, igual no se envía."""
+    def _j_envio_region(self, texto, estricto=False):
+        """``(region, lugar, agencia)``: la región del texto según los vetos de Envíos y las listas de Ajustes de Juan
+        (``envio_regiones``), el lugar que la nombró y ``(nombre, monto)`` de la agencia. Con la agencia apagada, el
+        interior y Panamá Oeste se cotizan como antes (``(None, None, None)``); a donde no se envía, igual no se envía.
+        ``estricto``: ya no se le va a preguntar cuál es (el destino de la agencia)."""
+        vetos = self.env['dcasa.envio.veto'].sudo()._de_un_texto(texto, estricto=estricto)
+        return self._j_envio_region_con_veto(vetos[0] if vetos else None, texto)
+
+    @api.model
+    def _j_envio_region_con_veto(self, veto, texto):
+        """La región de ``texto`` con las listas de Ajustes, pero primero el veto (Envíos › Lugares a donde no
+        enviamos): «de ninguna forma» no se envía; «a domicilio no» va por la agencia y, si está apagada, tampoco se
+        envía."""
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
-        region, lugar = ER.region(texto, ajustes._envio_regiones())
         agencia = ajustes._envio_agencia()
-        if region in (ER.AGENCIA, ER.AMBAS) and not agencia:
+        if veto:
+            por_la_agencia = agencia and veto['alcance'] != 'todo'
+            return ER.AGENCIA if por_la_agencia else ER.SIN_ENVIO, veto['nombre'], agencia
+        listas = {cual: lugares for cual, lugares in ajustes._envio_regiones().items() if cual != ER.SIN_ENVIO}
+        region, lugar = ER.region(texto, listas)
+        if region and not agencia:
             return None, None, None
         return region, lugar, agencia
 
-    @staticmethod
-    def _j_envio_donde_queda(tarjeta):
-        """El distrito y la provincia de un lugar de la tabla: con eso se sabe su región, no con su nombre (un barrio
-        puede llamarse «Colón» y estar en La Chorrera)."""
-        return ', '.join(p for p in (tarjeta.get('dist'), tarjeta.get('prov')) if p)
+    @api.model
+    def _j_envio_region_del_lugar(self, tarjeta):
+        """Como ``_j_envio_region``, de un lugar de la tabla: su veto ya viene en la tarjeta y su región sale del
+        distrito y la provincia, no de su nombre (un barrio puede llamarse «Colón» y estar en La Chorrera)."""
+        return self._j_envio_region_con_veto(
+            tarjeta.get('veto'), ', '.join(p for p in (tarjeta.get('dist'), tarjeta.get('prov')) if p))
 
     @api.model
     def _j_envio_agencia_si(self, tarjeta, region):
         """``(nombre, monto)`` de la agencia si el lugar de la tabla es de ``region`` (y la agencia está encendida)."""
-        cual, _lugar, agencia = self._j_envio_region(self._j_envio_donde_queda(tarjeta))
+        cual, _lugar, agencia = self._j_envio_region_del_lugar(tarjeta)
         return agencia if cual == region else None
 
     @api.model
@@ -681,7 +701,7 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
     def _j_envio_por_region_del_lugar(self, conv, tarjeta, destino=None):
         """Por la región del lugar de la tabla: el interior va por la agencia, Panamá Oeste sin precio del motorizado
         (se cotiza aparte) también, y a donde no se envía no se envía. ``None``: sigue con el precio de la tabla."""
-        cual, lugar, agencia = self._j_envio_region(self._j_envio_donde_queda(tarjeta))
+        cual, lugar, agencia = self._j_envio_region_del_lugar(tarjeta)
         if cual == ER.SIN_ENVIO:
             return self._j_envio_no_enviamos(lugar)
         nombre = destino or tarjeta['nombre']
@@ -1287,6 +1307,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         """``None`` si se le puede dar al cliente el precio de este lugar; si no, la respuesta: lo agregó el equipo y
         Gerencia no lo revisó (I7), dos lugares que ve iguales y no cuestan lo mismo (I4), o se cotiza aparte.
         ``destino``: la zona del cliente si el lugar salió de su ubicación (la frase la nombra a ella)."""
+        if tarjeta.get('veto'):       # a donde no enviamos: manda sobre todo lo demás
+            return dict(self._j_envio_no_enviamos(tarjeta['veto']['nombre']), motivo='vetado')
         if not self.env['dcasa.envio.lugar'].sudo().browse(tarjeta['id']).revisado:
             return self._j_envio_sin_revisar(tarjeta, destino=destino)
         if self._j_envio_gemelo_con_otro_precio(tarjeta):
@@ -1403,6 +1425,8 @@ class BrianHerramientasJuanEnvios(models.AbstractModel):
         orden._dcasa_apartar_cotizacion()   # el envío cambia el total: que no se cruce con su pago
         puesto = orden._dcasa_envio_poner(lugar, tarjeta['total'])
         if not puesto['puesto']:
+            if puesto['motivo'] == 'vetado':
+                return dict(self._j_envio_no_enviamos(tarjeta['nombre']), sumado=False, motivo='vetado')
             if puesto['motivo'] == 'ajeno':
                 return _no_sumado('ya_tiene_envio', 'Esa cotización ya tiene un envío que puso una vendedora: no lo '
                                                     'cambio. ' + A_VENDEDORA)

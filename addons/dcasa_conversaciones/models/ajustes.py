@@ -575,9 +575,12 @@ class JuanAjustes(models.Model):
              '(la calculadora) y el de la agencia, y pone en la cotización el que ella prefiera. Un lugar por coma. '
              'La ciudad de Panamá no va en ninguna lista: solo motorizado.')
     envio_sin_envio_lugares = fields.Text(
-        'A donde no enviamos', default=ER.escribir_lista(ER.LUGARES_DE_FABRICA[ER.SIN_ENVIO]), tracking=True,
-        help='Lugares a donde por el momento no se envía: el asistente lo dice así («por el momento no enviamos a '
-             '…»), sin dar montos ni pasar a una persona. Un lugar por coma.')
+        'A donde no enviamos', compute='_compute_envio_sin_envio_lugares', inverse='_inverse_envio_sin_envio_lugares',
+        default=lambda self: ER.escribir_lista(self.env['dcasa.envio.veto']._lista()), tracking=True,
+        help='La misma lista de Envíos › Lugares a donde no enviamos (los de «ninguna forma»): lo que se cambia aquí '
+             'cambia allá, y al revés. Nadie puede pagar un envío a estos lugares y el asistente lo dice («por el '
+             'momento no enviamos a …»), sin dar montos ni pasar a una persona. Un lugar por coma. Manda sobre las '
+             'otras dos listas.')
     crm_automatico = fields.Boolean(
         'El CRM se ajusta solo', default=True, tracking=True,
         help='Las oportunidades que nacen de una conversación se mueven solas con hechos que Odoo ya sabe: pasan a '
@@ -891,6 +894,19 @@ class JuanAjustes(models.Model):
                 raise ValidationError(self.env._('El nombre de la agencia es de %s letras como mucho.',
                                                  MAX_ENVIO_AGENCIA_NOMBRE))
 
+    def _compute_envio_sin_envio_lugares(self):
+        for registro in self:
+            registro.envio_sin_envio_lugares = ER.escribir_lista(self.env['dcasa.envio.veto'].sudo()._lista())
+
+    def _inverse_envio_sin_envio_lugares(self):
+        """Escribir la lista cambia los vetos. Con ``sudo``: quien llega aquí ya puede editar Ajustes de Juan (y queda
+        su nombre en el historial de cada veto)."""
+        Veto = self.env['dcasa.envio.veto'].sudo()
+        for registro in self:
+            Veto._poner_lista(ER.leer_lista(registro.envio_sin_envio_lugares))
+            # Como quedó (no se invalida: durante la escritura Odoo no lo vuelve a calcular y se leería vacío).
+            registro.envio_sin_envio_lugares = ER.escribir_lista(Veto._lista())
+
     def _envio_agencia(self):
         """``(agencia, monto)`` del envío por agencia, o ``None`` si está apagado (sin nombre o con el monto en 0)."""
         self.ensure_one()
@@ -903,7 +919,9 @@ class JuanAjustes(models.Model):
         """Las tres listas de lugares (``{region: [lugares]}``, ver ``envio_regiones.py``), como se escribieron."""
         self.ensure_one()
         registro = self.sudo()
-        return {region: ER.leer_lista(registro[campo]) for region, campo in CAMPOS_REGIONES.items()}
+        listas = {region: ER.leer_lista(registro[campo]) for region, campo in CAMPOS_REGIONES.items()}
+        # La de «no enviamos», siempre de los vetos: se pueden haber cambiado en Envíos después de leer esta ficha.
+        return dict(listas, **{ER.SIN_ENVIO: self.env['dcasa.envio.veto'].sudo()._lista()})
 
     @api.constrains(*CAMPOS_REGIONES.values())
     def _check_envio_regiones(self):

@@ -563,7 +563,12 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
     def _j_cotizar_pago_y_envio(self, respuesta, conv, orden, envio, como):
         """El final de ``cotizar``: que confirme si ya lleva el envío y, si no, que no dé ese total."""
         self._j_pedir_confirmacion(conv, orden, respuesta)
-        if not respuesta['cotizacion']['envio']:
+        if envio.get('motivo') == 'vetado':
+            no = self._j_sin_envio('cotizar', envio=envio)
+            respuesta['no_enviamos'] = no['frase_para_el_cliente']
+            respuesta['instruccion'] += (' OJO: ahí no enviamos. Antes que nada dile «no_enviamos» tal cual y no le '
+                                         'des ningún total ni con qué pagar. ' + no['instruccion'])
+        elif not respuesta['cotizacion']['envio']:
             respuesta['instruccion'] += (' Ese total todavía no lleva el envío: no se lo des como el total a pagar. '
                                          'Pregúntale en qué barriada o sector se lo entregamos (si es al interior, a '
                                          'qué ciudad) y cotízalo con cotizar_envio (si dice que va por la agencia, '

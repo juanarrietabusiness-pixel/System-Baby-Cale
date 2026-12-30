@@ -158,8 +158,25 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         """Pone en ``orden`` el envío que ya se eligió en esta conversación, si todavía no lleva ninguno (decisión del
         dueño, 2026-12-08: la cotización lleva siempre el envío). ``{'estado': …}``: ``ya`` (ya tenía uno, también el
         de una persona o «Retiro en tienda»), ``sumado`` (lo puse ahora, con ``tipo``), ``falta`` (no se sabe a dónde
-        va, o ese lugar ya no tiene precio para la clienta) o ``no_se_pudo`` (con ``motivo``)."""
+        va, o ese lugar ya no tiene precio para la clienta) o ``no_se_pudo`` (con ``motivo``; si es ``vetado``, con el
+        ``lugar`` a donde no enviamos)."""
         orden = orden.sudo()
+        envio = self._j_poner_el_envio_elegido(conv, orden)
+        nombre = '' if envio.get('motivo') == 'vetado' else self._j_envio_vetado_de(orden)
+        return {'estado': 'no_se_pudo', 'motivo': 'vetado', 'lugar': nombre} if nombre else envio
+
+    @api.model
+    def _j_envio_vetado_de(self, orden):
+        """El lugar a donde no enviamos de una cotización, o ``''``. Si su envío ya es a un lugar que sí se atiende, el
+        punto viejo de su ficha no la frena todavía: antes de cobrar se le confirma a dónde va (``dcasa_ubicacion``)."""
+        nombre = orden._dcasa_lugar_vetado()
+        lugares = orden._dcasa_envio_lineas().dcasa_envio_lugar_id if nombre else None
+        if lugares and not any(orden._dcasa_vetos_del_lugar(lugar) for lugar in lugares):
+            return ''
+        return nombre
+
+    @api.model
+    def _j_poner_el_envio_elegido(self, conv, orden):
         if orden._dcasa_envio_lineas() and not self._j_envio_cambio(conv, orden):
             return {'estado': 'ya'}
         tipo, eleccion = self._j_envio_elegido(conv)
@@ -167,6 +184,8 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
             if self._j_envios_encendidos():
                 return {'estado': 'falta'}
             tarjeta = self._j_envio_tarjeta(eleccion)
+            if tarjeta.get('veto'):
+                return {'estado': 'no_se_pudo', 'motivo': 'vetado', 'lugar': tarjeta['veto']['nombre']}
             if self._j_envio_sin_precio_para_el_cliente(tarjeta):
                 return {'estado': 'falta'}
             orden._dcasa_apartar_cotizacion()   # el envío cambia el total: que no se cruce con su pago
@@ -180,7 +199,9 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         else:
             return self._j_poner_envio_del_equipo(conv, orden)
         if not puesto['puesto']:
-            return {'estado': 'no_se_pudo', 'motivo': puesto['motivo']}
+            fallo = {'estado': 'no_se_pudo', 'motivo': puesto['motivo']}
+            return dict(fallo, lugar=eleccion if tipo == 'agencia' else eleccion.name) \
+                if puesto['motivo'] == 'vetado' else fallo
         if puesto.get('ya_estaba'):
             return {'estado': 'ya'}
         conv._aviso(self.env._('🚚 El asistente sumó a la cotización %(n)s el envío que ya le había dado a la clienta '
@@ -243,6 +264,9 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         if not transportista:
             return {'estado': 'no_se_pudo', 'motivo': 'sin_transportista'}
         monto, lugar = dicho
+        vetos = orden._dcasa_vetos_del_texto(lugar)
+        if vetos:           # lo dijo una persona, pero ahí no se envía: la excepción la pone Gerencia en la venta
+            return {'estado': 'no_se_pudo', 'motivo': 'vetado', 'lugar': vetos[0]['nombre']}
         orden._dcasa_apartar_cotizacion()
         orden.with_context(**{PONIENDO_ENVIO: PONIENDO}).set_delivery_line(transportista, monto)
         envio = orden.order_line.filtered(lambda linea: linea.is_delivery and not linea.display_type)[-1:]
@@ -256,9 +280,13 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
                                n=orden.name, monto=dinero(monto), total=dinero(orden.amount_total)))
         return {'estado': 'sumado', 'tipo': 'equipo'}
 
-    @staticmethod
-    def _j_sin_envio(herramienta, que='enlace'):
-        """Sin el envío no hay total (2026-12-08): lo que hace el asistente en vez de dar un total o un enlace."""
+    @classmethod
+    def _j_sin_envio(cls, herramienta, que='enlace', envio=None):
+        """Sin el envío no hay total (2026-12-08): lo que hace el asistente en vez de dar un total o un enlace.
+        ``envio``: lo que contestó ``_j_asegurar_envio``; si va a un lugar a donde no enviamos, eso es lo que
+        se dice."""
+        if envio and envio.get('motivo') == 'vetado':
+            return dict(cls._j_envio_no_enviamos(envio['lugar']), motivo='vetado')
         return {
             'estado': 'sin_envio',
             'instruccion': 'Su cotización todavía no lleva el envío y el total es siempre productos más envío: no '
@@ -349,7 +377,7 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         destino = R.quitar_direccion_exacta(' '.join(str(destino or '').split()))[:MAX_LUGAR]
         if not buscador.tokens(destino):
             raise BrianError('Pregúntale a qué ciudad o pueblo va (nunca la dirección exacta) y vuelve a llamar.')
-        region, lugar, _agencia = self._j_envio_region(destino)
+        region, lugar, _agencia = self._j_envio_region(destino, estricto=True)
         if region == ER.SIN_ENVIO:               # Darién (2026-12-17): ni por la agencia
             return dict(self._j_envio_no_enviamos(lugar), sumado=False)
         nombre, monto = agencia
@@ -366,6 +394,8 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
             return no
         orden._dcasa_apartar_cotizacion()
         puesto = orden._dcasa_envio_agencia_poner(nombre, destino, monto)
+        if not puesto['puesto'] and puesto['motivo'] == 'vetado':
+            return dict(self._j_envio_no_enviamos(destino), sumado=False)
         if not puesto['puesto']:
             porque = {'ajeno': 'Esa cotización ya tiene un envío que puso una persona del equipo: no lo cambio. ',
                       'confirmada': 'Esa compra ya no es una cotización abierta. '}.get(puesto['motivo'],
@@ -452,8 +482,9 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         orden, no = self._j_pago_cotizacion_elegida(abiertas, cotizacion, herramienta='pagar_con_tarjeta')
         if no:
             return no
-        if self._j_asegurar_envio(conv, orden)['estado'] in ('falta', 'no_se_pudo'):
-            return self._j_sin_envio('pagar_con_tarjeta')
+        envio = self._j_asegurar_envio(conv, orden)
+        if envio['estado'] in ('falta', 'no_se_pudo'):
+            return self._j_sin_envio('pagar_con_tarjeta', envio=envio)
         if not self._j_tarjeta_disponible(orden):
             return {'estado': 'sin_tarjeta',
                     'instruccion': 'Por ahora la tienda no cobra con tarjeta en línea por aquí: no des ningún enlace '
@@ -500,7 +531,9 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
             'lugares_agencia': listas[ER.AGENCIA],
             'lugares_ambas': listas[ER.AMBAS],
             'lugares_sin_envio': listas[ER.SIN_ENVIO],
-            'como_van_los_lugares': ('lugares_agencia: solo por la agencia, sin pedir la barriada (el interior). '
+            'como_van_los_lugares': ('lugares_sin_envio manda sobre las otras y es la misma lista de Envíos › Lugares '
+                                     'a donde no enviamos (ver_lugares_sin_envio). '
+                                     'lugares_agencia: solo por la agencia, sin pedir la barriada (el interior). '
                                      'lugares_ambas: el motorizado o la agencia, lo que prefiera la clienta (Panamá '
                                      'Oeste). lugares_sin_envio: «por el momento no enviamos», sin montos. Lo que no '
                                      'está en ninguna (la ciudad), solo el motorizado. Con la agencia apagada, solo '
@@ -596,7 +629,8 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
                                                                '(Panamá Oeste), separados por comas. Reemplaza la '
                                                                'lista.'},
             'lugares_sin_envio': {'type': 'string', 'description': 'Lugares a donde por el momento no enviamos, '
-                                                                   'separados por comas. Reemplaza la lista.'},
+                                                                   'separados por comas. Reemplaza la lista (la de '
+                                                                   'Envíos › Lugares a donde no enviamos).'},
         },
         nivel='sensible', categoria='ventas', grupos=GERENCIA,
         ejemplos=['el motorizado ahora cobra 3 por llevarlo a Ferguson → cambiar_envio_por_agencia(monto=3)',
@@ -638,6 +672,11 @@ class BrianHerramientasCierreEnvio(models.AbstractModel):
         if not buscador.tokens(donde):
             raise BrianError('Dime a dónde va (el barrio, el pueblo o un punto de referencia; sin la dirección '
                              'exacta).')
+        vetos = orden.sudo()._dcasa_vetos_del_texto(donde)
+        if vetos:
+            raise BrianError(f"No enviamos a {vetos[0]['nombre']} (Envíos › Lugares a donde no enviamos). Si esta "
+                             'venta sí se va a llevar, Gerencia pone la excepción en la venta: «Enviar de todas '
+                             'formas».')
         return orden, valor, donde
 
     @herramienta(

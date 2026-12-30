@@ -961,7 +961,8 @@ mismo; pasar a una persona es lo último.
   antes); el interior, estado `agencia` (el costo directo de Ferguson, sin pedir la barriada y sin pasar a persona);
   Panamá Oeste, estado `elegir_via` con `opciones_envio` (motorizado y Ferguson, cada una con su frase): la clienta
   escoge y Caleb vuelve a llamar `cotizar_envio(lugar="motorizado")` o con el nombre de la agencia; Darién, estado
-  `no_enviamos` (sin montos). `agregar_envio` rechaza con `motivo: 'elegir_via'` o `'por_agencia'`. Con la clienta
+  `no_enviamos` (sin montos). Desde el 2026-12-30 la tercera lista son los vetos de Envíos › Lugares a donde no enviamos
+  y manda sobre las otras dos (`ENVIOS.md`). `agregar_envio` rechaza con `motivo: 'elegir_via'` o `'por_agencia'`. Con la clienta
   nunca se dice «agencia»: se dice «por Ferguson». La línea queda «Envío al <agencia> (para <destino>)».
 * **Al interior, por agencia (3.5)**: `envio_por_agencia(destino, cotizacion?)`. Lo que cobra el motorizado por llevarlo a
   la agencia (*Ajustes de Juan › Agencia para el interior* y su monto; de fábrica, lo que dice el conocimiento «Envíos y
