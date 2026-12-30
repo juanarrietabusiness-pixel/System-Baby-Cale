@@ -41,7 +41,7 @@ esta.**
   «Volver» y Escape no aceptan nada. «Confirmar» ya no da por bueno un punto movido a mano: dice «Falta su punto».
 - **El gesto de «atrás» del teléfono** cierra la capa igual que «Volver»: abrirla agrega un paso al historial y cerrarla lo
   gasta. Así no se sale del checkout ni se pierde lo escrito (Safari, Instagram y Facebook no avisan con Escape).
-- En la capa el mapa se mueve con un dedo; en la página del enlace del chat (`/u`), que no cambió, sigue con dos.
+- En la capa el mapa se mueve con un dedo; y desde el 2026-12-30 también en la página del enlace del chat (`/u`).
 - No cambiaron las zonas, los precios ni lo que se guarda (`controllers/checkout.py`).
 - **Sin comprobar en un aparato de verdad:** el mapa real de Google con la capa y el teclado del teléfono sobre el
   buscador. Las pruebas (`tests/test_capa_mapa.py`) usan un mapa de mentira.
@@ -364,6 +364,91 @@ instruccion}`; el Worker las trata como escritura (dos llamadas iguales en un tu
   (`entrega_con_precio_del_punto`), nunca en «Retiro en tienda», la factura, los PDF, los correos ni el portal.
 
 Lo fija `tests/test_revision_pasarela.py`.
+
+## La página del enlace (`/u`) a pantalla completa (traída de D'CASA, 2026-12-30)
+
+La página que abre la clienta desde WhatsApp o Instagram («marque su casa») usa ahora el patrón de la opción B, el
+mismo del carrito. La hizo primero D'CASA (su PR 192, 2026-12-28); aquí va con los colores de Baby Caleb y de usted. El motivo es el mismo: quien movía el mapa a mano no veía «Sí, aquí es», que quedaba al
+final de una página larga (con el mapa, el buscador, la tarjeta, el número de casa y lo opcional encima). **No cambió
+nada del servidor**: las rutas, lo que mandan y reciben, las zonas, los precios y los textos de precio son los mismos;
+los estados «tope», «usado» y «ya no sirve» y la página del motorizado no se tocaron.
+
+**Con mapa (el enlace vigente y la clave de Google):** la página ocupa la pantalla y **no se desplaza**. De arriba
+abajo:
+
+1. La franja crema con el nombre de la tienda (más baja que antes).
+2. **El buscador** de barriadas. Sus resultados caen sobre el mapa: no lo empujan ni le cambian el tamaño.
+3. **El mapa**, en todo lo que queda, con el pin fijo al centro y **encima del pin una etiqueta** con lo que el sistema
+   lee: «Mueva el mapa», «Viendo su zona…» o la barriada. Se mueve con **un dedo** (no hay página que bajar debajo).
+4. **«② Mi ubicación» flota sobre el mapa**, abajo a la derecha, **con su nombre a la vista** (en el carrito es un
+   botón redondo sin texto). Aquí el mensaje del chat dice «2️⃣ Toque «Mi ubicación» y permite»: el botón tiene que
+   leerse igual.
+5. **La hoja**, siempre a la vista, pegada abajo. Arriba, un sitio de alto fijo: la pregunta «¿Dónde le entregamos?»
+   mientras no hay zona y, con la zona, **la zona y el precio del envío**. Debajo, el paso 3. Y un **pie que nunca se
+   desplaza**: el error, la línea de **qué falta** («👆 Mueva el mapa hasta su puerta», «🔍 Acérquese más en el mapa»,
+   «🏠 Escriba su número de casa»…) y **«Sí, aquí es»**, apagado hasta que no falte nada.
+
+**Dónde vive el número de casa (el paso 3 del chat).** En la hoja, entre la zona y el botón. En el teléfono **sale
+cuando el sistema reconoce la zona por primera vez** y ya no se esconde: mientras la clienta mueve el mapa, el mapa
+tiene todo el sitio; cuando ya hay zona y precio, la hoja crece y muestra «③ Número de casa e indicaciones» con su
+campo, y «Sí, aquí es» sigue a la vista debajo. No hay un toque intermedio: los pasos siguen siendo los del mensaje
+(abrir, «Mi ubicación», escribir la casa y «Sí, aquí es»). También sale si hay que mandar la dirección por WhatsApp
+(sin permiso de ubicación o barriada que no está en la tabla), porque ese mensaje lleva la casa. En la computadora y
+sin mapa está desde el principio.
+
+**Lo opcional** (quién recibe, otro teléfono, la foto) va plegado en el teléfono detrás de un renglón, «＋ Quién
+recibe, teléfono y foto»; abierto, se desplaza **dentro** de la hoja y el botón no se va. En la computadora va abierto.
+
+**El teclado.** `dvh` no cuenta el teclado del teléfono. La página escucha `visualViewport` y, con el teclado afuera,
+toma el alto del área que de verdad se ve: la hoja (el campo y el botón) queda encima del teclado; mientras se escribe
+en la hoja, la franja crema y el buscador ceden su sitio. «Listo» en el teclado suelta el campo.
+
+**El punto no se corre cuando el mapa cambia de tamaño.** El pin va al centro de la caja del mapa; si la caja cambia
+de tamaño (la hoja crece, sale el teclado) y el mapa conserva su esquina en vez de su centro, la casa marcada cambiaría
+sin que nadie tocara nada. `mapa_entrega.js` tiene `alCambiarElTamano()`: vuelve a poner el punto que había y, durante
+un momento, un «idle» que traiga otro centro se devuelve a ese punto sin avisar un punto nuevo. Con el dedo en el mapa
+no hace nada. La hoja no se monta sobre el mapa (no tapa el logo ni la letra chica de Google) y deja al mapa unos
+200 px como mínimo.
+
+**Si «guardar» falla**, el respaldo («Copiar mi ubicación», «Mandarla por WhatsApp») sale en la hoja, justo **encima**
+del pie, y el error dice «Mándenos su ubicación aquí arriba 👆». El botón no se mueve. Sin mapa sigue **debajo** del
+botón y el texto dice «aquí abajo 👇», como antes.
+
+**En la computadora (desde 992 px)** y en un teléfono acostado: el mapa grande a la izquierda y un panel de 420 px a
+la derecha con el buscador y la hoja. Los botones miden lo que el panel.
+
+**Sin mapa** (sin la clave de Google, o Google no cargó: `body.sin-mapa`) vuelve a ser una página que baja con scroll,
+en el mismo orden: el título, el buscador, «② Mi ubicación» como botón grande, «¿Es para otra casa? Búsquela arriba 👆»,
+la zona y el precio, el número de casa, lo opcional y el botón. El pie va **pegado al borde de abajo** mientras la
+página baja, así que «Sí, aquí es» también está siempre a la vista.
+
+**Tres cosas que cambiaron de sitio y por qué:**
+
+- El buscador subió. El aviso del mapa vive en la hoja, debajo: las flechas de «busque su barriada» ahora apuntan 👆
+  (`buscadorArriba`), y «¿Es para otra casa? Búscala» dice «arriba 👆» y solo sale sin mapa.
+- El aviso del mapa y la línea de «qué falta» decían casi lo mismo («Ahora mueva el mapa hasta su puerta» / «Mueve el
+  mapa hasta su puerta»). En la hoja no cabe repetirlo: cuando los dos dicen lo mismo se ve solo «qué falta».
+- La página lleva `viewport-fit=cover` y respeta las zonas seguras del iPhone (`env(safe-area-inset-*)`). Solo esta
+  página y solo con el enlace vigente; sus estilos van en una plantilla aparte (`marcar_estilos`) que la del motorizado no
+  carga.
+
+**Pruebas** (`tests/test_enlace_pantalla.py`, en Chrome, a 320 × 640, 390 × 844 y 1366 × 650, y una a 844 × 390):
+recién abierta nada se desplaza ni se desborda y el botón está a la vista, apagado, con lo que falta; tras mover el
+mapa a mano el botón sigue dentro de la pantalla, y con la zona se ven a la vez el número de casa y el botón; con la
+casa se enciende y guarda; el punto no se corre cuando el mapa cambia de tamaño (y el mismo corrimiento sin cambio de
+tamaño sí cuenta); con el teclado simulado, el campo y el botón quedan en lo que se ve; si «guardar» falla, el respaldo
+sale sin mover el botón; lo buscado cae sobre el mapa y pide moverlo; y sin mapa sirve con el buscador y «Mi
+ubicación». Las pruebas que ya había de `/u` (`test_auditoria_clienta`, `test_auditoria_2_clienta`) siguen sin cambios.
+
+**Lo que no está comprobado:** el mapa de Google de verdad (cómo se porta al cambiar de tamaño y dónde quedan sus
+controles; aquí se usa un mapa de mentira), Safari de iPhone y un teléfono físico, y **el teclado de verdad** (el de la
+prueba es simulado: `visualViewport` se encoge a mano). Hay que verlo en staging en un iPhone y un Android antes de
+darlo por bueno. Si el truco del teclado no funcionara en algún navegador, el campo se ve igual (el navegador lo trae
+a la vista) y el botón aparece al cerrar el teclado.
+
+**Desventajas:** la hoja crece una vez (al llegar la primera zona) y el mapa se encoge en ese momento; en una pantalla
+muy baja (320 × 640 con las barras del navegador) el mapa queda en unos 200 px cuando ya se ve el número de casa; y un
+dedo que roza el mapa mueve el punto (la hoja lo dice enseguida: la etiqueta, la zona y el precio cambian).
 
 ## Dónde está cada cosa
 

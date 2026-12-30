@@ -7,7 +7,8 @@
  *     punto. En el teléfono, con DOS dedos (gestureHandling «cooperative»): con uno baja la página. Con «greedy» un
  *     dedo que solo quería bajar la página arrastraba el mapa y cambiaba la casa sin que ella lo notara (auditoría 2).
  *     En la computadora, con el ratón como siempre. Un «idle» sin movimiento (cambiar a Satélite, el teclado, las
- *     teselas) no avisa nada: no es un punto nuevo.
+ *     teselas) no avisa nada: no es un punto nuevo. Donde el mapa ocupa la pantalla y no hay página que bajar (la
+ *     capa del checkout y, desde el 2026-12-28, la página /u), se mueve con UN dedo: la opción ``capa``.
  *   - «Usar mi ubicación» pide el GPS (alta precisión). Si el error es de más de 100 m, se le pide mover el mapa hasta
  *     su puerta (el mapa abre a zoom 16, no 18: se ve el barrio para encontrarla): hasta entonces el punto no cuenta
  *     como bueno. Sin mapa, ese GPS no sirve: que lo intente en su puerta con la ubicación precisa o que busque su
@@ -22,7 +23,7 @@
  *     clave mala, «Mi ubicación» se quedaba en «Buscando…» para siempre (auditoría 1).
  *
  * window.DcasaMapaEntrega.montar(opciones) → { punto(), conMapa(), centrar(lat, lon, zoom, origen, precision),
- *                                              alMostrar(), destruir() }
+ *                                              alMostrar(), alCambiarElTamano(), destruir() }
  *   opciones: { mapa: Element|null, clave: string, nonce: string, botonGps: Element, aviso: Element,
  *               permiso: Element|null, alCambiar(estado), alSinMapa(motivo), alFallarGps(codigo),
  *               buscadorArriba: bool (el aviso va debajo del buscador: las flechas de «busque su barriada» apuntan 👆),
@@ -30,6 +31,10 @@
  *                     debajo, así que el mapa se mueve con UN dedo, y los botones de acercar de Google van arriba a la
  *                     derecha y solo en la computadora, para no chocar con el botón redondo de «Mi ubicación») }
  *   alMostrar(): la capa se acaba de abrir. El mapa se creó escondido (sin tamaño): que Google lo mida y vuelva al punto.
+ *   alCambiarElTamano(): la caja del mapa cambió de tamaño sola (la hoja de /u creció, salió el teclado). El pin va al
+ *     centro de la caja: si el centro se corre, la casa marcada cambiaría sin que nadie moviera el mapa. Se vuelve a
+ *     poner el punto que había y, por un momento, un «idle» que traiga otro centro se devuelve a ese punto sin avisar.
+ *     Con el dedo en el mapa no hace nada. La página de /u también usa ``capa`` (ocupa la pantalla y no se desplaza).
  * window.DcasaMapaEntrega.distanciaM(a, b): los metros entre dos puntos {lat, lon}. tactil(): ¿es un teléfono?
  *   estado: { lat, lon, origen, precision, zoom, bueno, motivo, aproximado }
  *   motivo (si no es bueno): sin_punto, lejos, buscado, impreciso, impreciso_sin_mapa.
@@ -142,8 +147,11 @@
     var sinMapaYa = false;
     var ultimoPuesto = null; // el último punto que dio el GPS o la búsqueda (por si Google no da el centro)
     var avisado = null; // lo último que se le avisó a la página (un «idle» igual no es un punto nuevo)
-    // ¿Hacia dónde queda el buscador desde el aviso? En /u el aviso va ENCIMA del buscador (👇); en el checkout el aviso
-    // vive en la franja de confirmar, DEBAJO del mapa y del buscador (👆). Una flecha al revés manda a buscar donde no es.
+    var arrastrando = false; // la clienta tiene el dedo (o el ratón) moviendo el mapa
+    var fijo = null; // tras un cambio de tamaño: el punto que tiene que seguir bajo el pin
+    var relojFijo = null;
+    // ¿Hacia dónde queda el buscador desde el aviso? En /u y en el checkout el aviso vive en la
+    // hoja, DEBAJO del buscador (👆); sin ``buscadorArriba``, encima (👇). Una flecha al revés manda a buscar donde no es.
     var FLECHA = op.buscadorArriba ? "👆" : "👇";
     var AQUI = op.buscadorArriba ? "aquí arriba 👆" : "aquí abajo 👇";
 
@@ -230,10 +238,59 @@
       estado.zoom = mapa.getZoom();
     }
 
+    // Tras un cambio de tamaño de la caja: ¿el centro ya no es el punto que había? Entonces se devuelve (a lo sumo
+    // tres veces: un mapa que no lo acepta no se queda dando vueltas) y ese «idle» no cuenta como un punto nuevo.
+    function seCorrio() {
+      var c = null;
+      try {
+        c = mapa.getCenter();
+      } catch (e) {
+        c = null;
+      }
+      if (!c || typeof c.lat !== "function") return false; // sin centro: lo resuelve tomarCentro (pasa a sin mapa)
+      if (redondo(c.lat()) === fijo.lat && redondo(c.lng()) === fijo.lon) return false;
+      if (fijo.veces >= 3) {
+        fijo = null;
+        return false;
+      }
+      fijo.veces++;
+      porCodigo = true;
+      try {
+        mapa.setCenter({ lat: fijo.lat, lng: fijo.lon });
+      } catch (e) {
+        fijo = null;
+        return false;
+      }
+      return true;
+    }
+
+    function alCambiarElTamano() {
+      if (!mapa || arrastrando) return;
+      try {
+        var eventos = window.google && window.google.maps && window.google.maps.event;
+        if (eventos && eventos.trigger) eventos.trigger(mapa, "resize");
+      } catch (e) {
+        // sin «resize» el mapa se mide solo
+      }
+      if (estado.lat === null) return; // todavía no hay punto que sostener
+      fijo = { lat: estado.lat, lon: estado.lon, veces: 0 };
+      clearTimeout(relojFijo);
+      relojFijo = setTimeout(function () {
+        fijo = null;
+      }, 800);
+      porCodigo = true;
+      try {
+        mapa.setCenter({ lat: fijo.lat, lng: fijo.lon });
+      } catch (e) {
+        fijo = null;
+      }
+    }
+
     function centrar(lat, lon, zoom, origen, precision) {
       estado.origen = origen;
       estado.precision = precision === undefined ? null : precision;
       marcado = true;
+      fijo = null; // un punto nuevo (GPS, búsqueda): ya no hay nada que sostener
       ultimoPuesto = { lat: redondo(lat), lon: redondo(lon) };
       texto(op.permiso, "");
       if (mapa) {
@@ -274,16 +331,21 @@
         mapa.addListener("dragstart", function () {
           porCodigo = false;
           marcado = true;
+          arrastrando = true;
+          fijo = null;
           estado.origen = "pin";
           estado.precision = null;
         });
         mapa.addListener("zoom_changed", function () {
+          if (!porCodigo) fijo = null; // acercó o alejó a mano: eso sí es suyo
           if (!porCodigo && marcado && estado.origen !== "gps") estado.origen = estado.origen || "pin";
         });
         mapa.addListener("idle", function () {
           var deCodigo = porCodigo;
           porCodigo = false;
+          arrastrando = false;
           if (!marcado || !mapa) return;
+          if (fijo && seCorrio()) return; // el cambio de tamaño corrió el centro: se devolvió al punto, sin avisar
           tomarCentro();
           if (!mapa) return;
           if (!deCodigo && !estado.origen) estado.origen = "pin";
@@ -389,8 +451,10 @@
       },
       centrar: centrar,
       alMostrar: alMostrar,
+      alCambiarElTamano: alCambiarElTamano,
       destruir: function () {
         vivo = false;
+        clearTimeout(relojFijo);
         var i = alRechazarClave.indexOf(alFallarLaClave);
         if (i >= 0) alRechazarClave.splice(i, 1);
         if (op.botonGps) op.botonGps.removeEventListener("click", usarGps);
