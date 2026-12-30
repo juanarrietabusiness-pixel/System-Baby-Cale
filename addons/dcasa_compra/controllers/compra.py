@@ -20,7 +20,11 @@ from odoo.addons.dcasa_ubicacion.controllers.publico import (
     _tope_en_pagina,
     _whatsapp_de_la_tienda,
 )
+from odoo.addons.portal.controllers.portal_thread import PortalChatter
 from odoo.addons.sale.controllers.portal import CustomerPortal
+from odoo.addons.sale_stock.controllers.portal import SaleStockPortal
+from odoo.exceptions import AccessError
+from odoo.fields import Domain
 from odoo.http import request
 
 PLANTILLA = 'dcasa_compra.compra_pagina'
@@ -80,9 +84,40 @@ class PortalPedidoConCompra(CustomerPortal):
 
     @http.route()
     def portal_order_page(self, order_id, access_token=None, payment_amount=None, **kw):
-        """Mientras falte algo, ``payment_amount`` en la dirección tampoco abre la ventana de pagar."""
-        if payment_amount:
+        """Mientras falte algo, ``payment_amount`` en la dirección tampoco abre la ventana de pagar. Y el reporte
+        (``report_type``: pdf, html o text) lleva la dirección, el correo y el documento: sin sesión, solo la página."""
+        if payment_amount or kw.get('report_type'):
             orden = _orden_con_acceso(self, order_id, access_token)
-            if orden and orden.sudo()._dcasa_compra_por_que_no_paga():
+            if orden and payment_amount and orden.sudo()._dcasa_compra_por_que_no_paga():
                 payment_amount = None
+            if orden and orden._dcasa_compra_oculta_datos():
+                kw.update(report_type=None, download=False)
         return super().portal_order_page(order_id, access_token=access_token, payment_amount=payment_amount, **kw)
+
+    @http.route()
+    def portal_my_sale_order_download_edi(self, order_id=None, access_token=None, **kw):
+        """El pedido en XML lleva los mismos datos que el reporte."""
+        orden = _orden_con_acceso(self, order_id, access_token)
+        if orden and orden._dcasa_compra_oculta_datos():
+            return request.redirect(orden.get_portal_url())
+        return super().portal_my_sale_order_download_edi(order_id=order_id, access_token=access_token, **kw)
+
+
+class GuiaDeEntregaConCompra(SaleStockPortal):
+
+    def _stock_picking_check_access(self, picking_id, access_token=None):
+        """La guía de entrega y la de devolución (PDF) se abren con el token del pedido y llevan su dirección."""
+        guia = super()._stock_picking_check_access(picking_id, access_token=access_token)
+        if guia.sale_id and guia.sale_id._dcasa_compra_oculta_datos():
+            raise AccessError(request.env._('Inicie sesión para ver la guía de entrega.'))
+        return guia
+
+
+class MensajesDelPedidoConCompra(PortalChatter):
+
+    @classmethod
+    def _get_portal_message_fetch_domain(cls, records):
+        """Los mensajes del pedido traen adjunta la cotización en PDF: sin sesión, ninguno."""
+        if records._name == 'sale.order' and any(orden._dcasa_compra_oculta_datos() for orden in records):
+            return Domain.FALSE
+        return super()._get_portal_message_fetch_domain(records)

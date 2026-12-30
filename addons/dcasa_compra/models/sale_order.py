@@ -35,7 +35,7 @@ class SaleOrderCompra(models.Model):
         'Dirección confirmada para este pedido', readonly=True, copy=False, groups='base.group_system',
         help='La huella de la dirección que la clienta confirmó. Si la dirección cambia, se confirma otra vez.')
     dcasa_compra_cedula = fields.Char(
-        'Documento que dio la clienta (por revisar)', readonly=True, copy=False,
+        'Documento que dio la clienta (por revisar)', readonly=True, copy=False, groups='base.group_user',
         help='Ya está en la ficha de otro cliente: no se guardó en esta ni se unieron. Revise si es la misma persona '
              'antes de facturar con él.')
     dcasa_compra_sin_tarifa = fields.Boolean(
@@ -184,6 +184,25 @@ class SaleOrderCompra(models.Model):
         return self.env._('Antes de pagar, abra el enlace que le mandamos, complete sus datos y confirme a dónde va su '
                           'pedido. No se le cobró nada.')
 
+    @api.private
+    def _dcasa_compra_pago_en_camino(self, menos=None):
+        """Lo que lee la clienta si ya hay un pago que salió hacia el banco (``pending``): mientras se sabe si entró, no
+        se abre otro. ``menos``: el que está naciendo."""
+        self.ensure_one()
+        en_camino = self.sudo().transaction_ids.filtered(lambda tx: tx.state == 'pending' and tx != menos)
+        if not en_camino or not self._dcasa_compra_unica():
+            return None
+        return self.env._('Su pago del pedido %s está en camino: lo estamos confirmando. No se le cobró otra vez.',
+                          self.sudo().name)
+
+    @api.private
+    def _dcasa_compra_pago_a_medias(self):
+        """¿Abrió un pago hace poco y todavía no salió hacia el banco (``draft``)? Se puede retomar, pero el total no se
+        toca: pagaría el viejo."""
+        self.ensure_one()
+        return self._dcasa_ubic_no_recalcular() == 'pago' and not self.sudo().transaction_ids.filtered(
+            lambda tx: tx.state in ('pending', 'authorized', 'done'))
+
     def _has_to_be_paid(self):
         """Override de ``sale``: la página del pedido no ofrece pagar mientras falte algo (lleva a completar)."""
         return super()._has_to_be_paid() and not self._dcasa_compra_por_que_no_paga()
@@ -196,18 +215,22 @@ class SaleOrderCompra(models.Model):
     @api.private
     def _dcasa_enlace_puede_abrir_pago(self, monto=None):
         if self.sudo().state != 'cancel' and not self._dcasa_enlace_ya_cobrada() and not self._dcasa_enlace_vencido():
-            porque = self._dcasa_compra_por_que_no_paga()
+            porque = self._dcasa_compra_pago_en_camino() or self._dcasa_compra_por_que_no_paga()
             if porque:
                 return porque
         return super()._dcasa_enlace_puede_abrir_pago(monto)
 
     @api.private
     def _dcasa_compra_ruta(self):
-        """La página para completar y pagar esta venta (un enlace vigente), o ``''``."""
+        """La página para completar y pagar esta venta, o ``''``. Si el enlace de la clienta venció y el equipo le dio
+        más tiempo a la venta (el «Generar un enlace de pago» de Odoo), sale uno nuevo que vence con ella."""
         self.ensure_one()
         if not self._dcasa_compra_unica():
             return ''
-        enlace = self.env['dcasa.compra.enlace']._vigente(self)
+        Enlace, vence = self.env['dcasa.compra.enlace'], self.sudo().dcasa_enlace_vence
+        enlace = Enlace._vigente(self)
+        if not enlace and vence and vence > fields.Datetime.now():
+            enlace = Enlace._para(self)
         return enlace._ruta() if enlace else ''
 
     @api.private
@@ -263,7 +286,7 @@ class PaymentTransactionCompra(models.Model):
         for tx in transacciones.filtered(
                 lambda t: t.state == 'draft' and (t.operation or '').startswith('online_')):
             for orden in tx.sudo().sale_order_ids.filtered(lambda o: o._dcasa_compra_unica()):
-                porque = orden._dcasa_compra_por_que_no_paga()
+                porque = orden._dcasa_compra_pago_en_camino(menos=tx) or orden._dcasa_compra_por_que_no_paga()
                 if porque:
                     raise ValidationError(porque)
                 if orden.currency_id.compare_amounts(tx.amount, orden.amount_total):

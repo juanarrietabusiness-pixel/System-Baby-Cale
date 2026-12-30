@@ -9,7 +9,7 @@ from odoo import fields
 from odoo.addons.dcasa_ubicacion.models.zona import UbicacionInvalida
 from odoo.addons.dcasa_ubicacion.tests.common import CERCA
 from odoo.addons.dcasa_ubicacion.tests.test_vetados import COSTA
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import new_test_user, tagged
 
 from ..models.compra_enlace import correo_tapado, nombre_tapado, referencia_tapada, telefono_tapado
@@ -340,6 +340,135 @@ class TestCompletaYPaga(CompraCase):
             self.assertTrue(self.tareas('cambiar la dirección'))
             self.assertTrue(self.confirmar(compra)['ok'], 'pero la que tiene sí la confirma')
             self.assertEqual(self.orden.amount_total, total)
+
+    def test_con_precio_de_una_persona_marcar_la_casa_avisa_para_revisarlo(self):
+        self.vaciar()
+        compra = self.compra()
+        self.sus_datos(compra)
+        self.orden._dcasa_envio_lineas()[:1].write({'dcasa_envio_lugar_id': False, 'price_unit': 5.0})
+        self.assertEqual(self.orden._dcasa_ubic_no_recalcular(), 'ajeno')
+        total = self.orden.amount_total
+        self.marcar(compra)
+        self.assertEqual(len(self.tareas('Revisar el precio del envío')), 1)
+        self.assertEqual(self.orden.amount_total, total, 'el precio que puso la persona no se toca')
+        self.assertTrue(compra._como_lo_ve()['puede_pagar'], 'frenar el pago lo decide el dueño')
+
+    def test_marcar_la_casa_con_precio_de_la_tabla_no_pone_tarea(self):
+        self.compra_lista()
+        self.assertFalse(self.tareas('Revisar el precio del envío'))
+
+    # --- Un pago a medio abrir no la deja atascada -------------------------------------------------------------------
+
+    def test_un_pago_viejo_a_medio_abrir_sigue_con_su_enlace_de_antes(self):
+        """Abrió el pago con el enlace de siempre y después le piden el enlace otra vez: todavía le falta todo, y con
+        el pago abierto no lo podría completar."""
+        tx = self.pagar(self.orden, 'draft')
+        self.assertNotIn('/mi-compra/', self.sacar())
+        self.assertFalse(self.orden.dcasa_compra_enlace)
+        self.assertTrue(self.orden._has_to_be_paid(), 'puede terminar lo que empezó')
+        tx.state = 'cancel'
+        self.assertIn('/mi-compra/', self.sacar(), 'ese pago ya no está: sigue el enlace único')
+
+    def test_con_un_pago_a_medio_abrir_completa_solo_lo_que_no_cambia_el_total(self):
+        self.llenar()
+        compra = self.compra()
+        self.confirmar(compra)
+        self.pagar(self.orden, 'draft')
+        self.cliente.write({'vat': False, 'email': False})   # el equipo quitó algo que estaba mal
+        total, destino = self.orden.amount_total, self.orden.partner_shipping_id
+        estado = compra._como_lo_ve()
+        self.assertEqual((estado['situacion'], estado['edita'], estado['completa']), ('pago', False, True))
+        self.assertFalse(estado['puede_pagar'])
+        r = self.escribe(compra, nombre='Otro Nombre Nuevo', cedula='8-765-1234', correo='rosa.prueba@gmail.com')
+        self.assertTrue(r['ok'], r)
+        self.assertTrue(r['estado']['puede_pagar'])
+        self.assertFalse(r['estado']['completa'])
+        self.assertEqual(self.cliente.name, 'Rosa María Prueba', 'solo lo que faltaba')
+        self.assertTrue(compra._poner_entrega({'version': compra.version, 'opcion': 'mapa'})['cerrado'])
+        self.assertEqual((self.orden.amount_total, self.orden.partner_shipping_id), (total, destino))
+        self.assertTrue(self.escribe(compra, correo='otra@gmail.com')['cerrado'])
+
+    def test_con_un_pago_en_camino_no_se_completa_ni_se_abre_otro(self):
+        compra = self.compra_lista()
+        self.assertIsNone(self.orden._dcasa_enlace_puede_abrir_pago(self.orden.amount_total))
+        tx = self.pagar(self.orden, 'pending')
+        self.assertIn('en camino', self.orden._dcasa_enlace_puede_abrir_pago(self.orden.amount_total))
+        with self.assertRaisesRegex(ValidationError, 'en camino'), self.env.cr.savepoint():
+            self.pagar(self.orden, 'draft')
+        self.cliente.vat = False
+        self.assertFalse(compra._como_lo_ve()['completa'])
+        self.assertTrue(self.escribe(compra, cedula='8-765-1234')['cerrado'])
+        tx._set_done()
+        tx._post_process()
+        self.assertEqual((tx.state, self.orden.state), ('done', 'sale'), 'el que ya venía entra igual')
+
+    # --- El enlace de pago nuevo -------------------------------------------------------------------------------------
+
+    def test_si_el_equipo_da_mas_tiempo_hay_enlace_otra_vez(self):
+        compra = self.compra()
+        ayer = fields.Datetime.now() - timedelta(days=1)
+        compra.vence = self.orden.dcasa_enlace_vence = ayer
+        self.assertEqual(self.orden._dcasa_compra_ruta(), '', 'vencido: no se da solo más tiempo')
+        self.env['payment.link.wizard'].with_context(active_model='sale.order', active_id=self.orden.id).default_get(
+            ['res_model', 'res_id', 'amount', 'currency_id', 'partner_id', 'amount_max', 'description'])
+        self.assertGreater(self.orden.dcasa_enlace_vence, fields.Datetime.now())
+        ruta = self.orden._dcasa_compra_ruta()
+        self.assertIn('/mi-compra/', ruta)
+        self.assertEqual(self.orden._dcasa_compra_ruta(), ruta, 'el mismo cada vez')
+        self.assertEqual(self.env['dcasa.compra.enlace']._vigente(self.orden).vence, self.orden.dcasa_enlace_vence)
+
+    # --- Nada dice si un dato ya es de otra ficha --------------------------------------------------------------------
+
+    def test_un_correo_de_otra_ficha_se_ve_igual_que_uno_libre(self):
+        self.env['res.partner'].create({'name': 'Pedro Pablo Ajeno', 'email': 'zeta.uno@gmail.com', 'vat': '8-765-432'})
+
+        def recorrido(correo, cedula):
+            """Lo que ve al escribirlo, al corregirlo, al volver y con otro enlace del mismo pedido."""
+            self.orden.write({'partner_invoice_id': self.cliente.id, 'dcasa_compra_cedula': False})
+            self.env['dcasa.compra.enlace'].sudo().search([('orden_id', '=', self.orden.id)]).unlink()
+            self.vaciar()
+            compra, visto = self.compra(), []
+
+            def anota(respuesta):
+                estado = respuesta['estado']
+                visto.append((respuesta['ok'], respuesta['errores'], estado['datos'], estado['version'],
+                              estado['faltan'], estado['huella']))
+            anota(self.escribe(compra, nombre='Rosa María Prueba', cedula=cedula, correo=correo))
+            for otro in (correo, 'zeta.tres@gmail.com', correo, correo):
+                anota(self.escribe(compra, correo=otro))
+            compra.vence = fields.Datetime.now() - timedelta(minutes=1)
+            otra = self.compra()
+            self.assertNotEqual(otra, compra)
+            anota({'ok': True, 'errores': {}, 'estado': otra._como_lo_ve()})
+            anota(self.escribe(otra, cedula='8-765-439', correo='zeta.tres@gmail.com'))
+            return visto
+        libre, ajeno = recorrido('zeta.dos@gmail.com', '8-765-431'), recorrido('zeta.uno@gmail.com', '8-765-432')
+
+        def parejo(visto):   # lo único distinto: las últimas letras de lo que ella misma escribió
+            texto = self.crudo(visto)
+            for suyo, igual in (('431', '43X'), ('432', '43X'), ('z•••s@', 'z@'), ('z•••o@', 'z@')):
+                texto = texto.replace(suyo, igual)
+            return texto
+        for paso, (uno, otro) in enumerate(zip(libre, ajeno, strict=True)):
+            self.assertEqual(parejo(uno), parejo(otro), f'paso {paso}')
+
+    def test_un_correo_del_equipo_no_se_dice_que_lo_es(self):
+        new_test_user(self.env, login='equipo.zeta@gmail.com', email='equipo.zeta@gmail.com')
+        compra = self.compra()
+        mensaje = self.escribe(compra, correo='equipo.zeta@gmail.com')['errores']['correo']['mensaje']
+        self.assertNotIn('tienda', mensaje)
+        self.assertFalse(self.cliente.email)
+
+    def test_el_portal_no_lee_el_documento_por_revisar(self):
+        portal = new_test_user(self.env, login='compra_portal_lee', groups='base.group_portal')
+        self.orden.sudo().dcasa_compra_cedula = '8-765-432'
+        self.orden.sudo().partner_id = portal.partner_id
+        orden = self.orden.with_user(portal)
+        self.assertTrue(orden.name, 'su pedido sí lo ve')
+        for campo in ('dcasa_compra_cedula', 'dcasa_veto_excepcion_nota', 'dcasa_veto_excepcion_por',
+                      'dcasa_veto_excepcion_el', 'dcasa_veto_excepcion_ids'):
+            with self.assertRaises(AccessError, msg=campo):
+                orden.read([campo])
 
     # --- El aviso de la hora de corte --------------------------------------------------------------------------------
 

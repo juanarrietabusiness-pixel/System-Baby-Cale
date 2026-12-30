@@ -15,8 +15,11 @@ class DcasaEnlacePagoCompra(models.AbstractModel):
     @api.private
     @api.model
     def _un_solo_enlace(self, orden):
-        """¿A esta venta se le da el enlace único?"""
+        """¿A esta venta se le da el enlace único? No a la que ya empezó a pagar con el enlace de antes: con el pago a
+        medio abrir la página no la dejaría poner su casa. Termina con el suyo; si lo deja, en 2 horas sale el único."""
         orden = orden.sudo()
+        if not orden.dcasa_compra_enlace and orden._dcasa_compra_pago_a_medias():
+            return False
         return bool(orden.state in COTIZACION and orden.partner_id and not orden.partner_id.is_public
                     and self.env['dcasa.juan.ajustes'].obtener().un_solo_enlace)
 

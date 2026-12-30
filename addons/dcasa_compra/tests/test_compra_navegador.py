@@ -11,6 +11,8 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
+import requests
+
 from odoo import fields
 from odoo.addons.dcasa_conversaciones.tests.test_panel_interfaz import ACCION, ESPERAR
 from odoo.addons.dcasa_zona_ataque.models.reglas import COTIZACION
@@ -19,6 +21,7 @@ from odoo.tests import tagged
 from .common import VETADO
 from .test_compra_http import CompraHttpCase
 
+PEDIR = requests.get   # el de verdad, antes de que las pruebas de Conversaciones lo tapen
 ACCION_ZONA = '/odoo/action-dcasa_zona_ataque.accion_zona'
 
 AYUDAS_JS = """
@@ -67,6 +70,18 @@ def sin_tope_de_memoria():
 
 
 class CompraNavegadorCase(CompraHttpCase):
+
+    def setUp(self):
+        """Las pruebas de Conversaciones no dejan llamar a ``requests.get``, y Odoo le habla así al navegador que abre
+        en esta misma máquina: solo eso pasa."""
+        super().setUp()
+
+        def solo_al_navegador(url, *args, **kwargs):
+            self.assertRegex(url, r'^http://(127\.0\.0\.1|localhost):')
+            return PEDIR(url, *args, **kwargs)
+        parche = patch('requests.get', side_effect=solo_al_navegador)
+        parche.start()
+        self.addCleanup(parche.stop)
 
     def preparar_equipo(self):
         """La vendedora con su chat y su caso en la Zona."""
@@ -123,6 +138,22 @@ class TestLaPaginaEnElNavegador(CompraNavegadorCase):
 })().catch((e) => console.error(e.message || e));""", login=None)
         self.env.invalidate_all()
         self.assertFalse(self.orden._dcasa_compra_por_que_no_paga())
+
+    def test_con_un_pago_a_medio_abrir_completa_lo_que_falta(self):
+        self.llenar()
+        self.confirmar(self.registro)
+        self.pagar(self.orden, 'draft')
+        self.cliente.email = False
+        self.env.flush_all()
+        self.browser_js(self.ruta, '(async () => {' + AYUDAS_JS + """
+    await esperar(() => visto("#o_paso_datos"), "sus datos");
+    if (visto("#o_nombre") || visto("#o_cedula")) { throw new Error("solo se pide lo que falta"); }
+    poner("#o_correo", "rosa.prueba@gmail.com"); q("#o_seguir").click();
+    const pagar = await esperar(() => { const b = visto("#o_pagar"); return b && !b.disabled ? b : null; }, "seguir con el pago");
+    if (pagar.textContent !== "Seguir con el pago") { throw new Error(pagar.textContent); }
+    if (visto("#o_no") || /Usar otro|Cambiar/.test(document.body.innerText)) { throw new Error("lo demás no se cambia"); }
+    console.log("test successful");
+})().catch((e) => console.error(e.message || e));""", login=None)
 
     def test_la_zona_saca_el_enlace(self):
         self.preparar_equipo()

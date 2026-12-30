@@ -10,7 +10,8 @@ decide ESTE archivo, no la página:
 * **Correo y dirección:** los llena si faltan; si ya había, da otro PARA ESTE PEDIDO (un contacto y una dirección
   aparte): lo de la ficha no se pisa ni se borra.
 * **Celular:** nunca; es el del chat.
-* **Con un pago en curso, pagada o confirmada:** no se edita nada.
+* **Con un pago en curso, pagada o confirmada:** no se edita nada. Con un pago a medio abrir puede llenar el nombre, el
+  documento o el correo SI FALTAN (no cambian el total): la entrega no.
 * **Un documento que ya es de otra ficha:** nunca se unen solas ni se le dice a la clienta. Sigue con su compra; queda
   en el pedido (``dcasa_compra_cedula``) y a quien la atiende le queda una tarea para revisarlo.
 * **El asistente** manda el enlace, pero no recibe los datos: al chat solo llega «completó su nombre», sin el valor.
@@ -53,6 +54,7 @@ MAX_NOMBRE = 80
 MAX_CORREO = 120
 REPORTABLES = {'nombre': 'el nombre', 'cedula': 'el documento'}
 # Lo que se llena una sola vez: queda en su ficha.
+DATOS = {'nombre', 'cedula', 'correo'}
 UNA_SOLA_VEZ = {'nombre', 'cedula', 'correo', 'entrega', 'casa'}
 _NOMBRE_LIMPIO = re.compile(r"^[^\W\d_]+(?:[ .'’\-]+[^\W\d_]+)*\.?$")
 
@@ -129,9 +131,14 @@ class CompraEnlace(models.Model):
         if enlace:
             enlace.vence = orden.dcasa_enlace_vence
         else:
+            # Lo que puso con el enlace anterior de este pedido lo sigue pudiendo corregir: si no, la página nueva se
+            # vería distinta según ese dato sea o no de otra ficha.
+            previo = self.sudo().search(
+                [('orden_id', '=', orden.id), ('partner_id', '=', orden.partner_id.id)], limit=1)
             enlace = self.sudo().create({
                 'vence': orden.dcasa_enlace_vence, 'sal': secrets.token_hex(16), 'orden_id': orden.id,
-                'partner_id': orden.partner_id.id})
+                'partner_id': orden.partner_id.id, 'cedula_puesta': previo.cedula_puesta,
+                'correo_puesto': previo.correo_puesto})
         if not orden.dcasa_compra_enlace:
             orden.dcasa_compra_enlace = True
         return enlace
@@ -198,10 +205,14 @@ class CompraEnlace(models.Model):
 
     @api.private
     def _huella_del_pedido(self):
-        """Cambia si cambia algo de lo que el cliente está aceptando: las líneas, el envío, el total o a dónde va."""
+        """Cambia si cambia algo de lo que el cliente está aceptando: las líneas, el envío, el total o a dónde va. El
+        contacto con el correo de este pedido no cuenta: diría si ese correo ya es de otra ficha."""
         orden = self.sudo().orden_id
+        factura = orden.partner_invoice_id
+        if factura.dcasa_correo_de_compra:
+            factura = orden.partner_id
         lineas = [(ln.id, ln.name, ln.product_uom_qty, ln.price_total) for ln in orden.order_line]
-        crudo = json.dumps([lineas, orden.amount_total, orden.partner_shipping_id.id, orden.partner_invoice_id.id,
+        crudo = json.dumps([lineas, orden.amount_total, orden.partner_shipping_id.id, factura.id,
                             orden.carrier_id.id])
         return hashlib.sha256(crudo.encode()).hexdigest()[:20]
 
@@ -241,6 +252,7 @@ class CompraEnlace(models.Model):
         orden, cliente = enlace.orden_id, enlace.partner_id
         faltan = orden._dcasa_compra_faltan() if orden.state in COTIZACION else []
         edita = situacion == 'abierto'
+        completa = enlace._completa_datos(situacion, faltan)
         # Un pago que ya salió hacia el banco: ni se edita ni se paga otra vez. Uno a medio abrir se puede retomar.
         en_camino = situacion == 'pago' and bool(orden.transaction_ids.filtered(
             lambda tx: tx.state in ('pending', 'authorized', 'done')))
@@ -249,8 +261,8 @@ class CompraEnlace(models.Model):
         lineas = orden.order_line.filtered(lambda ln: not ln.display_type and not ln._dcasa_es_envio())
         return {
             'situacion': situacion, 'version': enlace.version, 'huella': enlace._huella_del_pedido(),
-            'faltan': faltan, 'edita': edita, 'pago_en_camino': en_camino,
-            'una_sola_vez': bool(edita and UNA_SOLA_VEZ & set(faltan)),
+            'faltan': faltan, 'edita': edita, 'completa': completa, 'pago_en_camino': en_camino,
+            'una_sola_vez': bool((edita or completa) and UNA_SOLA_VEZ & set(faltan)),
             'puede_pagar': bool(not faltan and not en_camino and situacion in ('abierto', 'confirmada', 'pago')),
             'saludo': RS.primer_nombre(cliente.name),
             'aviso_de_salida': orden._dcasa_aviso_de_salida(),
@@ -262,7 +274,9 @@ class CompraEnlace(models.Model):
                            'edita': bool(edita and enlace._puede_cedula())},
                 'correo': {'falta': 'correo' in faltan, 'valor': '' if 'correo' in faltan
                            else correo_tapado(orden._dcasa_compra_correo()), 'edita': edita,
-                           'solo_este_pedido': bool(orden.partner_invoice_id.dcasa_correo_de_compra)},
+                           # Solo si su ficha ya tenía otro: si no, sería contarle que ese correo es de otra ficha.
+                           'solo_este_pedido': bool(orden.partner_invoice_id.dcasa_correo_de_compra
+                                                    and not enlace._correo_libre())},
                 'celular': {'valor': telefono_tapado(cliente.phone)},
             },
             'entrega': enlace._entrega(faltan),
@@ -328,16 +342,30 @@ class CompraEnlace(models.Model):
                     or (enlace.cedula_puesta and enlace.cedula_puesta == ficha.vat))
 
     @api.private
+    def _correo_libre(self):
+        """¿El correo de su ficha se puede cambiar? Sí si no tiene, si no sirve o si lo puso ella con su enlace."""
+        enlace = self.sudo()
+        guardado = (enlace.partner_id.email or '').strip().lower()
+        return bool(not guardado or B.problema_del_correo(guardado)[0] or enlace.correo_puesto == guardado)
+
+    @api.private
+    def _completa_datos(self, situacion, faltan):
+        """¿Con un pago a medio abrir le falta algo de «Sus datos»? Eso no cambia el total: se puede llenar."""
+        return bool(situacion == 'pago' and DATOS & set(faltan) and self.sudo().orden_id._dcasa_compra_pago_a_medias())
+
+    @api.private
     def _guardar_datos(self, cuerpo):
         """``{ok, errores: {campo: {mensaje, sugerencia?}}, estado}``. Lo que está bien se guarda aunque otra cosa esté
         mal: si se va a la mitad, eso ya quedó."""
         enlace = self._bajo_candado()
-        no = enlace._no_se_edita(cuerpo)
+        no = enlace._no_se_edita(cuerpo, datos=True)
         if no:
             return no
         errores, version = {}, enlace.version
+        # Con un pago a medio abrir, solo lo que falta.
+        abierto, faltaban = enlace._situacion() == 'abierto', enlace.orden_id._dcasa_compra_faltan()
         for campo in ('nombre', 'cedula', 'correo'):
-            valor = cuerpo.get(campo)
+            valor = cuerpo.get(campo) if abierto or campo in faltaban else None
             if isinstance(valor, str) and valor.strip():
                 error = getattr(enlace, f'_poner_{campo}')(valor, cuerpo)
                 if error:
@@ -354,10 +382,11 @@ class CompraEnlace(models.Model):
         return {'ok': not errores, 'errores': errores, 'estado': enlace._como_lo_ve()}
 
     @api.private
-    def _no_se_edita(self, cuerpo):
-        """La respuesta si ya no se puede editar o si cambió en otra pestaña; si no, ``None``."""
+    def _no_se_edita(self, cuerpo, datos=False):
+        """La respuesta si ya no se puede editar o si cambió en otra pestaña; si no, ``None``. ``datos``: lo que quiere
+        es completar «Sus datos»."""
         estado = self._como_lo_ve()
-        if estado['situacion'] != 'abierto':
+        if estado['situacion'] != 'abierto' and not (datos and estado.get('completa')):
             return {'ok': False, 'errores': {}, 'cerrado': True, 'estado': estado}
         if cuerpo.get('version') != estado['version']:
             return {'ok': False, 'errores': {}, 'estado': estado, 'aviso': self.env._(
@@ -473,7 +502,8 @@ class CompraEnlace(models.Model):
         elif not raro:
             correo = B.correo_limpio(correo)
         if not error and correo in cliente._dcasa_correos_del_equipo(excepto=cliente):
-            error = self.env._('Ese correo es de la tienda: escriba el suyo.')
+            # Sin decir de quién es.
+            error = self.env._('No podemos mandar su factura a ese correo: escriba otro.')
         return correo, error
 
     @api.private
@@ -489,8 +519,7 @@ class CompraEnlace(models.Model):
                 orden.partner_invoice_id = cliente
                 enlace._toco()
             return None
-        libre = not guardado or B.problema_del_correo(guardado)[0] or enlace.correo_puesto == guardado
-        if libre and not cliente._dcasa_otra_ficha('correo', correo) \
+        if enlace._correo_libre() and not cliente._dcasa_otra_ficha('correo', correo) \
                 and cliente._dcasa_duena_del_dato(correo=correo) in (cliente, cliente.browse()):
             cliente.email = correo
             if orden.partner_invoice_id.dcasa_correo_de_compra:
@@ -643,6 +672,10 @@ class CompraEnlace(models.Model):
             texto += ' ' + self.env._('Ese lugar no tiene tarifa: no puede pagar hasta que le pongan el envío o toquen '
                                       '«Cobrar sin envío» en la cotización.')
             tarea = self.env._('Poner el precio del envío')
+        elif orden._dcasa_ubic_no_recalcular() == 'ajeno':
+            texto += ' ' + self.env._('El precio del envío lo puso una persona y no cambió: '
+                                      'revisen si está bien para ese lugar.')
+            tarea = self.env._('Revisar el precio del envío')
         enlace._avisar(texto, chat=texto, tarea=tarea)
 
     @api.private

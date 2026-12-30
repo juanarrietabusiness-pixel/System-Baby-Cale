@@ -31,7 +31,12 @@ se les sacó el enlace único. **Nunca frena ni cambia un pago que ya empezó.**
 - **Lugar vetado** (`sale.order._dcasa_lugar_vetado`): lo dice, ofrece otra dirección y no deja pagar.
 - **Casa sin tarifa de envío:** no paga hasta que el equipo ponga el envío o toque «Cobrar sin envío» en la venta. Le queda una
   tarea a quien la atiende.
-- **Un envío con precio puesto por una persona** no cambia de dirección solo: avisa al equipo.
+- **Un envío con precio puesto por una persona** no cambia de dirección solo: avisa al equipo. Si ella marca su casa por primera
+  vez, el precio se queda y sale la tarea «Revisar el precio del envío»; no frena el pago (eso lo decide el dueño).
+- **Un pago a medio abrir** (`draft`, menos de 2 horas): puede llenar el nombre, el documento o el correo si faltan, porque no
+  cambian el total; la entrega no. Si el pago lo abrió con el enlace de antes, se le sigue dando ese enlace.
+- **Un pago en camino** (`pending`): no se abre otro.
+- **Si el enlace venció y el equipo le dio más tiempo a la venta**, la página del pedido y el mapa dan un enlace único nuevo.
 
 ## Quién lo saca
 
@@ -49,10 +54,18 @@ los enlaces únicos ya mandados dejan de abrir (se saca otro).
 Firma HMAC con una sal propia, vence con el enlace de pago (pasar a pagar no da más tiempo), 60 peticiones por minuto por IP, 2 KB
 por cuerpo, `no-store`, sin indexar, CSP con nonce y sin marcos. El `GET` no lleva ningún dato (WhatsApp lo abre para la vista
 previa). Dos pestañas no se pisan (`version`). Un documento que ya es de otra ficha no se guarda, no se une y no se le dice a la
-clienta: queda en la venta para que el equipo lo revise. El Worker del borde no guarda `/mi-compra/` ni escribe la firma en el
+clienta: queda en la venta para que el equipo lo revise. Con un correo de otra ficha, la página se ve igual que con uno libre
+(«Solo para este pedido», la huella, la versión y el enlace siguiente).
+
+Sin sesión, la página del pedido (`/my/orders/<id>?access_token=…`) de una venta con enlace único no da sus datos ni por otro lado:
+el reporte (`report_type` pdf, html o text), el XML, las guías de entrega y los mensajes con la cotización adjunta. Con su sesión o
+siendo del equipo, todo sale entero. El portal no lee `dcasa_compra_cedula` ni la excepción de envío. El Worker del borde no guarda `/mi-compra/` ni escribe la firma en el
 registro.
 
 ## Sin resolver
 
+- Con un pago a medio abrir y sin la casa, sigue esperando hasta 2 horas o que el equipo le ayude: moverla cambiaría el total.
+- Un correo del equipo se rechaza (la ficha no lo acepta) sin decir de quién es, pero se nota que no se aceptó.
+- En OTRO pedido, a quien dio un dato que era de otra ficha se le vuelve a pedir: ahí sí podría sospecharlo.
 - Una clienta de Instagram o Messenger sin celular: la página no se lo pide.
 - El mapa de Google y el teclado, sin probar en un teléfono de verdad.
