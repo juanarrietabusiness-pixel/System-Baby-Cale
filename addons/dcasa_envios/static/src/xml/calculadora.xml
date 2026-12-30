@@ -119,7 +119,7 @@
                                             <div class="o_de_km"><t t-esc="l.km_txt"/><t t-if="l.google"> · Google</t></div>
                                         </t>
                                         <t t-else="">
-                                            <div class="o_de_total o_de_total_aparte">Cotizar aparte</div>
+                                            <div class="o_de_total o_de_total_aparte" t-esc="l.veto ? 'No enviamos' : 'Cotizar aparte'"/>
                                             <div class="o_de_km" t-if="l.km_txt" t-esc="l.km_txt"/>
                                         </t>
                                     </div>

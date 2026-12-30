@@ -39,11 +39,15 @@ envío en la página web.
   por Gerencia o contabilidad, al validar la entrega se le paga solo, a nombre de quien lo encendió y sin tarjetas de
   Telegram; si algo falla, llegan las tarjetas de siempre con el porqué. Si la entrega sale antes de «Pago correcto»,
   lo paga «Pago correcto». Por el MCP: ``ver_ajustes_del_motorizado`` y ``cambiar_ajustes_del_motorizado(pagar_solo)``.
+* **Lugares a donde no enviamos** (el dueño, 2026-12-30; Envíos › Lugares a donde no enviamos, Gerencia y
+  administradores): se veta una provincia, un distrito, un corregimiento, una barriada o una isla, «de ninguna forma» o
+  «a domicilio no, por la agencia sí». Lo exige el servidor: la calculadora, el asistente, el mapa, la tienda y los
+  enlaces de pago. Gerencia puede hacer una excepción en una venta, con nota.
 * Los datos (los lugares y los precios) **no** van en el repositorio: Gerencia sube el archivo.
 
 Ver docs/ENVIOS.md.
 """,
-    'version': '19.0.1.5.0',
+    'version': '19.0.1.6.0',
     'category': 'Inventory/Delivery',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
@@ -60,8 +64,11 @@ Ver docs/ENVIOS.md.
         'views/motorizado_views.xml',
         'views/choferes_templates.xml',
         'wizard/importar_views.xml',
+        'views/veto_views.xml',
+        'views/portal_templates.xml',
         'views/menus.xml',
         'data/promocion_data.xml',
+        'data/veto_data.xml',
     ],
     'assets': {
         'web.assets_backend': [

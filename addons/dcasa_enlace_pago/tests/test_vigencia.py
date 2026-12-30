@@ -9,7 +9,7 @@ from unittest.mock import patch
 from freezegun import freeze_time
 
 from odoo import fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
 
 from ..models import reglas
@@ -71,6 +71,21 @@ class TestElEnlaceVence(EnlaceVigenciaComun, TransactionCase):
         self.assertEqual(cuanto_falta(8 * 3600 - 60), '7 h 59 min')
         self.assertEqual(cuanto_falta(25 * 60 + 30), '25 min')
         self.assertEqual(cuanto_falta(20), 'menos de 1 min')
+
+    def test_a_un_lugar_vetado_no_se_le_saca_enlace(self):
+        """Tampoco una persona, y tampoco el de Yappy: la clienta pagaría un envío que no se hace (2026-12-30)."""
+        veto = self.env['dcasa.envio.veto'].create({'name': 'Isla Vigencia Inventada'})
+        self.assertTrue(self.sacar_enlace())
+        self.cliente.street2 = 'Isla Vigencia Inventada, casa 9'
+        Reglas = self.env['dcasa.enlace.pago']
+        self.assertIn('va a Isla Vigencia Inventada, a donde no enviamos', Reglas._por_que_no(self.orden))
+        with self.assertRaisesRegex(UserError, 'Isla Vigencia Inventada'):
+            self.sacar_enlace()
+        with patch.object(type(Reglas), '_como_cobra', return_value='yappy'), \
+                self.assertRaisesRegex(UserError, 'Isla Vigencia Inventada'):
+            Reglas._enlace_y_texto(self.orden)
+        veto.action_quitar()
+        self.assertTrue(self.sacar_enlace())
 
     def test_sacar_el_enlace_arranca_el_reloj_de_8_horas(self):
         self.assertFalse(self.orden.dcasa_enlace_vence)

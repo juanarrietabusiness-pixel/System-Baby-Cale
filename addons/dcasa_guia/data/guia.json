@@ -4563,6 +4563,30 @@
    ]
   },
   {
+   "id": "envio-lugares-vetados",
+   "categoria": "vender",
+   "tambien": [
+    "tienda"
+   ],
+   "grupo": "Envíos",
+   "titulo": "Vetar un lugar a donde no enviamos",
+   "logras": "Escoges una provincia, un distrito, un corregimiento o un lugar puntual (una barriada, una isla) y dices si no se envía de ninguna forma o si solo se puede por la agencia. Desde ese momento nadie puede pagar un envío a ese lugar: ni en la tienda, ni en el mapa, ni con el enlace de pago, y el asistente lo dice con amabilidad. Para volver a enviar, tocas «Ya enviamos aquí». También se puede desde la ficha de cada lugar.",
+   "nota": "Lo ve todo el equipo; solo lo cambian Gerencia y los administradores, y queda quién y cuándo. Lo que ya se pagó sigue su camino. Si una venta sí se va a llevar, Gerencia pone la excepción en esa venta con «Enviar de todas formas».",
+   "destino": {
+    "menu": "dcasa_envios.menu_envios_vetos"
+   },
+   "brian": "¿A qué lugares no enviamos?",
+   "palabras": [
+    "vetar",
+    "lugares vetados",
+    "lista negra",
+    "no enviamos",
+    "a donde no enviamos",
+    "bloquear un lugar",
+    "islas"
+   ]
+  },
+  {
    "id": "envio-pagar-motorizado",
    "categoria": "facturar",
    "tambien": [

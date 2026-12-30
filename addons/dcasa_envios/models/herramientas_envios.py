@@ -95,8 +95,8 @@ class BrianHerramientasEnvios(models.AbstractModel):
                 if tiene_beneficio(promocion):
                     fila['con_la_promocion'] = con_el_precio_normal(promocion, motor_tarjeta.lugar_con_zona(tarjeta))
             else:
-                fila['precio'] = 'se cotiza aparte (' + ', '.join(c['texto'] for c in tarjeta['chips']
-                                                                  if c['clase'] == 'aparte') + ')'
+                que_pasa = ', '.join(c['texto'] for c in tarjeta['chips'] if c['clase'] == 'aparte')
+                fila['precio'] = que_pasa if tarjeta['veto'] else f'se cotiza aparte ({que_pasa})'
             lugares.append(fila)
         respuesta['lugares'] = lugares
         return respuesta

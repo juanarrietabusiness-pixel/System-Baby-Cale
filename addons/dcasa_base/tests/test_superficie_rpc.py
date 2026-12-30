@@ -66,6 +66,7 @@ ENVIOS_LECTURA = ('Lectura de la calculadora de envíos: exige poder leer dcasa.
 ENVIOS_TARIFA = ('Tarifa de envíos: exige Gerencia o administrador en el servidor (además del ACL) para cambiar la '
                  'fórmula, los cargos o la aprobación; quién y cuándo aprobó lo pone siempre el servidor (lo que '
                  'llegue en los valores se ignora) y un cambio de precios la devuelve a revisión; sin sudo().')
+ENVIOS_VETO = 'Exige Gerencia o administrador, y una persona: un agente de IA no cambia a dónde no enviamos.'
 ENVIOS_CARGO = ('Cargos aparte de la tarifa de envíos: exige Gerencia o administrador en el servidor (además del ACL) '
                 'y devuelve la tarifa a revisión si cambia un precio; sin sudo().')
 MARKETING_LECTURA = ('Lectura de Marketing: exige Gerencia (ventas administrador), administrador o el rol Marketing '
@@ -1520,6 +1521,27 @@ LISTA_BLANCA = {
     ('dcasa_envios', 'sale.order', 'copy'):
         OVERRIDE + ' Duplicar de Odoo; la copia (creada como el usuario) no trae la línea de la promoción de envío: se '
                    'vuelve a calcular con sudo con la fecha y la compra de la copia, o queda una nota (M4).',
+    # Lugares a donde no enviamos (2026-12-30).
+    ('dcasa_envios', 'dcasa.envio.veto', 'get_view'):
+        'Solo lee: la vista, sin «Nuevo» ni editar para quien no es Gerencia.',
+    ('dcasa_envios', 'dcasa.envio.veto', 'create'): ENVIOS_VETO,
+    ('dcasa_envios', 'dcasa.envio.veto', 'write'): ENVIOS_VETO,
+    ('dcasa_envios', 'dcasa.envio.veto', 'unlink'):
+        'Siempre falla: un veto no se borra, se apaga (queda el historial).',
+    ('dcasa_envios', 'dcasa.envio.veto', 'action_quitar'): ENVIOS_VETO,
+    ('dcasa_envios', 'dcasa.envio.veto', 'action_poner'): ENVIOS_VETO,
+    ('dcasa_envios', 'dcasa.envio.lugar', 'action_vetar'): ENVIOS_VETO,
+    ('dcasa_envios', 'dcasa.envio.lugar', 'action_quitar_veto'): ENVIOS_VETO,
+    ('dcasa_envios', 'dcasa.envio.excepcion', 'action_confirmar'):
+        'Pone la excepción de envío de una venta: solo una persona de Gerencia o un administrador, con nota.',
+    ('dcasa_envios', 'sale.order', 'action_dcasa_envio_excepcion'):
+        'Abre la ventana de la excepción: exige Gerencia o administrador (una persona) y escritura en la venta.',
+    ('dcasa_envios', 'sale.order', 'create'):
+        'OVERRIDE: los campos de la excepción de envío solo los escribe el servidor; lo demás, lo de siempre.',
+    ('dcasa_envios', 'choose.delivery.carrier', 'button_confirm'):
+        'OVERRIDE: no pone el envío a domicilio a un lugar a donde no enviamos; lo demás, lo de siempre.',
+    ('dcasa_envios', 'delivery.carrier', 'fixed_rate_shipment'):
+        'OVERRIDE: sin precio a un lugar a donde no enviamos. Solo lee.',
     ('dcasa_envios', 'dcasa.envio.lugar', 'action_marcar_revisado'):
         'Exige Gerencia o administrador y check_access("write") en el servidor; solo enciende «Revisado por '
         'Gerencia» con quién y cuándo (I7: hasta entonces Juan no da el precio de un lugar que agregó el equipo).',
