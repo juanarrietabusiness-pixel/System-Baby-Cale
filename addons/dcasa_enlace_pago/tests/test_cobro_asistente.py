@@ -224,6 +224,18 @@ class TestDespuesDePagar(CobroAsistenteCase):
         self.assertIn('ya nos llegó', datos['frase_para_el_cliente'])
         self.assertIn('ya está pagado', orden._dcasa_enlace_puede_abrir_pago())
 
+    def test_con_una_parte_pagada_en_caja_el_enlace_no_cobra_el_total(self):
+        orden = self.pedido()
+        self.pedir_enlace()
+        orden.action_confirm()
+        factura = orden._create_invoices()
+        factura.action_post()
+        self.assertIsNone(orden._dcasa_enlace_ya_cobrada(), 'facturada y sin pagos: todavía se debe')
+        self.env['account.payment.register'].sudo().with_context(
+            active_model='account.move', active_ids=factura.ids).create({'amount': 1.0})._create_payments()
+        self.assertEqual(factura.payment_state, 'partial')
+        self.assertIn('ya tiene un pago registrado', orden._dcasa_enlace_puede_abrir_pago())
+
     def test_un_cambio_despues_de_pagar_lo_hace_una_persona(self):
         orden = self.pagada()
         total = orden.amount_total
