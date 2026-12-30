@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Ajustes › Ajustes generales › «Google Authentication»: el secreto del cliente y la dirección que se pone en Google
+         Cloud. El botón «Entrar con Google» de Mi cuenta aparece solo cuando están encendido, el ID y el secreto. -->
+    <record id="res_config_settings_view_form_dcasa_google" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.dcasa.google</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="auth_oauth.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//setting[@id='signin_google_setting']/div[hasclass('content-group')]" position="inside">
+                <div class="row mt16">
+                    <label for="dcasa_google_client_secret" string="Secreto:" class="col-lg-3 o_light_label"/>
+                    <field name="dcasa_google_client_secret" password="True"
+                           placeholder="Pégalo aquí; después no se vuelve a mostrar"/>
+                </div>
+                <field name="dcasa_google_secreto_guardado" invisible="1"/>
+                <div class="row mt8" invisible="not dcasa_google_secreto_guardado">
+                    <span class="col-lg-9 offset-lg-3 text-muted">Ya hay un secreto guardado. Escribe otro solo si quieres cambiarlo.</span>
+                </div>
+                <div class="row mt16">
+                    <label for="dcasa_google_uri_de_vuelta" string="Dirección de regreso:" class="col-lg-3 o_light_label"/>
+                    <field name="dcasa_google_uri_de_vuelta" class="o_dcasa_copiar"/>
+                </div>
+                <div class="row mt8">
+                    <span class="col-lg-9 offset-lg-3 text-muted">Esa dirección va TAL CUAL en Google Cloud, en «URI de
+                        redireccionamiento autorizados». Los pasos están en docs/MI_CUENTA_GOOGLE.md.</span>
+                </div>
+                <div class="row mt16">
+                    <label for="dcasa_google_solo_gerencia" string="Solo Gerencia da el código:" class="col-lg-3 o_light_label"/>
+                    <field name="dcasa_google_solo_gerencia"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

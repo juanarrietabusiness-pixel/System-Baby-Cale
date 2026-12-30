@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Una vez al día: borra los frenos y los códigos de «Entrar con Google» de hace más de dos días. -->
+    <record id="ir_cron_limpiar_google" model="ir.cron">
+        <field name="name">Entrar con Google: limpiar frenos y códigos viejos</field>
+        <field name="model_id" ref="model_dcasa_google_freno"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_limpiar()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active" eval="True"/>
+    </record>
+
+    <!-- El proveedor «Google» de Odoo queda como viene: APAGADO y sin ID (el dueño pone sus credenciales,
+         docs/MI_CUENTA_GOOGLE.md). «Odoo.com» viene ENCENDIDO de fábrica y Facebook también puede estarlo: se apagan, en
+         la tienda no se usan. Solo se escribe el «enabled» de esos dos; el de Google nunca se toca. -->
+    <function model="auth.oauth.provider" name="_dcasa_apagar_los_de_fabrica"/>
+</odoo>

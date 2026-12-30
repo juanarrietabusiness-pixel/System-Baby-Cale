@@ -2668,6 +2668,82 @@
    ]
   },
   {
+   "id": "socio-google-vincular",
+   "categoria": "clientes",
+   "tambien": [
+    "tienda"
+   ],
+   "grupo": "Socios",
+   "titulo": "Ligar el Google de un cliente que no tiene correo (código por WhatsApp)",
+   "logras": "El cliente entra a Mi cuenta con su cuenta de Google y ve sus compras, sus facturas, sus direcciones y cómo va su entrega. Para ligar su Google a su ficha escribe su celular y le llega un código de 6 números al correo de su ficha. Si su ficha no tiene correo, abres su ficha, pestaña «Google», tocas «Vincular Google» y le mandas el código por WhatsApp: sale una sola vez en pantalla, vale 10 minutos y sirve una vez.",
+   "nota": "Mándalo solo al celular de esa ficha, nunca a otro número: con el código y su celular, quien tenga una cuenta de Google entra a esa ficha. Queda anotado quién generó el código y, cuando el cliente liga su Google, cuándo y desde qué conexión. Si la ficha ya tenía otro Google, el código sirve para CAMBIARLO y el cliente confirma ese cambio en su pantalla. Gerencia puede «Quitar Google» desde la misma pestaña si el cliente perdió esa cuenta. Si está encendido «Solo Gerencia da el código», solo Gerencia lo genera. Nunca se une una ficha con otra por este camino.",
+   "destino": {
+    "menu": "dcasa_socios.menu_dcasa_socios"
+   },
+   "palabras": [
+    "google",
+    "gmail",
+    "entrar con google",
+    "vincular google",
+    "ligar google",
+    "cuenta de google",
+    "cliente sin correo",
+    "mi cuenta",
+    "no puede entrar a mi cuenta",
+    "quitar google",
+    "codigo de google"
+   ],
+   "pasos": [
+    {
+     "destino": {
+      "menu": "dcasa_socios.menu_dcasa_socios"
+     },
+     "texto": "Busca la ficha del cliente por su celular o su nombre y ábrela."
+    },
+    {
+     "destino": null,
+     "texto": "Comprueba que te escribe desde el celular de esa ficha. Abre la pestaña «Google» y toca «Vincular Google»."
+    },
+    {
+     "destino": null,
+     "texto": "Mándale por WhatsApp los 6 números que salen en pantalla: no vuelven a salir. El cliente entra a babycaleb.com/mi-cuenta, toca «Ingresa con Google», abre «¿Ya compraste antes? Une tus compras», escribe su celular y el código."
+    },
+    {
+     "destino": null,
+     "texto": "En la pestaña «Google» de la ficha queda anotado cuándo se ligó y desde dónde."
+    }
+   ]
+  },
+  {
+   "id": "mi-cuenta-google-encender",
+   "categoria": "administrar",
+   "tambien": [
+    "clientes"
+   ],
+   "grupo": "Mi cuenta",
+   "titulo": "Encender «Entrar con Google» en Mi cuenta (pegar el ID y el secreto de Google)",
+   "logras": "Los clientes ven el botón «Entrar con Google» en babycaleb.com/mi-cuenta. Mientras no pongas el ID de cliente y el secreto que da Google Cloud, y no lo enciendas, el botón no aparece y todo sigue como siempre: celular y PIN, o el correo de la tienda.",
+   "nota": "Se hace una sola vez en Ajustes › Ajustes generales › «Google Authentication»: enciende «Allow users to sign in with Google», pega el ID y el secreto, y copia la «Dirección de regreso» que sale ahí en Google Cloud (URI de redireccionamiento autorizados). El secreto no se vuelve a mostrar. Los pasos exactos, con Google Cloud, están en docs/MI_CUENTA_GOOGLE.md. Por seguridad, la puerta de OAuth de Odoo queda cerrada: solo se entra por Mi cuenta, y un usuario del equipo nunca entra por Google.",
+   "destino": null,
+   "grupos": [
+    "dcasa_base.group_gerencia",
+    "base.group_system"
+   ],
+   "palabras": [
+    "google",
+    "entrar con google",
+    "client id",
+    "id de cliente",
+    "secreto de google",
+    "google cloud",
+    "oauth",
+    "encender google",
+    "boton de google",
+    "credenciales de google"
+   ],
+   "brian": "¿Cómo enciendo «Entrar con Google» en Mi cuenta?"
+  },
+  {
    "id": "vendedor-afiliar",
    "categoria": "clientes",
    "grupo": "Vendedores",
