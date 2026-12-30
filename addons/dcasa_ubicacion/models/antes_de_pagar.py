@@ -6,8 +6,10 @@ contesta, y la mitad de las ventas quedaba sin punto para el chofer.
 * ``enlace_de_pago``, ``datos_de_transferencia`` y ``pagar_con_tarjeta``, con el resumen ya confirmado, devuelven
   ``falta_ubicacion`` (con el enlace del mapa en la frase) si el pedido lo lleva el motorizado y la clienta todavía no
   dio en este chat un punto confiable. Lo exige el servidor, no la memoria del modelo.
-* **Nunca se pierde una venta por esto**: se le pide como mucho ``MAX_VECES`` veces, y si dice que no puede o no quiere
-  (``sin_ubicacion=true``) se le cobra igual; al equipo le queda el aviso de pedírsela antes de despachar.
+* **Sin su casa en el mapa el asistente no cobra** (el dueño, 2026-12-30: «sin eso no puede enviar link de pago»). Para
+  no perder la venta, si dice que no puede (``sin_ubicacion=true``) o se le pidió ``MAX_VECES`` veces, la ayuda una
+  persona del equipo; en cuanto haya punto, el asistente cobra. Tampoco salen antes los datos para transferencia, ni
+  el enlace en el último aviso de una cotización por vencer.
 * No se le pide a lo que va por la agencia (Ferguson) ni a lo que se retira en la tienda.
 * Al marcar su casa, si el total no cambia, le sale de una vez con qué pagar (sin confirmar otra vez lo mismo); si
   cambia el envío, el total nuevo y la pregunta.
@@ -18,13 +20,14 @@ import json
 import logging
 
 from odoo import api, fields, models
+from odoo.addons.dcasa_conversaciones.models.herramientas_juan_envios import A_VENDEDORA
 from odoo.addons.dcasa_envios.motor.texto import dinero
 
 from ..motor import geo
 
 _logger = logging.getLogger(__name__)
 
-MAX_VECES = 2
+MAX_VECES = 3
 
 
 class JuanAjustesAntesDePagar(models.Model):
@@ -33,8 +36,8 @@ class JuanAjustesAntesDePagar(models.Model):
     ubicacion_antes_de_pagar = fields.Boolean(
         'Pedir la ubicación antes de cobrar', default=True, tracking=True,
         help='Cuando la clienta confirma su pedido a domicilio, el asistente le manda primero el enlace para marcar su '
-             'casa en el mapa y después el enlace de pago. Si no puede o no quiere marcarla, le cobra igual y le avisa '
-             'al equipo. No aplica a lo que va por la agencia ni a retiro en tienda.')
+             'casa en el mapa; sin eso no le da con qué pagar. Si no puede marcarla, la pasa a una persona del '
+             'equipo. No aplica a lo que va por la agencia ni a retiro en tienda.')
 
 
 class SaleOrderAntesDePagar(models.Model):
@@ -43,7 +46,7 @@ class SaleOrderAntesDePagar(models.Model):
     dcasa_ubic_pago_veces = fields.Integer('Veces que se le pidió la casa antes de cobrar', readonly=True, copy=False)
     dcasa_ubic_pago_mensaje = fields.Integer('Último mensaje al pedirle la casa', readonly=True, copy=False)
     dcasa_ubic_pago_huella = fields.Char('Pedido confirmado al pedirle la casa', readonly=True, copy=False)
-    dcasa_ubic_pago_sin = fields.Boolean('Se le cobra sin la casa en el mapa', readonly=True, copy=False)
+    dcasa_ubic_pago_ayuda = fields.Boolean('El equipo la ayuda con su casa en el mapa', readonly=True, copy=False)
 
     def _dcasa_ubic_huella_sin_lugar(self):
         """Lo que confirmó la clienta sin el nombre del lugar del envío: productos, cantidades, montos y total. Marcar
@@ -62,6 +65,23 @@ class SaleOrderAntesDePagar(models.Model):
         orden = self.sudo()
         return orden._dcasa_va_a_domicilio() and not any(orden.order_line.mapped('dcasa_envio_agencia'))
 
+    def _dcasa_ubic_punto_para_esta_venta(self, destino):
+        """¿Esa dirección tiene un punto confiable puesto DESPUÉS de armar esta cotización? Entonces es para esta venta,
+        aunque pague días después."""
+        self.ensure_one()
+        return bool(destino and destino._dcasa_ubic_confiable() and destino.dcasa_ubic_fecha
+                    and destino.dcasa_ubic_fecha >= self.create_date.replace(microsecond=0))
+
+    def _dcasa_falta_antes_de_cobrar(self, conv):
+        """El último aviso de una cotización por vencer tampoco lleva el enlace de pago sin su casa en el mapa."""
+        orden = self.sudo()
+        if self.env['dcasa.juan.ajustes'].sudo().obtener().ubicacion_antes_de_pagar and conv \
+                and orden._dcasa_ubic_la_lleva_el_motorizado():
+            destino = conv.sudo()._dcasa_ubic_destino()
+            if not self.env['brian.herramientas']._j_ubicacion_lista(conv.sudo(), destino, orden):
+                return True
+        return super()._dcasa_falta_antes_de_cobrar(conv)
+
     def _dcasa_ubic_entregar_en(self, destino):
         """La entrega de esta cotización va a la casa que marcó (la de su mamá, un regalo), no siempre a la suya."""
         self.ensure_one()
@@ -75,8 +95,14 @@ class BrianHerramientasAntesDePagar(models.AbstractModel):
     _inherit = 'brian.herramientas'
 
     @api.model
-    def _j_ubicacion_lista(self, conv, destino):
-        return bool(destino and destino._dcasa_ubic_confiable() and conv._dcasa_ubic_punto_de_este_chat(destino))
+    def _j_ubicacion_lista(self, conv, destino, orden):
+        return bool(destino and destino._dcasa_ubic_confiable() and (
+            conv._dcasa_ubic_punto_de_este_chat(destino) or orden._dcasa_ubic_punto_para_esta_venta(destino)))
+
+    @api.model
+    def _j_transferencia_solo_con_pedido(self):
+        return self.env['dcasa.juan.ajustes'].obtener().ubicacion_antes_de_pagar \
+            or super()._j_transferencia_solo_con_pedido()
 
     @api.model
     def _j_mismo_pedido_con_su_casa(self, conv, orden):
@@ -98,19 +124,24 @@ class BrianHerramientasAntesDePagar(models.AbstractModel):
         """``None`` si ya se puede cobrar; si no, el enlace del mapa para mandárselo antes (y nada con qué pagar)."""
         orden, conv = orden.sudo(), conv.sudo()
         if not self.env['dcasa.juan.ajustes'].obtener().ubicacion_antes_de_pagar or not conv.partner_id \
-                or orden.dcasa_ubic_pago_sin or not orden._dcasa_ubic_la_lleva_el_motorizado():
+                or not orden._dcasa_ubic_la_lleva_el_motorizado():
             return None
         destino = conv._dcasa_ubic_destino()
-        if self._j_ubicacion_lista(conv, destino):
+        if self._j_ubicacion_lista(conv, destino, orden):
             orden._dcasa_ubic_entregar_en(destino)
             return None
         contesto = conv.ultimo_cliente_msg_id > orden.dcasa_ubic_pago_mensaje
         if orden.dcasa_ubic_pago_veces and contesto and (
                 self.env.context.get('juan_sin_ubicacion') or orden.dcasa_ubic_pago_veces >= MAX_VECES):
-            orden.dcasa_ubic_pago_sin = True
-            conv._aviso(self.env._('📍 Se le pidió marcar su casa en el mapa y no la marcó: el asistente le cobra '
-                                   '%s igual. Pídanle la ubicación antes de despachar.', orden.name))
-            return None
+            if not orden.dcasa_ubic_pago_ayuda:
+                orden.dcasa_ubic_pago_ayuda = True
+                conv._aviso(self.env._('📍 Ya confirmó su pedido %s, pero no pudo marcar su casa en el mapa. Ayúdenle '
+                                       'a poner el punto: sin eso el asistente no le da con qué pagar.', orden.name))
+            return {
+                'estado': 'ayuda_con_la_ubicacion', 'cotizacion': orden.name,
+                'instruccion': 'No le des ningún enlace ni dato de pago: falta su casa en el mapa y una persona del '
+                               'equipo la ayuda a ponerla. ' + A_VENDEDORA,
+            }
         if not orden.dcasa_ubic_pago_veces or contesto:
             orden.write({'dcasa_ubic_pago_veces': orden.dcasa_ubic_pago_veces + 1,
                          'dcasa_ubic_pago_mensaje': conv.ultimo_cliente_msg_id,
@@ -120,7 +151,8 @@ class BrianHerramientasAntesDePagar(models.AbstractModel):
     @api.model
     def _j_pedir_la_casa(self, conv, orden, destino, herramienta):
         despues = (f'Cuando la marque o la comparta, llama a {herramienta} y dale con qué pagar en ese mismo mensaje. '
-                   f'Si dice que no puede o que no quiere, no insistas: llama a {herramienta} con sin_ubicacion=true.')
+                   f'Si dice que no puede o que no quiere, no insistas: llama a {herramienta} con sin_ubicacion=true '
+                   'y la ayuda una persona. Sin su casa en el mapa nunca le des con qué pagar.')
         if destino._dcasa_ubic_confiable():
             donde = destino._dcasa_ubic_donde() or self.env._('la ubicación que nos dio la vez pasada')
             return {
@@ -165,7 +197,7 @@ class UbicacionEnlaceAntesDePagar(models.Model):
         Herramientas = self.env['brian.herramientas'].sudo().with_context(juan_conversacion_id=conv.id)
         orden = Herramientas._j_abiertas_por_cobrar(conv).filtered('dcasa_ubic_pago_veces')
         destino = self.partner_id.sudo()
-        if len(orden) != 1 or not Herramientas._j_ubicacion_lista(conv, destino):
+        if len(orden) != 1 or not Herramientas._j_ubicacion_lista(conv, destino, orden):
             return None
         orden._dcasa_ubic_entregar_en(destino)
         orden._dcasa_apartar_cotizacion()   # el envío puede cambiar el total: que no se cruce con su pago

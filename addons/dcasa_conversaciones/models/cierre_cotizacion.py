@@ -287,6 +287,29 @@ class SaleOrderCierre(models.Model):
         return self.env._('¡Hola! 👼🏻 Le escribo por su pedido %(n)s, por si todavía lo desea: %(pagar)s Si ya no lo '
                           'necesita, no se preocupe.', n=self.name, pagar=pagar)
 
+    def _dcasa_falta_antes_de_cobrar(self, conv):
+        """¿Falta algo antes de darle con qué pagar? (``dcasa_ubicacion``: su casa en el mapa). Aquí, nada."""
+        self.ensure_one()
+        return False
+
+    def _dcasa_aviso_de_cierre_sin_enlace(self, conv, ahora):
+        """El último aviso cuando todavía no se le puede dar con qué pagar: el total y la pregunta. Si dice que sí, el
+        asistente le pide lo que falta y después le da el enlace."""
+        self.ensure_one()
+        total = dinero(self.amount_total)
+        saludo = (self.env._('Como quedamos, le escribo por su pedido %(n)s.', n=self.name)
+                  if self.dcasa_fecha_pago_acordada else
+                  self.env._('Le escribo por su pedido %(n)s, por si todavía lo desea.', n=self.name))
+        conv._dcasa_escribir_como_asistente(self.env._(
+            '¡Hola! 👼🏻 %(saludo)s El total es %(total)s. ¿Se lo dejamos listo? Me dice y le paso el enlace para '
+            'marcar su casa en el mapa; enseguida, el de pago.', saludo=saludo, total=total))
+        self.write({'dcasa_aviso_cierre': 'enviado', 'dcasa_aviso_cierre_el': ahora})
+        texto = self.env._('📩 El asistente le escribió por su cotización %(n)s (%(total)s), sin el enlace de pago: '
+                           'primero falta su casa en el mapa.', n=self.name, total=total)
+        conv._aviso(texto)
+        self.message_post(body=escape(texto), subtype_xmlid='mail.mt_note')
+        return True
+
     def _dcasa_intentar_aviso_de_cierre(self, ahora, ajustes):
         """Manda el último aviso si toca. Devuelve ``True`` si salió."""
         self.ensure_one()
@@ -299,6 +322,8 @@ class SaleOrderCierre(models.Model):
         accion, _motivo = orden._dcasa_aviso_de_cierre_motivo(conv, ahora, ajustes, sumar_envio=True)
         if accion:
             return False      # esperar: en la próxima hora; sin aviso: lo dice la nota al cancelarla
+        if orden._dcasa_falta_antes_de_cobrar(conv):
+            return orden._dcasa_aviso_de_cierre_sin_enlace(conv, ahora)
         total, enlace = dinero(orden.amount_total), orden._dcasa_enlace_para_el_aviso(ajustes)
         conv._dcasa_escribir_como_asistente(orden._dcasa_texto_del_aviso_de_cierre(total, enlace))
         # Lo que se le dio, como el enlace de pago (para lo que siga en el chat), sin otro recordatorio encima.

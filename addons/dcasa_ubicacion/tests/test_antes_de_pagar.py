@@ -1,5 +1,5 @@
 """La casa en el mapa antes de pagar (el dueño, 2026-12-30): el enlace del mapa va antes que el de pago, lo exige el
-servidor, y nunca se pierde una venta porque la clienta no la marque."""
+servidor. Sin su casa no se cobra: si no puede marcarla, la ayuda una persona."""
 import json
 from unittest.mock import patch
 
@@ -61,7 +61,7 @@ class TestLaCasaAntesDePagar(EnviosJuanCase):
         self.marca()
         datos = self.pagar()
         self.assertEqual((datos['estado'], datos['enlace']), ('listo', ENLACE))
-        self.assertFalse(orden.dcasa_ubic_pago_sin)
+        self.assertFalse(orden.dcasa_ubic_pago_ayuda)
 
     def test_si_solo_cambia_el_nombre_del_lugar_no_se_confirma_otra_vez(self):
         orden = self.pedido()
@@ -81,23 +81,68 @@ class TestLaCasaAntesDePagar(EnviosJuanCase):
         envio.price_unit += 3
         self.assertEqual(self.pagar()['estado'], 'falta_confirmar')
 
-    def test_si_no_puede_se_le_cobra_igual_y_el_equipo_lo_sabe(self):
+    def test_si_no_puede_la_ayuda_una_persona_y_no_se_le_cobra(self):
         orden = self.pedido()
         # La primera vez no se salta aunque el modelo lo pida.
         self.assertEqual(self.pagar(sin_ubicacion=True)['estado'], 'falta_ubicacion')
         self.confirma('no sé cómo se hace')
-        self.assertEqual(self.pagar(sin_ubicacion=True)['estado'], 'listo')
-        self.assertTrue(orden.dcasa_ubic_pago_sin)
-        avisos = self.conv.mensaje_ids.filtered(lambda m: 'antes de despachar' in (m.texto or ''))
+        for _vez in range(2):
+            datos = self.pagar(sin_ubicacion=True)
+            self.assertEqual(datos['estado'], 'ayuda_con_la_ubicacion')
+            self.assertIn('pasar_a_vendedora', datos['instruccion'])
+            self.assertNotIn(ENLACE, json.dumps(datos))
+        self.assertTrue(orden.dcasa_ubic_pago_ayuda)
+        avisos = self.conv.mensaje_ids.filtered(lambda m: 'Ayúdenle a poner el punto' in (m.texto or ''))
         self.assertEqual(len(avisos), 1)
-        self.assertEqual(self.pagar()['estado'], 'listo', 'si el enlace venció, no se le pide otra vez')
+        # El equipo le pone el punto: ahora sí.
+        self.marca(origen='enlace')
+        self.assertEqual(self.pagar()['estado'], 'listo')
 
-    def test_como_mucho_dos_veces(self):
+    def test_nunca_se_cobra_por_insistir(self):
         self.pedido()
-        self.assertEqual(self.pagar()['estado'], 'falta_ubicacion')
-        self.confirma('ok')
-        self.assertEqual(self.pagar()['estado'], 'falta_ubicacion')
-        self.confirma('¿y el pago?')
+        estados = []
+        for _vez in range(5):
+            datos = self.pagar()
+            estados.append(datos['estado'])
+            self.assertNotIn(ENLACE, json.dumps(datos))
+            self.confirma('¿y el pago?')
+        self.assertEqual(estados, ['falta_ubicacion'] * 3 + ['ayuda_con_la_ubicacion'] * 2)
+
+    def test_la_cuenta_para_transferir_tampoco_sale_antes(self):
+        self.ajustes.datos_transferencia = 'Banco de Prueba\nCuenta 0000-1111'
+        self.assertNotIn('0000-1111', json.dumps(self.pagar('datos_de_transferencia')), 'sin pedido')
+        self.cotizar({'codigo': 'ZZ-SOFA'})
+        self.assertNotIn('0000-1111', json.dumps(self.pagar('datos_de_transferencia')), 'sin envío')
+        self.sumar(self.villa)
+        self.confirma()
+        datos = self.pagar('datos_de_transferencia')
+        self.assertEqual(datos['estado'], 'falta_ubicacion')
+        self.assertNotIn('0000-1111', json.dumps(datos))
+        self.marca()
+        self.assertIn('0000-1111', json.dumps(self.pagar('datos_de_transferencia')))
+
+    def test_el_ultimo_aviso_no_lleva_el_enlace_sin_su_casa(self):
+        orden = self.pedido()
+        escrito = []
+        with patch.object(type(orden), '_dcasa_aviso_de_cierre_motivo', return_value=('', '')), \
+                patch.object(type(orden), '_dcasa_quizas_pagada', return_value=False), \
+                patch.object(type(self.conv), '_dcasa_escribir_como_asistente',
+                             side_effect=lambda texto, *a, **k: escrito.append(texto)):
+            self.assertTrue(orden._dcasa_intentar_aviso_de_cierre(fields.Datetime.now(), self.ajustes))
+            self.assertNotIn('http', escrito[0])
+            self.assertIn('marcar su casa en el mapa', escrito[0])
+            self.assertEqual(orden.dcasa_aviso_cierre, 'enviado')
+            self.marca()
+            orden._dcasa_intentar_aviso_de_cierre(fields.Datetime.now(), self.ajustes)
+            self.assertIn(ENLACE, escrito[1])
+
+    def test_marcada_para_este_pedido_sirve_dias_despues(self):
+        orden = self.pedido()
+        self.marca()
+        self.env.cr.execute("UPDATE sale_order SET create_date = create_date - interval '4 days' WHERE id = %s",
+                            [orden.id])
+        orden.invalidate_recordset(['create_date'])
+        self.ficha.sudo().dcasa_ubic_fecha = fields.Datetime.subtract(fields.Datetime.now(), days=3)
         self.assertEqual(self.pagar()['estado'], 'listo')
 
     def test_por_la_agencia_no_se_pide(self):

@@ -546,7 +546,7 @@ describe("la ubicación de entrega y las indicaciones para el motorizado (el due
     expect(como).toMatch(/La ubicación exacta \(como dice el contexto del chat para este canal\) pídesela solo cuando ya confirmó su pedido y ANTES del enlace de pago: es para el motorizado/);
     expect(como).toMatch(/si devuelve falta_ubicacion o confirmar_ubicacion, mándale solo su frase \(el enlace para marcar su casa en el mapa va antes del pago/);
     expect(como).toMatch(/\(6\) cuando comparta o marque su casa, llama enseguida a enlace_de_pago/);
-    expect(como).toMatch(/no insistas ni pierdas la venta: llama a enlace_de_pago con sin_ubicacion=true/);
+    expect(como).toMatch(/no insistas: llama a enlace_de_pago con sin_ubicacion=true y haz lo que diga \(lo ayuda una persona del equipo\)\. Sin su casa en el mapa nunca le des un enlace de pago/);
     for (const canal of TODOS_LOS_CANALES) {
       const c = contextoDelChat(cfg, { ...base, canal });
       expect(c, canal).toContain(`«${PREGUNTA_DE_LA_BARRIADA}»`);

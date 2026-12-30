@@ -51,7 +51,7 @@ INSTRUCCION_TRANSFERENCIA = ('Dele el total exacto y los datos de la cuenta tal 
 # Antes de cobrar un pedido a domicilio se le pide marcar su casa en el mapa (``dcasa_ubicacion``, 2026-12-30).
 SIN_UBICACION_ANTES_DE_PAGAR = {
     'type': 'boolean', 'description': 'true solo si ya se le pidió marcar su casa en el mapa y dijo que no puede o que '
-                                      'no quiere. Nunca la primera vez.'}
+                                      'no quiere: la ayuda una persona. Nunca la primera vez.'}
 
 
 class BrianHerramientasJuanPago(models.AbstractModel):
@@ -185,6 +185,8 @@ class BrianHerramientasJuanPago(models.AbstractModel):
             compra = self._j_compra_de_ahora(conv) or self._j_cotizacion_de_la_conversacion(conv, estados=('sale',))
             if compra:
                 return self._j_ya_pago(compra)
+            if self._j_transferencia_solo_con_pedido():
+                return self._j_transferencia_despues('sin_cotizacion')
             self._j_transferencia_sin_recordatorio(conv)
             conv._aviso(self.env._('🏦 El asistente le dio los datos para transferencia (todavía sin cotización).'))
             return {
@@ -204,6 +206,8 @@ class BrianHerramientasJuanPago(models.AbstractModel):
             return no
         envio = self._j_asegurar_envio(conv, orden)
         if envio['estado'] in ('falta', 'no_se_pudo'):
+            if self._j_transferencia_solo_con_pedido():
+                return self._j_transferencia_despues('sin_envio')
             # Como sin cotización (la transferencia, igual que hoy): los datos sí; el total, con el envío.
             self._j_transferencia_sin_recordatorio(conv)
             conv._aviso(self.env._('🏦 El asistente le dio los datos para transferencia, sin total: su cotización %s '
@@ -242,6 +246,24 @@ class BrianHerramientasJuanPago(models.AbstractModel):
         conv._aviso(self.env._('🏦 El asistente le dio los datos para transferencia por %(total)s (cotización %(n)s). '
                                'Falta la captura del comprobante.', total=total_texto, n=orden.name))
         return respuesta
+
+    @api.model
+    def _j_transferencia_solo_con_pedido(self):
+        """¿Los datos de la cuenta salen solo con el pedido armado y su total? (``dcasa_ubicacion``: la casa en el mapa
+        va antes de cualquier forma de pago)."""
+        return False
+
+    @api.model
+    def _j_transferencia_despues(self, estado):
+        return {
+            'estado': estado,
+            'frase_para_el_cliente': 'Sí, puede pagar por transferencia. Primero confirmemos su pedido y a dónde se lo '
+                                     'llevamos, y le paso los datos de la cuenta con el total exacto.',
+            'instruccion': 'Todavía no le des ningún dato de la cuenta ni total. Confirma los productos, la talla, la '
+                           'cantidad y en qué barriada o sector se lo entregamos (o a qué ciudad), arma la cotización '
+                           'con cotizar y su envío con cotizar_envio (o envio_por_agencia), y vuelve a llamar a '
+                           'datos_de_transferencia.' + NUNCA_CONFIRMES,
+        }
 
     @api.model
     def _j_transferencia_sin_recordatorio(self, conv):

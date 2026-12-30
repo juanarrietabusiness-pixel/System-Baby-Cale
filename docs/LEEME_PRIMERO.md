@@ -119,8 +119,8 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 
 ### 2026-12-30: la casa en el mapa antes del enlace de pago (`dcasa_ubicacion`, `juan/`). SIN desplegar
 
-- Pedido de Juan. Con el resumen confirmado sale primero el enlace del mapa y después el de pago; lo exige Odoo. Se pide dos veces
-  como mucho y nunca frena la venta (ver UBICACION.md). Falta verlo con una compra de verdad por WhatsApp.
+- Pedido de Juan. Con el resumen confirmado sale primero el enlace del mapa y después el de pago; lo exige Odoo. Sin
+  la casa en el mapa Caleb no cobra; si ella no puede marcarla, la ayuda una persona (ver UBICACION.md). Falta verlo con una compra de verdad por WhatsApp.
 - Regla nueva en CLAUDE.md: el sí de Juan en Chatman es el sí aquí, y producción empieza a las 6:00 p. m.
 
 ### 2026-12-30: Caleb no repite la pregunta del lugar ni pierde la venta (conversación 487), enlace de pago y buscador. SIN desplegar

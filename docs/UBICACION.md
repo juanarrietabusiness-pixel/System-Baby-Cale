@@ -35,8 +35,9 @@ primero el enlace de pago y la ubicación se pedía después: de las 10 últimas
   enlace del mapa y nada con qué pagar. Lo exige Odoo (`models/antes_de_pagar.py`), no la memoria del modelo.
 - Al marcarla en la página, el mensaje de la tienda ya trae el total y el enlace de pago. Si la comparte con el clip, Caleb se lo
   da en ese mismo turno. Solo se confirma otra vez si cambió el total.
-- **No frena la venta:** se pide dos veces como mucho; si dice que no puede (`sin_ubicacion=true`) se le cobra igual y el equipo
-  recibe el aviso de pedírsela antes de despachar.
+- **Sin su casa no hay con qué pagar** (el dueño, 2026-12-30: «sin eso no puede enviar link de pago»): ni enlace, ni tarjeta, ni la
+  cuenta para transferir, ni el enlace en el último aviso de una cotización por vencer. Si dice que no puede (`sin_ubicacion=true`)
+  o se le pidió tres veces, la ayuda una persona; con el punto puesto, Caleb cobra. El equipo sí puede cobrar a mano.
 - Si ya la dio en este chat, no se pide; si es de otra compra, se le pregunta si es ahí. Por la agencia o a retiro, no se pide.
 - Se apaga en *Ajustes de Juan › Pedir la ubicación antes de cobrar* (encendida de fábrica).
 
