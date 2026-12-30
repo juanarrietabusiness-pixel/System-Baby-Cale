@@ -117,6 +117,11 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-30: Caleb, fallas 5 a 8 (lo que hay, la marca, el primer mensaje y el combo). `juan/` y `addons/dcasa_conversaciones`; SIN subir a producción
+
+Causas y arreglos en `docs/CONTEXTO_AGENTICO.md` («Caleb: lo que hay, la marca que se ofrece…»). Pruebas: `juan/test/dcasa/fallas-5-a-8.test.ts`,
+`test_tallas_agotadas.py` y `test_recompra.py`. Falta comprobar la lista del primer mensaje con la nota real de la tienda.
+
 ### 2026-12-29: con el celular acostado se puede agregar al carrito (PR #42). EN PRODUCCIÓN
 
 ABRINAY vio las capturas de staging y contestó «Aprobamos los dos» (su sí y el de Juan). En la principal: `55a4ef6`.

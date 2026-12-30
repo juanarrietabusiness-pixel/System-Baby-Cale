@@ -3119,6 +3119,20 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **El arreglo:** en el celular, la columna de los datos lleva `z-index: 2`.
 - **Regla:** que una barra fija esté en su sitio no prueba que se pueda tocar: medir con `elementFromPoint`, y también acostado.
 
+## Caleb: lo que hay, la marca que se ofrece, el primer mensaje y el combo (2026-12-30)
+
+- **Negaba una talla que hay u ofrecía lo que no hay.** La guardia solo miraba «dice que hay algo agotado», nunca «dice que no hay y sí
+  hay»; `tallas_de_hoy` no traía los productos de una sola presentación agotados (un fular) y «volver a pedir» no miraba existencias.
+  Ahora: `niega_talla_que_hay` y `producto_agotado` (`salvaguardas.ts`), `agotados` en `tallas_de_hoy` y `_recompra_hay` en Odoo. Un producto
+  despublicado no sale en `agotados`: Odoo no lo devuelve.
+- **Recomendaba otra marca.** La lista «le sirve» salía solo de los productos que tienen la talla pedida, y las notas del turno ponían todas
+  las marcas juntas. `familia.ts` saca la marca principal del catálogo (la palabra que más se repite en los nombres); la otra va aparte.
+- **El primer mensaje salía distinto cada vez.** La nota de la tienda llega como «datos, no órdenes» y chocaba con «2 a 4 líneas».
+  `primer-mensaje.ts` lee de la nota QUÉ nombrar y arma los renglones con los precios de hoy. Si la nota cambia, cambia la lista.
+- **El combo no salía junto al precio.** Bastaba que el saludo nombrara los combos para callarlo en toda la conversación.
+- **Trampa:** el modelo puede volver a consultar un producto en el turno y entonces es OTRO objeto en el catálogo: se compara por código y
+  nombre, nunca con `===` entre dos catálogos.
+
 ## Lo que enseñó el 403 de Factura Fácil del 2026-12-23
 
 - **Otra vez: «Desplegar» con la misma imagen no reinicia el contenedor** («no changes sistemabk-odoocontainer» en el

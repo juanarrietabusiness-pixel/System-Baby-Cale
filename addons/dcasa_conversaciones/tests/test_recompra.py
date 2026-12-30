@@ -104,6 +104,24 @@ class TestRecompra(JuanCase):
         self.ajustes.recompra_activa = False
         self.assertEqual(self.correr(), 0)
 
+    def test_no_ofrece_lo_que_hoy_esta_agotado(self):
+        """Ofreció «el mismo pedido» con la talla agotada (2026-12-30): espera, y si vuelve a haber, sale."""
+        factura = self.compra_pagada()
+        self.panal.write({'is_storable': True, 'allow_out_of_stock_order': False})
+        self.assertEqual(self.motivo(factura), 'algo de lo que se llevó está agotado hoy')
+        self.assertEqual(self.correr(), 0)
+        self.assertFalse(factura.dcasa_recompra_en, 'no queda marcada: se mira otra vez cada hora')
+        almacen = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
+        self.env['stock.quant'].sudo()._update_available_quantity(self.panal, almacen.lot_stock_id, 20)
+        self.env.invalidate_all()
+        self.assertEqual(self.correr(DE_DIA + timedelta(hours=1)), 1)
+        self.assertEqual(len(self.mensajes_del_bot()), 1)
+
+    def test_lo_que_se_vende_sin_existencias_si_se_ofrece(self):
+        factura = self.compra_pagada()
+        self.panal.write({'is_storable': True, 'allow_out_of_stock_order': True})
+        self.assertFalse(self.motivo(factura))
+
     # -- Nunca ----------------------------------------------------------------------------------------------------
 
     def test_nunca_a_quien_pidio_que_no_lo_contacten(self):
