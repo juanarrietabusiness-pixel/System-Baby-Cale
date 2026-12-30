@@ -16,8 +16,8 @@ UN_LUGAR = {
     'nivel': {'type': 'string', 'enum': [n for n, _t in NIVELES],
               'description': 'Una provincia, un distrito, un corregimiento o un lugar puntual (barriada, isla). '
                              'Sin decirlo, se busca en la tabla de lugares.'},
-    'distrito': {'type': 'string', 'description': 'En qué distrito queda, si es un corregimiento o un lugar.'},
-    'provincia': {'type': 'string', 'description': 'En qué provincia queda, si no es una provincia.'},
+    'queda_en': {'type': 'string', 'description': 'En qué provincia queda, o «distrito, provincia»: «Colón», «Chepo, '
+                                                  'Panamá». Para no vetar otro lugar que se llama igual.'},
 }
 
 
@@ -52,7 +52,7 @@ class BrianHerramientasVeto(models.AbstractModel):
                 'donde_se_cambia': 'Envíos › Lugares a donde no enviamos (Gerencia y administradores).'}
 
     @api.model
-    def _veto_pedido(self, lugar, nivel=None, distrito=None, provincia=None, alcance=None, motivo=None):
+    def _veto_pedido(self, lugar, nivel=None, queda_en=None, alcance=None, motivo=None):
         """Los valores del veto que se pide, revisados. Lo usan la herramienta y su tarjeta «¿Lo hago?»."""
         nombre = limpio(lugar)
         if not vetos.clave(nombre) or len(nombre) > MAX_NOMBRE:
@@ -63,10 +63,23 @@ class BrianHerramientasVeto(models.AbstractModel):
         if alcance and alcance not in dict(ALCANCES):
             raise BrianError('«alcance» es «todo» (de ninguna forma) o «domicilio» (por la agencia sí).')
         nivel = nivel or Veto._nivel_del_nombre(nombre)
+        distrito, provincia = self._veto_queda_en(queda_en)
         valores = {'name': nombre, 'nivel': nivel, 'alcance': alcance or 'todo', 'motivo': limpio(motivo) or False,
-                   'dist': limpio(distrito) or False if nivel in ('corregimiento', 'lugar') else False,
-                   'prov': limpio(provincia) or False if nivel != 'provincia' else False}
+                   'dist': distrito or False if nivel in ('corregimiento', 'lugar') else False,
+                   'prov': provincia or False if nivel != 'provincia' else False}
         return Veto._completar(valores)
+
+    @staticmethod
+    def _veto_queda_en(queda_en):
+        """«Chepo, Panamá» → (distrito, provincia); «Colón» → la provincia; «Chepo» → el distrito."""
+        partes = [limpio(p) for p in str(queda_en or '').split(',') if vetos.clave(p)]
+        provincias = {vetos.clave(p): p for p in vetos.PROVINCIAS}
+        provincia = provincias.get(vetos.clave(partes[-1]), '') if partes else ''
+        if provincia:
+            partes = partes[:-1]
+        if len(partes) > 1:
+            raise BrianError('«queda_en» es la provincia, o «distrito, provincia».')
+        return partes[0] if partes else '', provincia
 
     @herramienta(
         nombre='vetar_lugar_de_envio',
@@ -81,12 +94,12 @@ class BrianHerramientasVeto(models.AbstractModel):
         },
         requeridos=['lugar'], nivel='sensible', categoria='ventas', grupos=GERENCIA,
         ejemplos=['no enviemos más a Isla Grande → vetar_lugar_de_envio(lugar=Isla Grande, nivel=lugar, '
-                  'provincia=Colón)',
+                  'queda_en=Colón)',
                   'a Chepo solo por la agencia → vetar_lugar_de_envio(lugar=Chepo, nivel=distrito, '
                   'alcance=domicilio)'],
     )
-    def _h_vetar_lugar_de_envio(self, lugar, nivel=None, distrito=None, provincia=None, alcance=None, motivo=None):
-        valores = self._veto_pedido(lugar, nivel, distrito, provincia, alcance, motivo)
+    def _h_vetar_lugar_de_envio(self, lugar, nivel=None, queda_en=None, alcance=None, motivo=None):
+        valores = self._veto_pedido(lugar, nivel, queda_en, alcance, motivo)
         try:
             veto = self.env['dcasa.envio.veto']._vetar(valores)
         except (AccessError, UserError, ValidationError) as error:

@@ -384,6 +384,16 @@ class TestHerramientasDeVetos(VetosComun):
         gerencia._h_vetar_lugar_de_envio('Distrito Lejano')
         self.assertEqual(self.Veto.with_context(active_test=False).search_count([]), antes)
 
+    def test_donde_queda(self):
+        partir = self.herramientas(self.gerencia)._veto_queda_en
+        for texto, esperado in ((None, ('', '')), ('colon', ('', 'Colón')), ('Chepo', ('Chepo', '')),
+                                ('Chepo, Panamá', ('Chepo', 'Panamá'))):
+            self.assertEqual(partir(texto), esperado)
+        with self.assertRaisesRegex(BrianError, 'queda_en'):
+            partir('uno, dos, tres')
+        hecho = self.herramientas(self.gerencia)._h_vetar_lugar_de_envio('La Palma', 'lugar', 'Las Tablas, Los Santos')
+        self.assertEqual(hecho['vetado']['queda_en'], 'Las Tablas, Los Santos')
+
     def test_piden_confirmacion_y_solo_gerencia(self):
         for nombre in ('vetar_lugar_de_envio', 'quitar_veto_de_envio'):
             datos = getattr(type(self.env['brian.herramientas']), f'_h_{nombre}')._brian
@@ -391,7 +401,7 @@ class TestHerramientasDeVetos(VetosComun):
             self.assertEqual(set(datos['grupos']), {'dcasa_base.group_gerencia', 'base.group_system'})
             self.assertFalse(datos.get('agentes'))
         politica = self.env['brian.politica'].with_user(self.gerencia)
-        tarjeta = politica._resumir_vetar_lugar_de_envio({'lugar': 'Costa Inventada', 'provincia': 'Panamá'})
+        tarjeta = politica._resumir_vetar_lugar_de_envio({'lugar': 'Costa Inventada', 'queda_en': 'Panamá'})
         self.assertIn('No enviar más a Costa Inventada', tarjeta)
         self.assertIn('de ninguna forma', tarjeta)
         with self.assertRaisesRegex(BrianError, 'Gerencia'):
