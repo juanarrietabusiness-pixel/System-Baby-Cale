@@ -48,9 +48,9 @@ class TestElAsistente(CompraCase):
         with patch(VETADO, return_value='Isla Inventada'):
             for herramienta in ('enlace_de_pago', 'pagar_con_tarjeta'):
                 datos = self.salida(herramienta, {})
-                self.assertEqual(datos['estado'], 'lugar_sin_envio')
+                self.assertEqual(datos['estado'], 'no_enviamos')
                 self.assertNotIn('/mi-compra/', self.crudo(datos))
-                self.assertIn('Isla Inventada', datos['instruccion'])
+                self.assertIn('Isla Inventada', self.crudo(datos))
 
     def test_apagado_vuelve_a_pedir_la_casa_antes(self):
         self.ajustes.un_solo_enlace = False

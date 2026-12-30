@@ -8,6 +8,7 @@ from freezegun import freeze_time
 from odoo import fields
 from odoo.addons.dcasa_ubicacion.models.zona import UbicacionInvalida
 from odoo.addons.dcasa_ubicacion.tests.common import CERCA
+from odoo.addons.dcasa_ubicacion.tests.test_vetados import COSTA
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import new_test_user, tagged
 
@@ -171,6 +172,30 @@ class TestCompletaYPaga(CompraCase):
                 self.pagar(self.orden, 'draft')
             self.assertTrue(compra._poner_entrega({'version': compra.version, 'opcion': 'mapa', 'otra': True})['ir'])
         self.assertTrue(compra._como_lo_ve()['puede_pagar'])
+
+    def test_con_un_veto_de_verdad_el_enlace_sale_no_se_paga_y_pone_otra_casa(self):
+        compra = self.compra_lista()
+        self.assertTrue(compra._como_lo_ve()['puede_pagar'])
+        zona = self.env['dcasa.envio.lugar'].search([('name', '=', 'Villa Prueba II')], limit=1)
+        veto = self.env['dcasa.envio.veto'].create({'name': zona.name, 'nivel': 'lugar', 'alcance': 'domicilio'})
+        self.env.invalidate_all()
+        self.assertEqual(self.orden._dcasa_lugar_vetado(), zona.name)
+        self.assertIn('/mi-compra/', self.sacar(), 'el equipo lo puede mandar: la página es la que frena')
+        with patch.object(type(self.env['dcasa.enlace.pago']), '_formas_de_pago', return_value=[]):
+            self.assertIn(zona.name, self.env['dcasa.enlace.pago']._por_que_no(self.orden), 'el fijo de Yappy no')
+        estado = compra._como_lo_ve()
+        self.assertEqual((estado['faltan'], estado['puede_pagar']), (['vetado'], False))
+        self.assertFalse(compra._pagar({'huella': estado['huella']})['ok'])
+        with self.assertRaisesRegex(ValidationError, zona.name), self.env.cr.savepoint():
+            self.pagar(self.orden, 'draft')
+        # En el mapa, el mismo lugar no se guarda; otra casa sí, y con esa ya paga.
+        with self.assertRaises(UbicacionInvalida):
+            self.marcar(compra, otra=True)
+        self.env.invalidate_all()
+        self.marcar(compra, punto=COSTA, otra=True)
+        estado = compra._como_lo_ve()
+        self.assertEqual((self.orden._dcasa_lugar_vetado(), estado['faltan'], estado['puede_pagar']), ('', [], True))
+        self.assertTrue(veto.active)
 
     # --- La puerta: ningún otro camino se la salta -------------------------------------------------------------------
 

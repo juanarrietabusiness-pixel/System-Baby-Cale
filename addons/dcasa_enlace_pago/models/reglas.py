@@ -55,12 +55,18 @@ class DcasaEnlacePago(models.AbstractModel):
             return self.env._('la clienta ya mandó un comprobante de %s: primero valídelo', orden.name)
         if orden.state != 'sale' and orden.validity_date and orden.validity_date < Date.context_today(orden):
             return self.env._('la cotización %s ya venció: hay que hacerla otra vez', orden.name)
-        vetado = orden._dcasa_lugar_vetado()
+        vetado = self._lugar_que_lo_frena(orden)
         if vetado:
             return self.env._('%(venta)s va a %(lugar)s, a donde no enviamos. Cambie la entrega o, si sí se va a '
                               'llevar, Gerencia toca «Enviar de todas formas» en la venta',
                               venta=orden.name, lugar=vetado)
         return ''
+
+    @api.private
+    @api.model
+    def _lugar_que_lo_frena(self, orden):
+        """El lugar vetado por el que no se saca el enlace, o ``''``."""
+        return orden._dcasa_lugar_vetado()
 
     @api.private
     @api.model

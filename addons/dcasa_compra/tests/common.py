@@ -4,7 +4,7 @@ import json
 from odoo.addons.dcasa_enlace_pago.tests.test_cobro_asistente import CobroAsistenteCase
 from odoo.addons.dcasa_ubicacion.tests.common import CERCA
 
-VETADO = 'odoo.addons.dcasa_envios.models.venta.SaleOrder._dcasa_lugar_vetado'
+VETADO = 'odoo.addons.dcasa_envios.models.venta_veto.SaleOrder._dcasa_lugar_vetado'
 
 
 class CompraCase(CobroAsistenteCase):

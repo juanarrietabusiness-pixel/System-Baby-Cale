@@ -3,7 +3,6 @@ pin se pone dentro y sin pin la página no deja pagar (la regla del dueño, «si
 cumple el servidor). ``datos_de_transferencia`` SIGUE pidiéndola antes. El asistente recibe el enlace y la frase: ningún
 dato de la clienta."""
 from odoo import api, models
-from odoo.addons.dcasa_conversaciones.models.herramientas_juan_envios import A_VENDEDORA
 
 from .compra_enlace import RUTA
 from .sale_order import DOMICILIO
@@ -54,13 +53,7 @@ class BrianHerramientasCompra(models.AbstractModel):
         Reglas = self.env['dcasa.enlace.pago']
         if not Reglas._asistente_en_linea(orden) or not Reglas._un_solo_enlace(orden):
             return super()._j_cobro_en_linea(conv, orden)
-        vetado = orden.sudo()._dcasa_lugar_vetado()
-        if vetado:
-            return {'no': {
-                'estado': 'lugar_sin_envio', 'cotizacion': orden.name, 'lugar': vetado,
-                'instruccion': f'Por ahora no enviamos a {vetado}: díselo con calidez y pregúntale si se lo llevamos a '
-                               'otra dirección. No le des ningún enlace ni dato de pago. Si no tiene otra, '
-                               + A_VENDEDORA}}
+        # Si el envío va a un lugar vetado, ``_j_asegurar_envio`` ya contestó ``no_enviamos`` antes de llegar aquí.
         cobro = super()._j_cobro_en_linea(conv, orden)
         enlace = cobro.get('enlace') or ''
         if RUTA not in enlace:

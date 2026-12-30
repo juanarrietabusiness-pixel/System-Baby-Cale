@@ -545,7 +545,7 @@ describe("la ubicación de entrega y las indicaciones para el motorizado (el due
     expect(como).toMatch(/pregúntale por texto, en una sola pregunta corta, su barriada o sector \(la pregunta de la barriada del contexto del chat\) y cotiza con cotizar_envio con lo que escriba/);
     expect(como).toMatch(/La ubicación exacta \(como dice el contexto del chat para este canal\) pídesela solo cuando ya confirmó su pedido y una herramienta te la pide: es para el motorizado\. Si paga con enlace_de_pago o pagar_con_tarjeta, la marca dentro de ese mismo enlace, antes de pagar/);
     expect(como).toMatch(/en ese enlace ella confirma su dirección, marca su casa en el mapa si falta, completa sus datos una sola vez y paga: no le mandes además el enlace de ubicación ni le pidas tú su cédula o su correo/);
-    expect(como).toMatch(/si devuelve lugar_sin_envio, díselo con calidez y pregúntale si se lo llevamos a otra dirección/);
+    expect(como).toMatch(/si devuelve no_enviamos, díselo con calidez y pregúntale si se lo llevamos a otra dirección/);
     expect(como).toMatch(/\(por ahí sí va primero su casa en el mapa: si devuelve falta_ubicacion, mándale solo su frase\)/);
     expect(como).toMatch(/si devuelve falta_ubicacion o confirmar_ubicacion, mándale solo su frase \(el enlace para marcar su casa en el mapa va antes del pago/);
     expect(como).toMatch(/\(6\) si la herramienta le pidió la casa antes, cuando la comparta o la marque, llama enseguida a enlace_de_pago/);
