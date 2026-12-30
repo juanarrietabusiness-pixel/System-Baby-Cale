@@ -118,6 +118,17 @@ class UbicacionEnlace(models.Model):
             return self.sudo().browse()
         return self.sudo().search([('huella', '=', geo.huella(token))], limit=1)
 
+    def _url_de_vuelta(self):
+        """A dónde lleva «Volver a mi pedido», o ``''``. Lleva el permiso del pedido (no vence): solo para quien ya lo
+        tenía, que llegó desde la página de su pedido. Un enlace del chat puede ir a otra persona (quien recibe)."""
+        self.ensure_one()
+        enlace = self.sudo()
+        return enlace.orden_id.get_portal_url() if enlace.orden_id and enlace.creado_por == 'pedido' else ''
+
+    def _vuelve_sola(self):
+        """A dónde vuelve la página sola al confirmar el punto (``dcasa_compra``: a su compra), o ``''``."""
+        return ''
+
     def _confirmar(self, lat, lon, origen, precision=None, referencia=None, recibe=None, telefono=None):
         """La clienta confirmó su punto en la página del enlace. Guarda el punto en su ficha (y, si los escribió, quién
         recibe y el teléfono de respaldo: ``None`` o vacío no borra lo que ya había), marca el enlace usado y le

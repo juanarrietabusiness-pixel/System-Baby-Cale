@@ -26,10 +26,15 @@ class DcasaConversacionEnlacePago(models.Model):
 
     @api.private
     @api.model
-    def _para_enlace_de_pago(self, conversacion_id, escritura=False):
+    def _exigir_enlace_encendido(self):
         if not self.env['dcasa.juan.ajustes'].obtener().enlace_linea_activo:
             raise AccessError(self.env._('El enlace de pago desde Conversaciones está apagado. Lo enciende Gerencia en '
                                          'Ajustes de Juan.'))
+
+    @api.private
+    @api.model
+    def _para_enlace_de_pago(self, conversacion_id, escritura=False):
+        self._exigir_enlace_encendido()
         return self._para_panel(conversacion_id, escritura=escritura)
 
     @api.private

@@ -208,10 +208,8 @@ class UbicacionPublica(http.Controller):
         # La vista previa del enlace en WhatsApp, Instagram y Messenger: un pin en un mapa (se entiende sin leer).
         valores = {'empresa': empresa.name, 'token': token, 'estado': 'no_sirve', 'zona': '',
                    'imagen': base + '/dcasa_ubicacion/static/src/img/enlace_mapa.png'}
-        if enlace and enlace.orden_id and enlace.creado_por == 'pedido':
-            # «Volver a mi pedido» lleva el permiso del pedido (no vence): solo para quien ya lo tenía, que llegó
-            # desde la página de su pedido. Un enlace del chat puede ir a otra persona (quien recibe): sin él.
-            valores['volver'] = enlace.orden_id.sudo().get_portal_url()
+        if enlace:
+            valores['volver'] = enlace._url_de_vuelta()
         # Sin callejones sin salida (auditoría 1): vencido o inventado, «💬 Pedir otro enlace por WhatsApp» (sin decir
         # de quién ni de qué pedido); ya usado, «📍 Cambiar» pide otro por WhatsApp.
         if not enlace:
@@ -308,7 +306,11 @@ class UbicacionPublica(http.Controller):
                                      recibe=recibe, telefono=telefono)
         except UbicacionInvalida as error:
             return _json({'error': str(error.args[0]), 'motivo': error.motivo}, 422)
-        return _json({'ok': True, 'zona': zona['texto']})
+        respuesta = {'ok': True, 'zona': zona['texto']}
+        volver = enlace._vuelve_sola()
+        if volver:
+            respuesta['volver'] = volver
+        return _json(respuesta)
 
     @http.route('/u/<string:token>/foto', type='http', auth='public', methods=['POST'], csrf=False,
                 save_session=False, max_content_length=casa.MAX_FOTO_BYTES)

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="dcasa_zona_ataque.Caso" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_zona_botones')]" position="inside">
+            <button t-if="d.enlace_pago and caso.orden_id" type="button" class="btn btn-secondary o_zona_pago"
+                    t-att-aria-expanded="caja(caso)?.tipo === 'pago' ? 'true' : 'false'"
+                    t-on-click="() => this.abrirPago(caso)"><i class="fa fa-link me-2" aria-hidden="true"/>Enlace de pago</button>
+        </xpath>
+        <xpath expr="//form[hasclass('o_zona_caja')]" position="attributes">
+            <attribute name="t-if">caja(caso) and state.abierto.tipo !== 'pago'</attribute>
+        </xpath>
+        <xpath expr="//form[hasclass('o_zona_caja')]" position="after">
+            <div t-if="caja(caso)?.tipo === 'pago'" class="o_zona_caja o_zona_caja_pago">
+                <p>Con este enlace la clienta confirma su dirección, completa lo que falte y paga
+                    <t t-if="caso.monto"><strong t-esc="caso.monto"/> </t>en línea.</p>
+                <p t-foreach="state.abierto.avisos || []" t-as="aviso" t-key="aviso_index" class="o_zona_nota">
+                    <i class="fa fa-exclamation-triangle" aria-hidden="true"/> <t t-esc="aviso"/></p>
+                <textarea t-if="state.abierto.texto" class="form-control" rows="6" readonly="readonly"
+                          aria-label="Mensaje con el enlace de pago" t-att-value="state.abierto.texto"
+                          t-on-focus="(ev) => ev.target.select()"/>
+                <div class="o_zona_botones">
+                    <button t-if="caso.conversacion_id" type="button" class="btn o_zona_principal o_zona_mandar"
+                            t-att-disabled="state.ocupado" t-on-click="() => this.mandarEnlace(caso)">Mandárselo por el chat</button>
+                    <button type="button" class="btn btn-secondary o_zona_copiar" t-att-disabled="state.ocupado"
+                            t-on-click="() => this.copiarEnlace(caso)">Copiar</button>
+                </div>
+            </div>
+        </xpath>
+    </t>
+
+    <t t-inherit="dcasa_enlace_pago.Dialogo" t-inherit-mode="extension">
+        <xpath expr="//p[@t-if=&quot;orden.modo === 'en_linea'&quot;]" position="attributes">
+            <attribute name="t-if">orden.modo === 'en_linea' and !orden.unico</attribute>
+        </xpath>
+        <xpath expr="//p[@t-if=&quot;orden.modo === 'en_linea' and !orden.unico&quot;]" position="before">
+            <p t-if="orden.modo === 'en_linea' and orden.unico" class="o_dcj_enlace_unico">La clienta confirma su dirección y paga
+                <strong t-out="dolares(orden.total)"/> de <t t-out="orden.nombre"/> en línea, sin crear cuenta. Al pagar, la venta se confirma
+                sola.<t t-if="orden.completa"> Ahí mismo completa <t t-out="orden.completa"/>, una sola vez.</t></p>
+        </xpath>
+        <xpath expr="//p[@t-if=&quot;orden.modo === 'en_linea' and !orden.unico&quot;]/following-sibling::p[1]" position="attributes">
+            <attribute name="t-if">orden.modo !== 'en_linea'</attribute>
+            <attribute name="t-else"/>
+        </xpath>
+    </t>
+</templates>

@@ -539,7 +539,7 @@ export function enlacesDePagoAjenos(texto: string, permitido?: string): string[]
 // El enlace de una cotización o una factura en la tienda en línea, con su llave de acceso (pagar con tarjeta, 2026-12-08): solo sale el que
 // devolvió `enlace_de_pago` o `pagar_con_tarjeta` en este turno (`ctx.enlacesPortal`), tal cual. Uno escrito por la IA o de otra conversación abre otra compra.
 // Una persona del equipo (`escribePersona`) sí puede compartir el enlace de una cotización desde Odoo.
-const RUTA_DEL_PORTAL = /^\/(?:my\/(?:orders|invoices)|payment\/pay|invoice\/pay|shop\/payment)(?:\/|$|\?)/i;
+const RUTA_DEL_PORTAL = /^\/(?:my\/(?:orders|invoices)|mi-compra|payment\/pay|invoice\/pay|shop\/payment)(?:\/|$|\?)/i;
 
 /** Los enlaces del portal (con llave de acceso o a una cotización, una factura o un pago) que no devolvió `pagar_con_tarjeta`. */
 export function enlacesDelPortalAjenos(texto: string, permitidos: readonly string[] = []): string[] {

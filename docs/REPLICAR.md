@@ -83,6 +83,7 @@ Sacado de cada `addons/*/__manifest__.py` (detalle en [MODULOS.md](MODULOS.md)).
 | | `dcasa_marketing` | Fotos del producto en grande y la app Marketing (lo que se vende, lo quieto, fotos que faltan) |
 | Sitio y clientes | `website_dcasa` | Sitio y tienda con la marca, mantenidos desde el código (sin constructor visual) |
 | | `dcasa_mi_cuenta` | Panel del cliente en `/mi-cuenta` (compras, abonos, entregas, puntos) |
+| | `dcasa_compra` | Un solo enlace para que la clienta complete sus datos, confirme su dirección y pague |
 | | `dcasa_google` | Entrar a Mi cuenta con Google (apagado sin ID ni secreto) |
 | | `dcasa_tienda_borde` | Avisa al Worker qué páginas cambiaron (caché de páginas anónimas) |
 | | `dcasa_correo` | Correo a clientes por Resend (apagado de fábrica) |

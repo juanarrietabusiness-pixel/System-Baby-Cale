@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- La página del pedido: mientras falte algo, lleva a completarlo; si ya se puede pagar, el aviso de la hora de
+         corte ANTES del botón y dentro de la ventana de pagar (el enlace la abre sola y tapa la página). -->
+    <template id="pedido_compra" inherit_id="sale.sale_order_portal_template" name="Compra: completar o avisar antes de pagar">
+        <xpath expr="//div[@id='sale_order_sidebar_button']" position="before">
+            <t t-if="report_type == 'html' and sale_order.state in ('draft', 'sent', 'sale')">
+                <t t-set="dcasa_porque" t-value="sale_order.sudo()._dcasa_compra_por_que_no_paga()"/>
+                <t t-set="dcasa_compra" t-value="dcasa_porque and sale_order.sudo()._dcasa_compra_ruta()"/>
+                <div t-if="dcasa_porque" class="alert alert-info d-print-none mb-0 o_dcasa_compra_falta" role="status">
+                    <t t-if="dcasa_compra">
+                        <p class="mb-2">Antes de pagar, confirme a dónde va su pedido y complete lo que falte.</p>
+                        <a class="btn btn-primary w-100" t-att-href="dcasa_compra">Completar y pagar</a>
+                    </t>
+                    <t t-else="" t-out="dcasa_porque"/>
+                </div>
+                <t t-elif="sale_order._has_to_be_paid() or payment_amount">
+                    <t t-call="dcasa_compra.aviso_de_salida"/>
+                </t>
+            </t>
+        </xpath>
+    </template>
+
+    <template id="aviso_de_salida" name="Compra: aviso de la hora de corte">
+        <t t-set="dcasa_salida" t-value="sale_order.sudo()._dcasa_aviso_de_salida()"/>
+        <div t-if="dcasa_salida" class="alert alert-info d-print-none mb-3 o_dcasa_aviso_salida" role="note" t-out="dcasa_salida"/>
+    </template>
+
+    <template id="pagar_aviso_de_salida" inherit_id="sale.sale_order_portal_pay_modal" name="Compra: el aviso dentro de la ventana de pagar">
+        <xpath expr="//main[@id='sign-dialog']/t[1]" position="before">
+            <t t-call="dcasa_compra.aviso_de_salida"/>
+        </xpath>
+    </template>
+
+    <!-- La página del pedido enseña la dirección, el correo y el celular completos. Con un enlace que la clienta pudo
+         reenviar y sin sesión, no: ya los revisó, tapados, en su compra. -->
+    <template id="pedido_sin_datos_de_la_clienta" inherit_id="sale.sale_order_portal_content" priority="99"
+              name="Compra: el pedido sin los datos de la clienta">
+        <xpath expr="//div[@id='customer_info']" position="attributes">
+            <attribute name="t-if">not sale_order._dcasa_compra_oculta_datos()</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('o_dcasa_pedido_ubic_lista')]" position="attributes">
+            <attribute name="t-if">not sale_order._dcasa_compra_oculta_datos()</attribute>
+        </xpath>
+    </template>
+</odoo>

@@ -228,6 +228,10 @@ describe("con tarjeta: el enlace de SU cotización, solo de pagar_con_tarjeta", 
     expect(enlacesDelPortalAjenos(`Pague aquí: ${OTRO_PORTAL}.`, [PORTAL])).toEqual([OTRO_PORTAL]);
     expect(enlacesDelPortalAjenos("Pague aquí: https://tienda.example/my/invoices/9")).toEqual(["https://tienda.example/my/invoices/9"]);
     expect(enlacesDelPortalAjenos("Pague aquí: https://tienda.example/shop/payment")).toEqual(["https://tienda.example/shop/payment"]);
+    // El enlace único de la compra: solo el que dio la herramienta en este turno.
+    const compra = `https://tienda.example/mi-compra/12/${"0a1b2c3d".repeat(4)}`;
+    expect(enlacesDelPortalAjenos(`Pague aquí: ${compra}`)).toEqual([compra]);
+    expect(enlacesDelPortalAjenos(`Pague aquí: ${compra}`, [compra])).toEqual([]);
     expect(enlacesDelPortalAjenos("Véalo aquí: https://tienda.example/shop/panal-talla-m-12")).toEqual([]);
     expect(graves(`Pague con tarjeta aquí: ${OTRO_PORTAL}`, { enlacesPortal: [PORTAL] })).toContain(`enlace_de_pago:${OTRO_PORTAL}`);
     expect(graves(`Pague con tarjeta aquí: ${PORTAL}`, { enlacesPortal: [PORTAL] })).toEqual([]);

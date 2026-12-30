@@ -159,6 +159,24 @@ describe("el enlace propio de la cotización (2026-12-24)", () => {
     expect(conElEnlaceDePago({ ...EN_LINEA, modo: "yappy" }, ENLACE, new RegistroDelTurno())).toMatchObject({ estado: "sin_enlace" });
   });
 
+  it("el enlace único para completar los datos y pagar (/mi-compra/) vale igual, solo tal cual lo arma Odoo", () => {
+    const firma = "0a1b2c3d".repeat(4);
+    const unico = `https://tienda.example/mi-compra/12/${firma}`;
+    const reg = new RegistroDelTurno();
+    const resultado = { ...EN_LINEA, enlace: unico };
+    expect(conElEnlaceDePago(resultado, ENLACE, reg)).toBe(resultado);
+    expect(reg.enlacesPortal).toEqual([unico]);
+    const malos = [
+      unico.replace("https", "http"), unico.slice(0, -1), `${unico}/pagar`, `${unico}?x=1`, `${unico}#x`,
+      `https://a@tienda.example/mi-compra/12/${firma}`, `https://tienda.example/mi-compra/doce/${firma}`,
+    ];
+    for (const enlace of malos) {
+      const otro = new RegistroDelTurno();
+      expect(conElEnlaceDePago({ ...EN_LINEA, enlace }, ENLACE, otro), enlace).toMatchObject({ estado: "sin_enlace" });
+      expect(otro.enlacesPortal).toEqual([]);
+    }
+  });
+
   it("falta confirmar: el modelo recibe el resumen y ningún enlace", async () => {
     const m = crearMundo({ config: { enlace_pago_yappy: ENLACE } });
     conEnlace(m, { estado: "falta_confirmar", cotizacion: "S00042", resumen_para_el_cliente: "Total: $52.75", instruccion: "Mándale el resumen y espera su sí." });

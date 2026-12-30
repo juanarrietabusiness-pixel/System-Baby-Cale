@@ -23,6 +23,7 @@ from odoo.exceptions import UserError
 from odoo.tests import tagged
 
 from ..models import reglas
+from .test_vigencia import enlace_de_siempre
 
 FIJO = 'https://link.yappy.com.pa/stc/PruebaInventada123'
 FOTO = b'\xff\xd8\xff\xe0jpeg'
@@ -47,6 +48,7 @@ class CobroAsistenteCase(EnviosJuanCase, CombosCalebCase):
         super().setUp()
         self.ajustes.write({'enlace_pago_yappy': FIJO, 'enlace_linea_activo': True, 'enlace_linea_asistente': True,
                             'enlace_linea_horas': 8, 'enlace_linea_frenar_agotados': True})
+        enlace_de_siempre(self.ajustes)
         self.startPatcher(patch.object(H, 'dentro_de_horario', return_value=True))
         self.startPatcher(patch.object(type(self.env['dcasa.juan.cliente']), 'configurado', return_value=True))
 

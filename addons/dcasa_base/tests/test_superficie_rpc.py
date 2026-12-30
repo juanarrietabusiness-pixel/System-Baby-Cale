@@ -1221,6 +1221,15 @@ LISTA_BLANCA = {
     ('dcasa_zona_ataque', 'dcasa.za.evento', 'write'): 'La historia no se cambia: siempre se niega.',
     ('dcasa_zona_ataque', 'sale.order', 'action_confirm'):
         OVERRIDE + ' Después de confirmar saca a la clienta de la Zona, en un savepoint.',
+    # --- dcasa_compra (un solo enlace para completar los datos y pagar, 2026-12-30) ---------------------------------
+    ('dcasa_compra', 'dcasa.za.caso', 'panel'): OVERRIDE + ' Solo agrega si el botón se ve.',
+    ('dcasa_compra', 'dcasa.za.caso', 'enlace_para_pagar'):
+        ZONA + ' Pasa por enlace_de_pago de Conversaciones; sin chat, exige poder leer la venta. Solo saca el enlace.',
+    ('dcasa_compra', 'sale.order', 'action_dcasa_cobrar_sin_envio'):
+        VENTAS_BOTON + ' Pide permiso de escritura sobre la venta y deja la nota de quién lo decidió.',
+    ('dcasa_compra', 'payment.transaction', 'create'):
+        OVERRIDE + ' Solo NIEGA empezar el pago de una cotización con enlace único sin su dirección confirmada; no '
+                   'escribe nada propio.',
     ('dcasa_enlace_pago', 'dcasa.conversacion', 'iniciar_panel'): OVERRIDE + ' Solo agrega si el botón se ve.',
     ('dcasa_enlace_pago', 'payment.link.wizard', 'default_get'):
         OVERRIDE + ' Solo arranca el reloj de la venta desde la que se abre el asistente, que hay que poder leer.',

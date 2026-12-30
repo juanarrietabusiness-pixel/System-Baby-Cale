@@ -1,0 +1,273 @@
+"""Lo que la venta sabe del enlace único: qué le falta para pagarse, si la dirección ya se confirmó y qué se avisa antes
+de pagar. LA puerta vive aquí: la página de la compra, la del pedido (``/my/orders/<id>``) y el pago que nace preguntan
+lo mismo (``_dcasa_compra_por_que_no_paga``). Solo decide si se abre un pago nuevo: uno que ya empezó no se toca."""
+import hashlib
+import json
+
+from odoo import api, fields, models
+from odoo.addons.dcasa_enlace_pago.models.sale_order import COTIZACION, en_panama
+from odoo.addons.dcasa_envios.motor.texto import dinero
+from odoo.addons.dcasa_socios.models import bien_escrito as B
+from odoo.addons.dcasa_sofia.models import reglas as RS
+from odoo.exceptions import UserError, ValidationError
+from odoo.http import request
+
+from . import identificacion as I
+
+DOMICILIO, AGENCIA, RETIRO, SIN_ENTREGA = 'domicilio', 'agencia', 'retiro', 'nada'
+
+
+def hora_de_corte(corte):
+    """13.0 → «la 1:00 p. m.» · 14.5 → «las 2:30 p. m.»"""
+    minutos = round((corte or 0) * 60)
+    horas, minutos = divmod(minutos, 60)
+    doce = horas % 12 or 12
+    return f"{'la' if doce == 1 else 'las'} {doce}:{minutos:02d} {'a. m.' if horas < 12 else 'p. m.'}"
+
+
+class SaleOrderCompra(models.Model):
+    _inherit = 'sale.order'
+
+    dcasa_compra_enlace = fields.Boolean(
+        'Con enlace para completar y pagar', readonly=True, copy=False,
+        help='Se le sacó a la clienta el enlace único: solo se paga con sus datos completos y la dirección confirmada.')
+    dcasa_compra_donde = fields.Char(
+        'Dirección confirmada para este pedido', readonly=True, copy=False, groups='base.group_system',
+        help='La huella de la dirección que la clienta confirmó. Si la dirección cambia, se confirma otra vez.')
+    dcasa_compra_cedula = fields.Char(
+        'Documento que dio la clienta (por revisar)', readonly=True, copy=False,
+        help='Ya está en la ficha de otro cliente: no se guardó en esta ni se unieron. Revise si es la misma persona '
+             'antes de facturar con él.')
+    dcasa_compra_sin_tarifa = fields.Boolean(
+        'Falta el costo del envío', readonly=True, copy=False,
+        help='La clienta marcó su casa y la tabla no tiene precio para ese lugar: no puede pagar hasta que se ponga el '
+             'envío o se toque «Cobrar sin envío».')
+
+    # ------------------------------------------------------------------
+    # La entrega y la dirección
+    # ------------------------------------------------------------------
+
+    @api.private
+    def _dcasa_compra_como(self):
+        """``domicilio``, ``agencia``, ``retiro``, ``nada`` (no lleva nada que entregar) o ``''`` (falta decirlo)."""
+        self.ensure_one()
+        orden = self.sudo()
+        envios = orden._dcasa_envio_lineas()
+        if any(envios.mapped('dcasa_envio_agencia')):
+            return AGENCIA
+        metodo = orden.carrier_id
+        if metodo.dcasa_es_retiro and (not envios or any(linea._dcasa_es_retiro() for linea in envios)):
+            return RETIRO
+        if orden._dcasa_va_a_domicilio() or envios:
+            return DOMICILIO
+        lleva = orden.order_line.filtered(lambda ln: not ln.display_type and ln.product_id.type != 'service'
+                                          and ln.product_uom_qty > 0)
+        return '' if lleva else SIN_ENTREGA
+
+    @api.private
+    def _dcasa_compra_destino(self):
+        self.ensure_one()
+        return (self.sudo().partner_shipping_id or self.sudo().partner_id).sudo()
+
+    @api.private
+    def _dcasa_compra_huella_de_la_casa(self):
+        """Cambia si cambia la dirección del pedido: otra ficha, otro punto u otras indicaciones."""
+        destino = self._dcasa_compra_destino()
+        crudo = json.dumps([
+            destino.id, f'{destino.partner_latitude:.6f}', f'{destino.partner_longitude:.6f}',
+            destino.dcasa_ubic_origen or '', destino.dcasa_referencia or ''])
+        return hashlib.sha256(crudo.encode()).hexdigest()[:20]
+
+    @api.private
+    def _dcasa_compra_confirmada(self):
+        """¿La clienta ya confirmó que este pedido va a la dirección que tiene AHORA?"""
+        self.ensure_one()
+        return self.sudo().dcasa_compra_donde == self._dcasa_compra_huella_de_la_casa()
+
+    @api.private
+    def _dcasa_compra_confirmar_casa(self):
+        self.ensure_one()
+        self.sudo().dcasa_compra_donde = self._dcasa_compra_huella_de_la_casa()
+
+    # ------------------------------------------------------------------
+    # Qué falta
+    # ------------------------------------------------------------------
+
+    @api.private
+    def _dcasa_compra_ficha_del_documento(self):
+        cliente = self.sudo().partner_id
+        return cliente if cliente.vat or not cliente.parent_id else cliente.commercial_partner_id
+
+    @api.private
+    def _dcasa_compra_correo(self):
+        """El correo al que va la factura de este pedido."""
+        orden = self.sudo()
+        contacto = orden.partner_invoice_id
+        return ((contacto.email if contacto.dcasa_correo_de_compra else orden.partner_id.email) or '').strip()
+
+    @api.private
+    def _dcasa_compra_faltan(self):
+        """Los códigos de lo que falta para pagar, en el orden de la página: ``nombre``, ``cedula``, ``correo``,
+        ``entrega`` (cómo se entrega), ``vetado`` (no enviamos ahí), ``casa`` (el punto en el mapa), ``envio`` (sin
+        costo todavía) y ``confirmar`` (que diga que va para esa dirección)."""
+        self.ensure_one()
+        orden = self.sudo()
+        cliente, ficha = orden.partner_id, orden._dcasa_compra_ficha_del_documento()
+        faltan = []
+        if not cliente.is_company and RS.falta_el_nombre(cliente.name):
+            faltan.append('nombre')
+        if not orden.dcasa_compra_cedula and not I.revisar(ficha.vat)['ok']:
+            faltan.append('cedula')
+        correo = orden._dcasa_compra_correo()
+        # «dedo»: un dominio poco común que ella dijo que está bien.
+        if not correo or B.problema_del_correo(correo)[0] not in (None, 'dedo'):
+            faltan.append('correo')
+        como = orden._dcasa_compra_como()
+        if not como:
+            faltan.append('entrega')
+        if como in (DOMICILIO, AGENCIA) and orden._dcasa_lugar_vetado():
+            faltan.append('vetado')
+        elif como == DOMICILIO:
+            if not orden._dcasa_compra_destino()._dcasa_ubic_confiable():
+                faltan.append('casa')
+            elif orden._dcasa_compra_sin_costo():
+                faltan.append('envio')
+            elif not orden._dcasa_compra_confirmada():
+                faltan.append('confirmar')
+        return faltan
+
+    @api.private
+    def _dcasa_compra_sin_costo(self):
+        """¿Marcó un lugar sin tarifa y todavía nadie puso el envío?"""
+        orden = self.sudo()
+        return orden.dcasa_compra_sin_tarifa and not any(
+            linea.price_unit > 0 for linea in orden._dcasa_envio_lineas())
+
+    def action_dcasa_cobrar_sin_envio(self):
+        """El equipo decide que ese pedido se cobra sin envío: la clienta ya puede pagar."""
+        for orden in self:
+            orden.check_access('write')
+            if not self.env.user.has_group('sales_team.group_sale_salesman'):
+                raise UserError(self.env._('Solo el equipo de ventas puede cobrar un pedido sin envío.'))
+            orden.sudo().dcasa_compra_sin_tarifa = False
+            orden.message_post(body=self.env._('%s decidió cobrar este pedido sin envío.', self.env.user.name),
+                               subtype_xmlid='mail.mt_note')
+        return True
+
+    # ------------------------------------------------------------------
+    # La puerta
+    # ------------------------------------------------------------------
+
+    @api.private
+    def _dcasa_compra_unica(self):
+        """¿Es una cotización que se paga con el enlace único? (con el interruptor encendido)"""
+        self.ensure_one()
+        orden = self.sudo()
+        return bool(orden.dcasa_compra_enlace and orden.state in COTIZACION
+                    and self.env['dcasa.juan.ajustes'].obtener().un_solo_enlace)
+
+    @api.private
+    def _dcasa_compra_por_que_no_paga(self):
+        """``None`` si se puede abrir un pago, o lo que lee la clienta. Solo para las ventas con enlace único."""
+        self.ensure_one()
+        if not self._dcasa_compra_unica():
+            return None
+        faltan = self._dcasa_compra_faltan()
+        if not faltan:
+            return None
+        if 'vetado' in faltan:
+            return self.env._('Por ahora no enviamos a %s. Abra el enlace que le mandamos y ponga otra dirección. No '
+                              'se le cobró nada.', self._dcasa_lugar_vetado())
+        if faltan == ['envio']:
+            return self.env._('Todavía nos falta confirmarle el costo de su envío. Le escribimos por el chat. No se le '
+                              'cobró nada.')
+        return self.env._('Antes de pagar, abra el enlace que le mandamos, complete sus datos y confirme a dónde va su '
+                          'pedido. No se le cobró nada.')
+
+    def _has_to_be_paid(self):
+        """Override de ``sale``: la página del pedido no ofrece pagar mientras falte algo (lleva a completar)."""
+        return super()._has_to_be_paid() and not self._dcasa_compra_por_que_no_paga()
+
+    def _has_to_be_signed(self):
+        """Override de ``sale``: con firma pedida y sin nada «por pagar», firmar confirma la venta sin cobrar. Mientras
+        falte algo tampoco se firma."""
+        return super()._has_to_be_signed() and not self._dcasa_compra_por_que_no_paga()
+
+    @api.private
+    def _dcasa_enlace_puede_abrir_pago(self, monto=None):
+        if self.sudo().state != 'cancel' and not self._dcasa_enlace_ya_cobrada() and not self._dcasa_enlace_vencido():
+            porque = self._dcasa_compra_por_que_no_paga()
+            if porque:
+                return porque
+        return super()._dcasa_enlace_puede_abrir_pago(monto)
+
+    @api.private
+    def _dcasa_compra_ruta(self):
+        """La página para completar y pagar esta venta (un enlace vigente), o ``''``."""
+        self.ensure_one()
+        if not self._dcasa_compra_unica():
+            return ''
+        enlace = self.env['dcasa.compra.enlace']._vigente(self)
+        return enlace._ruta() if enlace else ''
+
+    @api.private
+    def _dcasa_compra_oculta_datos(self):
+        """¿La página del pedido se abre sin sesión y con un enlace que la clienta pudo reenviar?"""
+        self.ensure_one()
+        # La página del portal abre el pedido con el superusuario: quien la mira es el de la petición.
+        quien = request.env.user if request else self.env.user
+        return bool(self.sudo().dcasa_compra_enlace and quien._is_public())
+
+    # ------------------------------------------------------------------
+    # El aviso de la hora de corte
+    # ------------------------------------------------------------------
+
+    @api.private
+    def _dcasa_aviso_de_salida(self, ahora=None):
+        """Lo que se avisa ANTES de pagar (pedido del dueño, 2026-12-30): si paga después de la hora de corte, lo más
+        probable es que salga al día siguiente. ``''`` si se retira, si no hay nada que entregar o si está apagado."""
+        self.ensure_one()
+        ajustes = self.env['dcasa.juan.ajustes'].obtener()
+        como = self._dcasa_compra_como()
+        if not ajustes.aviso_hora_corte or como in (RETIRO, SIN_ENTREGA):
+            return ''
+        local = en_panama(ahora or fields.Datetime.now())
+        ya_paso = local.hour + local.minute / 60 >= ajustes.hora_corte
+        corte = hora_de_corte(ajustes.hora_corte)
+        if como == AGENCIA:
+            agencia = next(a for a in self.sudo()._dcasa_envio_lineas().mapped('dcasa_envio_agencia') if a)
+            if ya_paso:
+                return self.env._(
+                    'Ya pasó %(corte)s: lo más probable es que su pedido salga hacia %(agencia)s al día siguiente. '
+                    'Desde ahí, el tiempo de llegada depende de la agencia.', corte=corte, agencia=agencia)
+            return self.env._(
+                'Si paga después de %(corte)s, lo más probable es que su pedido salga hacia %(agencia)s al día '
+                'siguiente. Desde ahí, el tiempo de llegada depende de la agencia.', corte=corte, agencia=agencia)
+        if ya_paso:
+            return self.env._(
+                'Ya pasó %s: lo más probable es que su pedido salga al día siguiente. Según la logística, la entrega '
+                'puede tomar unas 24 horas.', corte)
+        return self.env._(
+            'Si paga después de %s, lo más probable es que su pedido salga al día siguiente. Según la logística, la '
+            'entrega puede tomar unas 24 horas.', corte)
+
+
+class PaymentTransactionCompra(models.Model):
+    _inherit = 'payment.transaction'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        """La última puerta: ningún camino abre un pago en línea de una venta con enlace único sin su dirección
+        confirmada, ni por un total que ya cambió. Solo mira pagos que NACEN; los que ya existen no se tocan."""
+        transacciones = super().create(vals_list)
+        for tx in transacciones.filtered(
+                lambda t: t.state == 'draft' and (t.operation or '').startswith('online_')):
+            for orden in tx.sudo().sale_order_ids.filtered(lambda o: o._dcasa_compra_unica()):
+                porque = orden._dcasa_compra_por_que_no_paga()
+                if porque:
+                    raise ValidationError(porque)
+                if orden.currency_id.compare_amounts(tx.amount, orden.amount_total):
+                    raise ValidationError(self.env._(
+                        'El total de su pedido cambió: ahora es %s. Abra otra vez el enlace para revisarlo y pagar.',
+                        dinero(orden.amount_total)))
+        return transacciones

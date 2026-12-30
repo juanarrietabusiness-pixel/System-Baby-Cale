@@ -479,6 +479,7 @@
   var confirmarTexto = el("o_dcasa_confirmar_texto"), sinPermiso = false;
   var SIN_SENAL = "📶 Sin señal. Toque para reintentar";
   var falloGuardar = false, ratoPasado = false, RATO_MS = 60000;
+  var subiendoFoto = Promise.resolve();
   var recibe = el("o_dcasa_recibe"), tel = el("o_dcasa_tel");
   var foto = el("o_dcasa_foto"), fotoVista = el("o_dcasa_foto_vista"), fotoAviso = el("o_dcasa_foto_aviso"),
     fotoTexto = el("o_dcasa_foto_texto");
@@ -763,7 +764,7 @@
     var archivo = foto.files && foto.files[0];
     if (!archivo) return;
     avisoFoto("📷 Subiendo la foto…", true);
-    achicar(archivo).then(function (r) {
+    subiendoFoto = achicar(archivo).then(function (r) {
       fotoVista.hidden = !r.vista;
       if (r.blob.size > MAX_FOTO) { avisoFoto("La foto pesa mucho. Tómela otra vez 📷"); return null; }
       return fetch(base + "/foto", { method: "POST", credentials: "same-origin",
@@ -801,6 +802,14 @@
         // El respaldo va junto al error: con mapa, encima del pie de la hoja; sin mapa, debajo de «Sí, aquí es».
         // Que se vea (auditoría 2).
         if (!respaldo.hidden) respaldo.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        return;
+      }
+      if (r.j.volver) {
+        // Vino de su compra: vuelve sola, sin otra pantalla. Si la foto sigue subiendo, se espera (a lo sumo 15 s).
+        confirmarTexto.textContent = "✓ Listo, volviendo…";
+        confirmar.disabled = true;
+        Promise.race([subiendoFoto, new Promise(function (ya) { setTimeout(ya, 15000); })])
+          .then(function () { window.location.replace(r.j.volver); });
         return;
       }
       el("o_dcasa_formulario").hidden = true;

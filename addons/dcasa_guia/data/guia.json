@@ -3105,6 +3105,27 @@
    ]
   },
   {
+   "id": "enlace-de-compra",
+   "categoria": "tienda",
+   "grupo": "Conversaciones",
+   "titulo": "Mandar un solo enlace para que la clienta complete sus datos, confirme su dirección y pague",
+   "logras": "El enlace de pago ya lo hace todo: si a la clienta le falta su nombre, su cédula, su correo o su casa en el mapa, la misma página se lo pide una sola vez y queda en su ficha. Si ya tenía todo, solo contesta «¿Este pedido va para esta dirección?» y paga. Lo manda el asistente, el botón «Enlace de pago» de Conversaciones y el de la Zona de Ataque.",
+   "destino": {
+    "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
+   },
+   "nota": "En Ajustes de Juan: «Un solo enlace para completar los datos y pagar» lo enciende o lo apaga (apagado, todo vuelve a como era antes), y ahí mismo está el aviso de la hora de corte: «Si paga después de la 1:00 p. m., lo más probable es que su pedido salga al día siguiente». Sin su casa en el mapa y sin confirmar la dirección, la página no la deja pagar. Lo guardado sale tapado: su nombre y su documento no los puede cambiar, solo avisarte que están mal. Si su casa no tiene tarifa de envío, la venta te lo dice: ponle el envío o toca «Cobrar sin envío».",
+   "brian": "Dame el enlace para que pague la S00042",
+   "palabras": [
+    "un solo enlace",
+    "enlace de pago",
+    "completar datos",
+    "confirmar dirección",
+    "hora de corte",
+    "sale al día siguiente",
+    "zona de ataque"
+   ]
+  },
+  {
    "id": "juan-enlace-pago",
    "categoria": "tienda",
    "grupo": "Conversaciones",
@@ -4409,7 +4430,7 @@
    "grupo": "Conversaciones",
    "titulo": "Apagar o encender los mensajes que el asistente le manda solo a la clienta",
    "logras": "Decides en Ajustes de Juan si el asistente le escribe solo a la clienta para pedirle su ubicación al confirmar una venta a domicilio y para mandarle su comprobante de pago cuando su factura queda pagada sin «Pago correcto». Los dos vienen encendidos.",
-   "nota": "«Pedir la ubicación antes de cobrar» (Ajustes de Juan) manda el enlace del mapa antes que el de pago; sin la casa en el mapa el asistente no cobra, y si la clienta no puede marcarla se la pasa al equipo para que la ayude. También ahí: «Pedir la ubicación sola al confirmar» y «Mandar solo el comprobante de pago por WhatsApp», junto a «Recordarle el pago una vez». Con la ubicación apagada, el asistente no le escribe: a la vendedora le queda el pendiente «📍 Pedirle la ubicación de entrega» y el botón «📲 Pedir ubicación por WhatsApp» en la venta. Con el comprobante apagado, «Pago correcto» y Brian lo siguen mandando; al volver a encenderlo, solo sale el de las facturas nuevas. Solo Gerencia lo cambia y cada cambio queda en el historial. También se lo puedes preguntar o pedir a Brian.",
+   "nota": "«Pedir la ubicación antes de cobrar» (Ajustes de Juan) manda el enlace del mapa antes que los datos para transferencia (y antes que el de pago, si apagas «Un solo enlace para completar los datos y pagar»: encendido, la casa se marca dentro del mismo enlace); sin la casa en el mapa el asistente no cobra, y si la clienta no puede marcarla se la pasa al equipo para que la ayude. También ahí: «Pedir la ubicación sola al confirmar» y «Mandar solo el comprobante de pago por WhatsApp», junto a «Recordarle el pago una vez». Con la ubicación apagada, el asistente no le escribe: a la vendedora le queda el pendiente «📍 Pedirle la ubicación de entrega» y el botón «📲 Pedir ubicación por WhatsApp» en la venta. Con el comprobante apagado, «Pago correcto» y Brian lo siguen mandando; al volver a encenderlo, solo sale el de las facturas nuevas. Solo Gerencia lo cambia y cada cambio queda en el historial. También se lo puedes preguntar o pedir a Brian.",
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
    },

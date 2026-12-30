@@ -18,6 +18,13 @@ from ..models.sale_order import cuanto_falta, dia_y_hora, hora_bonita
 AHORA = '2026-12-21 21:00:00'   # 4:00 p. m. en Panamá
 
 
+def enlace_de_siempre(ajustes):
+    """Estas pruebas son del enlace a la página del pedido, que sigue vivo con «Un solo enlace» apagado (y para las
+    ventas ya confirmadas). El enlace único, encendido de fábrica, se prueba en ``dcasa_compra``."""
+    if 'un_solo_enlace' in ajustes._fields:
+        ajustes.un_solo_enlace = False
+
+
 class EnlaceVigenciaComun:
 
     @classmethod
@@ -35,6 +42,7 @@ class EnlaceVigenciaComun:
             'order_line': [(0, 0, {'product_id': cls.panal.id, 'product_uom_qty': 1})]})
         cls.ajustes = cls.env['dcasa.juan.ajustes'].obtener()
         cls.ajustes.write({'enlace_linea_activo': True, 'enlace_linea_horas': 8, 'enlace_linea_frenar_agotados': True})
+        enlace_de_siempre(cls.ajustes)
         # Una forma de pago que se le ofrezca a la clienta, sin depender de las pasarelas de la base.
         cls.proveedor = cls.env.ref('payment.payment_provider_transfer').copy({'name': 'Pago de prueba'})
         cls.proveedor.write({'state': 'enabled', 'is_published': True, 'company_id': cls.env.company.id})

@@ -1,0 +1,83 @@
+"""El asistente con el enlace único: ``enlace_de_pago`` y ``pagar_con_tarjeta`` ya no piden la casa antes, porque el
+pin se pone dentro y sin pin la página no deja pagar (la regla del dueño, «sin eso no puede enviar link de pago», la
+cumple el servidor). ``datos_de_transferencia`` SIGUE pidiéndola antes. El asistente recibe el enlace y la frase: ningún
+dato de la clienta."""
+from odoo import api, models
+from odoo.addons.dcasa_conversaciones.models.herramientas_juan_envios import A_VENDEDORA
+
+from .compra_enlace import RUTA
+from .sale_order import DOMICILIO
+
+CON_EL_PIN_DENTRO = ('enlace_de_pago', 'pagar_con_tarjeta')
+
+
+class SaleOrderCompraAsistente(models.Model):
+    _inherit = 'sale.order'
+
+    def _dcasa_falta_antes_de_cobrar(self, conv):
+        Reglas = self.env['dcasa.enlace.pago']
+        if Reglas._un_solo_enlace(self) and Reglas._asistente_en_linea(self):
+            return False
+        return super()._dcasa_falta_antes_de_cobrar(conv)
+
+    def _dcasa_como_pagar(self, total, enlace):
+        if RUTA not in (enlace or ''):
+            return super()._dcasa_como_pagar(total, enlace)
+        horas = self.env['dcasa.juan.ajustes'].obtener().enlace_linea_horas
+        return self.env._(
+            'el total es %(total)s. Aquí confirma su dirección y paga en línea%(como)s: %(enlace)s El enlace vale por '
+            '%(horas)s.', total=total, enlace=enlace, como=self.env['dcasa.enlace.pago']._como_paga(self),
+            horas=self.env._('1 hora') if horas == 1 else self.env._('%s horas', horas))
+
+
+class BrianHerramientasCompra(models.AbstractModel):
+    _inherit = 'brian.herramientas'
+
+    @api.model
+    def _j_falta_ubicacion(self, conv, orden, herramienta):
+        orden, conv = orden.sudo(), conv.sudo()
+        Reglas = self.env['dcasa.enlace.pago']
+        if orden.dcasa_compra_enlace and orden._dcasa_compra_como() == DOMICILIO and orden._dcasa_compra_confirmada() \
+                and orden._dcasa_compra_destino()._dcasa_ubic_confiable():
+            # Ya dijo en la página a dónde va: nada de cambiarle la dirección ni de volver a preguntarle.
+            return None
+        if herramienta in CON_EL_PIN_DENTRO and Reglas._un_solo_enlace(orden) and Reglas._asistente_en_linea(orden):
+            if conv.partner_id and orden._dcasa_ubic_la_lleva_el_motorizado():
+                destino = conv._dcasa_ubic_destino()
+                if self._j_ubicacion_lista(conv, destino, orden):
+                    orden._dcasa_ubic_entregar_en(destino)
+            return None
+        return super()._j_falta_ubicacion(conv, orden, herramienta)
+
+    @api.model
+    def _j_cobro_en_linea(self, conv, orden):
+        Reglas = self.env['dcasa.enlace.pago']
+        if not Reglas._asistente_en_linea(orden) or not Reglas._un_solo_enlace(orden):
+            return super()._j_cobro_en_linea(conv, orden)
+        vetado = orden.sudo()._dcasa_lugar_vetado()
+        if vetado:
+            return {'no': {
+                'estado': 'lugar_sin_envio', 'cotizacion': orden.name, 'lugar': vetado,
+                'instruccion': f'Por ahora no enviamos a {vetado}: díselo con calidez y pregúntale si se lo llevamos a '
+                               'otra dirección. No le des ningún enlace ni dato de pago. Si no tiene otra, '
+                               + A_VENDEDORA}}
+        cobro = super()._j_cobro_en_linea(conv, orden)
+        enlace = cobro.get('enlace') or ''
+        if RUTA not in enlace:
+            return cobro
+        horas = self.env['dcasa.juan.ajustes'].obtener().enlace_linea_horas
+        una_vez = ' Si nos falta algún dato suyo, lo llena una sola vez.' \
+            if Reglas._lo_que_va_a_completar(orden) else ''
+        return {
+            **cobro,
+            'frase': (f'El total de su pedido ({orden.name}) es {self._j_total_texto(orden)}, con el envío. Aquí '
+                      f'confirma su dirección y paga en línea{Reglas._como_paga(orden)}: {enlace}{una_vez} El enlace '
+                      f'vale por {horas} {"hora" if horas == 1 else "horas"}.'),
+            'instruccion': ('Dale la frase con el enlace tal cual: no lo cambies, no lo acortes y no escribas otro. En '
+                            'ese mismo enlace ella marca su casa en el mapa, completa lo que falte y paga: no le pidas '
+                            'tú su cédula ni su correo, ni le mandes además el enlace de ubicación. El sistema '
+                            'registra el pago solo: no le pidas escribir el monto ni mandar la captura. Si dice que ya '
+                            'pagó, que el enlace venció o que no le abre, vuelve a llamar a enlace_de_pago y sigue lo '
+                            'que diga. Solo si no puede pagar en línea o pide transferencia, llama a '
+                            'datos_de_transferencia. Nunca digas que está pagado si la herramienta no lo dice.'),
+        }

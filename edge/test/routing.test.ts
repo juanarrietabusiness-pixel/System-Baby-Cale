@@ -160,6 +160,19 @@ describe("route", () => {
     }
   });
 
+  it("lleva el enlace único de la compra (/mi-compra/) a Odoo, sin caché ni bloqueo", () => {
+    const enlace = `/mi-compra/12/${"0a1b2c3d".repeat(4)}`;
+    for (const sufijo of ["", "/estado", "/datos", "/entrega", "/confirmar", "/mal", "/pagar"]) {
+      for (const path of [`${enlace}${sufijo}`, `/es${enlace}${sufijo}`]) {
+        expect(isBlockedPath(path), path).toBe(false);
+        for (const method of ["GET", "HEAD", "POST"]) {
+          expect(route(u(path), method), `${method} ${path}`).toEqual({ kind: "origin", cacheable: false });
+          expect(rutaEstatica(u(path), method), `${method} ${path}`).toBeNull();
+        }
+      }
+    }
+  });
+
   it("lleva la ubicación de entrega (enlace de la clienta y página del motorizado) a Odoo, sin caché ni bloqueo", () => {
     const secreto = "pQrStUvWxYzAbCdEfGhIjK"; // token_urlsafe puede salir sin dígitos
     const rutas = [`/u/${secreto}`, `/u/${secreto}/zona`, `/u/${secreto}/buscar`, `/u/${secreto}/guardar`,

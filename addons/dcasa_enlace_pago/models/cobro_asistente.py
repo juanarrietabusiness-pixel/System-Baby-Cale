@@ -3,8 +3,13 @@ de cancelar la cotización (decisión del dueño, 2026-12-24: «el recordatorio 
 venció, sale el mismo con sus horas completas otra vez."""
 from odoo import models
 
-# Cómo se reconoce el enlace de una cotización (el fijo de Yappy es de otro sitio).
-RUTA_DEL_PEDIDO = '/my/orders/'
+# Cómo se reconoce el enlace de una cotización (el fijo de Yappy es de otro sitio): la página del pedido o la de
+# «completa sus datos y paga» (``dcasa_compra``).
+RUTAS_DEL_PEDIDO = ('/my/orders/', '/mi-compra/')
+
+
+def es_enlace_del_pedido(enlace):
+    return any(ruta in (enlace or '') for ruta in RUTAS_DEL_PEDIDO)
 
 
 class SaleOrderCobroAsistente(models.Model):
@@ -29,7 +34,7 @@ class SaleOrderCobroAsistente(models.Model):
         return super()._dcasa_enlace_para_el_aviso(ajustes)
 
     def _dcasa_como_pagar(self, total, enlace):
-        if RUTA_DEL_PEDIDO not in (enlace or ''):
+        if not es_enlace_del_pedido(enlace):
             return super()._dcasa_como_pagar(total, enlace)
         horas = self.env['dcasa.juan.ajustes'].obtener().enlace_linea_horas
         return self.env._(
@@ -44,12 +49,12 @@ class DcasaConversacionCobroAsistente(models.Model):
 
     def _pago_enlace_no_sirve(self, ajustes):
         conv = self.sudo()
-        if RUTA_DEL_PEDIDO not in (conv.pago_enlace_url or ''):
+        if not es_enlace_del_pedido(conv.pago_enlace_url):
             return super()._pago_enlace_no_sirve(ajustes)
         return not conv.pago_enlace_orden_id._dcasa_cobrable_en_linea()
 
     def _recordatorio_pago_texto(self):
         conv = self.sudo()
-        if RUTA_DEL_PEDIDO in (conv.pago_enlace_url or ''):
+        if es_enlace_del_pedido(conv.pago_enlace_url):
             conv.pago_enlace_url = self.env['dcasa.enlace.pago']._enlace_del_asistente(conv.pago_enlace_orden_id)
         return super()._recordatorio_pago_texto()
