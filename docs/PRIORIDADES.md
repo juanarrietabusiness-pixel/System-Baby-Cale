@@ -10,6 +10,11 @@ la producción. Apruébalo y punto.»); la revisión adversarial no se salta (re
 **Excepción desde el 2026-11-20: todo cambio de diseño se le muestra en capturas antes/después y espera su «sí»** («antes de cualquier cosa o
 cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
+## Estado al 2026-12-30
+
+- **Entrar a Mi cuenta con Google** (`dcasa_google`): probado en local, sin desplegar y apagado. Falta que el dueño cree las
+  credenciales en Google y las pegue en Ajustes ([MI_CUENTA_GOOGLE.md](MI_CUENTA_GOOGLE.md)).
+
 ## Estado al 2026-12-29
 
 - **Celular acostado: «Agregar al carrito» a la vista** (PR #42): en producción.

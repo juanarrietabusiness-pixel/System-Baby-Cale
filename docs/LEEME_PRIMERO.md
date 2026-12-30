@@ -117,6 +117,14 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-30: entrar a Mi cuenta con Google (`dcasa_google`). Odoo y borde, SIN desplegar y APAGADO
+
+- Se trajo el módulo de los negocios hermanos y se adaptó: sin tienda física (el código del equipo va por WhatsApp al celular de la
+  ficha), sin prometer puntos mientras `puntos.json` siga en PENDIENTE, con la marca de Baby Caleb y su propio marco de correo.
+- Fuera del módulo: el gancho `_dcasa_reclamar_exige_codigo` en `dcasa_socios`, la clase `acceso` en `dcasa_correo`, los estilos en
+  `dcasa_mi_cuenta`, el borde (freno, sin caché, sin repetir), `ODOO_MODULES` y la Guía.
+- Pasos para encenderlo: [MI_CUENTA_GOOGLE.md](MI_CUENTA_GOOGLE.md).
+
 ### 2026-12-29: con el celular acostado se puede agregar al carrito (PR #42). EN PRODUCCIÓN
 
 ABRINAY vio las capturas de staging y contestó «Aprobamos los dos» (su sí y el de Juan). En la principal: `55a4ef6`.
