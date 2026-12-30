@@ -3129,6 +3129,19 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **Trampa:** marcar la casa cambia el nombre del lugar del envío y con él la huella del resumen: sin `_dcasa_ubic_huella_sin_lugar`, la
   clienta confirmaba otra vez el mismo total.
 
+## Se cobraba el envío de otro lugar, y tres frenos que miraban a medias (2026-12-30)
+
+- **El envío viejo.** Al marcar la casa por `/u` solo se rehacía el envío si el lugar tenía precio; si no, seguía y cobraba el de antes. Por el
+  clip no se rehacía nunca. Ahora `_dcasa_ubic_envio_de_otro_lugar` (sin precio: ni enlace ni cuenta, lo pone una persona) y
+  `_dcasa_ubic_envio_a_su_casa` (con precio: se rehace y se confirma el total). Valen con el enlace único encendido y apagado.
+- **Lo que se respeta:** el precio que escribió una persona y el del vecino de la misma barriada (el PH de al lado). Para destrabar, el
+  equipo escribe el precio en la línea; ponerlo con la calculadora para otro lugar la deja igual de frenada.
+- **La agencia que puso una persona no lleva `dcasa_envio_agencia`** (con la marca, el sistema la reemplazaría sola): se pregunta con
+  `_dcasa_envio_agencia_de`, que también lee el nombre de la línea.
+- **«2» y enseguida «no, mejor …»:** se buscaba el último mensaje que ESCOGIERA, saltándose la corrección. Una corrección anula el
+  número de antes: gana la nueva o se le pregunta otra vez.
+- **Un anticipo pagado no es `partial`:** su factura queda `paid`. El freno del enlace mira cualquier factura con algo pagado.
+
 ## Caleb: lo que hay, la marca que se ofrece, el primer mensaje y el combo (2026-12-30)
 
 - **Negaba una talla que hay u ofrecía lo que no hay.** La guardia solo miraba «dice que hay algo agotado», nunca «dice que no hay y sí
