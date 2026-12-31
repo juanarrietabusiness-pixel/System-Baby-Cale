@@ -53,7 +53,7 @@ class SaleOrderCompra(models.Model):
         self.ensure_one()
         orden = self.sudo()
         envios = orden._dcasa_envio_lineas()
-        if any(envios.mapped('dcasa_envio_agencia')):
+        if orden._dcasa_envio_agencia_de():
             return AGENCIA
         metodo = orden.carrier_id
         if metodo.dcasa_es_retiro and (not envios or any(linea._dcasa_es_retiro() for linea in envios)):
@@ -138,10 +138,11 @@ class SaleOrderCompra(models.Model):
 
     @api.private
     def _dcasa_compra_sin_costo(self):
-        """¿Marcó un lugar sin tarifa y todavía nadie puso el envío?"""
+        """¿Marcó un lugar sin tarifa y todavía nadie puso el envío? El que se cotizó para otro lugar no cuenta."""
         orden = self.sudo()
-        return orden.dcasa_compra_sin_tarifa and not any(
-            linea.price_unit > 0 for linea in orden._dcasa_envio_lineas())
+        return orden.dcasa_compra_sin_tarifa and bool(
+            not any(linea.price_unit > 0 for linea in orden._dcasa_envio_lineas())
+            or orden._dcasa_ubic_envio_de_otro_lugar())
 
     def action_dcasa_cobrar_sin_envio(self):
         """El equipo decide que ese pedido se cobra sin envío: la clienta ya puede pagar."""
@@ -149,6 +150,8 @@ class SaleOrderCompra(models.Model):
             orden.check_access('write')
             if not self.env.user.has_group('sales_team.group_sale_salesman'):
                 raise UserError(self.env._('Solo el equipo de ventas puede cobrar un pedido sin envío.'))
+            if orden._dcasa_ubic_envio_de_otro_lugar():     # el que se cotizó para otro lugar tampoco se cobra
+                orden._dcasa_envio_lineas().filtered('dcasa_envio_lugar_id').write({'price_unit': 0})
             orden.sudo().dcasa_compra_sin_tarifa = False
             orden.message_post(body=self.env._('%s decidió cobrar este pedido sin envío.', self.env.user.name),
                                subtype_xmlid='mail.mt_note')
@@ -235,7 +238,7 @@ class SaleOrderCompra(models.Model):
         ya_paso = local.hour + local.minute / 60 >= ajustes.hora_corte
         corte = hora_de_corte(ajustes.hora_corte)
         if como == AGENCIA:
-            agencia = next(a for a in self.sudo()._dcasa_envio_lineas().mapped('dcasa_envio_agencia') if a)
+            agencia = self._dcasa_envio_agencia_de()
             if ya_paso:
                 return self.env._(
                     'Ya pasó %(corte)s: lo más probable es que su pedido salga hacia %(agencia)s al día siguiente. '

@@ -33,6 +33,14 @@ class BrianHerramientasCompra(models.AbstractModel):
     _inherit = 'brian.herramientas'
 
     @api.model
+    def _j_falta_confirmar(self, conv, orden, herramienta):
+        orden = orden.sudo()
+        if orden._dcasa_compra_unica() and orden._dcasa_compra_sin_costo():
+            # Marcó en la página una casa sin tarifa: tampoco los datos bancarios, hasta que le pongan el envío.
+            return self._j_envio_lo_pone_una_persona(orden)
+        return super()._j_falta_confirmar(conv, orden, herramienta)
+
+    @api.model
     def _j_falta_ubicacion(self, conv, orden, herramienta):
         orden, conv = orden.sudo(), conv.sudo()
         Reglas = self.env['dcasa.enlace.pago']
@@ -44,7 +52,7 @@ class BrianHerramientasCompra(models.AbstractModel):
             if conv.partner_id and orden._dcasa_ubic_la_lleva_el_motorizado():
                 destino = conv._dcasa_ubic_destino()
                 if self._j_ubicacion_lista(conv, destino, orden):
-                    orden._dcasa_ubic_entregar_en(destino)
+                    return self._j_envio_a_su_casa(conv, orden, destino, herramienta)
             return None
         return super()._j_falta_ubicacion(conv, orden, herramienta)
 

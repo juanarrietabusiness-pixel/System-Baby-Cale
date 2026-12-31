@@ -212,7 +212,8 @@ class CompraEnlace(models.Model):
         como, destino = orden._dcasa_compra_como(), orden._dcasa_compra_destino()
         donde = casa = ''
         if como == AGENCIA:
-            linea = orden._dcasa_envio_lineas().filtered('dcasa_envio_agencia')[:1]
+            lineas = orden._dcasa_envio_lineas()
+            linea = (lineas.filtered('dcasa_envio_agencia') or lineas)[:1]
             donde = (linea.name or '').split('\n')[0]
         elif como == DOMICILIO:
             donde = destino._dcasa_ubic_donde() if destino._dcasa_ubic_punto() else (destino.city or '')
@@ -619,8 +620,9 @@ class CompraEnlace(models.Model):
     def _revisar_tarifa(self):
         """¿Quedó sin costo de envío porque la tabla no da precio para su casa? No paga hasta que lo vea el equipo."""
         orden = self.sudo().orden_id
-        falta = bool(not orden._dcasa_envio_por_ubicacion()
-                     and not any(ln.price_unit > 0 for ln in orden._dcasa_envio_lineas()))
+        falta = bool(not orden._dcasa_envio_por_ubicacion() and (
+            not any(ln.price_unit > 0 for ln in orden._dcasa_envio_lineas())
+            or orden._dcasa_ubic_envio_de_otro_lugar()))
         if orden.dcasa_compra_sin_tarifa != falta:
             orden.dcasa_compra_sin_tarifa = falta
         return falta and not orden._dcasa_lugar_vetado()
