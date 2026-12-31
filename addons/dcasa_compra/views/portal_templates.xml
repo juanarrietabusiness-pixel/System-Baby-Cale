@@ -42,5 +42,32 @@
         <xpath expr="//div[hasclass('o_dcasa_pedido_ubic_lista')]" position="attributes">
             <attribute name="t-if">not sale_order._dcasa_compra_oculta_datos()</attribute>
         </xpath>
+        <!-- La factura y las guías de entrega se nombran, pero sin el enlace a su PDF. -->
+        <xpath expr="//div[@id='sale_invoices']//a[@t-att-href='report_url']" position="attributes">
+            <attribute name="t-att-href">not sale_order._dcasa_compra_oculta_datos() and report_url</attribute>
+        </xpath>
+        <xpath expr="//div[@name='delivery_details']/a" position="attributes">
+            <attribute name="t-att-href">not sale_order._dcasa_compra_oculta_datos() and delivery_report_url</attribute>
+        </xpath>
+        <xpath expr="//div[@name='delivery_details']/div/a" position="attributes">
+            <attribute name="t-if">not sale_order._dcasa_compra_oculta_datos()</attribute>
+        </xpath>
+        <xpath expr="//div[@name='return_details']/a" position="attributes">
+            <attribute name="t-att-href">not sale_order._dcasa_compra_oculta_datos() and delivery_report_url</attribute>
+        </xpath>
+    </template>
+
+    <!-- Tampoco lo que los da por otro lado: el PDF («Ver detalles»), el XML y los mensajes con la cotización adjunta. -->
+    <template id="pedido_sin_descargas" inherit_id="sale.sale_order_portal_template" priority="99"
+              name="Compra: el pedido sin descargas con sus datos">
+        <xpath expr="//div[@id='print_invoice_sidebar_button']" position="attributes">
+            <attribute name="t-if">not sale_order._dcasa_compra_oculta_datos()</attribute>
+        </xpath>
+        <xpath expr="//button[@id='portal_connect_software_modal_btn']" position="attributes">
+            <attribute name="t-if">not sale_order._dcasa_compra_oculta_datos()</attribute>
+        </xpath>
+        <xpath expr="//div[@id='sale_order_communication']" position="attributes">
+            <attribute name="t-if">not sale_order._dcasa_compra_oculta_datos()</attribute>
+        </xpath>
     </template>
 </odoo>

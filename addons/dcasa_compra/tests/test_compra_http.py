@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from odoo.addons.dcasa_envios.controllers.choferes import reiniciar_limite
 from odoo.addons.dcasa_ubicacion.tests.common import CERCA
-from odoo.tests import HttpCase, tagged
+from odoo.tests import HttpCase, new_test_user, tagged
 
 from .common import CompraCase
 
@@ -126,3 +126,82 @@ class TestCompraPorHttp(CompraHttpCase):
         html = self.url_open(self.url_del_pedido()).text
         self.assertNotIn('Completar y pagar', html)
         self.assertIn('o_dcasa_aviso_salida', html)
+
+    PRIVADOS = ('8-765-1234', 'rosa.prueba', 'portón', 'Rosa María', 'Calle Inventada')
+
+    def preparar_privados(self):
+        self.llenar()
+        self.cliente.street = 'Calle Inventada 7'
+        self.env.flush_all()
+
+    def test_el_reporte_del_pedido_no_sale_sin_sesion(self):
+        """«Ver detalles» daba el PDF con la dirección, el correo y el documento a quien tuviera el enlace."""
+        self.preparar_privados()
+        for tipo in ('html', 'text', 'pdf'):
+            r = self.url_open(f'{self.url_del_pedido()}&report_type={tipo}&download=true')
+            self.assertEqual((r.status_code, r.headers['Content-Type'].split(';')[0]), (200, 'text/html'), tipo)
+            for privado in self.PRIVADOS:
+                self.assertNotIn(privado, r.text, tipo)
+        html = self.url_open(self.url_del_pedido()).text
+        self.assertNotIn('report_type=pdf', html, 'ni el botón')
+        self.assertNotIn('portal_connect_software_modal_btn', html)
+        r = self.url_open(f'/my/orders/{self.orden.id}/download_edi?access_token={self.orden.access_token}')
+        self.assertNotIn('xml', r.headers['Content-Type'])
+        for privado in self.PRIVADOS:
+            self.assertNotIn(privado, r.text)
+        # Los reportes de Odoo sin token piden sesión.
+        r = self.url_open(f'/report/html/sale.report_saleorder/{self.orden.id}?access_token={self.orden.access_token}',
+                          allow_redirects=False)
+        self.assertIn(r.status_code, (303, 403))
+
+    def test_su_sesion_y_el_equipo_ven_el_reporte_entero(self):
+        self.preparar_privados()
+        new_test_user(self.env, login='compra_equipo_ve', password='compra_equipo_ve',
+                      groups='base.group_user,sales_team.group_sale_salesman_all_leads')
+        self.env['res.users'].with_context(no_reset_password=True).create({
+            'login': 'compra_rosa', 'password': 'compra_rosa', 'partner_id': self.cliente.id,
+            'group_ids': [(6, 0, [self.env.ref('base.group_portal').id])]})
+        for quien in ('compra_equipo_ve', 'compra_rosa'):
+            self.authenticate(quien, quien)
+            r = self.url_open(f'/my/orders/{self.orden.id}?report_type=html')
+            self.assertIn('Calle Inventada', r.text, quien)
+            html = self.url_open(f'/my/orders/{self.orden.id}').text
+            self.assertIn('report_type=pdf', html, quien)
+
+    def test_la_guia_de_entrega_y_los_mensajes_tampoco(self):
+        self.preparar_privados()
+        self.orden.action_confirm()
+        guia = self.orden.picking_ids[:1]
+        self.assertTrue(guia)
+        factura = self.orden._create_invoices()
+        factura.action_post()
+        self.orden.message_post(
+            body='Cotización para Rosa María', message_type='comment', subtype_xmlid='mail.mt_comment',
+            attachments=[('pedido.pdf', b'%PDF-1.4 Calle Inventada')])
+        token = self.orden._portal_ensure_token()
+        self.env.flush_all()
+        for ruta in ('pdf', 'return/pdf'):
+            r = self.url_open(f'/my/picking/{ruta}/{guia.id}?access_token={token}')
+            self.assertEqual(r.status_code, 404, ruta)
+        html = self.url_open(self.url_del_pedido()).text
+        self.assertIn(factura.name, html)
+        self.assertNotIn('/my/invoices/', html)
+        self.assertNotIn('/my/picking/', html)
+        self.assertNotIn('sale_order_communication', html)
+        r = self.url_open('/mail/chatter_fetch', data=json.dumps({'params': {
+            'thread_model': 'sale.order', 'thread_id': self.orden.id, 'token': token}}),
+            headers={'Content-Type': 'application/json'})
+        self.assertEqual(r.json()['result']['messages'], [])
+        self.assertNotIn('pedido.pdf', r.text)
+        self.orden.dcasa_compra_enlace = False
+        self.env.flush_all()
+        html = self.url_open(self.url_del_pedido()).text
+        for ruta in ('/my/invoices/', '/my/picking/', 'sale_order_communication'):
+            self.assertIn(ruta, html, 'una venta sin enlace único sigue igual')
+
+    def test_una_venta_sin_enlace_unico_da_su_reporte_como_siempre(self):
+        self.preparar_privados()
+        self.orden.dcasa_compra_enlace = False
+        self.env.flush_all()
+        self.assertIn('report_type=pdf', self.url_open(self.url_del_pedido()).text)
+        self.assertIn('Calle Inventada', self.url_open(f'{self.url_del_pedido()}&report_type=html').text)

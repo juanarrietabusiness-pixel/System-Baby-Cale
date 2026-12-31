@@ -3167,6 +3167,18 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **Trampa:** las reglas de un mismo grupo se suman con «o»: una regla más para el portal nunca quita nada. Para quitar, la regla va
   sin grupo y con `user.share` en el dominio, así al equipo no le cambia.
 - **Trampa:** `-i` de un módulo ya instalado no corre sus pruebas aquí: va en `-u`.
+## Lo que enseñó la revisión del enlace único (2026-12-30)
+
+- **Tapar la página del pedido no tapa el pedido.** El mismo token da el PDF, el html y el text (`report_type`), el XML
+  (`download_edi`), las guías (`/my/picking/pdf`) y los mensajes con la cotización adjunta (`/mail/chatter_fetch`). Lo que se
+  esconda se esconde en los cinco; decide `_dcasa_compra_oculta_datos`.
+- **Un dato de otra ficha se delata por lo que lo rodea:** una etiqueta, la huella del pedido (cambiaba el contacto de la factura) o lo
+  que deja corregir el enlace siguiente. La prueba compara el recorrido entero con un dato libre y con uno ajeno.
+- **Un campo sin `groups` en `sale.order` lo lee el portal por RPC**, aunque ninguna pantalla lo enseñe.
+- **Un pago `draft` cierra la edición**: antes de dar un enlace nuevo, mirar si ya hay uno a medio abrir.
+- **«Chepo, vía a Darién» vetaba Darién.** El veto se salta solo si el texto nombra otro lugar que el veto no alcanza.
+- **Trampa: las pruebas de navegador se saltan sin `websocket-client`** y aquí no lo hay (el CI sí lo instala). Al ponerlo,
+  las de `dcasa_compra` fallaban: la base de Conversaciones tapa `requests.get`, y Odoo le habla así al navegador.
 
 ## Lo que enseñó el 403 de Factura Fácil del 2026-12-23
 

@@ -117,7 +117,7 @@
     if (!pide("nombre")) ya.appendChild(fila("Nombre", valorDe("nombre"), "", d.nombre.edita ? corrige("nombre") : estaMal("nombre", "El nombre")));
     if (!pide("cedula")) ya.appendChild(fila(d.cedula.tipo, valorDe("cedula"), "", d.cedula.edita ? corrige("cedula") : estaMal("cedula", "El documento")));
     if (!d.correo.falta && !otroCorreo) ya.appendChild(fila("Correo", valorDe("correo"), d.correo.solo_este_pedido ? "Solo para este pedido" : "",
-      suelto("Usar otro", "Usar otro correo para este pedido", function () { otroCorreo = true; el("o_correo").value = ""; pintarDatos(); el("o_correo").focus(); })));
+      d.correo.edita ? suelto("Usar otro", "Usar otro correo para este pedido", function () { otroCorreo = true; el("o_correo").value = ""; pintarDatos(); el("o_correo").focus(); }) : null));
     if (d.celular.valor) ya.appendChild(fila("Celular", d.celular.valor));
     ya.hidden = false;
   }
@@ -205,7 +205,8 @@
   };
   function loQueSigue() {
     var f = estado.faltan;
-    if (!estado.edita) return "pago";
+    // Con un pago a medio abrir solo se completan sus datos: la entrega cambiaría el total.
+    if (!estado.edita) return estado.completa ? "datos" : "pago";
     if (["nombre", "cedula", "correo"].some(function (c) { return f.indexOf(c) >= 0; })) return "datos";
     if (["entrega", "casa"].some(function (c) { return f.indexOf(c) >= 0; })) return "entrega";
     return "pago";

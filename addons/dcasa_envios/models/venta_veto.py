@@ -65,10 +65,12 @@ class SaleOrder(models.Model):
     dcasa_veto_txt = fields.Char('A donde no enviamos', compute='_compute_dcasa_veto_txt')
     dcasa_veto_excepcion_ids = fields.Many2many(
         'dcasa.envio.veto', 'dcasa_venta_veto_excepcion_rel', 'orden_id', 'veto_id', 'Excepción: se envía aunque',
-        readonly=True, copy=False, context={'active_test': False})
-    dcasa_veto_excepcion_por = fields.Many2one('res.users', 'Autorizó la excepción', readonly=True, copy=False)
-    dcasa_veto_excepcion_el = fields.Datetime('Excepción autorizada el', readonly=True, copy=False)
-    dcasa_veto_excepcion_nota = fields.Char('Nota de la excepción', readonly=True, copy=False)
+        readonly=True, copy=False, context={'active_test': False}, groups='base.group_user')
+    dcasa_veto_excepcion_por = fields.Many2one('res.users', 'Autorizó la excepción', readonly=True, copy=False,
+                                               groups='base.group_user')
+    dcasa_veto_excepcion_el = fields.Datetime('Excepción autorizada el', readonly=True, copy=False,
+                                              groups='base.group_user')
+    dcasa_veto_excepcion_nota = fields.Char('Nota de la excepción', readonly=True, copy=False, groups='base.group_user')
 
     @api.depends('state', 'carrier_id', 'partner_shipping_id', 'order_line.dcasa_envio_lugar_id',
                  'order_line.dcasa_envio_agencia', 'order_line.is_delivery', 'dcasa_veto_excepcion_ids')
