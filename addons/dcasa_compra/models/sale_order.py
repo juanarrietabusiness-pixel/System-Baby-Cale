@@ -215,6 +215,23 @@ class SaleOrderCompra(models.Model):
                           'y escríbanos por el chat. Si no le descontaron, puede pagar de nuevo.')
 
     @api.private
+    def _dcasa_compra_pago_en_revision(self):
+        """Lo que se le avisa si un pago suyo entró y no se pudo tomar solo (el total cambió, llegó tarde…), o ``''``.
+        No frena: nada dice con certeza cuándo se devolvió, y un freno sin salida perdería la venta."""
+        self.ensure_one()
+        orden = self.sudo()
+        if not orden.dcasa_compra_enlace or orden._dcasa_cobro_en_marcha() == 'pagada' \
+                or not orden.transaction_ids.filtered(lambda tx: tx._dcasa_compra_en_revision()):
+            return ''
+        return self.env._('Ya nos llegó un pago de este pedido y lo estamos revisando: no pague otra vez, escríbanos '
+                          'por el chat.')
+
+    @api.private
+    def _dcasa_compra_aviso_de_pago(self):
+        """Lo que tiene que leer sobre un pago anterior antes de abrir otro, o ``''``."""
+        return self._dcasa_compra_pago_en_revision() or self._dcasa_compra_aviso_de_reintento()
+
+    @api.private
     def _dcasa_compra_pago_a_medias(self):
         """¿Abrió un pago hace poco y todavía no salió hacia el banco (``draft``), o su orden de Yappy se cerró sin
         aprobarse? Se puede retomar, pero el total no se toca: pagaría el viejo."""
@@ -311,6 +328,25 @@ class PaymentTransactionCompra(models.Model):
         paga. De otra pasarela no se sabe cuánto vive un ``pending``: esa espera a que la suya lo resuelva."""
         iniciada = self.state == 'pending' and self._dcasa_compra_iniciada()
         return bool(iniciada and iniciada < fields.Datetime.now() - VIDA_DE_UNA_ORDEN_DE_YAPPY)
+
+    @api.private
+    def _dcasa_compra_en_revision(self):
+        """¿El dinero de este intento entró y una persona todavía no lo resuelve? La marca de la pasarela no se quita
+        nunca, así que vale la tarea que le dejó a Gerencia: hecha por uno, resuelto. Sin tarea, sigue en revisión."""
+        self.ensure_one()
+        tx = self.sudo()
+        if tx.state in ('authorized', 'done'):
+            return False
+        if 'dcasa_yappy_revision' in tx._fields and tx.dcasa_yappy_revision:
+            clave, tarea = tx.dcasa_yappy_orden, [('summary', '=like', 'Yappy:%'),
+                                                  ('summary', 'not like', 'Yappy: sin aviso')]
+        elif 'dcasa_tilopay_revision' in tx._fields and tx.dcasa_tilopay_revision:
+            clave, tarea = tx.reference, [('summary', '=like', 'Tilopay: cobro que no cuadra%')]
+        else:
+            return False
+        return not self.env['mail.activity'].sudo().with_context(active_test=False).search_count([
+            ('res_model', '=', 'sale.order'), ('res_id', 'in', tx.sale_order_ids.ids), ('active', '=', False),
+            ('note', 'like', clave), *tarea], limit=1)
 
     @api.model_create_multi
     def create(self, vals_list):

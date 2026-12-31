@@ -262,7 +262,7 @@ class CompraEnlace(models.Model):
         return {
             'situacion': situacion, 'version': enlace.version, 'huella': enlace._huella_del_pedido(),
             'faltan': faltan, 'edita': edita, 'completa': completa, 'pago_en_camino': en_camino,
-            'aviso_de_pago': orden._dcasa_compra_pago_en_camino() or orden._dcasa_compra_aviso_de_reintento(),
+            'aviso_de_pago': orden._dcasa_compra_pago_en_camino() or orden._dcasa_compra_aviso_de_pago(),
             'una_sola_vez': bool((edita or completa) and UNA_SOLA_VEZ & set(faltan)),
             'puede_pagar': bool(not faltan and not en_camino and situacion in ('abierto', 'confirmada', 'pago')),
             'saludo': RS.primer_nombre(cliente.name),

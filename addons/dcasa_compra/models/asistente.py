@@ -30,6 +30,15 @@ class SaleOrderCompraAsistente(models.Model):
             horas=self.env._('1 hora') if horas == 1 else self.env._('%s horas', horas))
 
 
+class DcasaConversacionCompra(models.Model):
+    _inherit = 'dcasa.conversacion'
+
+    def _pago_enlace_no_sirve(self, ajustes):
+        """Tampoco se le recuerda pagar lo que ya pagó y está en revisión."""
+        orden = self.sudo().pago_enlace_orden_id
+        return bool(orden and orden._dcasa_compra_pago_en_revision()) or super()._pago_enlace_no_sirve(ajustes)
+
+
 class BrianHerramientasCompra(models.AbstractModel):
     _inherit = 'brian.herramientas'
 
@@ -48,6 +57,28 @@ class BrianHerramientasCompra(models.AbstractModel):
                     orden._dcasa_ubic_entregar_en(destino)
             return None
         return super()._j_falta_ubicacion(conv, orden, herramienta)
+
+    @api.model
+    def _j_pago_en_revision(self, orden):
+        """Ya entró un pago suyo y lo mira una persona: no se le cobra otra vez, se la pasa. ``None`` si no."""
+        aviso = orden.sudo()._dcasa_compra_pago_en_revision()
+        if not aviso:
+            return None
+        return {'estado': 'pago_en_revision', 'cotizacion': orden.sudo().name, 'frase_para_el_cliente': aviso,
+                'instruccion': 'Ya entró un pago de este pedido y lo revisa una persona: no des ningún enlace, dato de '
+                               'cuenta ni total, y no le pidas pagar. ' + A_VENDEDORA}
+
+    @api.model
+    def _j_pago_cotizacion_elegida(self, abiertas, cotizacion, *args, **kwargs):
+        orden, no = super()._j_pago_cotizacion_elegida(abiertas, cotizacion, *args, **kwargs)
+        revision = None if no else self._j_pago_en_revision(orden)
+        return (abiertas.browse(), revision) if revision else (orden, no)
+
+    @api.model
+    def _j_cobro(self, conv, orden):
+        """También cuando el cobro sale solo, al marcar la casa."""
+        revision = self._j_pago_en_revision(orden)
+        return {'no': revision} if revision else super()._j_cobro(conv, orden)
 
     @api.model
     def _j_ya_pago(self, orden):
