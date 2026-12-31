@@ -30,6 +30,7 @@
 import type { CanalId } from "./canales/tipos";
 import { TODOS_LOS_CANALES } from "./canales/tipos";
 import { diaDelNegocio, mesDelNegocio, type Config } from "./config";
+import { enlacesOficiales } from "./dcasa/enlaces";
 import { analizar, detectarFuga, quitarGraves, type ContextoRevision, type TipoProblema } from "./dcasa/salvaguardas";
 import { oraciones, recortar } from "./dcasa/texto";
 import { marcaDe, contextoDelChat, promptParaFugas, REGLA_SIN_NARRAR } from "./dcasa/prompt";
@@ -175,6 +176,8 @@ export const QUE_SE_QUITO: Record<TipoProblema, string> = {
   palabra_prohibida: "una palabra que la marca no usa",
   niega_producto: "decir que no manejamos algo que sí se vende aunque no esté publicado en la tienda en línea",
   enlace_de_pago: "un enlace de pago que no es el de la tienda",
+  enlace_inventado: "un enlace que no salió del sistema (no abre, o abre otra cosa)",
+  pregunta_al_reves: "«¿cómo le pago?», que lo pregunta la clienta",
   cuenta_bancaria: "un número de cuenta (los datos para transferencia están en Ajustes de Juan)",
   tienda_fisica: "una invitación a un local, a pasar a buscar o «cómo llegar» (se vende solo en línea, con entrega a domicilio)",
   ofrece_vendedora: "una oferta de pasarle con una vendedora",
@@ -502,6 +505,11 @@ export async function sugerir(p: PeticionSugerir, d: DepsSugerir): Promise<{ sta
     escribePersona: true, // el borrador lo revisa, lo edita y lo envía una vendedora: ahí «soy vendedora» es cierto
     marca: marcaDe(cfg.nombre_publico),
     soloEnLinea: Boolean(cfg.venta_solo_en_linea),
+    // Los que mandó una persona en el chat también valen: el borrador lo redacta el modelo, pero ese enlace lo puso ella.
+    enlaces: new Set([
+      ...enlacesOficiales(d.sitio, [...(cfg.conocimiento_fijo ?? []).map((c) => c.contenido), ...p.mensajes.filter((m) => m.autor === "vendedora").map((m) => m.texto)]),
+      ...registro.enlaces,
+    ]),
     catalogo: encimaDe(deHoy.vista(), registro.catalogo.vista()),
   });
   let revision = revisarBorrador(salida.texto, contexto());

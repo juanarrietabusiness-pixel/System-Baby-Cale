@@ -122,6 +122,8 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 - **Caleb** no da como «total» un monto sin el envío (chat 46) y «12:00 m. d.» ya no corta la frase. Causa y arreglo en `CONTEXTO_AGENTICO.md`.
 - **El aviso antes de pagar** respeta sábados, domingos y los «Días sin envíos» de Ajustes de Juan. De fábrica solo trae el 01/01/2027: el
   dueño anota los demás.
+- **Enlaces:** Caleb solo manda los que le dio el sistema en ese turno o los oficiales, y con el «sí» al resumen el código pide y pone el de
+  pago (chats 755 y 770). Pedido por Juan el 31 de diciembre para salir en este mismo paquete.
 - Juan pidió el 31 de diciembre publicar sin esperar a las 6:00 p. m.; vale para estos dos paquetes, no cambia la regla.
 
 ### 2026-12-30 (noche): enlace único, vetos y arreglos de la revisión. Unido (PR #44) y lanzado a producción el 2026-12-31, 12:11 p. m.

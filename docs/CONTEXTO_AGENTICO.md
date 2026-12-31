@@ -3219,6 +3219,23 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   cuenta y no es la del carrito.
 - **Regla:** al tapar datos con una regla de acceso, buscar también `sudo()` + `child_of` en los controladores de Odoo.
 
+### 2026-12-31 · Caleb mandó dos enlaces de pago inventados (chats 755 y 770)
+
+- **Falla:** escribió `…/checkout/<pedido>` sin llamar a `enlace_de_pago`: una vez en un dominio ajeno y otra en el nuestro, en una página
+  que no existe. La clienta y el dueño avisaron que no abría.
+- **Causa:** la guardia frenaba solo lo que parecía de pago (`SITIO_DE_PAGO`, `RUTA_DEL_PORTAL`). `/checkout/` no estaba en esas listas, y
+  nada obligaba a pedir el enlace cuando la clienta decía que sí.
+- **Arreglo** (`juan/src/dcasa/enlaces.ts`): lista cerrada. Sale solo, exacto, lo que devolvió una herramienta en ese turno
+  (`RegistroDelTurno.enlaces`) y lo oficial (la tienda, `/shop`, `/socios` y lo escrito en el conocimiento siempre a la vista). Con un «sí»
+  al resumen (`confirmaElResumen`), el Worker llama a `enlace_de_pago` y pone la frase de Odoo (`conElEnlaceReal`). Sin enlace que dar, no
+  sale ninguno y queda la pregunta para el equipo. «¿Cómo le pago?» dicho por Caleb también se corrige.
+- **Lo que halló la revisión:** se escapaban `_https://…_`, `Enlace:tienda.com/…`, `tienda.com?pedido=`, `.co` y `[Pagar](/checkout/…)`; y «listo, ya le pagué»
+  contaba como un «sí». Ahora el «sí» es una lista cerrada de frases, y tiene que ser a la última pregunta. Lo de los otros agentes
+  (`/odoo/revisar`) tampoco deja salir un enlace con pinta de cobrar.
+- **Trampa:** con las banderas `iu`, `[^\u{80}-\u{10FFFF}]` también excluye la «s» y la «k». La lista de letras va en positivo.
+- **Regla:** a un modelo no se le prohíben formas de inventar, se le da la lista de lo que vale. Una herramienta nueva que devuelva un enlace
+  entra sola en la lista.
+
 ### 2026-12-31 · Caleb dio como total el precio de la caja (chat 46)
 
 - **Falla:** con el envío ya cotizado, dijo «el total a pagar es» el precio del producto, sin cotización hecha. La clienta pagó.

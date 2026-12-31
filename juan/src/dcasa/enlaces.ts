@@ -1,0 +1,180 @@
+// Los enlaces que salen hacia la clienta: LISTA CERRADA (decisión del dueño, 2026-12-31; conversaciones 755 y 770: el modelo escribió
+// «…/checkout/S00209» sin pedirlo y salió, una vez en otro dominio y otra en el nuestro). Solo salen los que devolvió una herramienta EN
+// ESTE TURNO (`RegistroDelTurno.enlaces`) y los oficiales de la tienda (`enlacesOficiales`), exactos. Cualquier otro no sale, tenga la
+// forma que tenga: con o sin «https://», de la tienda o de otro sitio. Los de pago, además, tienen su propia regla (salvaguardas.ts).
+import { normalizar, oraciones } from "./texto";
+
+/**
+ * Lo que puede ir en una dirección: hasta un espacio, una comilla o cualquier signo que no sea de teclado (un emoji, una raya, «”»). Va en
+ * positivo: con las banderas `iu`, excluir lo que no es ASCII también excluye la «s» y la «k» (son iguales a «ſ» y «K»).
+ */
+const LETRA = "[!#$%&()*+,\\-./0-9:;=?@A-Z\\[\\]\\\\^_a-z{|}~\\p{L}]";
+/** Con «https://» delante (o cualquier otro «algo://», con una barra o dos, pegado o no a la palabra de antes): siempre es un enlace. */
+const CON_ESQUEMA = new RegExp(`https?:/+${LETRA}+`, "giu");
+const OTRO_ESQUEMA = new RegExp(`[a-z][a-z0-9+-]{1,12}:/+${LETRA}+`, "giu");
+/** «www.» delante: es un enlace aunque la terminación sea rara. */
+const NO_VIENE_DE_ALGO = "(?<![\\p{L}\\p{N}@.-])";
+const CON_WWW = new RegExp(`${NO_VIENE_DE_ALGO}www\\.${LETRA}+`, "giu");
+/** «[Pagar](/checkout/S1)»: lo de adentro es el enlace, aunque no lleve dominio. */
+const EN_MARKDOWN = /\]\(([^()\s]{1,500})\)/g;
+/**
+ * Sin «https://»: WhatsApp también lo vuelve enlace. Con una terminación conocida, siempre, con todo lo que lleve detrás (puerto, ruta,
+ * «?…», «#…»); con cualquier otra, solo si lleva una ruta. Un correo o un «@usuario» no cuentan, ni un punto sin espacio («Listo.Pa su casa»).
+ */
+const DOMINIO = "[a-z0-9-]{1,63}(?:\\.[a-z0-9-]{1,63}){0,4}";
+const TERMINACIONES = "com|net|org|app|dev|shop|store|online|site|website|page|link|pay|io|xyz|click|pa|co|me|info|tienda|us|biz|ly|gl|gg|to|cc|top|live|vip";
+const SIN_ESQUEMA = new RegExp(`${NO_VIENE_DE_ALGO}${DOMINIO}\\.(?:${TERMINACIONES})(?![\\p{L}\\p{N}@-]|\\.[\\p{L}\\p{N}])(?::\\d{1,5})?(?:[/?#]${LETRA}*)?`, "giu");
+const SIN_ESQUEMA_CON_RUTA = new RegExp(`${NO_VIENE_DE_ALGO}${DOMINIO}\\.[a-z]{2,24}(?::\\d{1,5})?/${LETRA}+`, "giu");
+const LO_QUE_CUELGA = /[.,;:!?)\]*_~]+$/;
+/** «…domicilio.Lunes/viernes»: una oración pegada a la otra, no una dirección (nadie escribe así una terminación). */
+const ORACION_PEGADA = /^[^/?#:]*\.\p{Lu}\p{Ll}+(?:[/?#:]|$)/u;
+
+/** Los enlaces de un texto tal como están escritos (sin la puntuación que les cuelga), en orden y sin repetir. */
+export function enlacesEn(texto: string): string[] {
+  const hallados: { i: number; fin: number; url: string }[] = [];
+  for (const patron of [CON_ESQUEMA, OTRO_ESQUEMA, EN_MARKDOWN, CON_WWW, SIN_ESQUEMA, SIN_ESQUEMA_CON_RUTA]) {
+    for (const m of texto.matchAll(patron)) {
+      const i = m.index;
+      if (hallados.some((h) => i < h.fin && i + m[0].length > h.i)) continue;
+      const url = (m[1] ?? m[0]).replace(LO_QUE_CUELGA, "");
+      // Un dominio lleva al menos una letra antes de la terminación: «10.30/caja» no es un enlace.
+      if ((patron === SIN_ESQUEMA || patron === SIN_ESQUEMA_CON_RUTA) && (!/[a-z][a-z0-9-]*\.[a-z]/i.test(url) || ORACION_PEGADA.test(url))) continue;
+      if (url) hallados.push({ i, fin: i + m[0].length, url });
+    }
+  }
+  return [...new Set(hallados.sort((a, b) => a.i - b.i).map((h) => h.url))];
+}
+
+/** Con qué se compara un enlace: sin «https://», sin «www.» y sin la barra del final; la ruta, exacta. `null` si no se entiende. */
+export function claveDeEnlace(url: string): string | null {
+  try {
+    if (url.startsWith("/")) return null;
+    const u = new URL(/^https?:/i.test(url) ? url : `https://${url}`);
+    if (u.username || u.password) return null;
+    return `${u.host.replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "")}${u.search}${u.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Las páginas de la tienda que se pueden nombrar siempre. No hay ninguna de pago: esas las da `enlace_de_pago`. */
+const PAGINAS_OFICIALES = ["", "/shop", "/socios"];
+
+/** Los oficiales: la tienda, sus páginas fijas y los que el dueño escribió en el conocimiento que siempre está a la vista. */
+export function enlacesOficiales(sitio: string | undefined, textos: readonly string[] = []): Set<string> {
+  const base = sitio?.replace(/\/+$/, "");
+  const urls = [...(base ? PAGINAS_OFICIALES.map((p) => `${base}${p}`) : []), ...textos.flatMap((t) => enlacesEn(t))];
+  return new Set(urls.map(claveDeEnlace).filter((c): c is string => c !== null));
+}
+
+/** Los enlaces del texto que no están en la lista (`claveDeEnlace`): los que no pueden salir. */
+export function enlacesFueraDeLista(texto: string, lista: ReadonlySet<string>): string[] {
+  return enlacesEn(texto).filter((u) => {
+    const clave = claveDeEnlace(u);
+    // Un enlace puede acabar en «_»: si con ella sí es de la lista, vale.
+    return clave === null || !(lista.has(clave) || (texto.includes(`${u}_`) && lista.has(`${clave}_`)));
+  });
+}
+
+const HABLA_DE_PAGAR = /(?:^|[^\p{L}])(?:pag[aou]|pague|cobr|yappy|tarjeta)/iu;
+const RUTA_DE_PAGO = /checkout|\bpag(?:o|ar|ue)|\bpay(?:ment)?s?\b|\bcobr|\bcompra|\borden|\border|\bpedido|\bcart\b|\bS\d{4,}/i;
+
+/** ¿La dirección es de cobrar («/checkout/…», «pagos….com», «…/S00209»)? */
+export const esDeCobro = (url: string): boolean => RUTA_DE_PAGO.test(url);
+
+/** El borrador trae un enlace inventado que es para pagar, por su dirección o por la oración donde va: quería dar el de su pedido. */
+export function inventaElEnlaceDePago(texto: string, lista: ReadonlySet<string>): boolean {
+  const frases = oraciones(texto);
+  return frases.some((o, i) => {
+    const malos = enlacesFueraDeLista(o, lista);
+    if (malos.length === 0) return false;
+    const sola = malos.reduce((t, u) => t.replace(u, " "), o);
+    // «Pague aquí:» y el enlace en el renglón de abajo: cuenta la oración de antes.
+    return malos.some((u) => RUTA_DE_PAGO.test(u)) || HABLA_DE_PAGAR.test(sola) || (/[:👇]\s*$/u.test(frases[i - 1] ?? "") && HABLA_DE_PAGAR.test(frases[i - 1]));
+  });
+}
+
+/** ¿La oración es del cobro (el total, cómo se paga, el enlace)? Con la frase de Odoo al lado, sobra. */
+export function hablaDelCobro(oracion: string): boolean {
+  return nombraUnEnlace(oracion) || HABLA_DE_PAGAR.test(oracion) || /\btotal\b/i.test(oracion);
+}
+
+/** ¿El texto habla de un enlace? Si se le quitó el que traía, «en ese enlace marca su casa» ya no dice nada. */
+export function nombraUnEnlace(oracion: string): boolean {
+  return /\b(?:enlaces?|links?)\b/i.test(oracion);
+}
+
+// ── «Sí» al resumen ──
+// Conservador a propósito, y con listas cerradas: Odoo solo comprueba que ella escribió algo después del resumen, no que dijo que sí. Un
+// «listo, ya le pagué» o un «ok, le pago el 15» no pueden recibir el enlace de cobro. Lo que no esté aquí lo decide el modelo.
+const RESTO_DE_LA_PREGUNTA = "(?: (?:producto|productos|talla|tallas|cantidad|envio|total|direccion|y|e|el|la|con|su|para|darle|enviarle|mandarle|pasarle|pago|enlace|de|pagar|poder|proceder|asi|todo|pedido))*";
+const PREGUNTA_SI_ESTA_BIEN = new RegExp(
+  `^(?:(?:me |nos )?confirma(?:n)? (?:que |si )?)?(?:(?:todo |el pedido |su pedido )?(?:esta |es |queda )?(?:todo )?(?:correcto|bien))${RESTO_DE_LA_PREGUNTA}$|^(?:le parece bien|confirmamos(?: (?:el|su) pedido)?|esta de acuerdo)$`,
+);
+const DICEN_SI: ReadonlySet<string> = new Set("si sii siii sip ok okay okey oki okis dale dele claro correcto perfecto listo exacto exactamente confirmo confirmado adelante excelente vale bien acuerdo yes".split(" "));
+const RELLENO: ReadonlySet<string> = new Set("hola buenas buenos buen dia dias tarde tardes noche noches todo esta es muy asi por favor porfa porfavor gracias muchas mil que eso ese esa mismo misma pues de el mi pedido senora señora señor señorita amor entonces y super".split(" "));
+const COMO_PAGAR = new RegExp(
+  "^(?:y |entonces )?(?:" +
+    [
+      "como (?:le |les |lo |te )?(?:pago|pagar|puedo pagar|hago el pago|hago para pagar|cancelo)",
+      "(?:por |a |en )?donde (?:le |les )?(?:pago|puedo pagar|yappeo|hago el yappy|hago el pago)",
+      "(?:a )?(?:que|cual) (?:numero|yappy)(?: (?:le )?(?:yappeo|pago|hago el yappy|hago el pago|es))?",
+      "(?:es )?a (?:este|ese) (?:mismo )?numero",
+      "(?:para )?(?:enviar|pagar|mandar|hacer)(?:le)? ?(?:el dinero |el pago |el yappy )?(?:por|con) (?:yappy|tarjeta)",
+      "para (?:pagar|enviar el dinero|enviar el pago|hacer el pago)",
+      "(?:pago |le pago )?(?:por|con) (?:yappy|tarjeta)",
+      "(?:mandeme|envieme|paseme|deme|mande|envie|pase|me manda|me envia|me pasa|me da) (?:el |un )?(?:enlace|link)(?: de pago| para pagar)?",
+      "(?:el )?(?:enlace|link)(?: de pago| para pagar)?",
+    ].join("|") +
+    ")(?: por favor| porfa| gracias)*$",
+);
+
+/** Lo último que preguntó: «¿… ?» o la oración que acaba en «?». */
+function preguntasDe(texto: string): string[] {
+  return texto.split("?").slice(0, -1).map((p) => p.split(/[¿.!\n:;]/).at(-1) ?? "");
+}
+
+/** ¿El trozo dice que sí (y, si acaso, pregunta por dónde se paga)? `null` = dice otra cosa. */
+function leerTrozo(t: string, esPregunta: boolean): "si" | "neutro" | null {
+  if (COMO_PAGAR.test(t)) return "neutro";
+  const palabras = t.split(" ");
+  let n = 0;
+  while (n < palabras.length && (DICEN_SI.has(palabras[n]) || RELLENO.has(palabras[n]))) n++;
+  const hayUnSi = (hasta: number) => palabras.slice(0, hasta).some((p) => DICEN_SI.has(p));
+  // «¿Está bien el total?» es una duda, no un sí.
+  if (n === palabras.length) return esPregunta ? null : hayUnSi(n) ? "si" : "neutro";
+  for (let i = n; i > 0; i--) if (hayUnSi(i) && COMO_PAGAR.test(palabras.slice(i).join(" "))) return "si";
+  return null;
+}
+
+/**
+ * La clienta le dijo que sí al resumen de su pedido: lo último que preguntó el asistente es si está correcto, con el total a la vista, y
+ * ella solo contesta que sí (y, si acaso, pregunta por dónde se paga).
+ */
+export function confirmaElResumen(mensajes: readonly string[], ultimoDelBot: string): boolean {
+  const pregunta = normalizar(preguntasDe(ultimoDelBot).at(-1) ?? "");
+  if (!/\btotal\b/i.test(ultimoDelBot) || !PREGUNTA_SI_ESTA_BIEN.test(pregunta)) return false;
+  let dijoQueSi = false;
+  for (const m of mensajes) {
+    for (const [parte] of m.matchAll(/[^\n,.;!?¿¡]+\s*\??/g)) {
+      const t = normalizar(parte);
+      if (/[👍👌✅]/u.test(parte)) dijoQueSi = true;
+      if (!t || t === "no hay problema") continue;
+      const que = leerTrozo(t, parte.trimEnd().endsWith("?"));
+      if (que === null) return false;
+      if (que === "si") dijoQueSi = true;
+    }
+  }
+  return dijoQueSi;
+}
+
+/** «¿Cómo le pago?»: eso lo pregunta la clienta. Dicho por el asistente, está al revés (conversación 755). */
+const AL_REVES =
+  /\b(?:como|con que|donde|a (?:que|cual) (?:numero|cuenta|yappy)) (?:(?:le|les|te|puedo|debo|quiere que|desea que|prefiere que) )*(?:pago|pague|pagar|pagarle|pagarles|transfiero|transferirle|deposito|depositarle|yappeo|(?:hago|haga|hacerle|envio|envie|mando|mande) (?:el |la )?(?:pago|yappy|dinero|transferencia|deposito))\b/;
+export function preguntaAlReves(texto: string): boolean {
+  return preguntasDe(texto).some((p) => {
+    const t = normalizar(p.replace(/pagó/gi, " "));
+    // «¿Cómo desea pagar?» y «¿cómo prefiere pagar?» están bien: no entran, llevan otro verbo en medio.
+    return AL_REVES.test(t);
+  });
+}

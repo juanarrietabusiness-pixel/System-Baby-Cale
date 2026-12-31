@@ -13,6 +13,7 @@
 //   · nunca negar un producto («no lo manejamos») que la herramienta dijo que sí se vende aunque no esté publicado
 //   · uno o dos emojis como mucho (nunca un «visto»), sin signos dobles, sin «remate» ni «¡corre!»
 //   · ningún enlace de pago ni número de cuenta que no sea el de Ajustes de Juan, tal cual (2026-12-02 y 2026-12-04)
+//   · ningún otro enlace que no haya dado el sistema en ese turno o que no sea oficial de la tienda (2026-12-31, dcasa/enlaces.ts)
 //   · de una talla, solo lo de ESA talla: su precio (no el de otra ni el general), lo que trae su caja y, si está agotada, nunca «hay»
 //     (incidente del 2026-12-15; dcasa/tallas.ts). Sin datos de tallas en el turno, como antes
 //   · el precio de un producto y lo que trae su caja, solo del catálogo visto en la conversación (con su memoria) o de una herramienta de
@@ -54,6 +55,7 @@ import {
   type TallaDelCatalogo,
   type Tramo as TramoDeTalla,
 } from "./tallas";
+import { enlacesEn, enlacesFueraDeLista, enlacesOficiales, inventaElEnlaceDePago, preguntaAlReves } from "./enlaces";
 import { ENTRE_ORACIONES, escaparRegex, normalizar, oraciones, sinAcentos } from "./texto";
 
 export type TipoProblema =
@@ -68,6 +70,8 @@ export type TipoProblema =
   | "palabra_prohibida"
   | "niega_producto"
   | "enlace_de_pago"
+  | "enlace_inventado"
+  | "pregunta_al_reves"
   | "cuenta_bancaria"
   | "tienda_fisica"
   | "ofrece_vendedora"
@@ -176,6 +180,12 @@ export interface ContextoRevision {
    * ÚNICOS enlaces para pagar con tarjeta que pueden salir (decisión del dueño, 2026-12-08). Sin ellos, ninguno sale.
    */
   enlacesPortal?: readonly string[];
+  /**
+   * LA LISTA CERRADA (decisión del dueño, 2026-12-31; conversaciones 755 y 770): los enlaces que devolvió una herramienta EN ESTE TURNO y los
+   * oficiales de la tienda (`dcasa/enlaces.ts`, como `claveDeEnlace`). Cualquier otro no sale, tenga la forma que tenga. Sin ella
+   * (undefined: un texto escrito a mano), solo valen las reglas de los enlaces de pago.
+   */
+  enlaces?: ReadonlySet<string>;
   /**
    * Los datos para transferencia de la configuración (Ajustes de Juan; decisión del dueño, 2026-12-04): sus números de cuenta son los
    * ÚNICOS que pueden salir, con los mismos dígitos (`cuentasAjenas`). Sin ellos, ningún número de cuenta sale.
@@ -521,14 +531,13 @@ function cifrasDeTexto(texto: string): number[] {
 
 // ── Enlaces de pago (decisión del dueño, 2026-12-02) ──
 // Un enlace para pagar que no es el de la tienda es una estafa clásica: solo sale el de Ajustes de Juan (`ctx.enlacePago`), tal cual.
-const URL_EN_TEXTO = /\bhttps?:\/\/[^\s<>"'«»]+/gi;
+const conEsquema = (texto: string) => enlacesEn(texto).filter((u) => /^https?:/i.test(u));
 const SITIO_DE_PAGO = /(?:yappy|paypal|stripe|tilopay|paguelofacil|pagadito|mercadopago|payoneer|wise\.com|zelle|venmo|cash\.app)/i;
 
 /** Los enlaces de pago del texto que no son el de la tienda. */
 export function enlacesDePagoAjenos(texto: string, permitido?: string): string[] {
   const salida: string[] = [];
-  for (const m of texto.matchAll(URL_EN_TEXTO)) {
-    const url = m[0].replace(/[.,;:!?)\]]+$/, "");
+  for (const url of conEsquema(texto)) {
     let host = "";
     try {
       host = new URL(url).hostname;
@@ -550,8 +559,7 @@ const RUTA_DEL_PORTAL = /^\/(?:my\/(?:orders|invoices)|mi-compra|payment\/pay|in
 /** Los enlaces del portal (con llave de acceso o a una cotización, una factura o un pago) que no devolvió `pagar_con_tarjeta`. */
 export function enlacesDelPortalAjenos(texto: string, permitidos: readonly string[] = []): string[] {
   const salida: string[] = [];
-  for (const m of texto.matchAll(URL_EN_TEXTO)) {
-    const url = m[0].replace(/[.,;:!?)\]]+$/, "");
+  for (const url of conEsquema(texto)) {
     let ruta = "";
     let llave = false;
     try {
@@ -569,6 +577,12 @@ export function enlacesDelPortalAjenos(texto: string, permitidos: readonly strin
   return salida;
 }
 
+/** Los enlaces que no están en la lista cerrada (`ctx.enlaces`) y que las reglas de los de pago no marcaron ya. */
+function enlacesInventados(texto: string, ctx: ContextoRevision, yaMarcados: readonly Problema[]): string[] {
+  if (!ctx.enlaces || ctx.escritoAMano) return [];
+  return enlacesFueraDeLista(texto, ctx.enlaces).filter((u) => u !== ctx.enlacePago && !ctx.enlacesPortal?.includes(u) && !yaMarcados.some((g) => g.tipo === "enlace_de_pago" && g.detalle === u));
+}
+
 /** «Aquí está el enlace para pagar:» y nada detrás. */
 const ANUNCIA_EL_ENLACE_DE_PAGO = /\b(?:enlace|link)\b[^.!?\n:]{0,40}\bpag(?:ar|o|ue|arlo|arla)\b[^.!?\n:]{0,40}:|\bpag(?:ar|o|ue|arlo|arla)\b[^.!?\n:]{0,60}\b(?:enlace|link)\b[^.!?\n:]{0,20}:/;
 
@@ -576,8 +590,10 @@ const ANUNCIA_EL_ENLACE_DE_PAGO = /\b(?:enlace|link)\b[^.!?\n:]{0,40}\bpag(?:ar|
  * El borrador le da a la clienta el enlace de su pedido sin que `enlace_de_pago` lo haya devuelto en este turno: lo copió de más arriba en
  * el chat, o lo anuncia y no lo pone (conversación 487, 2026-12-24: la guardia quitaba el copiado y salía «Aquí está el enlace para pagar:»).
  */
-export function daElEnlaceSinPedirlo(texto: string, permitidos: readonly string[] = []): boolean {
+export function daElEnlaceSinPedirlo(texto: string, permitidos: readonly string[] = [], lista?: ReadonlySet<string>): boolean {
   if (enlacesDelPortalAjenos(texto, permitidos).length > 0) return true;
+  // Uno inventado («…/checkout/S00209», conversaciones 755 y 770): lo que quería dar es el de su pedido.
+  if (lista && inventaElEnlaceDePago(texto, new Set([...lista, ...enlacesOficiales(undefined, permitidos)]))) return true;
   return !/https?:\/\//i.test(texto) && ANUNCIA_EL_ENLACE_DE_PAGO.test(sinAcentos(texto));
 }
 
@@ -1365,6 +1381,8 @@ const QUIEN_HABLA_AL_COMIENZO = /^[ \t]*(?:vendedor[a]?|asesor[a]?)[ \t]*:[ \t]*
 
 export function limpiarForma(texto: string, frasesDeLaTienda?: readonly string[]): string {
   return emojisConMedida(texto.replace(MARCA_AL_COMIENZO, "").replace(QUIEN_HABLA_AL_COMIENZO, ""), frasesDeLaTienda)
+    // WhatsApp no entiende «[Enlace de pago](https://…)»: el enlace va a la vista.
+    .replace(/\[([^[\]\n]{1,200})\]\((https?:\/\/[^\s()]+)\)/gi, (_m, rotulo: string, url: string) => (/https?:\/\//i.test(rotulo) ? url : `${rotulo}: ${url}`))
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/\*\*([^*\n]+)\*\*/g, "*$1*")
     .replace(/__([^_\n]+)__/g, "_$1_")
@@ -1487,6 +1505,8 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   if (!ctx.escritoAMano && oraciones(limpio).some(daPorHechaLaSalida)) graves.push({ tipo: "promesa", detalle: "salida del pedido" });
   for (const u of enlacesDePagoAjenos(limpio, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const u of ctx.escribePersona ? [] : enlacesDelPortalAjenos(limpio, ctx.enlacesPortal)) graves.push({ tipo: "enlace_de_pago", detalle: u });
+  for (const u of enlacesInventados(limpio, ctx, graves)) graves.push({ tipo: "enlace_inventado", detalle: u });
+  if (!ctx.escribePersona && preguntaAlReves(limpio)) graves.push({ tipo: "pregunta_al_reves", detalle: "¿cómo le pago?" });
   for (const c of cuentasAjenas(limpio, ctx.datosTransferencia)) graves.push({ tipo: "cuenta_bancaria", detalle: c });
   for (const p of ctx.soloEnLinea ? detectarTiendaFisica(limpio).slice(0, 1) : []) graves.push({ tipo: "tienda_fisica", detalle: p });
   for (const p of ctx.escritoAMano ? [] : detectarNarraSuTrabajo(limpio).slice(0, 1)) graves.push({ tipo: "narra_su_trabajo", detalle: p });
@@ -1620,6 +1640,8 @@ function analizarOracion(o: string, ctx: ContextoRevision): { graves: Problema[]
   if (!ctx.escritoAMano && daPorHechaLaSalida(o)) graves.push({ tipo: "promesa", detalle: "salida del pedido" });
   for (const u of enlacesDePagoAjenos(o, ctx.enlacePago)) graves.push({ tipo: "enlace_de_pago", detalle: u });
   for (const u of ctx.escribePersona ? [] : enlacesDelPortalAjenos(o, ctx.enlacesPortal)) graves.push({ tipo: "enlace_de_pago", detalle: u });
+  for (const u of enlacesInventados(o, ctx, graves)) graves.push({ tipo: "enlace_inventado", detalle: u });
+  if (!ctx.escribePersona && preguntaAlReves(o)) graves.push({ tipo: "pregunta_al_reves", detalle: "¿cómo le pago?" });
   for (const p of ctx.soloEnLinea ? detectarTiendaFisica(o).slice(0, 1) : []) graves.push({ tipo: "tienda_fisica", detalle: p });
   for (const p of ctx.escritoAMano ? [] : detectarNarraSuTrabajo(o).slice(0, 1)) graves.push({ tipo: "narra_su_trabajo", detalle: p });
   for (const p of ctx.sinOfrecerPersona ? detectarOfreceVendedora(o).slice(0, 1) : []) graves.push({ tipo: "ofrece_vendedora", detalle: p });
@@ -1645,6 +1667,10 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     enlace_de_pago:
       "un enlace de pago que no es el de la tienda (los únicos son el que devuelve enlace_de_pago o, para pagar con tarjeta, " +
       "pagar_con_tarjeta en esta respuesta, tal cual)",
+    enlace_inventado:
+      "un enlace que no te dio el sistema (nunca escribas, completes ni adivines un enlace: solo valen, tal cual, los que devuelve una " +
+      "herramienta en esta respuesta; para pagar, llama a enlace_de_pago; si no tienes el enlace, contesta sin él)",
+    pregunta_al_reves: "preguntarle a la clienta cómo le pagas tú (paga ella: dale su enlace con enlace_de_pago)",
     cuenta_bancaria:
       "un número de cuenta que no es el de la tienda o con algún dígito cambiado (los únicos datos de cuenta son los que devuelve " +
       "datos_de_transferencia, tal cual, sin cambiar ni un dígito)",

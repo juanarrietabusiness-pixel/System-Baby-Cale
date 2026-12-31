@@ -12,6 +12,7 @@
 
 import { APICallError, generateText, hasToolCall, jsonSchema, LoadAPIKeyError, stepCountIs, tool, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import { dentroDeHorario, diaDelNegocio, mesDelNegocio, type Config } from "../config";
+import { enlacesOficiales } from "../dcasa/enlaces";
 import { pideUnaPersona } from "../dcasa/intencion";
 import { HERRAMIENTAS_DEL_CONTRATO, marcaDe, NOMBRES_DE_HERRAMIENTAS_LOCALES } from "../dcasa/prompt";
 import { analizar, quitarGraves, type ContextoRevision, type TipoProblema } from "../dcasa/salvaguardas";
@@ -448,6 +449,8 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   palabra_prohibida: "una palabra que la marca no usa",
   niega_producto: "decir que no manejamos algo que sí se trabaja aunque no esté en la tienda en línea (di que sí y ofrece WhatsApp)",
   enlace_de_pago: "un enlace de pago (en la web se paga en el carrito)",
+  enlace_inventado: "un enlace que no te dio una herramienta (nunca escribas ni adivines uno)",
+  pregunta_al_reves: "preguntarle al cliente cómo le pagas tú (paga él, en el carrito)",
   cuenta_bancaria: "un número de cuenta (en la web se paga en el carrito; la transferencia, por WhatsApp)",
   tienda_fisica: "ofrecer un local, una visita, pasar a buscar o «cómo llegar» (se vende solo en línea, con entrega a domicilio: di la frase tal cual)",
   ofrece_vendedora: "ofrecer pasarle con una vendedora sin que lo pida",
@@ -1069,6 +1072,7 @@ export class MotorTienda {
       hayParecidos: registro.hayParecidos,
       marca: marcaDe(cfg.nombre_publico),
       frasesDeLaTienda: registro.frases,
+      enlaces: new Set([...enlacesOficiales(this.deps.sitio, (cfg.conocimiento_fijo ?? []).map((c) => c.contenido)), ...registro.enlaces]),
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
       catalogo: registro.catalogo.vista(),
       pedidoDelCliente: ultimoPedido(pedidos, registro.catalogo.vista(), marcaDe(cfg.nombre_publico)),

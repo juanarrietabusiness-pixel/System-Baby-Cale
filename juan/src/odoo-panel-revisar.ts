@@ -17,6 +17,7 @@
 import { TODOS_LOS_CANALES, type CanalId } from "./canales/tipos";
 import type { Config } from "./config";
 import { HERRAMIENTAS_DEL_CONTRATO, NOMBRES_DE_HERRAMIENTAS_LOCALES, marcaDe, promptParaFugas } from "./dcasa/prompt";
+import { claveDeEnlace, enlacesEn, esDeCobro } from "./dcasa/enlaces";
 import { analizar, detectarFuga, limpiarForma, parseMonto, quitarGraves, type ContextoRevision, type TipoProblema } from "./dcasa/salvaguardas";
 import { oraciones } from "./dcasa/texto";
 import { esObjeto, respuesta } from "./odoo-panel-comun";
@@ -83,6 +84,9 @@ export function contextoDeRevision(p: PeticionRevisar, cfg: Config): ContextoRev
     textoDelPrompt: promptParaFugas(cfg),
     escribePersona: p.autor === "persona",
     escritoAMano: p.autor === "persona",
+    // Un agente manda el cobro con su herramienta, no escrito: aquí ningún enlace con pinta de cobrar. Los demás (un producto, el rastreo de una
+    // agencia de envíos) no se pueden comprobar sin el turno, y pasan.
+    enlaces: new Set(enlacesEn(p.texto).filter((u) => !esDeCobro(u)).map(claveDeEnlace).filter((c): c is string => c !== null)),
     marca: marcaDe(cfg.nombre_publico),
     enlacePago: cfg.enlace_pago_yappy,
     datosTransferencia: cfg.datos_transferencia,

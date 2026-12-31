@@ -21,8 +21,9 @@ import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
 import { conLaListaDelPrimerMensaje, esSaludoGeneral, notaDelPrimerMensaje, productosDelPrimerMensaje, renglonesDelPrimerMensaje } from "../dcasa/primer-mensaje";
 import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
-import { recortar } from "../dcasa/texto";
-import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
+import { confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, nombraUnEnlace } from "../dcasa/enlaces";
+import { oraciones, recortar } from "../dcasa/texto";
+import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
 import { clavesNombradas, productosNombrados, ultimoPedido, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
@@ -49,6 +50,8 @@ import { MARCA_BOTON_UBICACION, TEXTO_BOTON_UBICACION, type UbicacionEntrante } 
 
 // ── Constantes ──────────────────────────────────────────────────────────────
 
+/** Con esto en el turno, la clienta escogió otra forma de pagar o el día en que paga: no se le pone el enlace encima. */
+const DAN_OTRA_FORMA_DE_PAGO: ReadonlySet<string> = new Set(["datos_de_transferencia", "anotar_fecha_de_pago"]);
 /** Las que contestan con qué pagar (o por qué todavía no): si el modelo llamó a una en el turno, el Worker no pide el enlace por él. */
 const DAN_UN_ENLACE_DE_PAGO: ReadonlySet<string> = new Set(["enlace_de_pago", "pagar_con_tarjeta"]);
 
@@ -596,6 +599,9 @@ interface Redaccion {
 const RESUMEN_SIN_DATO = "Registrada automáticamente: el asistente no tenía con qué contestarlo y le dijo que el equipo se lo confirma por aquí.";
 const RESUMEN_COTIZACION_FALLIDA = "Registrada automáticamente: quería comprar y no se pudo armar su cotización. Hay que mandarle el total para pagar.";
 const MOTIVO_COTIZACION_FALLIDA = "Ya dijo que sí y el sistema no contestó al armar su cotización: revisar si quedó hecha en Ventas (con su envío) y mandarle el total para pagar.";
+/** Quería pagar y no hubo un enlace que darle: el inventado no sale, y el equipo tiene que mandárselo. */
+const RESUMEN_SIN_ENLACE = "Registrada automáticamente: la clienta quiere pagar y el asistente no tuvo un enlace de pago que darle. Mándale el enlace de su cotización.";
+const TEXTO_SIN_ENLACE = "El equipo le manda por aquí con qué pagar su pedido.";
 const RESUMEN_PROMESA = "Registrada automáticamente: el asistente le dijo que el equipo (o una vendedora) se lo confirma por aquí.";
 /** El motivo del pase que hace el Worker cuando el asistente prometió que una persona le escribe y no la pasó (conversación 493). */
 const MOTIVO_PROMESA = "El asistente le dijo al cliente que una persona del equipo le escribe por aquí: atenderlo.";
@@ -2579,6 +2585,8 @@ export class MotorConversacion {
     const nombresDeHerramientas = [...defs.map((d) => d.nombre), "enviar_foto_producto", "enviar_video_producto"];
     const promptDeFugas = promptParaFugas(cfg);
     const pedidoReciente = this.mensajes.textosDelCliente(4);
+    // La lista cerrada de enlaces: los oficiales y, en cada revisión, los que devolvieron las herramientas de este turno.
+    const oficiales = enlacesOficiales(this.deps.urlSitio, (cfg.conocimiento_fijo ?? []).map((c) => c.contenido));
     // Se arma de nuevo en cada revisión: el segundo intento pudo consultar herramientas que el primero no.
     const contextoDeRevision = (): ContextoRevision => {
       const catalogo = encimaDe(catalogoDeFondo, registro.catalogo.vista());
@@ -2609,6 +2617,7 @@ export class MotorConversacion {
       frasesDeLaTienda: registro.frases,
       enlacePago: cfg.enlace_pago_yappy,
       enlacesPortal: registro.enlacesPortal,
+      enlaces: new Set([...oficiales, ...registro.enlaces]),
       datosTransferencia: cfg.datos_transferencia,
       mismoDia: registro.mismoDia || delConocimiento.mismoDia,
       hayParecidos: registro.hayParecidos,
@@ -2619,26 +2628,48 @@ export class MotorConversacion {
       ...(cfg.venta_solo_en_linea ? { totales: new Set<number>([...(catalogo.totales ?? []), ...(registro.envio.total !== null ? [registro.envio.total] : []), ...historicasDelEquipo]) } : {}),
       };
     };
-    let analisis = analizar(salida.texto, contextoDeRevision());
-    // El enlace de pago nunca falta (conversación 487, 2026-12-24): si el borrador lo da y el modelo no lo pidió en este turno, se pide aquí.
-    // Odoo decide como siempre: sin el «sí» de la clienta o con el pedido ya pagado no devuelve enlace, y el modelo contesta con lo que dijo.
+    // El enlace de pago nunca falta ni se inventa (conversaciones 487, 755 y 770). Lo pide el Worker, no el modelo, si el borrador lo da sin
+    // haberlo pedido (copiado, anunciado sin ponerlo o inventado) o si la clienta ya le dijo que sí al resumen. Odoo decide como siempre: sin
+    // el «sí» o con el pedido ya pagado no devuelve enlace, y el modelo contesta con lo que dijo.
     const delEnlace: ModelMessage[] = [];
-    if (!op.sinArchivos && analisis.graves.every((g) => g.tipo !== "fuga") && !registro.llamadas.some((l) => DAN_UN_ENLACE_DE_PAGO.has(l.nombre))
-      && daElEnlaceSinPedirlo(analisis.limpio, registro.enlacesPortal)) {
-      const r = await this.pedirElEnlaceDePago(herramientas);
-      if (r) {
-        this.log("info", "el borrador daba el enlace de pago sin pedirlo: se le pidió a Odoo", { estado: r.estado });
-        if (r.estado === "listo" && typeof r.enlace === "string") {
-          // El mismo enlace que escribió ya vale (es el de su pedido, renovado); si no lo puso, o el borrador falla por algo, la frase de Odoo.
-          analisis = analizar(salida.texto, contextoDeRevision());
-          const frase = typeof r.frase_para_el_cliente === "string" ? r.frase_para_el_cliente : "";
-          if (frase && (analisis.graves.length > 0 || !analisis.limpio.includes(r.enlace))) analisis = analizar(frase, contextoDeRevision());
-        } else {
-          delEnlace.push({ role: "user", content: consultasComoTexto([{ herramienta: "enlace_de_pago", resultado: r }]).trim() });
-          if (analisis.graves.length === 0) analisis = { ...analisis, graves: [{ tipo: "enlace_de_pago", detalle: "un enlace que no se puede dar ahora" }] };
+    let faltoElEnlace = false;
+    const yaConfirmo = !op.sinArchivos && pend.every((f) => !f.adjuntos) && confirmaElResumen(pend.map((f) => f.texto), this.ultimoDelBotAntesDe(ids));
+    const conElEnlaceReal = async (borrador: string): Promise<ReturnType<typeof analizar>> => {
+      const a = analizar(borrador, contextoDeRevision());
+      if (op.sinArchivos || a.graves.some((g) => g.tipo === "fuga")) return a;
+      const hizo = (n: ReadonlySet<string>) => registro.llamadas.some((l) => l.ok && n.has(l.nombre));
+      const loDa = daElEnlaceSinPedirlo(a.limpio, registro.enlacesPortal, contextoDeRevision().enlaces);
+      const toca = yaConfirmo && !registro.pasoAVendedora && !hizo(ARMAN_LA_COTIZACION) && !hizo(DAN_OTRA_FORMA_DE_PAGO);
+      let loPidioElWorker = false;
+      if ((loDa || toca) && !registro.llamadas.some((l) => DAN_UN_ENLACE_DE_PAGO.has(l.nombre))) {
+        const r = await this.pedirElEnlaceDePago(herramientas);
+        const frase = typeof r?.frase_para_el_cliente === "string" ? r.frase_para_el_cliente.trim() : "";
+        loPidioElWorker = true;
+        this.log("info", loDa ? "el borrador daba el enlace de pago sin pedirlo: se le pidió a Odoo" : "confirmó el resumen: el enlace de pago se le pidió a Odoo", { estado: r?.estado ?? "sin respuesta" });
+        if (!registro.cobro) {
+          faltoElEnlace = Boolean(herramientas.enlace_de_pago) && (!r || r.estado === "sin_enlace");
+          // Odoo dijo qué contestarle en vez del enlace (le falta algo, ya pagó): eso sale.
+          if (r && frase && toca) return analizar(frase, contextoDeRevision());
+          // Si no, el modelo se entera de por qué no hay enlace y contesta con eso.
+          if (r) {
+            delEnlace.push({ role: "user", content: consultasComoTexto([{ herramienta: "enlace_de_pago", resultado: r }]).trim() });
+            return a.graves.length > 0 ? a : { ...a, graves: [{ tipo: "enlace_de_pago", detalle: "un enlace que no se puede dar ahora" }] };
+          }
         }
       }
-    }
+      const cobro = registro.cobro;
+      if (!cobro) return a;
+      // Ya con el enlace en el registro: el que escribió vale si es ese mismo; si no lo puso, la frase de Odoo (y lo demás que dijo, si sirve).
+      const otra = analizar(borrador, contextoDeRevision());
+      if (otra.limpio.includes(cobro.enlace)) return otra.graves.length > 0 && loPidioElWorker ? analizar(cobro.frase, contextoDeRevision()) : otra;
+      if (toca || registro.pasoAVendedora || !(loDa || nombraUnEnlace(otra.limpio))) return toca ? analizar(cobro.frase, contextoDeRevision()) : otra;
+      // Preguntó algo más («¿trae colchón? y mándeme el link»): lo bueno que contestó se queda, y lo del cobro lo dice la frase de Odoo.
+      const loDemas = oraciones(quitarGraves(otra.limpio, contextoDeRevision())).filter((o) => !hablaDelCobro(o)).join(" ").trim();
+      if ((loDemas.match(/\p{L}{2,}/gu) ?? []).length < 3) return analizar(cobro.frase, contextoDeRevision());
+      const juntos = analizar(`${loDemas}\n\n${cobro.frase}`, contextoDeRevision());
+      return juntos.graves.length > 0 ? analizar(cobro.frase, contextoDeRevision()) : juntos;
+    };
+    let analisis = await conElEnlaceReal(salida.texto);
     const reparables = analisis.graves.filter((g) => g.tipo !== "fuga");
     if (reparables.length > 0 && analisis.graves.every((g) => g.tipo !== "fuga")) {
       this.log("warn", "borrador rechazado por la guardia de salida; se le pide reescribirlo", analisis.graves);
@@ -2648,7 +2679,7 @@ export class MotorConversacion {
         // También la corrección puede gastar sus pasos consultando: se cierra igual que la primera, sin herramientas.
         if (segundo.sinTexto) segundo = await cerrar([...primeraPasada.consultas, ...segundo.consultas], correccion, delEnlace);
         // Si ni así escribió, se queda el primer borrador, que se repara abajo; salvo que ofreciera un enlace de pago que Odoo no dio.
-        if (!segundo.sinTexto || delEnlace.length > 0) analisis = analizar(segundo.texto, contextoDeRevision());
+        if (!segundo.sinTexto || delEnlace.length > 0) analisis = await conElEnlaceReal(segundo.texto);
       } catch {
         /* sigue con el primer borrador, que se repara abajo */
       }
@@ -2658,14 +2689,23 @@ export class MotorConversacion {
     this.guardarMemoriaDelCatalogo(memoria, registro.catalogo.vistaParaLaMemoria(), ahora);
 
     let texto = analisis.limpio;
+    let sinEnlaceDePago = false;
     if (analisis.graves.some((g) => g.tipo === "fuga")) {
       texto = TEXTO_FUGA;
     } else if (analisis.graves.length > 0) {
       // Si un dato del producto sigue mal, sale el correcto del catálogo en su lugar (nunca uno inventado); lo demás que falle se quita.
       texto = repararConElCatalogo(analisis.limpio, ctx) || TEXTO_SIN_DATO;
+      // Se le quitó un enlace y no quedó ninguno: «en ese enlace marca su casa» tampoco sale. Si era para pagar, lo ve el equipo.
+      if (analisis.graves.some((g) => g.tipo === "enlace_de_pago" || g.tipo === "enlace_inventado") && enlacesEn(texto).length === 0) {
+        sinEnlaceDePago = daElEnlaceSinPedirlo(analisis.limpio, ctx.enlacesPortal, ctx.enlaces);
+        texto = (!sinEnlaceDePago && oraciones(texto).filter((o) => !nombraUnEnlace(o)).join(" ").trim()) || TEXTO_SIN_DATO;
+      }
     }
     if (!texto && registro.textoDeVendedora) texto = limpiarForma(registro.textoDeVendedora);
     if (!texto) texto = TEXTO_SIN_DATO;
+    // Quería pagar y Odoo no dio el enlace: no se le deja en el aire, y abajo se le anota al equipo.
+    if (faltoElEnlace && !registro.pasoAVendedora && enlacesEn(texto).length === 0 && texto !== TEXTO_FUGA) texto = texto === TEXTO_SIN_DATO ? TEXTO_SIN_ENLACE : `${texto}\n\n${TEXTO_SIN_ENLACE}`;
+    else faltoElEnlace = false;
     // El combo de esa talla (o la promo de las toallitas) junto al precio de la caja, con el precio de Odoo (2026-12-19, `combo-sugerido.ts`).
     // No en el turno que armó la cotización: ya escogió.
     if (bloqueDelPrimero && texto !== TEXTO_FUGA && !registro.pasoAVendedora) texto = conLaListaDelPrimerMensaje(texto === TEXTO_SIN_DATO ? "" : texto, delPrimero, ctx) || texto;
@@ -2687,7 +2727,8 @@ export class MotorConversacion {
       this.cola.agregar("herramienta", { nombre: "registrar_pregunta_sin_respuesta", argumentos: { pregunta: this.preguntaParaElEquipo(textoReciente), resumen } }, ahora);
     };
     if (registro.busquedasFlojas > 0 && registro.consultasUtiles === 0) anotarParaElEquipo("Registrada automáticamente: la base de conocimiento no tenía respuesta.");
-    if (texto === TEXTO_SIN_DATO) anotarParaElEquipo(RESUMEN_SIN_DATO);
+    if (faltoElEnlace) anotarParaElEquipo(RESUMEN_SIN_ENLACE);
+    else if (texto === TEXTO_SIN_DATO) anotarParaElEquipo(sinEnlaceDePago ? RESUMEN_SIN_ENLACE : RESUMEN_SIN_DATO);
     // «El equipo se lo confirma…» dicho por el modelo es la misma promesa (conversación 493): el equipo tiene que saberlo para cumplirla.
     else if (!registro.pasoAVendedora && prometeQueLeConfirman(texto)) anotarParaElEquipo(RESUMEN_PROMESA);
     this.kv.poner("busqueda_floja", registro.busquedasFlojas > 0 || registro.preguntaRegistrada);
@@ -2703,6 +2744,15 @@ export class MotorConversacion {
     if ((dicho.match(/[\p{L}\p{N}]+/gu) ?? []).length > 2) return recortar(dicho, 500);
     const antes = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.rol === "bot").at(-1)?.texto ?? "";
     return recortar(antes ? `Contestó «${dicho}» a: ${antes.replace(/\s+/g, " ")}` : `El cliente escribió: ${dicho}`, 500);
+  }
+
+  /** Lo último que dijo el asistente antes de los mensajes que se contestan (varias burbujas seguidas van juntas). */
+  private ultimoDelBotAntesDe(ids: readonly number[]): string {
+    const primero = Math.min(...ids);
+    const antes = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.id < primero);
+    let desde = antes.length;
+    while (desde > 0 && antes[desde - 1].rol === "bot") desde--;
+    return antes.slice(desde).map((f) => f.texto).join("\n");
   }
 
   /** `enlace_de_pago` pedido por el Worker, con las mismas reglas que si lo pidiera el modelo. `null` si no se pudo. */
@@ -3479,6 +3529,7 @@ export class MotorConversacion {
       // El seguimiento retoma la compra: no ofrece una vendedora ni contradice que se vende solo en línea (2026-12-04).
       sinOfrecerPersona: true,
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
+      enlaces: enlacesOficiales(this.deps.urlSitio, (cfg.conocimiento_fijo ?? []).map((c) => c.contenido)),
       catalogo: catalogoDelSeguimiento,
       cifrasDeProducto: new Set(),
       tallaPorPeso: {
