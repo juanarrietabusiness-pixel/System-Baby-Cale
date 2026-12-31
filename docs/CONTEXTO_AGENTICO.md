@@ -3198,3 +3198,13 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - La ejecución manual de CI queda en fila detrás del push a main del mismo merge (mismo `concurrency`); el push solo
   corre pruebas y se puede cancelar.
 
+
+### 2026-12-30 (noche) · Una descripción 16 letras más larga tumbó una corrida de dos horas
+
+- **Falla:** `dcasa_brian` `TestHerramientas.test_contrato_para_modelos_pequenos`: «275 not less than 260 : juan_enlace_de_pago». La
+  única falla de 9,834 pruebas, al final de una corrida de más de dos horas.
+- **Causa:** el enlace único alargó la descripción de esa herramienta. La prueba vive en `dcasa_brian`, no en
+  `dcasa_conversaciones`, que es donde se tocó, y en la máquina solo se corrieron los módulos cambiados.
+- **Arreglo:** la descripción quedó en 256 letras, con lo mismo dicho.
+- **Regla:** quien toque un `@herramienta(...)` corre también `/dcasa_brian:TestHerramientas` con `-u dcasa_brian` (con otro `-u`
+  corre cero pruebas y parece que pasó) y mira cuántas corrieron.

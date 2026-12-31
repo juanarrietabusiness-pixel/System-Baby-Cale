@@ -64,8 +64,8 @@ class BrianHerramientasJuanPago(models.AbstractModel):
     @herramienta(
         nombre=PREFIJO + 'enlace_de_pago',
         descripcion='Para cerrar la venta: el enlace para pagar la cotización de ESTA conversación y su total exacto '
-                    '(productos más envío); ahí mismo confirma su dirección y completa lo que falte. '
-                    'Úsala cuando ya confirmó el resumen, si el enlace venció o si dice que ya '
+                    '(productos más envío); ahí confirma su dirección y completa sus datos. '
+                    'Úsala cuando ya confirmó el resumen, si venció o si dice que ya '
                     'pagó. Solo salen de aquí.',
         parametros={
             'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número de '
