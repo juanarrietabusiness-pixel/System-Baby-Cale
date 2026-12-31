@@ -34,7 +34,12 @@ describe("el total lleva el envío", () => {
       "Son $40.00 totales.",
       "El total a pagar es $40.00 y ya no falta el envío.",
       "A pagar: $40.00",
-      "Debe pagar $40.00 por Yappy.",
+      "Serían $40.00 a pagar.",
+      "Total a pagar\n$40.00",
+      "Total del pedido S00042, talla XXL de 112 pañales: $40.00",
+      "El total es $40.00 más envío gratis.",
+      "El total a pagar es $40.00. Ese total ya no lleva más envío.",
+      "Las 2 cajas son $70.00 en total, ¿le paso el enlace?",
       "El total a pagar por el combo es $70.00.",
     ]) expect(tipos(t), t).toContain("total_sin_envio");
     expect(quitarGraves("Listo.\nTotal a pagar:\n$40.00\n¿A qué barriada?", ctx())).toBe("Listo. ¿A qué barriada?");
@@ -49,6 +54,12 @@ describe("el total lleva el envío", () => {
       "El total es $40.00 más el costo del envío.",
       "El total es $40.00 y a eso se le suma el envío.",
       "El total es $40.00, más $4.00 de envío.",
+      "El total es B/. 40.00, más B/. 4.00 de envío.",
+      "El total es $40.00 + $4.00 (envío).",
+      "El total es $40.00, sin contar todavía el envío.",
+      "El total es $40.00, envío no incluido.",
+      "El total es $40.00 y le sumamos el envío según su barriada.",
+      "El total es $40.00. El envío depende de su barriada.",
       "El total es $40.00. Falta sumarle el envío: ¿a qué barriada va?",
     ]) expect(tipos(t), t).not.toContain("total_sin_envio");
   });
@@ -57,8 +68,20 @@ describe("el total lleva el envío", () => {
       "El combo le queda en $70 en total.",
       "Las 2 cajas le salen en $70.00 en total. ¿A qué barriada se las enviamos?",
       "Se ahorra $4.00 en total.",
+      "Las dos le quedan en $70.00 en total.",
+      "Total productos: $40.00\nTotal a pagar: $44.00",
+      "¿Va a pagar la caja de $40.00 o el combo de $70.00?",
+      "Solo hay que pagar $4.00 de envío hasta Brisas del Golf.",
+      "El envío a pagar es de $4.00.",
+      "Al motorizado no le debe pagar nada: los $4.00 ya van en su pedido.",
+      "El total es 44 dólares: 40 dólares la caja y 4 dólares el envío.",
       "Total de productos: $40.00\nEnvío: $4.00\nTotal a pagar: $44.00",
     ]) expect(tipos(t), t).not.toContain("total_sin_envio");
+  });
+  it("no se queda colgado con un mensaje raro y larguísimo", () => {
+    const antes = performance.now();
+    for (const pedazo of ["2 toallitas ", "s123 ", "s00042 y ", "total 2 cajas ", "mas envio "]) tipos(`total de ${pedazo.repeat(Math.ceil(4000 / pedazo.length))} 9999 es $40.00`);
+    expect(performance.now() - antes).toBeLessThan(3000);
   });
   it("puede preguntar cuál cotización va a pagar, con el total de cada una", () => {
     const catalogo = { productos: [], kits: [], cuentas: [], abiertas: [{ numero: "S00041", total: 40 }, { numero: "S00042", total: 70 }] };

@@ -1700,28 +1700,42 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
 
 // ── El total lleva el envío (chat 46, 2026-12-31) ───────────────────────────────
 
-/** Justo antes del monto: «el total a pagar es $55», «Total de su pedido (S00042): *$55*», «debe pagar $55». Ni el «subtotal» ni el «total de productos». */
-const TOTAL_DICHO_ANTES =
-  /\b(?:totales|total(?! (?:de|en|por) (?:los )?productos\b)|a pagar|(?:debe|tiene que|hay que) pagar)\b(?:\(?\s*s\d{3,}\s*\)?|\b\d{1,2} \p{L}+|[^$\d.!?\n]){0,60}$/u;
-const TOTAL_DICHO_DESPUES = /^[\s*_]*(?:(?:en|de) total|totales)\b/;
+/** «El total a pagar es $55», «Total de su pedido (S00042): *$55*», «A pagar: $55». Ni el «subtotal» ni «total de productos». */
+const PALABRA_DE_TOTAL = /\b(?:totales|total(?! (?:(?:de|en|por) )?(?:los |las |la )?(?:productos|cajas?)\b)|(?:monto|cantidad) a pagar|a pagar(?=[\s*_]*:))\b/g;
+/** Entre la palabra y el monto puede ir el número del pedido o «2 cajas», pero no otra cifra: «el total es 44 dólares: 40 dólares la caja». */
+const NUMEROS_QUE_NO_SON_DINERO = /\bs\d{3,}\b|\b\d{1,3}(?= (?!dolares|balboas)\p{L})/gu;
+const LARGO_HASTA_EL_MONTO = 80;
+const TOTAL_DICHO_DESPUES = /^[\s*_]*(?:(?:en|de) total|totales|a pagar)\b/;
+
+/** Lo de antes del monto lo presenta como un total. Sin una sola expresión larga: con varios números en medio se quedaba colgada. */
+function totalDichoAntes(antes: string): boolean {
+  const ultima = [...antes.matchAll(PALABRA_DE_TOTAL)].at(-1);
+  if (!ultima) return false;
+  const medio = antes.slice(ultima.index + ultima[0].length);
+  return medio.length <= LARGO_HASTA_EL_MONTO && !/[$\d.!?;\n]/.test(medio.replace(NUMEROS_QUE_NO_SON_DINERO, ""));
+}
+
 /** El monto va en el renglón de abajo: «Total a pagar:» y luego «$55». */
-const RENGLON_DE_TOTAL = /\b(?:total|a pagar)\b[^$\d]{0,30}:[\s*_]*$/;
+const RENGLON_DE_TOTAL = /\b(?:total|a pagar)(?: a pagar)?[\s*_]*:?[\s*_]*$/;
 const EMPIEZA_CON_MONTO = /^[\s*_•-]*(?:\$|b\/\.|usd)/;
-/** Dice claro que el envío falta o va aparte. «Sin costo de envío» y «ya no falta el envío» son otra cosa. */
+/** Dice claro que el envío falta o va aparte. «Sin costo de envío», «más envío gratis» y «ya no lleva más envío» son otra cosa. */
 const DICE_QUE_FALTA_EL_ENVIO = new RegExp(
   [
-    String.raw`(?<!\bno )(?:\b(?:sin|mas|falta|faltaria|aparte|antes)|\+)\s*(?:(?:sumar(?:le)?|agregar(?:le)?|contar|incluir)\s+)?(?:con\s+)?(?:(?:el|del|lo del|de)\s+)?(?:envio|delivery)\b`,
+    String.raw`(?<!\bno )(?:\b(?:sin|mas|falta|faltaria|aparte|antes)|\+)\s*(?:(?:sumar(?:le)?|agregar(?:le)?|contar|incluir)\s+)?(?:todavia\s+)?(?:con\s+)?(?:(?:el|del|lo del|de)\s+)?(?:envio|delivery)\b(?! (?:gratis|adicional|extra))`,
     String.raw`\bmas (?:el )?costo del? envio\b`,
-    String.raw`(?:\bmas|\+) ?\$ ?\d+(?:[.,]\d+)? (?:de|del|por el) (?:envio|delivery)\b`,
+    String.raw`(?:\bmas|\+) ?(?:\$|b\/\.) ?\d+(?:[.,]\d+)? \(?(?:(?:de|del|por el) )?(?:envio|delivery)\b`,
     String.raw`\bno (?:incluye|lleva|cuenta|trae) (?:todavia |aun )?(?:el )?(?:costo del )?(?:envio|delivery)\b`,
     String.raw`\b(?:envio|delivery) (?:va |se \p{L}+ |es )?(?:aparte|por separado)\b`,
-    String.raw`\bse le (?:suma|agrega) el (?:envio|delivery)\b`,
+    String.raw`\b(?:se )?le (?:suma|agrega)(?:mos)? el (?:envio|delivery)\b`,
+    String.raw`\b(?:envio|delivery) (?:no (?:esta )?incluido|depende de)\b`,
   ].join("|"),
   "u",
 );
+const YA_LO_LLEVA = /\bya no (?:lleva|falta|se le \p{L}+)|\bno se le (?:cobra|suma)/u;
+const faltaElEnvio = (t: string | undefined) => t !== undefined && DICE_QUE_FALTA_EL_ENVIO.test(t) && !YA_LO_LLEVA.test(t);
 /** «El combo le queda en $90 en total», «las 2 cajas le salen en $35 en total»: es lo que cuesta eso, no lo que paga por el pedido. */
-const PRECIO_DE_UN_GRUPO = /\b(?:combos?|kits?|(?:\d{1,2}|dos|tres|cuatro|ambas|ambos) (?:cajas|paquetes|unidades))\b/;
-const DEL_PEDIDO = /\b(?:pagar|pedido|cotizacion|orden|compra)\b/;
+const PRECIO_DE_UN_GRUPO = /\b(?:combos?|kits?|(?:\d{1,2}|dos|tres|cuatro|ambas|ambos) (?:cajas|cajitas|paquetes|unidades)|las dos|el par|llevando (?:2|dos))\b/;
+const DEL_PEDIDO = /\b(?:pagar|pedido|cotizacion|orden|compra|enlace)\b/;
 const ES_UN_AHORRO = /\bahorr\p{L}*[^$\d.!?\n]{0,30}$/u;
 
 /** Por oración (en el orden de `oraciones()`), los montos que se dan como total sin que Odoo los haya dado con el envío. */
@@ -1734,12 +1748,12 @@ function totalesSinEnvio(texto: string, ctx: ContextoRevision): string[][] {
   const abiertas = ctx.catalogo?.abiertas ?? [];
   lista.forEach((o, i) => {
     const t = planas[i];
-    if (DICE_QUE_FALTA_EL_ENVIO.test(t) || (planas[i + 1] !== undefined && DICE_QUE_FALTA_EL_ENVIO.test(planas[i + 1]))) return;
+    if (faltaElEnvio(t) || faltaElEnvio(planas[i + 1])) return;
     const sigueAlRenglon = i > 0 && RENGLON_DE_TOTAL.test(planas[i - 1]) && EMPIEZA_CON_MONTO.test(t);
     const deUnGrupo = /\ben total\b/.test(t) && PRECIO_DE_UN_GRUPO.test(t) && !DEL_PEDIDO.test(t);
     extraerMontos(o).forEach((m, k) => {
       const antes = sinAcentos(o.slice(0, m.inicio));
-      if (!TOTAL_DICHO_ANTES.test(antes) && !TOTAL_DICHO_DESPUES.test(sinAcentos(o.slice(m.fin))) && !(sigueAlRenglon && k === 0)) return;
+      if (!totalDichoAntes(antes) && !TOTAL_DICHO_DESPUES.test(sinAcentos(o.slice(m.fin))) && !(sigueAlRenglon && k === 0)) return;
       if (deUnGrupo || ES_UN_AHORRO.test(antes) || cercano(totales, m.valor)) return;
       // «Tiene dos cotizaciones: S00041 (total $60.00) y S00042 (total $90.00). ¿Cuál va a pagar?»: así lo pide Odoo.
       if (abiertas.some((c) => casi(c.total, m.valor) && o.includes(c.numero))) return;
