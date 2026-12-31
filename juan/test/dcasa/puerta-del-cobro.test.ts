@@ -86,6 +86,19 @@ describe("la puerta del cobro con frases de verdad", () => {
     for (const f of EL_ENLACE_NO_LE_SIRVE) expect(abre(f, "Aquí paga su pedido.", true), String(f)).toBe(true);
   });
 
+  it("«ya cobré, mándame el link» quiere pagar (en quincena se leía como «paga después»)", () => {
+    for (const f of [
+      "hola ya cobre, mandame el link", "ya cobre pasame el link", "ya cobré, quiero pagar", "ya me cayo la quincena, mandame el link", "hoy cobre, mandame el enlace",
+      "no lo encuentro, me lo reenvias", "no lo veo, mandamelo otra vez", "no me aparece el link", "me equivoque de tarjeta, mandame el link otra vez", "Cambie de celular, me mandas el link",
+    ])
+      for (const antes of [false, true]) expect(abre(f, RESUMEN, antes), f).toBe(true);
+    for (const f of [
+      "cuando cobre le escribo", "espero la quincena", "cobro el viernes", "ya cobré pero le pago mañana", "ya cobré pero la talla está mal", "me equivoqué de talla, mándame el link", "ya me llegó", "ya cobré",
+      "no mandes el link todavia", "no me mandes link", "no me envies el enlace aun que no tengo saldo", "no me lo mandes", "no me pases el link todavia",
+    ])
+      expect(abre(f), f).toBe(false);
+  });
+
   it("si Caleb repite la pregunta sin el monto, su si cuenta: vale el total del ultimo resumen", () => {
     for (const q of [
       "Le llega en 24 a 48 horas. ¿Me confirma que todo está correcto (producto, envío y total)?",

@@ -213,19 +213,22 @@ const PAGA_DESPUES = new RegExp(
 const DE_OTRA_FORMA = /\b(?:transferencia|ach|efectivo|contra ?entrega|al recibir|cuando me llegue|banca en linea|partes|mitad|abon\w*|cuotas|plazos)\b/;
 const DICE_QUE_NO = new RegExp(
   [
-    "\\bno (?:me |le |nos )?(?:manden?|envien?|pasen?|escriban?)\\b", "\\bdeje?n? de (?:mandar|enviar|escribir)", "\\bno quiero\\b", "\\bdesconfi", "\\bme da miedo", "\\bno me gustan?\\b",
+    "\\bno (?:me |le |nos )?(?:lo |la )?(?:manden?|mandes|envien?|envies|pasen?|pases|escriban?|escribas)\\b", "\\bdeje?n? de (?:mandar|enviar|escribir)", "\\bno quiero\\b", "\\bdesconfi", "\\bme da miedo", "\\bno me gustan?\\b",
     "\\b(?:pensar(?:lo)?|pienso|consult(?:ar|arlo|o))\\b", "\\b(?:ya no|no gracias|no me interesa|mejor no|pero no|no estoy segur[oa]|no se|para nada|nop|nel|negativo|stop)\\b(?! me (?:abre|carga|sale|deja))", "\\bno (?:lo |la |los |las )?(?:deseo|compro|necesito)\\b",
     "\\bya compre\\b", "\\bdeje(?:lo|me) (?:asi|pensar|ver)\\b", "\\b(?:mal|incorrect[oa]|equivocad[oa]|equivoque)\\b", "\\bno es (?:asi|lo que|una?)\\b", "\\bfalta (?:un|una|el|la)\\b", "\\bcancel(?:e|en|eme|ar|o)\\b[^.!?\\n]{0,12}\\b(?:pedido|orden|compra)\\b", "\\bcancele(?:lo|la|melo)\\b", "(?<!\\bno (?:le |lo |la )?)\\bcambi(?:ar|e|eme)\\b", "\\bno (?:esta|confirmo)\\b(?! mal)",
   ].join("|"),
 );
 /** El enlace que tiene no le sirve, no le llegó o no sabe usarlo: quiere pagar, aunque lo diga con un «no». */
 const NO_LE_SIRVE_EL_ENLACE =
-  /\b(?:enlace|link|pagina)\b[^.!?\n]{0,20}\b(?:no (?:me |se )?(?:abre|sirve|funciona|carga|llego|sale|deja|encuentro)|venc|expir|error)|\bno (?:me |lo |la |se )?(?:abre|sirve|funciona|carga|llego|sale|encuentro|veo)\b[^.!?\n]{0,12}\b(?:enlace|link|pagina)\b|\bya no (?:me |se )?(?:abre|sirve|funciona|carga|sale|deja)\b|\bno se (?:como |por donde |donde )?(?:se )?(?:pag|hacerlo|hago|entrar)/;
+  /\b(?:enlace|link|pagina)\b[^.!?\n]{0,20}\b(?:no (?:me |se )?(?:abre|sirve|funciona|carga|llego|sale|deja|encuentro)|venc|expir|error)|\bno (?:me |lo |la |se )?(?:abre|sirve|funciona|carga|llego|sale|encuentro|veo)\b[^.!?\n]{0,12}\b(?:enlace|link|pagina)\b|\bya no (?:me |se )?(?:abre|sirve|funciona|carga|sale|deja)\b|\bno me aparece\b[^.!?\n]{0,12}\b(?:enlace|link|pagina)\b|\bno (?:me |lo |la )?(?:encuentro|veo|aparece|llego)\b[^.!?\n]{0,12}\b(?:(?:re)?(?:mand|envi)|repit|pas)[aei]\w*|\bno se (?:como |por donde |donde )?(?:se )?(?:pag|hacerlo|hago|entrar)/;
 /** Dicho a secas solo puede ser del enlace si ya tenía uno («no me llegó» también se dice de un paquete). */
 const NO_LE_SIRVE_A_SECAS = /^(?:es que )?no (?:me |lo |la |se )?(?:abre|carga|llego|sale|encuentro|veo|deja|funciona)(?: nada)?[ .!]*$/;
 /** «Sí, pero…», «ok, luego», «espere»: empieza como un sí y no lo es. */
 const NO_TAN_RAPIDO =
   /\besper(?:a|e|ate|ese|eme|en)\b|\bmomento\b|\bmas tarde\b|\b(?:le|te) escribo\b|\bcuando tenga\b|\botro lado\b|\bhabl(?:o|ar|arlo|e) con\b|\bluego\b|\bdespues\b|\bdej(?:a|e|ame|eme)\b|\btodavia\b|\baun\b|\bpregunt|\brevis|\bdecid|\bver(?:lo|la)?\b(?= (?:bien|con|si|primero|que))|\b(?:era|eran|son|seria|serian) (?:la |el |de |talla |un|dos|tres|\d)|\bpero (?!bueno|dale|si\b|ok|esta bien|todo bien|igual|ya)|^(?:ah|ay|uy|siempre|mejor|hoy|entonces) no\b|(?<!por que |como |porque )\bno[ .!]*$/;
+/** Se parecen a un no y no lo son: ya le pagaron, o cambió de tarjeta o de teléfono. No cuentan al buscar los noes. */
+const NO_ES_UN_NO =
+  /\b(?:ya|hoy|ayer|recien|por fin) cobre\b|\bacabo de cobrar\b|\b(?:ya )?me (?:pagaron|depositaron|(?:cayo|llego|entro|dieron) (?:la|mi|el) (?:quincena|plata|salario|sueldo))\b|\b(?:me )?(?:equivoque|cambie) de (?:tarjeta|celular|telefono|cel|numero)\b/g;
 const CARO = /\bcar(?:o|a|os|as|ito|isimo)\b/;
 const PIDE_PAGAR = new RegExp(
   [
@@ -251,10 +254,11 @@ function esperaElSi(ultimoDelBot: string): boolean {
 
 /** ¿Se le puede dar el enlace de cobro a esta clienta ahora? `yaHabiaDichoQueSi`: a este mismo resumen, o ya tenía su enlace. */
 export function permisoDeCobro(mensajes: readonly string[], ultimoDelBot: string, yaHabiaDichoQueSi: boolean): PermisoDeCobro {
-  const partes = mensajes.map((m) => sinAcentos(m.replace(/\(nota de voz\)/gi, " ")).replace(/ñ/g, "n").trim()).filter(Boolean);
+  const dicho = mensajes.map((m) => sinAcentos(m.replace(/\(nota de voz\)/gi, " ")).replace(/ñ/g, "n").trim()).filter(Boolean);
+  if (dicho.some((p) => YA_PAGO.test(p)) || YA_PAGO.test(dicho.join("\n"))) return { ok: false, por: "ya_pago" };
+  const partes = dicho.map((p) => p.replace(NO_ES_UN_NO, " ").replace(/ {2,}/g, " ").replace(/^[\s,.;:!]+/, "")).filter(Boolean);
   const todo = partes.join("\n");
   const algo = (r: RegExp) => partes.some((p) => r.test(p)) || r.test(todo);
-  if (algo(YA_PAGO)) return { ok: false, por: "ya_pago" };
   if (algo(NO_LE_SIRVE_EL_ENLACE) || (yaHabiaDichoQueSi && partes.some((p) => NO_LE_SIRVE_A_SECAS.test(p)))) return { ok: true, por: "pide" };
   const enLinea = /\b(?:por|con|x|mejor) (?:yappy|tarjeta)\b/.test(todo);
   const cancelaPagando = /\bcancelar\b[^.!?\n]{0,30}\b(?:yappy|tarjeta|total)\b/.test(todo);
