@@ -179,7 +179,7 @@
     el("o_salida_texto").textContent = estado.aviso_de_salida;
     var no = el("o_no_paga"), pagar = el("o_pagar");
     no.textContent = estado.situacion === "caja" ? "Ya recibimos su comprobante y lo estamos revisando. No tiene que pagar otra vez."
-      : estado.pago_en_camino ? "Su pago está en camino: lo estamos confirmando. No tiene que pagar otra vez."
+      : estado.aviso_de_pago ? estado.aviso_de_pago
         : estado.situacion === "pago" ? "Ya empezó a pagar: por eso aquí no se puede cambiar nada. Si necesita cambiar algo, escríbanos."
           : f.indexOf("envio") >= 0 ? "Todavía nos falta el costo de su envío. Le escribimos por el chat y, con este mismo enlace, paga." : "";
     no.hidden = !no.textContent;
@@ -188,10 +188,29 @@
     pagar.hidden = !estado.puede_pagar && !soloSi;
     pagar.disabled = !estado.puede_pagar;
     pagar.classList.toggle("contorno", !estado.puede_pagar);
-    pagar.textContent = estado.situacion === "pago" ? "Seguir con el pago" : "Pagar " + p.total;
+    pagar.textContent = estado.situacion === "pago" && !estado.aviso_de_pago ? "Seguir con el pago" : "Pagar " + p.total;
     el("o_hasta").hidden = !estado.puede_pagar;
     el("o_hasta").textContent = "Puede pagar con este enlace hasta " + estado.vence.replace(/\.$/, "") + ".";
   }
+  // Con un pago en camino la página se pone al día sola: en cuanto entra, se cancela o Yappy cierra la orden, sale lo
+  // que sigue. Cada 15 segundos (el servidor deja 60 por minuto) y hasta 10 minutos; después, al volver a mirarla.
+  var reloj = 0, vueltas = 0;
+  function esperarElPago() {
+    clearTimeout(reloj);
+    if (!estado || !estado.pago_en_camino) { vueltas = 0; return; }
+    if (document.hidden || vueltas >= 40) return;
+    reloj = setTimeout(function () {
+      vueltas += 1;
+      if (ocupado) { esperarElPago(); return; }
+      pedir("estado").then(function (r) {
+        var antes = estado;
+        if (r.estado && !ocupado) estado = r.estado;
+        if (estado.situacion !== antes.situacion || estado.pago_en_camino !== antes.pago_en_camino) ir(loQueSigue());
+        esperarElPago();
+      });
+    }, 15000);
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { vueltas = 0; esperarElPago(); } });
   function linea(a, b, clase) {
     var n = nodo("div", "linea" + (clase ? " " + clase : ""));
     n.appendChild(nodo("span", "", a)); n.appendChild(nodo("span", "", b));
@@ -236,6 +255,7 @@
     });
     ({ datos: pintarDatos, entrega: pintarEntrega, pago: pintarPago })[paso]();
     window.scrollTo(0, 0);
+    esperarElPago();
   }
 
   // --- Los botones ---------------------------------------------------------------------------------------------------

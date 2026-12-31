@@ -3155,6 +3155,10 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **«Chepo, vía a Darién» vetaba Darién.** El veto se salta solo si el texto nombra otro lugar que el veto no alcanza.
 - **Trampa: las pruebas de navegador se saltan sin `websocket-client`** y aquí no lo hay (el CI sí lo instala). Al ponerlo,
   las de `dcasa_compra` fallaban: la base de Conversaciones tapa `requests.get`, y Odoo le habla así al navegador.
+- **Una orden de Yappy sin aviso se queda `pending` para siempre** (el cron solo le avisa a Caja). «No abrir otro mientras haya un
+  `pending`» dejaba sin poder pagar a quien no aprobó a tiempo: se cuenta desde `dcasa_yappy_iniciada`, sin cancelar nada.
+- **Trampa de pruebas: `amount_paid` no se recalcula al cambiar el estado del pago** (solo depende de `transaction_ids`). En una
+  prueba, vaciar el caché entre el aviso y `_post_process`, o el pedido pagado no se confirma.
 
 ## Lo que enseñó el 403 de Factura Fácil del 2026-12-23
 

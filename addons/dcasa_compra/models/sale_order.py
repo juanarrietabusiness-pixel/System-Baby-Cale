@@ -3,6 +3,7 @@ de pagar. LA puerta vive aquí: la página de la compra, la del pedido (``/my/or
 lo mismo (``_dcasa_compra_por_que_no_paga``). Solo decide si se abre un pago nuevo: uno que ya empezó no se toca."""
 import hashlib
 import json
+from datetime import timedelta
 
 from odoo import api, fields, models
 from odoo.addons.dcasa_enlace_pago.models.sale_order import COTIZACION, en_panama
@@ -15,6 +16,9 @@ from odoo.http import request
 from . import identificacion as I
 
 DOMICILIO, AGENCIA, RETIRO, SIN_ENTREGA = 'domicilio', 'agencia', 'retiro', 'nada'
+# Yappy cierra su orden a los 5 minutos si la clienta no la aprueba, y no siempre avisa: la transacción se queda en
+# «pendiente» para siempre. Los 2 de más son para lo aprobado en el último segundo, que avisa un poco después.
+VIDA_DE_UNA_ORDEN_DE_YAPPY = timedelta(minutes=5 + 2)
 
 
 def hora_de_corte(corte):
@@ -187,25 +191,42 @@ class SaleOrderCompra(models.Model):
     @api.private
     def _dcasa_compra_pago_en_camino(self, menos=None):
         """Lo que lee la clienta si ya hay un pago que salió hacia el banco (``pending``): mientras se sabe si entró, no
-        se abre otro. ``menos``: el que está naciendo."""
+        se abre otro. ``menos``: el que está naciendo. Una orden de Yappy que ya se cerró no frena."""
         self.ensure_one()
-        en_camino = self.sudo().transaction_ids.filtered(lambda tx: tx.state == 'pending' and tx != menos)
+        en_camino = self.sudo().transaction_ids.filtered(
+            lambda tx: tx.state == 'pending' and tx != menos and not tx._dcasa_compra_se_quedo())
         if not en_camino or not self._dcasa_compra_unica():
             return None
-        return self.env._('Su pago del pedido %s está en camino: lo estamos confirmando. No se le cobró otra vez.',
-                          self.sudo().name)
+        texto = self.env._('Su pago del pedido %s está en camino: lo estamos confirmando. No tiene que pagar otra vez.',
+                           self.sudo().name)
+        if all(tx._dcasa_compra_iniciada() for tx in en_camino):
+            texto += ' ' + self.env._('Si no lo aprobó en Yappy, en unos minutos podrá intentarlo aquí mismo.')
+        return texto
+
+    @api.private
+    def _dcasa_compra_aviso_de_reintento(self):
+        """Lo que se le avisa a quien no aprobó Yappy a tiempo y puede pagar otra vez, o ``''``. El aviso del primero
+        todavía puede llegar: por eso se le dice que, si ya le descontaron, no pague."""
+        self.ensure_one()
+        if not self._dcasa_compra_unica() or self._dcasa_compra_pago_en_camino() \
+                or not self.sudo().transaction_ids.filtered(lambda tx: tx._dcasa_compra_se_quedo()):
+            return ''
+        return self.env._('No nos llegó la confirmación de su pago con Yappy. Si ya le descontaron, no pague otra vez '
+                          'y escríbanos por el chat. Si no le descontaron, puede pagar de nuevo.')
 
     @api.private
     def _dcasa_compra_pago_a_medias(self):
-        """¿Abrió un pago hace poco y todavía no salió hacia el banco (``draft``)? Se puede retomar, pero el total no se
-        toca: pagaría el viejo."""
+        """¿Abrió un pago hace poco y todavía no salió hacia el banco (``draft``), o su orden de Yappy se cerró sin
+        aprobarse? Se puede retomar, pero el total no se toca: pagaría el viejo."""
         self.ensure_one()
         return self._dcasa_ubic_no_recalcular() == 'pago' and not self.sudo().transaction_ids.filtered(
-            lambda tx: tx.state in ('pending', 'authorized', 'done'))
+            lambda tx: tx.state in ('pending', 'authorized', 'done') and not tx._dcasa_compra_se_quedo())
 
     def _has_to_be_paid(self):
-        """Override de ``sale``: la página del pedido no ofrece pagar mientras falte algo (lleva a completar)."""
-        return super()._has_to_be_paid() and not self._dcasa_compra_por_que_no_paga()
+        """Override de ``sale``: la página del pedido no ofrece pagar mientras falte algo (lleva a completar) ni con un
+        pago en camino."""
+        return super()._has_to_be_paid() and not (
+            self._dcasa_compra_pago_en_camino() or self._dcasa_compra_por_que_no_paga())
 
     def _has_to_be_signed(self):
         """Override de ``sale``: con firma pedida y sin nada «por pagar», firmar confirma la venta sin cobrar. Mientras
@@ -277,6 +298,19 @@ class SaleOrderCompra(models.Model):
 
 class PaymentTransactionCompra(models.Model):
     _inherit = 'payment.transaction'
+
+    @api.private
+    def _dcasa_compra_iniciada(self):
+        """Cuándo salió la orden hacia Yappy, o ``False`` si no es de Yappy (``dcasa_pago_yappy`` puede no estar)."""
+        self.ensure_one()
+        return 'dcasa_yappy_iniciada' in self._fields and self.sudo().dcasa_yappy_iniciada
+
+    @api.private
+    def _dcasa_compra_se_quedo(self):
+        """¿Es una orden de Yappy que ya se cerró sin que nadie avisara? No se cancela: si su aviso llega tarde, todavía
+        paga. De otra pasarela no se sabe cuánto vive un ``pending``: esa espera a que la suya lo resuelva."""
+        iniciada = self.state == 'pending' and self._dcasa_compra_iniciada()
+        return bool(iniciada and iniciada < fields.Datetime.now() - VIDA_DE_UNA_ORDEN_DE_YAPPY)
 
     @api.model_create_multi
     def create(self, vals_list):

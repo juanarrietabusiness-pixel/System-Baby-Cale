@@ -35,7 +35,13 @@ se les sacó el enlace único. **Nunca frena ni cambia un pago que ya empezó.**
   vez, el precio se queda y sale la tarea «Revisar el precio del envío»; no frena el pago (eso lo decide el dueño).
 - **Un pago a medio abrir** (`draft`, menos de 2 horas): puede llenar el nombre, el documento o el correo si faltan, porque no
   cambian el total; la entrega no. Si el pago lo abrió con el enlace de antes, se le sigue dando ese enlace.
-- **Un pago en camino** (`pending`): no se abre otro.
+- **Un pago en camino** (`pending`): no se abre otro. Ni la página, ni la del pedido, ni el asistente.
+- **Si no aprobó Yappy a tiempo, puede pagar otra vez a los 7 minutos** (`VIDA_DE_UNA_ORDEN_DE_YAPPY`: Yappy cierra la orden a
+  los 5; 2 de margen), por el mismo total y con el aviso «si ya le descontaron, no pague otra vez y escríbanos». Si Yappy avisa
+  rechazo, cancelación o expiración, enseguida. La página pregunta sola cada 15 segundos (hasta 10 minutos) y saca el botón.
+- El total y la entrega siguen cerrados mientras exista ese `pending`: su aviso puede llegar tarde. Si llega, paga y confirma una
+  sola vez; el segundo cobro va a revisión de una persona. Si el equipo cambió el total, también va a revisión.
+- Un `pending` que no es de Yappy frena sin límite de tiempo. Tilopay no usa `pending`: sus intentos quedan en `draft`.
 - **Si el enlace venció y el equipo le dio más tiempo a la venta**, la página del pedido y el mapa dan un enlace único nuevo.
 
 ## Quién lo saca

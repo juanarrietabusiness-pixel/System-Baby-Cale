@@ -3,6 +3,7 @@ pin se pone dentro y sin pin la página no deja pagar (la regla del dueño, «si
 cumple el servidor). ``datos_de_transferencia`` SIGUE pidiéndola antes. El asistente recibe el enlace y la frase: ningún
 dato de la clienta."""
 from odoo import api, models
+from odoo.addons.dcasa_conversaciones.models.herramientas_juan_envios import A_VENDEDORA
 
 from .compra_enlace import RUTA
 from .sale_order import DOMICILIO
@@ -47,6 +48,24 @@ class BrianHerramientasCompra(models.AbstractModel):
                     orden._dcasa_ubic_entregar_en(destino)
             return None
         return super()._j_falta_ubicacion(conv, orden, herramienta)
+
+    @api.model
+    def _j_ya_pago(self, orden):
+        """Si no aprobó Yappy a tiempo, el asistente le da su mismo enlace para pagar otra vez. El pedido sigue sin
+        tocarse: el aviso del primer pago todavía puede llegar."""
+        datos, orden = super()._j_ya_pago(orden), orden.sudo()
+        Reglas = self.env['dcasa.enlace.pago']
+        aviso = orden._dcasa_compra_aviso_de_reintento()
+        if datos['estado'] != 'pago_en_proceso' or not aviso or not Reglas._asistente_en_linea(orden) \
+                or Reglas._por_que_no(orden):
+            return datos
+        enlace = Reglas._url(orden)
+        return {
+            **datos, 'enlace': enlace, 'frase_para_el_cliente': f'{aviso} Es este mismo enlace: {enlace}',
+            'instruccion': (f'El pago con Yappy del pedido {orden.name} no se confirmó a tiempo. Dale la frase tal '
+                            'cual: puede pagar otra vez en ese enlace, por el mismo total. Si dice que ya le '
+                            'descontaron, no le des el enlace ni le pidas pagar: lo revisa una persona. No cambies '
+                            'el pedido ni armes otra cotización. ' + A_VENDEDORA)}
 
     @api.model
     def _j_cobro_en_linea(self, conv, orden):
