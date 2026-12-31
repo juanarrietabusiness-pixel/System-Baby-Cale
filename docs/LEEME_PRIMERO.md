@@ -117,8 +117,11 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
-### 2026-12-31 (tarde): Yappy vencido. En la rama, SIN desplegar
+### 2026-12-31 (tarde): Yappy vencido y mensajes a medias. En la rama, SIN desplegar
 
+- **Mensajes a medias (chat 769):** un seguimiento salió cortado («…de la promo de toallitas Nateen»). Nadie miraba si la IA había terminado.
+  Ahora un seguimiento a medias se pide otra vez y, si sigue igual, no sale; una respuesta que el proveedor corta por su tope llega hasta la
+  última frase entera. No se comprobó por qué paró la IA: el registro de esa llamada no lo guarda.
 - Cuando el pago con Yappy no se aprueba a tiempo, Odoo da el mismo enlace de la compra y el Worker lo cambiaba por «sin enlace». Ahora pasa.
   Juan lo pidió en un paquete aparte. Solo toca `juan/`: se publica con Desplegar Juan.
 
