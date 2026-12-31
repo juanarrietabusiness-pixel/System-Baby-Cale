@@ -117,8 +117,10 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
-### 2026-12-31 (tarde): Yappy vencido y mensajes a medias. En la rama, SIN desplegar
+### 2026-12-31 (tarde): Yappy vencido y mensajes a medias. EN PRODUCCIÓN (PR #46), 6:50 p. m.
 
+- **Desplegar Juan 53057774149** (main `773c9677`). Solo Caleb. **Vuelta atrás:** Desplegar Juan desde `be139443`.
+- **Reinicio de Odoo por las claves de Factura Fácil:** CI 53056918587 desde `be139443`, mismo código de Odoo, pedido por Juan.
 - **Mensajes a medias (chat 769):** un seguimiento salió cortado («…de la promo de toallitas Nateen»). Nadie miraba si la IA había terminado.
   Ahora un seguimiento a medias se pide otra vez y, si sigue igual, no sale; una respuesta que el proveedor corta por su tope llega hasta la
   última frase entera. No se comprobó por qué paró la IA: el registro de esa llamada no lo guarda.
