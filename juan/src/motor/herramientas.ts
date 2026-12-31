@@ -293,6 +293,12 @@ export function conElEnlaceDePago(resultado: unknown, configurado: string | unde
     anotarElCobro(resultado, enlace, reg);
     return resultado;
   }
+  // Yappy no se aprobó a tiempo: Odoo da el mismo enlace de su compra, sin `modo` (`dcasa_compra._j_ya_pago`). Vale, pero no se anota como
+  // cobro: si ella dice que ya le descontaron, el Worker no puede ponerle el enlace encima de lo que contestó el modelo.
+  if (reg && resultado.estado === "pago_en_proceso" && enlace.includes("/mi-compra/") && esEnlaceDelPortal(enlace)) {
+    reg.enlacesPortal.push(enlace);
+    return resultado;
+  }
   return { ...SIN_ENLACE_DE_PAGO };
 }
 
