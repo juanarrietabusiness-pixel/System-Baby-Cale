@@ -117,15 +117,21 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-30 (noche): enlace único, vetos y arreglos de la revisión. SIN desplegar
+
+- Dos revisiones aparte buscaron cómo romper lo nuevo; cada falla tiene su prueba. Detalle en `CONTEXTO_AGENTICO.md` y `ENLACE_DE_COMPRA.md`.
+- **Portal (`dcasa_contactos`):** la compra web sin cuenta de otra persona ya no se ve en `/my`. Ese hueco está en vivo: publicarlo pronto.
+- **Cobros:** no se cobra el envío de otro lugar; un anticipo pagado frena el enlace; quien no aprueba Yappy a tiempo reintenta a los 7 minutos.
+- **Google:** el correo sin comprobar no abre una ficha con PIN. Sigue apagado hasta que esto esté en producción.
+- Permiso para producción: propuesta 37 de Chatman. Sin probar: un pago real y un teléfono de verdad.
+
 ### 2026-12-30: todo lo del día EN PRODUCCIÓN (PR #43) y lo que sigue
 
 - **Desplegar 52859123911** (6:08 a 6:22 p. m., con respaldo): `app_version` `2a630152e539e9eee47c8b5583f112a21ec56585`, `imagen_digest`
   `sha256:6c199689b0cb12f5b8c801205607d02ee0e23cc5754563a575ff90231ddc1738`. Después, Desplegar Juan 52861355937. CI 52826906005 en verde.
 - Van las cuatro entradas del 2026-12-30 que siguen. El puente de WhatsApp no se tocó (solo cambiaron piezas para programar).
 - **Vuelta atrás:** `87309b4c3e4b46820b3ae832a85166bd29b5414f` con `sha256:4321cf4e3cb3716ca5044706d9480bdc476716823830953cb1fe687e9b4d8f50`.
-- **Google NO se enciende todavía:** la revisión adversarial encontró cómo ver compras ajenas con la entrada encendida. Primero se arregla.
-- Abierto en cobros: envío por agencia dado en el chat también pide el mapa; corregirse en la misma ráfaga puede dejar la opción vieja;
-  el freno de «ya tiene un pago» no mira facturas de anticipo.
+- **Google NO se enciende todavía:** lo que halló la revisión se arregla en la entrada de arriba.
 - **Sin desplegar:** el enlace único (`dcasa_compra`) y los lugares vetados (`dcasa_envios`), en la rama de trabajo.
 - Falta verlo con una compra de verdad por WhatsApp.
 
