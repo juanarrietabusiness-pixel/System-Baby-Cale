@@ -1,6 +1,8 @@
 // Partir la respuesta en burbujas cortas (regla 11: 2 a 4 líneas por burbuja).
 // Sale del chunker del CRM de Baby Caleb, con tope por burbuja y sin cortar listas por la mitad.
 
+import { ENTRE_ORACIONES } from "../dcasa/texto";
+
 export interface OpcionesBurbujas {
   /** Máximo de burbujas (el resto se junta en la última). */
   maxBurbujas?: number;
@@ -15,7 +17,7 @@ const POR_DEFECTO = { maxBurbujas: 4, objetivo: 320, maxLineas: 4 };
 /** Parte un párrafo largo en oraciones que quepan en `objetivo`. */
 function partirParrafo(p: string, objetivo: number): string[] {
   if (p.length <= objetivo) return [p];
-  const oraciones = p.split(/(?<=[.!?…])\s+/).filter(Boolean);
+  const oraciones = p.split(ENTRE_ORACIONES).filter(Boolean);
   const salida: string[] = [];
   let actual = "";
   for (const o of oraciones) {

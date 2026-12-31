@@ -12,6 +12,7 @@ class CompraCase(CobroAsistenteCase):
     def setUp(self):
         super().setUp()
         self.ajustes.write({'un_solo_enlace': True, 'aviso_hora_corte': True, 'hora_corte': 13.0,
+                            'hora_corte_sabado': 12.0, 'dias_sin_envios': False,
                             'ubicacion_antes_de_pagar': True})
         self.cliente = self.conv.partner_id
         self.orden = self.pedido()

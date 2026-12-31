@@ -529,7 +529,8 @@ class BrianHerramientasJuanCotizacion(models.AbstractModel):
             filas.append(f'• {linea["descripcion"]}: {linea["monto_texto"]}')
         if datos['itbms']:
             filas.append(f'ITBMS: {datos["itbms_texto"]}')
-        filas.append(f'Total: {datos["total_texto"]}')
+        # Sin el envío no es «el total» (chat 46, 2026-12-31): se dice claro, y Caleb no lo da como lo que se paga.
+        filas.append(f'{"Total" if datos.get("envio") else "Total sin el envío"}: {datos["total_texto"]}')
         return '\n'.join(filas)
 
     @api.model

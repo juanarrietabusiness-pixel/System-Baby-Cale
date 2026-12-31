@@ -40,6 +40,7 @@ import { jsonSchema, tool, type ToolSet } from "ai";
 import type { DefHerramienta, OdooApi, ResultadoHerramienta } from "../odoo/cliente";
 import type { MedioSaliente } from "../canales/tipos";
 import { cambiaElPedido, diceQueNoEstaAhi, hablaDeUnPago, hayFrustracion, mencionaUnaPersona, pideCambiarLaEntrega, pideUnaPersona } from "../dcasa/intencion";
+import { claveDeEnlace, enlacesEn } from "../dcasa/enlaces";
 import { extraerMontos, parseMonto, type LugarDeEnvio } from "../dcasa/salvaguardas";
 import { porcentajesDeTexto, sinAcentos } from "../dcasa/texto";
 import { CatalogoVisto } from "./catalogo";
@@ -85,6 +86,10 @@ export class RegistroDelTurno {
   haySinPublicar = false;
   /** Los enlaces del portal que devolvió `enlace_de_pago` o `pagar_con_tarjeta` en este turno: los únicos que la guardia deja salir. */
   readonly enlacesPortal: string[] = [];
+  /** Todos los enlaces que devolvió cualquier herramienta en este turno (`claveDeEnlace`): la lista cerrada de la guardia (2026-12-31). */
+  readonly enlaces = new Set<string>();
+  /** Con qué paga la clienta, si una herramienta se lo dio en este turno: su enlace y la frase de Odoo. */
+  cobro: { enlace: string; frase: string } | null = null;
   /** Lo que la herramienta de envíos respaldó en este turno: cada lugar con sus cifras y su papel, y el total si sumó el envío. */
   readonly envio: { lugares: LugarDeEnvio[]; total: number | null } = { lugares: [], total: null };
   /**
@@ -264,6 +269,12 @@ function esEnlaceDeLaCompra(u: URL): boolean {
   return RUTA_DE_LA_COMPRA.test(u.pathname) && !u.search && !u.hash && !u.username && !u.password;
 }
 
+/** El enlace con que paga y su frase, si la frase lo trae: el Worker la pone si el modelo se olvida (`conElEnlaceReal` en conversacion.ts). */
+function anotarElCobro(resultado: Record<string, unknown>, enlace: string, reg: RegistroDelTurno): void {
+  const frase = typeof resultado.frase_para_el_cliente === "string" ? resultado.frase_para_el_cliente.trim() : "";
+  if (resultado.estado === "listo" && frase.includes(enlace)) reg.cobro = { enlace, frase };
+}
+
 /**
  * `enlace_de_pago`: o el enlace propio de SU cotización (el portal de la tienda con su llave, 2026-12-24: cobra el total exacto; se anota en
  * el registro del turno, como el de tarjeta), o el fijo de Yappy, que tiene que ser exactamente el de la configuración (Ajustes de Juan, ya
@@ -272,10 +283,14 @@ function esEnlaceDeLaCompra(u: URL): boolean {
  */
 export function conElEnlaceDePago(resultado: unknown, configurado: string | undefined, reg?: RegistroDelTurno): unknown {
   if (!esObjeto(resultado) || !("enlace" in resultado)) return resultado;
-  if (configurado && resultado.enlace === configurado) return resultado;
+  if (configurado && resultado.enlace === configurado) {
+    if (reg) anotarElCobro(resultado, configurado, reg);
+    return resultado;
+  }
   const enlace = typeof resultado.enlace === "string" ? resultado.enlace.trim() : "";
   if (reg && resultado.modo === "en_linea" && (RUTA_DE_UN_PEDIDO.test(enlace) || enlace.includes("/mi-compra/")) && esEnlaceDelPortal(enlace)) {
     reg.enlacesPortal.push(enlace);
+    anotarElCobro(resultado, enlace, reg);
     return resultado;
   }
   return { ...SIN_ENLACE_DE_PAGO };
@@ -317,6 +332,7 @@ export function conElEnlaceDelPortal(resultado: unknown, reg: RegistroDelTurno):
   const enlace = typeof resultado.enlace === "string" ? resultado.enlace.trim() : "";
   if (!esEnlaceDelPortal(enlace)) return { ...SIN_ENLACE_DE_TARJETA };
   reg.enlacesPortal.push(enlace);
+  anotarElCobro(resultado, enlace, reg);
   return resultado;
 }
 
@@ -464,6 +480,11 @@ export function procesarResultado(
   }
 
   if (typeof valor === "string") {
+    const ruta = CLAVES_DE_URL.test(clave) ? resolverUrl(valor, sitio) : null;
+    for (const u of [...enlacesEn(valor), ...(ruta ? [ruta] : [])]) {
+      const c = claveDeEnlace(u);
+      if (c) reg.enlaces.add(c);
+    }
     for (const m of extraerMontos(valor)) {
       reg.cifras.add(m.valor);
       if (enPrecio) reg.preciosProducto.add(m.valor);

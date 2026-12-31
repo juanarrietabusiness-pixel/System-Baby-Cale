@@ -645,7 +645,7 @@ además como módulo de todo el servidor (`server_wide_modules = base,web,dcasa_
   cotización es `/mi-compra/<id>/<firma>`: pide lo que falta, pregunta a dónde va y lleva a pagar. Una venta ya confirmada
   sigue con la página del pedido.
 - **Modelo:** `dcasa.compra.enlace`. **La puerta:** `sale.order._dcasa_compra_por_que_no_paga`.
-- **Ajustes de Juan:** `un_solo_enlace`, `aviso_hora_corte`, `hora_corte` (13:00). Todo en
+- **Ajustes de Juan:** `un_solo_enlace`, `aviso_hora_corte`, `hora_corte` (13:00), `hora_corte_sabado` (12:00), `dias_sin_envios` (fechas). Todo en
   [ENLACE_DE_COMPRA.md](ENLACE_DE_COMPRA.md).
 
 ## `dcasa_fe_pa` — Factura electrónica DGI (preparación)

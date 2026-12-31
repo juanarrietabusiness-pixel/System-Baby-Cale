@@ -29,6 +29,26 @@ def hora_de_corte(corte):
     return f"{'la' if doce == 1 else 'las'} {doce}:{minutos:02d} {'a. m.' if horas < 12 else 'p. m.'}"
 
 
+SABADO, DOMINGO = 5, 6
+DIAS = ('lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo')
+MESES = ('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre',
+         'noviembre', 'diciembre')
+
+
+def hay_envios(dia, feriados):
+    return dia.weekday() != DOMINGO and dia not in feriados
+
+
+def siguiente_dia_de_envios(hoy, feriados):
+    """El próximo día en que se entrega, sin contar hoy (a los 60 días deja de buscar)."""
+    dia = hoy + timedelta(days=1)
+    for _intento in range(60):
+        if hay_envios(dia, feriados):
+            break
+        dia += timedelta(days=1)
+    return dia
+
+
 class SaleOrderCompra(models.Model):
     _inherit = 'sale.order'
 
@@ -289,31 +309,38 @@ class SaleOrderCompra(models.Model):
     @api.private
     def _dcasa_aviso_de_salida(self, ahora=None):
         """Lo que se avisa ANTES de pagar (pedido del dueño, 2026-12-30): si paga después de la hora de corte, lo más
-        probable es que salga al día siguiente. ``''`` si se retira, si no hay nada que entregar o si está apagado."""
+        probable es que salga el siguiente día de envíos (ni domingos ni los feriados de los ajustes; los sábados el
+        corte es otro). ``''`` si se retira, si no hay nada que entregar o si está apagado."""
         self.ensure_one()
         ajustes = self.env['dcasa.juan.ajustes'].obtener()
         como = self._dcasa_compra_como()
         if not ajustes.aviso_hora_corte or como in (RETIRO, SIN_ENTREGA):
             return ''
         local = en_panama(ahora or fields.Datetime.now())
-        ya_paso = local.hour + local.minute / 60 >= ajustes.hora_corte
-        corte = hora_de_corte(ajustes.hora_corte)
+        feriados = ajustes._dcasa_dias_sin_envios()
+        hoy = local.date()
+        sale = siguiente_dia_de_envios(hoy, feriados)
+        cuando = self.env._('al día siguiente') if sale == hoy + timedelta(days=1) else self.env._(
+            'el %(dia)s %(numero)s de %(mes)s', dia=DIAS[sale.weekday()], numero=sale.day, mes=MESES[sale.month - 1])
+        hora = ajustes.hora_corte_sabado if hoy.weekday() == SABADO else ajustes.hora_corte
+        if not hay_envios(hoy, feriados):
+            inicio = self.env._('Hoy no hay envíos:')
+        elif local.hour + local.minute / 60 >= hora:
+            corte = hora_de_corte(hora)
+            inicio = (self.env._('Ya pasaron %s:', corte) if corte.startswith('las') else
+                      self.env._('Ya pasó %s:', corte))
+        else:
+            inicio = self.env._('Si paga después de %s,', hora_de_corte(hora))
         if como == AGENCIA:
-            agencia = self._dcasa_envio_agencia_de()
-            if ya_paso:
-                return self.env._(
-                    'Ya pasó %(corte)s: lo más probable es que su pedido salga hacia %(agencia)s al día siguiente. '
-                    'Desde ahí, el tiempo de llegada depende de la agencia.', corte=corte, agencia=agencia)
             return self.env._(
-                'Si paga después de %(corte)s, lo más probable es que su pedido salga hacia %(agencia)s al día '
-                'siguiente. Desde ahí, el tiempo de llegada depende de la agencia.', corte=corte, agencia=agencia)
-        if ya_paso:
-            return self.env._(
-                'Ya pasó %s: lo más probable es que su pedido salga al día siguiente. Según la logística, la entrega '
-                'puede tomar unas 24 horas.', corte)
-        return self.env._(
-            'Si paga después de %s, lo más probable es que su pedido salga al día siguiente. Según la logística, la '
-            'entrega puede tomar unas 24 horas.', corte)
+                '%(inicio)s lo más probable es que su pedido salga hacia %(agencia)s %(cuando)s. Desde ahí, el tiempo '
+                'de llegada depende de la agencia.', inicio=inicio, agencia=self._dcasa_envio_agencia_de(),
+                cuando=cuando)
+        aviso = self.env._('%(inicio)s lo más probable es que su pedido salga %(cuando)s.', inicio=inicio,
+                           cuando=cuando)
+        if sale == hoy + timedelta(days=1):
+            aviso += ' ' + self.env._('Según la logística, la entrega puede tomar unas 24 horas.')
+        return aviso
 
 
 class PaymentTransactionCompra(models.Model):

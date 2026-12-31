@@ -109,7 +109,7 @@ class TestResumenYUnaCotizacionPorPedido(CierreCase):
         for linea in datos['cotizacion']['lineas']:
             self.assertIn(f'{linea["cantidad"]} × {linea["producto"]}: {linea["subtotal_texto"]}', resumen)
         self.assertIn(f'ITBMS: {datos["cotizacion"]["itbms_texto"]}', resumen)
-        self.assertTrue(resumen.endswith(f'Total: {datos["cotizacion"]["total_texto"]}'), resumen)
+        self.assertTrue(resumen.endswith(f'Total sin el envío: {datos["cotizacion"]["total_texto"]}'), resumen)
         self.assertNotIn('pago', datos, 'sin el envío todavía no va el enlace')
         self.assertIn('cotizar_envio', datos['instruccion'])
         self.assertIn('con_pdf=true', datos['instruccion'])

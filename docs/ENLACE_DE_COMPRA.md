@@ -13,7 +13,8 @@ el enlace de pago de una cotización es `/mi-compra/<id>/<firma>`. Traído de D'
 3. **El aviso de la hora de corte**, antes de pagar: «Si paga después de la 1:00 p. m., lo más probable es que su pedido salga
    al día siguiente. Según la logística, la entrega puede tomar unas 24 horas». Pasada la hora, lo dice en presente. Por la
    agencia habla de la salida hacia la agencia y no promete 24 horas. No sale en un retiro. No frena el pago. Sale también en
-   la página del pedido y dentro de su ventana de pagar.
+   la página del pedido y dentro de su ventana de pagar. Los sábados el corte es otro (12:00), y si mañana es domingo o está en
+   «Días sin envíos» (Ajustes de Juan) dice el día en que sale: «el sábado 2 de enero».
 4. **Pagar** lleva a la página de pago del pedido, por el total que vio. Si el total cambió, primero se lo enseña.
 
 Lo guardado sale tapado. Nombre y documento guardados no se cambian: «Está mal» le avisa al equipo. El correo y la dirección sí

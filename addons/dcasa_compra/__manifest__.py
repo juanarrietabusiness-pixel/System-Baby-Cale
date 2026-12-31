@@ -6,10 +6,11 @@
   lo guardado tapado, pregunta «¿Este pedido va para esta dirección?» y lleva a pagar el total exacto.
 * Lo que falta se llena una sola vez: queda en la ficha de la clienta.
 * A domicilio no se paga sin la casa en el mapa confirmada, ni a un lugar a donde no se envía. Lo exige el servidor.
-* Antes de pagar se avisa que lo pagado después de la 1:00 p. m. lo más probable es que salga al día siguiente.
+* Antes de pagar se avisa que lo pagado después de la 1:00 p. m. (los sábados, las 12:00) lo más probable es que salga
+  el siguiente día de envíos: ni domingos ni los «Días sin envíos» de Ajustes de Juan.
 * Lo sacan el asistente, Conversaciones, la Zona de Ataque y Brian. Ver docs/ENLACE_DE_COMPRA.md.
 """,
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.1.0',
     'category': 'Sales/Sales',
     'author': 'Baby Caleb Panamá',
     'license': 'LGPL-3',
