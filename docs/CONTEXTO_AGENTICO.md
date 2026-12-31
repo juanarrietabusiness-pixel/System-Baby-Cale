@@ -3234,8 +3234,11 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   (`/odoo/revisar`) tampoco deja salir un enlace con pinta de cobrar.
 - **Trampa:** con las banderas `iu`, `[^\u{80}-\u{10FFFF}]` también excluye la «s» y la «k». La lista de letras va en positivo.
 - **Segunda revisión:** el código le ponía el enlace de verdad a quien decía «no» o «ya le pagué» si el modelo escribía uno, y un «sí» a «le armo el
-  total de las dos, ¿le parece bien?» cobraba el pedido viejo. Ahora `noEsHoraDeCobrar` frena el cobro sin su sí, aunque lo pida el modelo, y el
-  total que ella aceptó tiene que ser el que cobra Odoo. Odoo no frena esto: solo mira que ella escribió algo después del resumen.
+  total de las dos, ¿le parece bien?» cobraba el pedido viejo. Odoo no lo frena: solo mira que ella escribió algo después del resumen.
+- **Tercera revisión:** una lista de «noes» dejaba pasar 70 de 94 frases y frenaba «no me mandó el link». Ahora es una puerta cerrada
+  (`permisoDeCobro`): se abre con un sí al resumen, si pide pagar, o si ya había dicho que sí a ese resumen (`yaDijoQueSi`). Va antes de llamar a
+  Odoo (`ponerLaPuertaDelCobro`), porque esa llamada programa un recordatorio de pago. Con duda se le pregunta. El total que ella vio tiene que
+  ser el que cobra Odoo.
 - **Regla:** a un modelo no se le prohíben formas de inventar, se le da la lista de lo que vale. Una herramienta nueva que devuelva un enlace
   entra sola en la lista.
 

@@ -1,7 +1,7 @@
 // Conversaciones 755 y 770 (2026-12-31): Caleb escribió un enlace de pago inventado sin llamar a enlace_de_pago, y salió. La guardia solo
 // frenaba los que «parecían» de pago; ahora es una lista cerrada: lo que devolvió el sistema en este turno y lo oficial de la tienda.
 import { describe, expect, it } from "vitest";
-import { confirmaElResumen, enlacesEn, enlacesFueraDeLista, enlacesOficiales, preguntaAlReves } from "../../src/dcasa/enlaces";
+import { confirmaElResumen, enlacesEn, enlacesFueraDeLista, enlacesOficiales, permisoDeCobro, preguntaAlReves, yaDijoQueSi } from "../../src/dcasa/enlaces";
 import { analizar, limpiarForma, quitarGraves, type ContextoRevision } from "../../src/dcasa/salvaguardas";
 import { RegistroDelTurno, procesarResultado } from "../../src/motor/herramientas";
 import { CONFIG_POR_DEFECTO } from "../../src/config";
@@ -139,13 +139,14 @@ describe("segunda revisión: a nadie se le manda a pagar sin su sí", () => {
   it.each([
     ["¿y si llevo dos?", "Le armo el total de las dos camas ahora mismo. ¿Le parece bien?"],
     ["quiero dos", "Le sumo la otra y le paso el total. ¿Está de acuerdo?"],
+    ["¿y si llevo dos?", "¿Le parece bien?"],
     ["¿y si llevo dos cuánto sería?", "Por dos camas el total sería $84.00 con el envío. ¿Le parece bien?"],
   ])("«%s» → «%s» → «sí»: no se le cobra el pedido viejo", async (pregunta, bot) => {
     const { m } = await conElResumen();
     m.guion([{ texto: bot }, { texto: bot }]);
     await m.conversar(pregunta);
     const n = m.canal.textos.length;
-    m.guion([{ texto: "¡Perfecto! Con mucho gusto." }, { texto: "Le armo la cotización de las dos." }]);
+    m.guion([{ llamadas: [{ nombre: "enlace_de_pago", args: {} }] }, { texto: FRASE }, { texto: "Le armo la cotización de las dos." }]);
     await m.conversar("sí");
     expect(m.canal.textos.slice(n).join("\n")).not.toContain("mi-compra");
     expect(m.canal.textos.slice(n).join("")).not.toBe("");
@@ -171,6 +172,85 @@ describe("segunda revisión: a nadie se le manda a pagar sin su sí", () => {
       await m.conversar(dice);
       expect(dicho(), dice).toContain(REAL);
     }
+  });
+});
+
+describe("la puerta del cobro: cerrada, salvo un sí o que pida pagar", () => {
+  it("lo que no es un sí no la abre (lista de la tercera revisión)", () => {
+    for (const d of [
+      "ok espere", "luego le aviso", "le aviso luego", "el viernes", "ahora no", "todavía no", "después", "más tarde", "ahorita no puedo", "no puedo ahora",
+      "no tengo plata ahora", "mi esposo paga mañana", "cuando cobre le escribo", "espéreme a la quincena", "Ya pagué por el enlace", "ya pagué en el link que me mandó",
+      "el enlace ya lo pagué", "ya le mandé el comprobante del link", "ya hice el pago", "ya está pagado", "acabo de pagar", "le acabo de hacer el yappy", "pagado",
+      "ya yappié", "Le pagué hace rato", "ya le hice la transferencia", "pago el 15", "quiero pagar el viernes", "le pago ahora en la tarde", "le pago ahora más tarde",
+      "no me sirve esa talla", "no me sirve, ya compré en otro lado", "ya compré en otro lado", "no me sirve", "quiero cancelar mi pedido", "¿cómo cancelo el pedido?",
+      "cómo hago para cancelar el pedido, ya no lo quiero", "como pago por transferencia", "quiero pagar por transferencia", "¿dónde deposito por ACH?",
+      "quiero pagar en efectivo", "puedo pagar al recibir", "puedo pagar cuando me llegue?", "puedo pagar mañana?", "donde puedo pagar en efectivo",
+      "¿Hoy mismo llega? Gracias", "Hoy llega, verdad", "una pregunta, ¿trae toallitas? es para mi bebé", "me confunde el precio", "se me hace caro", "está carito",
+      "uy qué caro", "muy alto el envío", "no estoy segura", "no sé", "déjame ver", "lo voy a pensar", "lo pienso y le aviso", "quiero cambiar la talla",
+      "son dos, no una", "la dirección está mal", "está mal el total", "eso no es lo que pedí", "falta un producto", "espere que me equivoqué", "equivocado",
+      "no es así", "incorrecto", "no, está mal", "negativo", "nop", "nel", "para nada", "quién es?", "hola", "gracias", "stop", "jaja", "🤔", "😕",
+      "ese link es seguro? me da miedo", "no me gustan los enlaces, prefiero ir a la tienda", "ya no me mande el link", "dejen de mandarme el link", "no quiero el link",
+      "desconfío de ese enlace", "¿quién va a pagar?", "¿cuánto es el envío? el viernes le pago", "esta noche le pago", "le pago a las 5",
+      "te pago cuando salga del trabajo", "apenas me depositen le pago", "a fin de mes", "espero el pago de mi esposo",
+    ])
+      expect(permisoDeCobro([d], RESUMEN, false).ok, d).toBe(false);
+  });
+
+  it("quien acepta o pide pagar la abre", () => {
+    for (const d of [
+      "No me mandó el link", "no me ha mandado el enlace", "no me envió el enlace para pagar", "no me pasó el link", "Todavía no me envía el enlace",
+      "no me llegó el enlace", "¿Me puede mandar el yappy?", "¿cuál es el yappy?", "¿cuál es el número de yappy?", "¿me da el número para pagar?", "¿se puede pagar ya?",
+      "¿puedo pagar con tarjeta de crédito?", "¿le yappeo ya?", "¿a dónde le mando la plata?", "¿me puede cobrar?", "¿me manda para pagar?", "¿ya le puedo pagar?",
+      "¿Puedo hacer el pago?", "¿Por dónde hago el pago?", "¿a quién le hago el yappy?", "Voy a cancelar el total por yappy", "quiero cancelar el pedido por yappy",
+      "deseo cancelar mi pedido con tarjeta", "cancelar el total, por favor", "Listo para pagar, lo necesito mañana", "sí, le pago ya para que me llegue mañana",
+      "Sí, pago ya, que llegue el lunes", "Está caro pero bueno, dale", "esta caro el envío pero sí lo quiero", "No, así está bien", "no, todo está bien",
+      "No, nada más, eso es todo", "no nada más, mándeme el enlace", "no tengo efectivo, por yappy", "no puedo por transferencia, mándeme link", "sí lo quiero",
+      "Sí, lo quiero", "si mi amor lo quiero", "sí, ese es", "si correcto, talla 4", "Sí, cama queen, correcto", "sí confirmo mi pedido",
+      "si todo esta bien con el pedido", "Si esta todo correcto señor muchas gracias", "si está correcto, me avisa", "Hágale", "proceda", "procede por favor",
+      "Así mismo es", "aja", "ajá, correcto", "eso mismo", "claro que sí", "Claro q si", "si xfa", "sí x favor", "ok, todo ok", "okay perfecto, gracias",
+      "ok, a nombre de Karen", "Sí, ya hice la cuenta, está bien", "listo, ya le mandé mi ubicación", "Sí. Ya le mandé la ubicación",
+      "si, ya se lo confirmo, todo correcto", "sí 🤔 creo que sí", "me lo llevo", "lo compro", "lo quiero", "deme el link", "páseme el yappy", "pásame el yappy", "yappy",
+      "por yappy", "tarjeta", "con tarjeta", "pago con tarjeta", "le pago con yappy", "voy a pagar con yappy ahora", "quiero pagar hoy mismo", "quiero pagar todo",
+      "¿Cómo pago? mañana lo necesito", "el link venció", "se venció", "me sale error", "no abre la página",
+    ])
+      expect(permisoDeCobro([d], RESUMEN, false).ok, d).toBe(true);
+  });
+
+  it("con duda se le pregunta; si ya había dicho que sí, la ubicación o una pregunta no la cierran, y «ya pagué» o «no» sí", () => {
+    for (const d of ["¿aceptan yappy?", "¿ya le llegó mi ubicación?", "ya envié mi ubicación", "Ya le mandé la ubicación", "¿hoy mismo llega?", "gracias"]) {
+      expect(permisoDeCobro([d], RESUMEN, false), d).toEqual({ ok: false, por: "falta" });
+      expect(permisoDeCobro([d], "Marque su casa en el mapa, por favor.", true).ok, d).toBe(true);
+    }
+    for (const d of ["ya pagué", "¿ya le llegó mi pago?", "no", "mañana le pago", "ya no lo quiero"]) expect(permisoDeCobro([d], "Aquí paga.", true).ok, d).toBe(false);
+  });
+
+  it("yaDijoQueSi: vale para ese resumen; uno nuevo empieza de cero", () => {
+    const h = (...f: [string, string][]) => f.map(([rol, texto]) => ({ rol, texto }));
+    const base = h(["cliente", "quiero la cama"], ["bot", RESUMEN], ["cliente", "sí"]);
+    expect(yaDijoQueSi(base)).toBe(true);
+    expect(yaDijoQueSi(base.slice(0, 2))).toBe(false);
+    expect(yaDijoQueSi([...base, ...h(["bot", "Marque su casa."], ["cliente", "ya la marqué"])])).toBe(true);
+    expect(yaDijoQueSi([...base, ...h(["bot", RESUMEN.replace("$44.00*", "$84.00*")])])).toBe(false);
+    expect(yaDijoQueSi([...base, ...h(["bot", FRASE], ["cliente", "cancele el pedido"])])).toBe(false);
+    expect(yaDijoQueSi(h(["cliente", "hola"], ["vendedora", FRASE]))).toBe(true);
+  });
+
+  it("sin permiso ni se le pide a Odoo (él programa un recordatorio de pago); «ya pagué» sí se consulta, y su enlace no pasa", async () => {
+    for (const [d, veces] of [["está muy caro", 0], ["¿Hoy mismo llega? Gracias", 0], ["ya le pagué", 1]] as const) {
+      const { m, dicho } = await conElResumen();
+      m.guion([{ llamadas: [{ nombre: "enlace_de_pago", args: {} }] }, { texto: FRASE }, { texto: FRASE }]);
+      await m.conversar(d);
+      expect(m.odoo.de("enlace_de_pago"), d).toHaveLength(veces);
+      expect(dicho(), d).not.toContain("mi-compra");
+      expect(dicho(), d).not.toBe("");
+    }
+  });
+
+  it("el total que ella vio tiene que ser el que cobra Odoo, también si lo pide el modelo", async () => {
+    const { m, dicho } = await conElResumen({ ...LISTO, total: 48, total_texto: "$48.00" });
+    m.guion([{ llamadas: [{ nombre: "enlace_de_pago", args: {} }] }, { texto: FRASE }, { texto: "Le armo el resumen de nuevo, un momento." }]);
+    await m.conversar("sí");
+    expect(dicho()).not.toContain("mi-compra");
   });
 });
 

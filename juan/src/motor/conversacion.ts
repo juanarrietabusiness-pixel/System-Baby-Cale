@@ -21,7 +21,7 @@ import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
 import { conLaListaDelPrimerMensaje, esSaludoGeneral, notaDelPrimerMensaje, productosDelPrimerMensaje, renglonesDelPrimerMensaje } from "../dcasa/primer-mensaje";
 import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
-import { confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, noEsHoraDeCobrar, nombraUnEnlace, totalesDichos } from "../dcasa/enlaces";
+import { claveDeEnlace, confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, nombraUnEnlace, permisoDeCobro, totalesDichos, yaDijoQueSi, type PermisoDeCobro } from "../dcasa/enlaces";
 import { oraciones, recortar } from "../dcasa/texto";
 import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
@@ -601,6 +601,17 @@ const RESUMEN_COTIZACION_FALLIDA = "Registrada automáticamente: quería comprar
 const MOTIVO_COTIZACION_FALLIDA = "Ya dijo que sí y el sistema no contestó al armar su cotización: revisar si quedó hecha en Ventas (con su envío) y mandarle el total para pagar.";
 /** Quería pagar y no hubo un enlace que darle: el inventado no sale, y el equipo tiene que mandárselo. */
 const RESUMEN_SIN_ENLACE = "Registrada automáticamente: la clienta quiere pagar y el asistente no tuvo un enlace de pago que darle. Mándale el enlace de su cotización.";
+/** Lo que sale si el modelo insiste en mandarla a pagar sin su sí y no dijo nada más. */
+const TEXTO_SIN_SU_SI = {
+  falta: "¿Me confirma que todo está correcto en su pedido para darle el enlace de pago?",
+  no: "Con gusto. Quedo pendiente por aquí para lo que necesite.",
+  ya_pago: "¡Gracias! El equipo revisa su pago y se lo confirma por aquí.",
+} as const;
+const SIN_SU_SI = {
+  falta: "La clienta todavía no dijo que sí al resumen ni pidió pagar: no des ningún enlace de pago. Contéstale lo que preguntó y, si ya tiene el resumen, pregúntale: «¿Me confirma que todo está correcto?».",
+  no: "La clienta dijo que no, que paga después o de otra forma, o que algo está mal: no des ningún enlace de pago. Atiéndela en eso (si algo está mal, corrige la cotización; si quiere transferencia, llama a datos_de_transferencia).",
+  ya_pago: "La clienta dice que ya pagó y el sistema todavía no ve el pago: no le des el enlace ni le pidas pagar otra vez. Pídele la captura del comprobante si no la mandó; lo revisa el equipo.",
+} as const;
 const TEXTO_SIN_ENLACE = "El equipo le manda por aquí con qué pagar su pedido.";
 const RESUMEN_PROMESA = "Registrada automáticamente: el asistente le dijo que el equipo (o una vendedora) se lo confirma por aquí.";
 /** El motivo del pase que hace el Worker cuando el asistente prometió que una persona le escribe y no la pasó (conversación 493). */
@@ -2485,6 +2496,14 @@ export class MotorConversacion {
       recienDevuelta: () => (this.recienDevuelta(this.deps.ahora()) ? this.turnoTrasDevolucion(pend, ids, textoReciente) : null),
       sinArchivos: op.sinArchivos,
     });
+    // La puerta del cobro: antes de pedirle el enlace a Odoo (que además le programa un recordatorio de pago). Vale igual si lo pide el modelo.
+    const dice = pend.map((f) => f.texto);
+    const antesDijo = this.ultimoDelBotAntesDe(ids);
+    // Un «sí» que cita otro mensaje es la respuesta a ese, no al resumen: lo decide el modelo.
+    let yaConfirmo = !op.sinArchivos && pend.every((f) => !f.adjuntos && !(f.contexto && /"cita"/.test(f.contexto))) && confirmaElResumen(dice, antesDijo);
+    const deAntes = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.id < Math.min(...ids));
+    const permiso: PermisoDeCobro = op.sinArchivos || yaConfirmo ? { ok: true, por: "si" } : permisoDeCobro(dice, antesDijo, yaDijoQueSi(deAntes, cfg.enlace_pago_yappy));
+    if (!op.sinArchivos) this.ponerLaPuertaDelCobro(herramientas, registro, permiso, antesDijo);
 
     // La ubicación que la clienta compartió en este turno (docs/UBICACION.md): el envío que Odoo ya cotizó con su punto entra como
     // consulta previa de cotizar_envio, igual que «Usar mi ubicación» de la tienda. La última, si mandó varias.
@@ -2633,37 +2652,24 @@ export class MotorConversacion {
     // el «sí» o con el pedido ya pagado no devuelve enlace, y el modelo contesta con lo que dijo.
     const delEnlace: ModelMessage[] = [];
     let faltoElEnlace = false;
-    const dice = pend.map((f) => f.texto);
-    const antesDijo = this.ultimoDelBotAntesDe(ids);
-    // Un «sí» que cita otro mensaje es la respuesta a ese, no al resumen: lo decide el modelo.
-    let yaConfirmo = !op.sinArchivos && pend.every((f) => !f.adjuntos && !(f.contexto && /"cita"/.test(f.contexto))) && confirmaElResumen(dice, antesDijo);
-    const yaTuvoEnlace = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).some((f) => f.rol !== "cliente" && enlacesEn(f.texto).some((u) => u === cfg.enlace_pago_yappy || /\/(?:mi-compra|my\/orders)\//.test(u)));
-    const noCobrar = !op.sinArchivos && !yaConfirmo && noEsHoraDeCobrar(dice, antesDijo, yaTuvoEnlace);
     const conElEnlaceReal = async (borrador: string): Promise<ReturnType<typeof analizar>> => {
       const a = analizar(borrador, contextoDeRevision());
       if (op.sinArchivos || a.graves.some((g) => g.tipo === "fuga")) return a;
       const hizo = (n: ReadonlySet<string>) => registro.llamadas.some((l) => l.ok && n.has(l.nombre));
       const loDa = daElEnlaceSinPedirlo(a.limpio, registro.enlacesPortal, contextoDeRevision().enlaces);
       // Dijo que no, que ya pagó, que paga después, o solo preguntó algo: ningún enlace de cobro, ni el de verdad.
-      if (noCobrar) {
+      if (!permiso.ok) {
         const conCobro = loDa || a.limpio.includes(cfg.enlace_pago_yappy || "\0") || registro.enlacesPortal.some((u) => a.limpio.includes(u));
         return conCobro ? { ...a, graves: [...a.graves, { tipo: "cobro_sin_si", detalle: "el enlace de pago sin su sí" }] } : a;
       }
-      const toca = yaConfirmo && !registro.pasoAVendedora && !registro.llamadas.some((l) => ARMAN_LA_COTIZACION.has(l.nombre)) && !hizo(DAN_OTRA_FORMA_DE_PAGO);
+      let toca = yaConfirmo && !registro.pasoAVendedora && !registro.llamadas.some((l) => ARMAN_LA_COTIZACION.has(l.nombre)) && !hizo(DAN_OTRA_FORMA_DE_PAGO);
       let loPidioElWorker = false;
       if ((loDa || toca) && !registro.llamadas.some((l) => DAN_UN_ENLACE_DE_PAGO.has(l.nombre))) {
         const r = await this.pedirElEnlaceDePago(herramientas);
         const frase = typeof r?.frase_para_el_cliente === "string" ? r.frase_para_el_cliente.trim() : "";
         loPidioElWorker = true;
-        // Dijo que sí a un total y Odoo cobraría otro (preguntó por dos y la cotización sigue siendo de una): ese enlace no se le da.
-        if (toca && typeof r?.total === "number" && !totalesDichos(antesDijo).some((t) => Math.abs(t - (r.total as number)) < 0.005)) {
-          yaConfirmo = false;
-          registro.cobro = null;
-          registro.enlacesPortal.splice(0);
-          delEnlace.push({ role: "user", content: `La clienta dijo que sí a otro total: el enlace de ahora cobraría ${String(r.total_texto ?? r.total)}. No des ningún enlace de pago; arma la cotización con lo que pidió y mándale el resumen.` });
-          return { ...a, graves: [...a.graves, { tipo: "cobro_sin_si", detalle: "un total distinto del que ella aceptó" }] };
-        }
-        this.log("info", loDa ? "el borrador daba el enlace de pago sin pedirlo: se le pidió a Odoo" : "confirmó el resumen: el enlace de pago se le pidió a Odoo", { estado: r?.estado ?? "sin respuesta" });
+        // Dijo que sí a un total y Odoo cobraría otro: la puerta no dejó pasar el enlace.
+        if (r?.estado === "otro_total") yaConfirmo = toca = false;
         if (!registro.cobro) {
           faltoElEnlace = Boolean(herramientas.enlace_de_pago) && (!r || r.estado === "sin_enlace");
           // Odoo dijo qué contestarle en vez del enlace (le falta algo, ya pagó): eso sale.
@@ -2715,7 +2721,7 @@ export class MotorConversacion {
       texto = repararConElCatalogo(analisis.limpio, ctx) || TEXTO_SIN_DATO;
       // Insistió en mandarla a pagar sin su sí: sale lo demás que le contestó, sin el cobro.
       const sinSuSi = analisis.graves.some((g) => g.tipo === "cobro_sin_si");
-      if (sinSuSi) texto = oraciones(texto).filter((o) => !hablaDelCobro(o) && enlacesEn(o).every((u) => ctx.enlacePago !== u && !ctx.enlacesPortal?.includes(u))).join(" ").trim() || TEXTO_SIN_DATO;
+      if (sinSuSi) texto = oraciones(texto).filter((o) => !hablaDelCobro(o) && enlacesEn(o).every((u) => ctx.enlacePago !== u && !ctx.enlacesPortal?.includes(u))).join(" ").trim() || (permiso.ok ? TEXTO_SIN_DATO : TEXTO_SIN_SU_SI[permiso.por]);
       // Se le quitó un enlace y no quedó ninguno: «en ese enlace marca su casa» tampoco sale. Si era para pagar, lo ve el equipo.
       if (!sinSuSi && analisis.graves.some((g) => g.tipo === "enlace_de_pago" || g.tipo === "enlace_inventado") && enlacesEn(texto).length === 0) {
         sinEnlaceDePago = daElEnlaceSinPedirlo(analisis.limpio, ctx.enlacesPortal, ctx.enlaces);
@@ -2774,6 +2780,39 @@ export class MotorConversacion {
     let desde = antes.length;
     while (desde > 0 && antes[desde - 1].rol === "bot") desde--;
     return antes.slice(desde).map((f) => f.texto).join("\n");
+  }
+
+  /**
+   * Sin su sí no se le pide el enlace a Odoo, lo pida quien lo pida. Si dice que ya pagó, Odoo sí contesta (puede tener el pago), pero su enlace
+   * no pasa. Y el total que cobra tiene que ser el que ella acaba de ver.
+   */
+  private ponerLaPuertaDelCobro(herramientas: ToolSet, registro: RegistroDelTurno, permiso: PermisoDeCobro, antesDijo: string): void {
+    const vistos = totalesDichos(antesDijo);
+    for (const nombre of DAN_UN_ENLACE_DE_PAGO) {
+      const t = herramientas[nombre];
+      const pedir = t?.execute as ((args: unknown, op: unknown) => unknown) | undefined;
+      if (!t || !pedir) continue;
+      const cerrada = (estado: string, instruccion: string) => ({ ok: true, resultado: { estado, instruccion } });
+      const execute = async (args: unknown, o: unknown) => {
+        if (!permiso.ok && permiso.por !== "ya_pago") {
+          registro.llamadas.push({ nombre, ok: true });
+          return cerrada("falta_su_si", SIN_SU_SI[permiso.por]);
+        }
+        const r = (await pedir(args, o)) as { resultado?: { enlace?: unknown; total?: unknown; total_texto?: unknown } } | null;
+        const dado = r?.resultado;
+        if (!dado || typeof dado !== "object" || typeof dado.enlace !== "string") return r;
+        const total = dado.total;
+        const otroTotal = typeof total === "number" && vistos.length > 0 && !vistos.some((v) => Math.abs(v - total) < 0.005);
+        if (permiso.ok && !otroTotal) return r;
+        registro.cobro = null;
+        registro.enlacesPortal.splice(0);
+        for (const u of enlacesEn(JSON.stringify(dado))) registro.enlaces.delete(claveDeEnlace(u) ?? "");
+        return otroTotal
+          ? cerrada("otro_total", `El total que ella vio no es el de la cotización guardada (${String(dado.total_texto ?? total)}): no des ningún enlace de pago. Arma la cotización con lo que pidió, mándale el resumen y pregúntale si está correcto.`)
+          : cerrada("falta_su_si", SIN_SU_SI.ya_pago);
+      };
+      herramientas[nombre] = { ...t, execute } as ToolSet[string];
+    }
   }
 
   /** `enlace_de_pago` pedido por el Worker, con las mismas reglas que si lo pidiera el modelo. `null` si no se pudo. */

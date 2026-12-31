@@ -187,27 +187,102 @@ export function totalesDichos(texto: string): number[] {
 }
 
 // ── ¿Se le puede dar el enlace de cobro? ──
-// Aunque el modelo lo escriba o lo pida: a quien dijo que no, que ya pagó, que paga después o de otra forma, o que solo preguntó algo antes de
-// decir que sí, no se le manda a pagar (revisión del 2026-12-31).
-const PIDE_EL_COBRO =
-  /\b(?:como|donde|con que|a que (?:numero|yappy|cuenta))\b[^?.!\n]{0,30}\b(?:pag\w*|yappe\w*|yappy|cancel(?:o|ar)\b|deposit\w*)|\b(?:enlace|link)\b|\b(?:quiero|voy a|deseo|puedo) pagar(?:lo|la|le)?(?: ya| ahora| de una vez| por yappy| con (?:yappy|tarjeta))?\s*(?:$|[.!?,\n])|\b(?:le |lo |la )?pago (?:ya|ahora)\b|\bvencio\b|\bno (?:me )?(?:abre|carga|funciona|sirve|deja)\b/;
-const NO_LO_MANDEN = /\bno (?:me )?(?:mand|envi|pas|escrib)\w*/;
-const YA_PAGO = /\bya (?:se |le |les |lo |la |te )*(?:pag(?:ue|o|amos)|hic(?:e|imos)|hizo|envi(?:e|o)|mand(?:e|o)|transferi\w*|yappe\w*|deposit\w*|cancele)\b|\bpago (?:hecho|realizado|enviado)\b|\bya (?:esta|quedo) pag/;
-const PAGA_DESPUES =
-  /\b(?:pago|pagar|pagare|paga|pagan|paguen|yappeo|deposito|transfiero)\b[^.!?\n]{0,25}\b(?:ma[nñ]ana|luego|despues|mas tarde|en la (?:tarde|noche)|en un rato|al rato|lunes|martes|miercoles|jueves|viernes|sabado|domingo|quincena|fin de mes|proxim[oa]|el (?:dia )?\d{1,2})\b|\bcuando me paguen\b|\bapenas (?:me paguen|cobre|pueda)\b/;
-const DE_OTRA_FORMA = /\b(?:transferencia|ach|efectivo|contra ?entrega|al recibir|banca en linea)\b/;
-const DICE_QUE_NO =
-  /\b(?:pensarlo|consultarlo|(?:muy|demasiado|esta) car[oa]|carisimo|ya no|no gracias|no,? gracias|cancel(?:e|ar|a|eme|en) (?:el|mi|ese|la|todo)|no (?:lo |la |los |las )?(?:quiero|deseo|compro|necesito)|no me interesa|mejor no|deje(?:lo|me) (?:asi|pensar))\b/;
+// Cerrado de fábrica (revisión del 2026-12-31): se abre solo si dijo que sí al resumen, si pide pagar, o si ya había dicho que sí a ese mismo
+// resumen y ahora no dice lo contrario. Odoo no lo comprueba: solo mira que ella escribió algo después. Con duda, se le pregunta: cuesta un
+// mensaje más, y no cobrarle a quien no quiere ni dejar sin enlace a quien sí.
+export type PermisoDeCobro = { ok: true; por: "si" | "pide" | "antes" } | { ok: false; por: "ya_pago" | "no" | "falta" };
 
-/** `true` = a esta clienta no se le manda el enlace de cobro ahora. `yaTuvoEnlace`: ya se le había dado uno en esta conversación. */
-export function noEsHoraDeCobrar(mensajes: readonly string[], ultimoDelBot: string, yaTuvoEnlace: boolean): boolean {
-  const todo = sinAcentos(mensajes.join("\n"));
-  if (NO_LO_MANDEN.test(todo) || DICE_QUE_NO.test(todo)) return !PIDE_EL_COBRO.test(todo) || NO_LO_MANDEN.test(todo);
-  if (PIDE_EL_COBRO.test(todo)) return false;
-  if (/👎/u.test(todo) || YA_PAGO.test(todo) || PAGA_DESPUES.test(todo) || DE_OTRA_FORMA.test(todo)) return true;
-  if (preguntaSiEstaBien(ultimoDelBot) && mensajes.some((m) => /^no\b/.test(normalizar(m)) && !/^no hay problema/.test(normalizar(m)))) return true;
-  // Solo preguntó algo («¿hoy mismo llega?») y todavía no ha dicho que sí.
-  return !yaTuvoEnlace && mensajes.length > 0 && mensajes.every((m) => m.trim().endsWith("?") && !normalizar(m).split(" ").some((p) => DICEN_SI.has(p)));
+const DINERO = "(?:yappy|pago|transferencia|plata|dinero|comprobante|captura|deposito)";
+const YA_PAGO = new RegExp(
+  `\\b(?:ya|le|lo|la|recien) (?:se |le |les |lo |la |te )*(?:pague|pagamos|transferi|yappee|yappie|deposite)\\b|^(?:ya )?(?:pague|pagado|yappeado)\\b|\\bacabo de (?:pagar|yappear|transferir|depositar)|` +
+    `\\b(?:hice|hicimos|hizo|mande|envie|acabo de hacer|acabo de mandar|acabo de enviar)\\b[^.!?\\n]{0,12}\\b${DINERO}\\b|\\bpago (?:hecho|realizado|enviado|listo)\\b|\\bya (?:esta|quedo) pag|\\blleg\\w+ (?:mi|el) ${DINERO}\\b|\\bya (?:lo |la )?cancele\\b`,
+);
+const DIA = "(?:manana|luego|despues|mas tarde|la tarde|la noche|un rato|al rato|lunes|martes|miercoles|jueves|viernes|sabado|domingo|quincena|fin de mes|proxim[oa]|cuando|apenas|el (?:dia )?\\d{1,2}|a las \\d{1,2}|esta noche)";
+const PAGA = "(?:pag(?:o|a|ar|are|an|uen|ue)|yappeo|deposito|transfiero|cancelo)";
+const PAGA_DESPUES = new RegExp(
+  `\\b${PAGA}\\b(?:(?!para que|lleg|necesit)[^.!?,\\n]){0,25}\\b${DIA}\\b|\\b${DIA}\\b(?:(?!necesit)[^.!?,\\n]){0,14}\\b${PAGA}\\b|\\b(?:me paguen|me depositen|cobre|la quincena)\\b|` +
+    `\\b(?:ahora|ahorita|todavia|aun) no\\b(?! me)|\\bno (?:puedo|tengo plata)(?: ahora)?\\s*(?:$|[.!?,\\n]| ahora)|\\bespere(?:me|n)?\\b|\\b(?:le|les|te) aviso\\b|\\bchance\\b|^(?:el )?${DIA}[.!]*$|^a fin de mes`,
+);
+const DE_OTRA_FORMA = /\b(?:transferencia|ach|efectivo|contra ?entrega|al recibir|cuando me llegue|banca en linea|partes|mitad|abon\w*|cuotas|plazos)\b/;
+const DICE_QUE_NO = new RegExp(
+  [
+    "\\bno (?:me |le |nos )?(?:manden?|envien?|pasen?|escriban?)\\b", "\\bdeje?n? de (?:mandar|enviar|escribir)", "\\bno quiero\\b", "\\bdesconfi", "\\bme da miedo", "\\bno me gustan?\\b",
+    "\\b(?:pensar(?:lo)?|pienso|consult(?:ar|arlo|o))\\b", "\\b(?:ya no|no gracias|no me interesa|mejor no|pero no|no estoy segur[oa]|no se|para nada|nop|nel|negativo|stop)\\b(?! me (?:abre|carga|sale|deja))", "\\bno (?:lo |la |los |las )?(?:deseo|compro|necesito)\\b",
+    "\\bya compre\\b", "\\bdeje(?:lo|me) (?:asi|pensar|ver)\\b", "\\b(?:mal|incorrect[oa]|equivocad[oa]|equivoque)\\b", "\\bno es (?:asi|lo que|una?)\\b", "\\bfalta (?:un|una|el|la)\\b", "\\bcancel(?:e|en|eme|ar|o)\\b[^.!?\\n]{0,12}\\b(?:pedido|orden|compra)\\b", "\\bcancele(?:lo|la|melo)\\b", "\\bcambi(?:ar|e|eme)\\b",
+  ].join("|"),
+);
+const PIDE_PAGAR = new RegExp(
+  [
+    "\\b(?:mand|envi|pas|repit|comparta|deme|dame|da|quiero|necesito|cual|donde|lleg|falta)\\w*\\b[^.!?\\n]{0,30}\\b(?:enlace|link|yappy)\\b", "^(?:el )?(?:enlace|link|yappy|tarjeta)\\b[^.!?\\n]{0,14}$", "\\bmand\\w* para pagar\\b",
+    "\\bvenci[od]\\w*|\\bno (?:me )?(?:abre|carga|funciona|deja)\\b|\\bsale error\\b",
+    "\\b(?:como|donde|con que|a quien|a que (?:numero|yappy|cuenta)|cual)\\b[^.!?\\n]{0,30}\\b(?:pag\\w*|yappe\\w*|yappy|cancelo|deposit\\w*|plata)\\b",
+    "\\b(?:quiero|voy a|vamos a|deseo|puedo|list[oa] para|se puede|me gustaria|numero para) (?:ya )?pagar", "\\b(?:hacer|hago|hacerle) el (?:pago|yappy)\\b", "\\b(?:le |lo |la )?(?:pago|yappeo) (?:ya|ahora|de una)\\b(?! me)", "\\bpago (?:con|por|x) (?:yappy|tarjeta)\\b", "\\b(?:le )?yappeo\\b",
+    "(?:^|[.,!?\\n] ?|\\b(?:mejor|entonces|ok|si) )(?:por|con|x) (?:yappy|tarjeta)\\b", "\\bcancelar\\b[^.!?\\n]{0,25}\\b(?:yappy|tarjeta|total)\\b", "\\bme (?:puede )?cobr(?:a|ar|e)\\b",
+  ].join("|"),
+);
+const ACEPTA =
+  /^(?:(?:hola|buen[oa]s?(?: dias?| tardes?| noches?)?|no|bueno|y|ay|mi amor|pues)[ ,.]+)*(?:s+i+|sip|ok\w*|oki\w*|dale|dele|claro|correcto|perfecto|list[oa]|confirm\w+|de acuerdo|exact\w+|esta (?:bien|correcto|perfecto|todo)|tod[oa] (?:esta )?(?:muy )?(?:bien|correcto|ok|perfecto)|asi (?:esta|mismo)|hagale|proced\w+|aja|eso (?:mismo|es)|me l[oa] llevo|l[oa] (?:quiero|compro)|es[ea] es|nada mas|bien|vale|va|adelante)\b|\bpero (?:bueno|dale|si)\b/;
+const PREGUNTA_POR_EL_SI = /\bconfirma|\bcorrecto|\benlace\b|\blink\b|\bpagar\b|\bproced/;
+const PREGUNTA_OTRA_COSA = /\bagreg|\bsum[oa]\b|\bdireccion|\bubicacion|\bbarriada|\bavis[oe]\b|\botr[oa]s?\b|\btallas?\b| o /;
+
+/** ¿Lo último que preguntó el asistente se contesta con un «sí, cóbreme»? */
+function esperaElSi(ultimoDelBot: string): boolean {
+  const p = normalizar(preguntasDe(ultimoDelBot).at(-1) ?? "");
+  // Sin el monto a la vista, «¿le parece bien?» puede ser de cualquier cosa; «¿todo está correcto?» es del pedido.
+  if (preguntaSiEstaBien(ultimoDelBot)) return totalesDichos(ultimoDelBot).length > 0 || (!/\btotal\b/i.test(ultimoDelBot) && !/parece|acuerdo/.test(p));
+  return PREGUNTA_POR_EL_SI.test(p) && !PREGUNTA_OTRA_COSA.test(p);
+}
+
+/** ¿Se le puede dar el enlace de cobro a esta clienta ahora? `yaHabiaDichoQueSi`: a este mismo resumen, o ya tenía su enlace. */
+export function permisoDeCobro(mensajes: readonly string[], ultimoDelBot: string, yaHabiaDichoQueSi: boolean): PermisoDeCobro {
+  const partes = mensajes.map((m) => sinAcentos(m.replace(/\(nota de voz\)/gi, " ")).replace(/ñ/g, "n").trim()).filter(Boolean);
+  const todo = partes.join("\n");
+  const algo = (r: RegExp) => partes.some((p) => r.test(p)) || r.test(todo);
+  if (algo(YA_PAGO)) return { ok: false, por: "ya_pago" };
+  const enLinea = /\b(?:por|con|x|mejor) (?:yappy|tarjeta)\b/.test(todo);
+  const cancelaPagando = /\bcancelar\b[^.!?\n]{0,30}\b(?:yappy|tarjeta|total)\b/.test(todo);
+  if ((algo(DICE_QUE_NO) && !cancelaPagando) || algo(PAGA_DESPUES) || (algo(DE_OTRA_FORMA) && !enLinea && !/\b(?:no (?:puedo|tengo)|sin)\b[^.!?,\n]{0,8}\b(?:transferencia|efectivo)/.test(todo)) || /[👎🙄😒😡😠🙁]/u.test(todo)) return { ok: false, por: "no" };
+  if (algo(PIDE_PAGAR)) return { ok: true, por: "pide" };
+  const acepta = partes.some((p) => ACEPTA.test(p)) || /[👍👌✅]/u.test(todo);
+  // «Sí, todo correcto» habla del pedido aunque la pregunta haya quedado arriba.
+  if (acepta && /\btodo (?:esta )?correct|\bconfirmo\b/.test(todo) && !todo.includes("?")) return { ok: true, por: "si" };
+  if (acepta && esperaElSi(ultimoDelBot)) return { ok: true, por: "si" };
+  if (partes.some((p) => /^no\b(?! hay problema)/.test(p)) && !acepta) return { ok: false, por: "no" };
+  return yaHabiaDichoQueSi ? { ok: true, por: "antes" } : { ok: false, por: "falta" };
+}
+
+/** Un mensaje de la conversación, como lo necesita `yaDijoQueSi`. */
+export interface Dicho {
+  rol: string;
+  texto: string;
+}
+
+/** ¿Ya le había dicho que sí al último resumen, o ya tiene su enlace? Un resumen nuevo empieza de cero. */
+export function yaDijoQueSi(historial: readonly Dicho[], enlaceFijo?: string): boolean {
+  let si = false;
+  let bot = "";
+  let clienta: string[] = [];
+  const cierra = () => {
+    if (clienta.length > 0) {
+      const p = permisoDeCobro(clienta, bot, si);
+      if (p.ok && p.por !== "antes") si = true;
+      if (!p.ok && p.por === "no" && clienta.some((t) => DICE_QUE_NO.test(sinAcentos(t)))) si = false;
+      bot = "";
+    }
+    clienta = [];
+  };
+  for (const f of historial) {
+    if (f.rol === "cliente") {
+      clienta.push(f.texto);
+      continue;
+    }
+    cierra();
+    bot += `${f.texto}\n`;
+    if (enlacesEn(f.texto).some((u) => u === enlaceFijo || /\/(?:mi-compra|my\/orders)\//.test(u))) si = true;
+    else if (totalesDichos(f.texto).length > 0 && preguntaSiEstaBien(f.texto)) si = false;
+  }
+  cierra();
+  return si;
 }
 
 /** «¿Cómo le pago?»: eso lo pregunta la clienta. Dicho por el asistente, está al revés (conversación 755). */
