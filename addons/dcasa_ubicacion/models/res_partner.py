@@ -88,6 +88,19 @@ class ResPartner(models.Model):
             return None
         return geo.punto(self.partner_latitude, self.partner_longitude)
 
+    def _dcasa_envio_donde(self):
+        """Override de ``dcasa_envios``: con un punto en el mapa, manda su zona y no lo que escribió."""
+        punto = self._dcasa_ubic_punto()
+        if not punto:
+            return super()._dcasa_envio_donde()
+        partner, Ubicacion = self.sudo(), self.env['dcasa.ubicacion'].sudo()
+        zona = {'barriada': partner.dcasa_barriada, 'corregimiento': partner.dcasa_corregimiento,
+                'distrito': partner.dcasa_distrito, 'provincia': partner.dcasa_provincia,
+                'lugar': partner.dcasa_ubic_lugar_id.filtered('active')}
+        if not zona['distrito'] and not zona['provincia']:      # un punto de antes de guardar su zona por partes
+            zona = Ubicacion._zona(*punto)
+        return dict(Ubicacion._donde_del_veto(zona), punto=True)
+
     def _dcasa_ubic_donde(self):
         """La zona del punto como se le nombra a la clienta: «Brisas del Golf, San Miguelito» (la barriada, o el
         corregimiento, y el distrito; ``geo.donde``). Nunca la dirección exacta. ``''`` si no se sabe."""
@@ -274,7 +287,9 @@ class ResPartner(models.Model):
         if partner.dcasa_tel_respaldo:
             partes.append(self.env._('📞 Otro teléfono: %s.', partner.dcasa_tel_respaldo))
         partes.append(self.env._('Punto: %s.', partner.dcasa_ubic_etiqueta or ''))
-        partes.append(self.env._('🚚 Envío %s.', precio['total_txt']) if precio['con_precio']
+        vetos = partner._dcasa_envio_vetos()
+        partes.append(self.env._('🚫 Ahí no enviamos a domicilio (%s).', vetos[0]['nombre']) if vetos
+                      else self.env._('🚚 Envío %s.', precio['total_txt']) if precio['con_precio']
                       else self.env._('🚚 Envío por cotizar.'))
         partes.append(self.env._('La ruta (Waze y Google Maps): en la ficha › Ubicación de entrega o «Ruta del '
                                  'motorizado» en la venta.'))

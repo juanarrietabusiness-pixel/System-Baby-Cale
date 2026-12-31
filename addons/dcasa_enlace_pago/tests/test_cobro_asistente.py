@@ -23,6 +23,7 @@ from odoo.exceptions import UserError
 from odoo.tests import tagged
 
 from ..models import reglas
+from .test_vigencia import enlace_de_siempre
 
 FIJO = 'https://link.yappy.com.pa/stc/PruebaInventada123'
 FOTO = b'\xff\xd8\xff\xe0jpeg'
@@ -47,6 +48,7 @@ class CobroAsistenteCase(EnviosJuanCase, CombosCalebCase):
         super().setUp()
         self.ajustes.write({'enlace_pago_yappy': FIJO, 'enlace_linea_activo': True, 'enlace_linea_asistente': True,
                             'enlace_linea_horas': 8, 'enlace_linea_frenar_agotados': True})
+        enlace_de_siempre(self.ajustes)
         self.startPatcher(patch.object(H, 'dentro_de_horario', return_value=True))
         self.startPatcher(patch.object(type(self.env['dcasa.juan.cliente']), 'configurado', return_value=True))
 
@@ -235,6 +237,22 @@ class TestDespuesDePagar(CobroAsistenteCase):
             active_model='account.move', active_ids=factura.ids).create({'amount': 1.0})._create_payments()
         self.assertEqual(factura.payment_state, 'partial')
         self.assertIn('ya tiene un pago registrado', orden._dcasa_enlace_puede_abrir_pago())
+
+    def test_con_un_anticipo_ya_pagado_el_enlace_no_cobra_el_total(self):
+        orden = self.pedido()
+        self.pedir_enlace()
+        orden.action_confirm()
+        self.env['sale.advance.payment.inv'].sudo().with_context(
+            active_model='sale.order', active_ids=orden.ids).create(
+                {'advance_payment_method': 'fixed', 'fixed_amount': 10})._create_invoices(orden)
+        anticipo = orden.invoice_ids
+        anticipo.action_post()
+        self.assertIsNone(orden._dcasa_enlace_ya_cobrada(), 'el anticipo todavía se debe')
+        self.env['account.payment.register'].sudo().with_context(
+            active_model='account.move', active_ids=anticipo.ids).create({})._create_payments()
+        self.assertIn(anticipo.payment_state, ('paid', 'in_payment'))
+        self.assertEqual(orden.invoice_status, 'to invoice')
+        self.assertIn('ya tiene un pago registrado', orden._dcasa_enlace_puede_abrir_pago() or '')
 
     def test_un_cambio_despues_de_pagar_lo_hace_una_persona(self):
         orden = self.pagada()

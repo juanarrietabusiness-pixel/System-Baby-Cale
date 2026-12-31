@@ -29,6 +29,7 @@ LATITUD = (6.0, 10.5)
 LONGITUD = (-83.8, -76.5)
 EN_REVISION = 'Tarifa en revisión: confirma el precio con la tienda'
 APARTE = 'Se cotiza aparte: confirma con la tienda'
+VETADO = 'Aquí no enviamos a domicilio: confirma con la tienda'
 NADA_CERCA = 'No hay un lugar de la tabla cerca de ti: búscalo por nombre o confirma con la tienda'
 # Lo único que sale de un lugar hacia el chofer (y, con «Usar mi ubicación», la distancia).
 CLAVES = ('nombre', 'zona', 'precio', 'aviso', 'mapa')
@@ -102,7 +103,9 @@ def para_chofer(tarjeta, aprobada, metros=None):
 
     ``aprobada``: la tarifa está aprobada por Gerencia (si no, ningún precio). ``metros``: con «Usar mi ubicación», a
     cuánto está de quien pregunta."""
-    if not aprobada:
+    if tarjeta.get('veto'):
+        precio, aviso = '', VETADO
+    elif not aprobada:
         precio, aviso = '', EN_REVISION
     elif not tarjeta.get('con_precio'):
         precio, aviso = '', APARTE

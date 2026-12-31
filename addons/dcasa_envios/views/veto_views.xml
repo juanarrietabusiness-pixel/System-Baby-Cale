@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Envíos › Lugares a donde no enviamos (el dueño, 2026-12-30). Todo el equipo lo ve; lo cambian Gerencia y los
+         administradores (get_view y el servidor). En el celular, tarjetas. -->
+    <record id="vista_envio_veto_lista" model="ir.ui.view">
+        <field name="name">dcasa.envio.veto.list</field>
+        <field name="model">dcasa.envio.veto</field>
+        <field name="arch" type="xml">
+            <list string="Lugares a donde no enviamos" decoration-muted="not active">
+                <field name="name"/>
+                <field name="nivel"/>
+                <field name="donde_txt"/>
+                <field name="alcance" widget="badge" decoration-danger="alcance == 'todo'"
+                       decoration-warning="alcance == 'domicilio'"/>
+                <field name="motivo" optional="show" groups="dcasa_base.group_gerencia,base.group_system"/>
+                <field name="active" string="Vetado" widget="boolean_toggle"/>
+                <field name="write_uid" string="Quién" optional="show"/>
+                <field name="write_date" string="Cuándo" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="vista_envio_veto_tarjetas" model="ir.ui.view">
+        <field name="name">dcasa.envio.veto.kanban</field>
+        <field name="model">dcasa.envio.veto</field>
+        <field name="arch" type="xml">
+            <kanban string="Lugares a donde no enviamos" class="o_kanban_mobile">
+                <field name="active"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <field name="name" class="fw-bold fs-4"/>
+                            <span t-if="!record.active.raw_value" class="badge text-bg-secondary">Ya enviamos</span>
+                        </div>
+                        <span class="text-muted">
+                            <field name="nivel"/><t t-if="record.donde_txt.raw_value"> · <field name="donde_txt"/></t>
+                        </span>
+                        <field name="alcance" class="mt-1"/>
+                        <field name="motivo" class="text-muted fst-italic"
+                               groups="dcasa_base.group_gerencia,base.group_system"/>
+                        <footer class="pt-2">
+                            <span class="text-muted small"><field name="write_uid"/> · <field name="write_date"/></span>
+                            <div class="ms-auto">
+                                <button t-if="record.active.raw_value" name="action_quitar" type="object"
+                                        class="btn btn-secondary"
+                                        groups="dcasa_base.group_gerencia,base.group_system">Ya enviamos aquí</button>
+                                <button t-else="" name="action_poner" type="object" class="btn btn-secondary"
+                                        groups="dcasa_base.group_gerencia,base.group_system">Volver a vetar</button>
+                            </div>
+                        </footer>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="vista_envio_veto_ficha" model="ir.ui.view">
+        <field name="name">dcasa.envio.veto.form</field>
+        <field name="model">dcasa.envio.veto</field>
+        <field name="arch" type="xml">
+            <form string="Lugar a donde no enviamos">
+                <header>
+                    <button name="action_quitar" type="object" string="Ya enviamos aquí"
+                            groups="dcasa_base.group_gerencia,base.group_system" invisible="not id or not active"/>
+                    <button name="action_poner" type="object" string="Volver a vetar" class="btn-primary"
+                            groups="dcasa_base.group_gerencia,base.group_system" invisible="not id or active"/>
+                </header>
+                <sheet>
+                    <widget name="web_ribbon" title="Ya enviamos" bg_color="text-bg-secondary" invisible="active"/>
+                    <group>
+                        <group>
+                            <field name="nivel" widget="radio"/>
+                            <field name="lugar_id" options="{'no_create': True, 'no_open': True}"
+                                   placeholder="Escriba y escoja…"/>
+                            <field name="name" placeholder="Darién, Chepo, una isla…"/>
+                            <field name="corr" invisible="nivel != 'lugar'"/>
+                            <field name="dist" invisible="nivel not in ('lugar', 'corregimiento')"/>
+                            <field name="prov" invisible="nivel == 'provincia'"/>
+                            <field name="alias" invisible="nivel != 'lugar'"
+                                   placeholder="Como también lo dicen, uno por renglón"/>
+                        </group>
+                        <group>
+                            <field name="alcance" widget="radio"/>
+                            <field name="motivo" placeholder="Solo lo ve Gerencia"
+                                   groups="dcasa_base.group_gerencia,base.group_system"/>
+                            <field name="alcanza_txt"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">La clienta no puede pagar un envío a este lugar en la tienda ni con un enlace,
+                        y el asistente le dice con amabilidad que por ahora no enviamos ahí. Los pedidos ya pagados no
+                        cambian. Para una venta puntual, Gerencia puede hacer una excepción en la venta.</p>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="vista_envio_veto_buscar" model="ir.ui.view">
+        <field name="name">dcasa.envio.veto.search</field>
+        <field name="model">dcasa.envio.veto</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" string="Lugar"
+                       filter_domain="['|', '|', ('name', 'ilike', self), ('dist', 'ilike', self), ('prov', 'ilike', self)]"/>
+                <filter name="vetados" string="Vetados" domain="[('active', '=', True)]"/>
+                <filter name="quitados" string="Ya enviamos" domain="[('active', '=', False)]"/>
+                <separator/>
+                <filter name="nada" string="De ninguna forma" domain="[('alcance', '=', 'todo')]"/>
+                <filter name="agencia" string="Solo por la agencia" domain="[('alcance', '=', 'domicilio')]"/>
+                <group>
+                    <filter name="por_nivel" string="Qué se veta" context="{'group_by': 'nivel'}"/>
+                    <filter name="por_alcance" string="Cómo queda" context="{'group_by': 'alcance'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="accion_vetos" model="ir.actions.act_window">
+        <field name="name">Lugares a donde no enviamos</field>
+        <field name="res_model">dcasa.envio.veto</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="path">envios-no-enviamos</field>
+        <field name="context">{'search_default_vetados': 1, 'active_test': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Enviamos a todas partes</p>
+            <p>Toque <b>Nuevo</b> para vetar una provincia, un distrito, un corregimiento, una barriada o una isla.</p>
+        </field>
+    </record>
+
+    <!-- Una venta a un lugar vetado: el aviso, y la excepción de Gerencia con su nota. -->
+    <record id="vista_envio_excepcion" model="ir.ui.view">
+        <field name="name">dcasa.envio.excepcion.form</field>
+        <field name="model">dcasa.envio.excepcion</field>
+        <field name="arch" type="xml">
+            <form string="Enviar de todas formas">
+                <p>A <b><field name="lugar" class="d-inline"/></b> no enviamos. Con la excepción, <b>solo esta venta</b>
+                    (<field name="orden_id" class="d-inline"/>) se puede enviar y pagar. Ponga usted el envío y su
+                    monto.</p>
+                <group>
+                    <field name="nota" placeholder="Por qué, y cómo se va a llevar"/>
+                </group>
+                <footer>
+                    <button name="action_confirmar" type="object" string="Sí, enviar esta venta" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="vista_venta_vetada" model="ir.ui.view">
+        <field name="name">sale.order.form.dcasa.envio.veto</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="before">
+                <field name="dcasa_veto_txt" invisible="1"/>
+                <div class="alert alert-danger mb-0" role="alert" invisible="not dcasa_veto_txt">
+                    <b>No enviamos a <field name="dcasa_veto_txt" class="d-inline"/>.</b> La clienta no puede pagar este
+                    envío. Cambie la dirección o la forma de entrega.
+                    <button name="action_dcasa_envio_excepcion" type="object" class="btn btn-link p-0 align-baseline"
+                            string="Enviar de todas formas" groups="dcasa_base.group_gerencia,base.group_system"/>
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

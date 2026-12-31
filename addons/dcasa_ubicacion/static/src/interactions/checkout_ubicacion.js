@@ -617,7 +617,10 @@ export class CheckoutUbicacion extends Interaction {
         this.zonaCorta = r.barriada || r.corregimiento || r.distrito || "Fuera de nuestra lista";
         this.zona.textContent = [r.barriada || r.corregimiento, r.distrito].filter(Boolean).join(", ")
             || "Fuera de nuestra lista";
-        this.precio.textContent = r.precio ? `Envío ${r.precio}` : "Envío: se lo confirmamos";
+        // A donde no enviamos, se dice aquí mismo: puede guardar la dirección, pero ese envío no se puede pagar.
+        this.precio.textContent = r.no_enviamos
+            || (r.precio ? `Envío ${r.precio}` : "Envío: se lo confirmamos");
+        this.precioLinea.classList.toggle("o_dcasa_no_enviamos", !!r.no_enviamos);
         this.hayCruce = !!r.aviso;
         this.cruce.textContent = r.aviso || "";
         // Con la capa abierta es un borrador: la calle y la ciudad se llenan al aceptar. Cerrada, es el punto del

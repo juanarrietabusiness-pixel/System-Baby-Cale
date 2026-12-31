@@ -213,3 +213,108 @@ class TestLaCasaAntesDePagar(EnviosJuanCase):
         self.assertIn('Recibimos su ubicación', texto)
         self.assertTrue(self.ficha._dcasa_ubic_confiable())
         self.assertLessEqual(self.ficha.dcasa_ubic_fecha, fields.Datetime.now())
+
+    # -- la casa queda en otro lugar que el del envío cotizado ------------
+
+    def sin_precio(self, lugar):
+        lugar.with_user(self.gerencia).write({'estado': 'sin_dato'})
+        self.assertFalse(self.env['dcasa.ubicacion']._precio(lugar)['con_precio'])
+
+    def en_otro_lugar_sin_precio(self):
+        """Cotizó a Costa Inventada y su casa queda en Villa Prueba II, que hoy no tiene precio."""
+        self.env['dcasa.envio.promocion'].search([]).active = False
+        orden = self.pedido(self.costa)
+        self.sin_precio(self.villa)
+        return orden
+
+    def test_por_el_clip_en_otro_lugar_sin_precio_no_se_cobra_el_envio_viejo(self):
+        self.ajustes.datos_transferencia = 'Banco de Prueba\nCuenta 0000-1111'
+        orden = self.en_otro_lugar_sin_precio()
+        self.pagar()
+        self.confirma('(ubicación)')
+        self.marca()
+        for herramienta in ('enlace_de_pago', 'datos_de_transferencia', 'enlace_de_pago'):
+            datos = self.pagar(herramienta)
+            self.assertEqual(datos['estado'], 'envio_por_confirmar', datos)
+            self.assertIn('pasar_a_vendedora', datos['instruccion'])
+            self.assertNotIn(ENLACE, json.dumps(datos))
+            self.assertNotIn('0000-1111', json.dumps(datos))
+        avisos = self.conv.mensaje_ids.filtered(lambda m: 'no tiene precio en la tabla' in (m.texto or ''))
+        self.assertEqual(len(avisos), 1, 'el equipo se entera una sola vez')
+        self.assertTrue(orden._dcasa_falta_antes_de_cobrar(self.conv), 'el último aviso tampoco lleva el pago')
+        # Una persona le pone el precio: se confirma el total nuevo y se cobra.
+        orden.order_line.filtered('is_delivery').with_user(self.gerencia).write({'price_unit': 21})
+        self.assertEqual(self.pagar()['estado'], 'falta_confirmar')
+        self.confirma('sí')
+        self.assertEqual(self.pagar()['estado'], 'listo')
+
+    def test_en_la_pagina_en_otro_lugar_sin_precio_no_le_sale_el_pago(self):
+        orden = self.en_otro_lugar_sin_precio()
+        total = orden.amount_total
+        self.pagar()
+        texto = self.marca_en_la_pagina()
+        self.assertNotIn(ENLACE, texto)
+        self.assertNotIn('$', texto, 'ni el total con el envío de otro lugar')
+        self.assertIn('El costo del envío', texto)
+        self.assertEqual(orden.amount_total, total, 'el precio lo pone una persona')
+        self.assertTrue(self.conv.traspaso_sin_atender_desde, 'pasó a una persona')
+        self.assertNotIn(ENLACE, json.dumps(self.pagar()))
+
+    def test_un_vecino_de_la_misma_barriada_conserva_el_precio_dado(self):
+        self.env['dcasa.envio.promocion'].search([]).active = False
+        torre = self.env['dcasa.envio.lugar'].search([('name', '=', 'PH Torre Ensayo')])
+        orden = self.pedido(torre)
+        total = orden.amount_total
+        self.pagar()
+        self.sin_precio(self.costa)
+        self.confirma('(ubicación)')
+        self.marca((8.94149, -79.84149))
+        self.assertEqual(self.ficha.dcasa_ubic_lugar_id, self.costa)
+        self.assertEqual(self.pagar()['estado'], 'listo')
+        self.assertEqual(orden.amount_total, total)
+
+    def test_el_precio_que_puso_una_persona_se_respeta(self):
+        orden = self.en_otro_lugar_sin_precio()
+        orden.order_line.filtered('is_delivery').with_user(self.gerencia).write({'price_unit': 21})
+        self.assertTrue(orden.order_line.filtered('is_delivery')._dcasa_envio_ajeno())
+        self.pagar()
+        self.confirma('sí')
+        self.marca()
+        self.assertEqual(self.pagar()['estado'], 'listo')
+
+    def test_por_el_clip_en_un_lugar_de_otro_precio_se_recalcula_y_se_confirma(self):
+        self.env['dcasa.envio.promocion'].search([]).active = False
+        cerca, lejos = (self.villa, CERCA), (self.costa, (8.94149, -79.84149))
+        for cotizado, casa in ((lejos, cerca), (cerca, lejos)):
+            with self.subTest(cotizado=cotizado[0].name):
+                orden = self.pedido(cotizado[0])
+                antes = orden.amount_total
+                self.pagar()
+                self.confirma('(ubicación)')
+                self.marca(casa[1])
+                datos = self.pagar()
+                self.assertEqual(datos['estado'], 'falta_confirmar', datos)
+                self.assertNotIn(ENLACE, json.dumps(datos))
+                self.assertNotEqual(orden.amount_total, antes)
+                self.assertEqual(orden.order_line.filtered('is_delivery').dcasa_envio_lugar_id, casa[0])
+                self.confirma('sí')
+                datos = self.pagar()
+                self.assertEqual((datos['estado'], datos['total']), ('listo', round(orden.amount_total, 2)))
+                orden._action_cancel()
+                self.ficha.sudo().dcasa_ubic_fecha = '2026-01-01 10:00:00'
+
+    def test_el_envio_a_la_agencia_que_dio_una_vendedora_no_pide_el_mapa(self):
+        self.ajustes.write({'envio_agencia_nombre': 'Ferguson', 'envio_agencia_monto': 2.5})
+        for dicho, por_agencia in (('al Ferguson', True), ('a la agencia de Chitré', True),
+                                   ('a Residencial Ferguson', False), ('a Pueblo Lejano', False)):
+            with self.subTest(dicho=dicho):
+                self.env['dcasa.mensaje'].sudo().with_context(dcasa_mensaje_sistema=True).create({
+                    'conversacion_id': self.conv.id, 'id_mensaje': f'wamid.agencia.{dicho}', 'tipo': 'mensaje',
+                    'direccion': 'saliente', 'autor': 'vendedora', 'texto': f'El envío {dicho} es de $2.50',
+                    'ts': fields.Datetime.now(), 'estado_envio': 'enviado'})
+                self.cotizar({'codigo': 'ZZ-SOFA'})
+                orden = self.env['brian.herramientas'].sudo()._j_cotizaciones_de_la_conversacion(self.conv.sudo())[:1]
+                self.assertEqual(orden.order_line.filtered('is_delivery').price_unit, 2.5)
+                self.confirma('sí')
+                self.assertEqual(self.pagar()['estado'], 'listo' if por_agencia else 'falta_ubicacion')
+                orden._action_cancel()

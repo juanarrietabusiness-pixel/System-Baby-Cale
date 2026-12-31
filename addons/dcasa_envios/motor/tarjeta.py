@@ -7,6 +7,7 @@ import unicodedata
 
 from .tarifa import Tarifa
 from .texto import dinero, encode_uri_component, km_txt, numero_js
+from .vetos import TODO
 
 ETIQUETA_TIPO = {'barrio': 'barrio o urbanización', 'edificio': 'edificio o PH', 'referencia': 'lugar conocido',
                  'corregimiento': 'corregimiento'}
@@ -83,8 +84,15 @@ def con_destino(datos, destino):
     return salida
 
 
+def texto_del_veto(veto):
+    """La etiqueta de un lugar a donde no se envía (``veto``: ``{'nombre', 'alcance'}``)."""
+    return 'no enviamos aquí' if veto['alcance'] == TODO else 'a domicilio no, por la agencia sí'
+
+
 def cotizar_lugar(tarifa, lugar):
-    """La cotización del lugar con esa tarifa, o ``None`` si se cotiza aparte."""
+    """La cotización del lugar con esa tarifa, o ``None`` si se cotiza aparte o no se envía ahí (``lugar['veto']``)."""
+    if lugar.get('veto'):
+        return None
     if not isinstance(tarifa, Tarifa):
         tarifa = Tarifa(tarifa)
     if not tarifa.configurada or not tarifa.con_precio(lugar):
@@ -107,7 +115,9 @@ def chips(lugar, cotizacion, tarifa):
         salida.append({'texto': 'agregado a mano', 'clase': 'mano'})
     if not cotizacion:
         km = lugar.get('km')
-        if not tarifa.configurada:          # (el HTML siempre traía su tarifa; Odoo puede no tenerla todavía)
+        if lugar.get('veto'):
+            aparte = texto_del_veto(lugar['veto'])
+        elif not tarifa.configurada:        # (el HTML siempre traía su tarifa; Odoo puede no tenerla todavía)
             aparte = 'sin tarifa'
         elif estado == 'sin_carretera':
             aparte = 'sin carretera'
@@ -150,6 +160,7 @@ def tarjeta(lugar, tarifa):
         'peaje': bool(lugar.get('peaje')),
         'url_mapa': mapa_ruta(lugar, tarifa.origen),
         'con_precio': bool(cotizacion),
+        'veto': dict(lugar['veto']) if lugar.get('veto') else None,
     }
     if cotizacion:
         datos.update({

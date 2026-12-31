@@ -13,6 +13,8 @@ contesta, y la mitad de las ventas quedaba sin punto para el chofer.
 * No se le pide a lo que va por la agencia (Ferguson) ni a lo que se retira en la tienda.
 * Al marcar su casa, si el total no cambia, le sale de una vez con qué pagar (sin confirmar otra vez lo mismo); si
   cambia el envío, el total nuevo y la pregunta.
+* El envío que se cobra es el de su casa: si la marca en otro lugar que el cotizado, se rehace y confirma el total
+  nuevo; si ese lugar no tiene precio, no se le da con qué pagar y el precio lo pone una persona.
 * Se apaga en Ajustes de Juan, «Pedir la ubicación antes de cobrar» (encendido de fábrica).
 """
 import hashlib
@@ -63,7 +65,7 @@ class SaleOrderAntesDePagar(models.Model):
         """¿El motorizado la lleva hasta la casa? No si va por la agencia ni si se retira."""
         self.ensure_one()
         orden = self.sudo()
-        return orden._dcasa_va_a_domicilio() and not any(orden.order_line.mapped('dcasa_envio_agencia'))
+        return orden._dcasa_va_a_domicilio() and not orden._dcasa_envio_agencia_de()
 
     def _dcasa_ubic_punto_para_esta_venta(self, destino):
         """¿Esa dirección tiene un punto confiable puesto DESPUÉS de armar esta cotización? Entonces es para esta venta,
@@ -78,9 +80,20 @@ class SaleOrderAntesDePagar(models.Model):
         if self.env['dcasa.juan.ajustes'].sudo().obtener().ubicacion_antes_de_pagar and conv \
                 and orden._dcasa_ubic_la_lleva_el_motorizado():
             destino = conv.sudo()._dcasa_ubic_destino()
-            if not self.env['brian.herramientas']._j_ubicacion_lista(conv.sudo(), destino, orden):
+            if not self.env['brian.herramientas']._j_ubicacion_lista(conv.sudo(), destino, orden) \
+                    or orden._dcasa_ubic_envio_de_otro_lugar():
                 return True
         return super()._dcasa_falta_antes_de_cobrar(conv)
+
+    def _dcasa_ubic_aviso_sin_precio(self, cotizado):
+        """Lo que lee el equipo cuando la casa marcada no tiene precio y el envío es de otro lugar."""
+        self.ensure_one()
+        destino = (self.partner_shipping_id or self.partner_id).sudo()
+        return self.env._(
+            '🚚 La casa que marcó para su pedido %(n)s (%(casa)s) no tiene precio en la tabla y el envío de la '
+            'cotización es a %(otro)s: el asistente no le da con qué pagar. Escriban en la cotización el precio del '
+            'envío hasta su casa.', n=self.name, casa=destino._dcasa_ubic_donde() or self.env._('sin zona en la tabla'),
+            otro=cotizado.name)
 
     def _dcasa_ubic_entregar_en(self, destino):
         """La entrega de esta cotización va a la casa que marcó (la de su mamá, un regalo), no siempre a la suya."""
@@ -116,8 +129,11 @@ class BrianHerramientasAntesDePagar(models.AbstractModel):
     @api.model
     def _j_falta_confirmar(self, conv, orden, herramienta):
         self._j_mismo_pedido_con_su_casa(conv, orden)
-        falta = super()._j_falta_confirmar(conv, orden, herramienta)
-        return falta or self._j_falta_ubicacion(conv, orden, herramienta)
+        falta = super()._j_falta_confirmar(conv, orden, herramienta) \
+            or self._j_falta_ubicacion(conv, orden, herramienta)
+        # Con su casa ya en el mapa: si ahí no enviamos, no se le da con qué pagar.
+        vetado = '' if falta else orden.sudo()._dcasa_lugar_vetado()
+        return dict(self._j_envio_no_enviamos(vetado), motivo='vetado') if vetado else falta
 
     @api.model
     def _j_falta_ubicacion(self, conv, orden, herramienta):
@@ -128,8 +144,7 @@ class BrianHerramientasAntesDePagar(models.AbstractModel):
             return None
         destino = conv._dcasa_ubic_destino()
         if self._j_ubicacion_lista(conv, destino, orden):
-            orden._dcasa_ubic_entregar_en(destino)
-            return None
+            return self._j_envio_a_su_casa(conv, orden, destino, herramienta)
         contesto = conv.ultimo_cliente_msg_id > orden.dcasa_ubic_pago_mensaje
         if orden.dcasa_ubic_pago_veces and contesto and (
                 self.env.context.get('juan_sin_ubicacion') or orden.dcasa_ubic_pago_veces >= MAX_VECES):
@@ -147,6 +162,50 @@ class BrianHerramientasAntesDePagar(models.AbstractModel):
                          'dcasa_ubic_pago_mensaje': conv.ultimo_cliente_msg_id,
                          'dcasa_ubic_pago_huella': orden._dcasa_ubic_huella_sin_lugar()})
         return self._j_pedir_la_casa(conv, orden, destino, herramienta)
+
+    @api.model
+    def _j_envio_a_su_casa(self, conv, orden, destino, herramienta):
+        """Con su casa ya en el mapa: el pedido va ahí y el envío sale de ahí. ``None`` si se puede cobrar; si no, el
+        resumen con el total nuevo para que lo confirme, o que el precio lo pone una persona."""
+        orden._dcasa_ubic_entregar_en(destino)
+        sin_precio = self._j_envio_por_confirmar(conv, orden)
+        if sin_precio:
+            return sin_precio
+        antes = orden._dcasa_ubic_huella_sin_lugar()
+        if not orden._dcasa_ubic_envio_a_su_casa():
+            return None
+        if antes == orden._dcasa_ubic_huella_sin_lugar():       # solo cambió el nombre del lugar: ya lo confirmó
+            orden.dcasa_resumen_huella = orden._dcasa_huella_del_resumen()
+            return None
+        falta = super()._j_falta_confirmar(conv, orden, herramienta)
+        if falta:
+            falta['instruccion'] += (' El total cambió porque el envío ahora es hasta la casa que marcó. Si dice que '
+                                     'se lo llevemos a otra dirección, llama a enlace_de_ubicacion y mándale su frase.')
+        return falta
+
+    @api.model
+    def _j_envio_por_confirmar(self, conv, orden):
+        """Su casa quedó en un lugar sin precio y el envío de la cotización es de otro: nada con qué pagar, el precio lo
+        pone una persona. ``None`` si no es el caso."""
+        orden = orden.sudo()
+        cotizado = orden._dcasa_ubic_envio_de_otro_lugar()
+        if not cotizado:
+            return None
+        texto = orden._dcasa_ubic_aviso_sin_precio(cotizado)
+        if not self.env['dcasa.mensaje'].sudo().search_count(
+                [('conversacion_id', '=', conv.id), ('tipo', '=', 'aviso'), ('texto', '=', texto)], limit=1):
+            conv.sudo()._aviso(texto)
+        return self._j_envio_lo_pone_una_persona(orden)
+
+    @api.model
+    def _j_envio_lo_pone_una_persona(self, orden):
+        return {
+            'estado': 'envio_por_confirmar', 'cotizacion': orden.name,
+            'frase_para_el_cliente': '🚚 El costo del envío hasta su casa se lo confirma una persona del equipo en un '
+                                     'momento.',
+            'instruccion': 'No le des ningún enlace, dato de pago ni total: su casa quedó en un lugar sin precio de '
+                           'envío y lo pone una persona. Mándale la frase. ' + A_VENDEDORA,
+        }
 
     @api.model
     def _j_pedir_la_casa(self, conv, orden, destino, herramienta):
@@ -203,6 +262,11 @@ class UbicacionEnlaceAntesDePagar(models.Model):
         orden._dcasa_apartar_cotizacion()   # el envío puede cambiar el total: que no se cruce con su pago
         if orden._dcasa_envio_por_ubicacion() and not orden._dcasa_ubic_no_recalcular():
             orden._dcasa_ubic_envio_al_punto()
+        if Herramientas._j_envio_por_confirmar(conv, orden):
+            conv._pasar_a_vendedora(orden._dcasa_ubic_aviso_sin_precio(orden._dcasa_ubic_envio_de_otro_lugar()))
+            return None                     # el mensaje de siempre ya dice que el costo se lo confirmamos
+        if orden._dcasa_lugar_vetado():
+            return None                     # el mensaje de siempre ya dice que ahí no enviamos
         donde, casa = geo.donde(zona), geo.texto_corto(destino.dcasa_referencia, 80)
         recibido = (self.env._('✅ ¡Listo! Ya tenemos su casa: %s.', donde) if donde
                     else self.env._('✅ ¡Listo! Ya tenemos su casa.'))

@@ -24,6 +24,7 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 from ..motor import tarjeta as motor_tarjeta
+from ..motor import vetos
 from ..motor.tarifa import COMO_SE_COBRA, Tarifa, punto_de_salida
 from ..motor.texto import dinero, js_round, km_txt
 
@@ -246,6 +247,13 @@ class EnvioTarifa(models.Model):
         else:
             raise UserError(self.env._('Elige un lugar de envío.'))
         estado = self._estado_publico()
+        veto = datos_lugar.get('veto') or self.env['dcasa.envio.veto']._corto(
+            self.env['dcasa.envio.veto']._de_un_lugar(datos_lugar))
+        if veto:
+            return {'con_precio': False, 'motivo': 'vetado', 'lugar': datos_lugar.get('nombre'), 'tarifa': estado,
+                    'km': datos_lugar.get('km'), 'veto': veto,
+                    'mensaje': f"Por ahora no enviamos a {veto['nombre']}." if veto['alcance'] == vetos.TODO else
+                               f"A {veto['nombre']} no enviamos a domicilio; por la agencia, sí."}
         motor = self._vigente_motor()
         if not motor:
             return {'con_precio': False, 'motivo': 'sin_tarifa', 'lugar': datos_lugar.get('nombre'), 'tarifa': estado,

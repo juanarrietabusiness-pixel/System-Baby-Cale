@@ -19,6 +19,8 @@
               action="accion_lugares" sequence="2" groups="base.group_user"/>
     <menuitem id="menu_envios_tarifa" name="Tarifa" parent="dcasa_contabilidad.menu_envios_root"
               action="accion_tarifa" sequence="3" groups="dcasa_base.group_gerencia,base.group_system"/>
+    <menuitem id="menu_envios_vetos" name="Lugares a donde no enviamos" parent="dcasa_contabilidad.menu_envios_root"
+              action="accion_vetos" sequence="3" groups="base.group_user"/>
     <menuitem id="menu_envios_promocion" name="Promoción de envío" parent="dcasa_contabilidad.menu_envios_root"
               action="accion_promocion" sequence="4" groups="dcasa_base.group_gerencia,base.group_system"/>
     <!-- Pagarle el envío al motorizado y sus ajustes (el dueño, 2026-12-08): Gerencia y contabilidad. -->

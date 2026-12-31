@@ -541,16 +541,19 @@ describe("la ubicación de entrega y las indicaciones para el motorizado (el due
     expect(como).toMatch(/Si devuelve sin_ubicacion \(o te pide a dónde va el envío\), no es un error: pregúntale por texto/);
   });
 
-  it("primero la barriada por texto y se cotiza con eso; el punto exacto, cuando ya confirmó su pedido y antes del enlace de pago (el dueño, 2026-12-30; análisis de 1.309 conversaciones)", () => {
+  it("primero la barriada por texto y se cotiza con eso; el punto exacto, cuando ya confirmó su pedido: dentro del enlace único o si la herramienta lo pide (el dueño, 2026-12-30; análisis de 1.309 conversaciones)", () => {
     expect(como).toMatch(/pregúntale por texto, en una sola pregunta corta, su barriada o sector \(la pregunta de la barriada del contexto del chat\) y cotiza con cotizar_envio con lo que escriba/);
-    expect(como).toMatch(/La ubicación exacta \(como dice el contexto del chat para este canal\) pídesela solo cuando ya confirmó su pedido y ANTES del enlace de pago: es para el motorizado/);
+    expect(como).toMatch(/La ubicación exacta \(como dice el contexto del chat para este canal\) pídesela solo cuando ya confirmó su pedido y una herramienta te la pide: es para el motorizado\. Si paga con enlace_de_pago o pagar_con_tarjeta, la marca dentro de ese mismo enlace, antes de pagar/);
+    expect(como).toMatch(/en ese enlace ella confirma su dirección, marca su casa en el mapa si falta, completa sus datos una sola vez y paga: no le mandes además el enlace de ubicación ni le pidas tú su cédula o su correo/);
+    expect(como).toMatch(/si devuelve no_enviamos, díselo con calidez y pregúntale si se lo llevamos a otra dirección/);
+    expect(como).toMatch(/\(por ahí sí va primero su casa en el mapa: si devuelve falta_ubicacion, mándale solo su frase\)/);
     expect(como).toMatch(/si devuelve falta_ubicacion o confirmar_ubicacion, mándale solo su frase \(el enlace para marcar su casa en el mapa va antes del pago/);
-    expect(como).toMatch(/\(6\) cuando comparta o marque su casa, llama enseguida a enlace_de_pago/);
+    expect(como).toMatch(/\(6\) si la herramienta le pidió la casa antes, cuando la comparta o la marque, llama enseguida a enlace_de_pago/);
     expect(como).toMatch(/no insistas: llama a enlace_de_pago con sin_ubicacion=true y haz lo que diga \(lo ayuda una persona del equipo\)\. Sin su casa en el mapa nunca le des un enlace de pago/);
     for (const canal of TODOS_LOS_CANALES) {
       const c = contextoDelChat(cfg, { ...base, canal });
       expect(c, canal).toContain(`«${PREGUNTA_DE_LA_BARRIADA}»`);
-      expect(c, canal).toContain("Ubicación exacta en este canal (para el motorizado, cuando ya confirmó su pedido y antes del enlace de pago)");
+      expect(c, canal).toContain("Ubicación exacta en este canal (para el motorizado, cuando ya confirmó su pedido y una herramienta la pide, o si ella la quiere dar)");
     }
     expect(bloque("ejemplos_de_tono")).toContain("Tú (si devolvió sin_ubicacion): [la pregunta de la barriada]");
   });

@@ -100,6 +100,9 @@ export function isBlockedPath(pathname: string): boolean {
  * - `/u/` y `/entrega/`: el enlace de un solo uso para que la clienta marque su punto de entrega y la página del
  *   motorizado (el QR del comprobante; addons/dcasa_ubicacion, docs/UBICACION.md). El secreto va en la ruta, la página
  *   cambia al usarse o al vencer y lleva datos de la clienta: jamás se guardan. Odoo además responde `no-store`.
+ * - `/mi-compra/`: el enlace único donde la clienta completa sus datos, confirma su dirección y paga (addons/dcasa_compra,
+ *   docs/ENLACE_DE_COMPRA.md). La firma va en la ruta y las respuestas llevan sus datos (tapados): jamás se guardan. Odoo
+ *   además responde `no-store`.
  * - `/payment/yappy/`: el arranque del pago (`/iniciar`, JSON-RPC del navegador) y el aviso del servidor de Yappy
  *   (`/ipn`, un GET abierto con la orden, el estado y la firma; addons/dcasa_pago_yappy). Llevan el resultado de un pago:
  *   jamás se guardan, ni el GET del aviso ni la respuesta del arranque (que trae un token de un solo pago). Son públicas a
@@ -116,6 +119,7 @@ const NEVER_CACHE_PREFIXES = [
   "/payment/tilopay/",
   "/payment/yappy/",
   "/u/",
+  "/mi-compra/",
   "/entrega/",
   "/choferes",
   "/mi-cuenta/google", // «Entrar con Google» (addons/dcasa_google): el regreso trae un código de un solo uso
@@ -448,6 +452,8 @@ const TRAMO_TOKEN = /^(?=[^/]*\d)[A-Za-z0-9_-]{16,}$/;
 const ENLACE_CHOFERES = /^\/envios\/choferes\/[^/]+/;
 /** La ubicación de entrega (`/u/<secreto>[/zona|/buscar|/guardar]`, `/entrega/<secreto>`): tampoco. */
 const ENLACE_UBICACION = /^\/u\/[^/]+/;
+/** El enlace único para completar los datos y pagar (`/mi-compra/<id>/<firma>[/datos|/entrega|/pagar…]`): tampoco. */
+const ENLACE_COMPRA = /^\/mi-compra\/[^/]+/;
 const ENLACE_ENTREGA = /^\/entrega\/[^/]+/;
 /** El pedido de un chofer (`/choferes/entrega/<código>[/tomar|/marcar|/fachada]`): el código no va al registro. */
 const ENLACE_PEDIDO_CHOFER = /^\/choferes\/entrega\/[^/]+/;
@@ -458,6 +464,7 @@ export function rutaParaRegistro(pathname: string): string {
   // (Normalizada y sin idioma: `/es/envios/choferes/…` y `/envios/%63hoferes/…` también son el enlace.)
   if (rutasDeOdoo(pathname).some((ruta) => ENLACE_CHOFERES.test(ruta))) return "/envios/choferes/:token";
   if (rutasDeOdoo(pathname).some((ruta) => ENLACE_UBICACION.test(ruta))) return "/u/:token";
+  if (rutasDeOdoo(pathname).some((ruta) => ENLACE_COMPRA.test(ruta))) return "/mi-compra/:token";
   if (rutasDeOdoo(pathname).some((ruta) => ENLACE_ENTREGA.test(ruta))) return "/entrega/:token";
   if (rutasDeOdoo(pathname).some((ruta) => ENLACE_PEDIDO_CHOFER.test(ruta))) return "/choferes/entrega/:codigo";
   return pathname

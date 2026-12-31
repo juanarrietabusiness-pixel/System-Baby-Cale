@@ -500,7 +500,7 @@ class TestFlujoGoogle(GoogleHttp, HttpCase):
         self.assertEqual(usuario.partner_id.email, 'nuevo.cliente@example.com')
         self.assertTrue(usuario.partner_id._dcasa_correo_esta_verificado())
         datos = self.url_open('/mi-cuenta/datos').text
-        self.assertIn('Quitar mi Google', datos)
+        self.assertIn('Tu cuenta entra con Google', datos)
         self.assertIn('Hazte socio', datos)
         self.assertIn('name="celular"', datos, 'Pide su celular para volverse socio')
 
@@ -563,6 +563,7 @@ class TestFlujoGoogle(GoogleHttp, HttpCase):
 
     def test_quitar_mi_google_lo_desliga_y_deja_la_ficha_como_estaba(self):
         usuario = self.ligar_ana()
+        self.ana._dcasa_guardar_pin('482915')   # sin otra forma de entrar no se quita (test_revision.py)
         respuesta = self.post(f'{RUTA}/quitar')
         self.assertEqual(self.ruta(respuesta), '/mi-cuenta/datos')
         self.assertFalse(usuario.oauth_uid)

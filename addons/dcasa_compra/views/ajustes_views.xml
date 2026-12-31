@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Ajustes de Juan: el enlace único y el aviso de la hora de corte, junto al enlace de pago. -->
+    <record id="vista_juan_ajustes_form_compra" model="ir.ui.view">
+        <field name="name">dcasa.juan.ajustes.form.compra</field>
+        <field name="model">dcasa.juan.ajustes</field>
+        <field name="inherit_id" ref="dcasa_enlace_pago.vista_juan_ajustes_form_enlace_pago"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='enlace_linea_activo']" position="before">
+                <field name="un_solo_enlace"/>
+            </xpath>
+            <xpath expr="//field[@name='enlace_linea_frenar_agotados']" position="after">
+                <field name="aviso_hora_corte"/>
+                <field name="hora_corte" widget="float_time" invisible="not aviso_hora_corte"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

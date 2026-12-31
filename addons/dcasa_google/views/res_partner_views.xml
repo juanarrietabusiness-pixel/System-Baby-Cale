@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- La ficha: lo que el equipo ve y hace con el Google del cliente. -->
+    <!-- La ficha: lo que el equipo ve y hace con el Google del cliente. Con Google apagado no sale. -->
     <record id="view_partner_form_dcasa_google" model="ir.ui.view">
         <field name="name">res.partner.form.dcasa.google</field>
         <field name="model">res.partner</field>
         <field name="inherit_id" ref="base.view_partner_form"/>
         <field name="arch" type="xml">
             <notebook position="inside">
-                <page string="Google" name="dcasa_google" groups="sales_team.group_sale_salesman" invisible="parent_id">
+                <page string="Google" name="dcasa_google" groups="sales_team.group_sale_salesman" invisible="parent_id or not dcasa_google_listo">
                     <group>
                         <field name="dcasa_google_estado"/>
                         <field name="dcasa_google_ligado" invisible="1"/>
+                        <field name="dcasa_google_listo" invisible="1"/>
                     </group>
                     <p class="text-muted">El cliente entra a Mi cuenta con su Google (babycaleb.com/mi-cuenta). Para ligarlo
                         escribe su celular y le llega un código al correo de su ficha. Si no tiene correo, genera el código

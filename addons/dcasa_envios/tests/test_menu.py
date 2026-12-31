@@ -29,7 +29,8 @@ class TestMenuEnvios(TransactionCase):
         hijos = raiz.child_id.sorted('sequence')
         self.assertEqual(hijos[0], self.env.ref('dcasa_envios.menu_envios_calculadora'), 'Envíos abre la calculadora')
         self.assertEqual(hijos.filtered(lambda m: m.id in propios).mapped('name'), [
-            'Calculadora', 'Lugares', 'Tarifa', 'Promoción de envío', 'Pagos al motorizado', 'Ajustes del motorizado'])
+            'Calculadora', 'Lugares', 'Tarifa', 'Lugares a donde no enviamos', 'Promoción de envío',
+            'Pagos al motorizado', 'Ajustes del motorizado'])
         calculadora = self.env.ref('dcasa_envios.menu_envios_calculadora')
         self.assertEqual(calculadora.action, self.env.ref('dcasa_envios.accion_calculadora'))
         self.assertEqual(calculadora.action.tag, 'dcasa_envios.calculadora')

@@ -125,14 +125,17 @@ def _pagina(plantilla, valores, con_mapa=False, status=200):
         'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()'}))
 
 
-def vista_previa(env, lat, lon, texto='', con_mapa=True):
+def vista_previa(env, lat, lon, texto='', con_mapa=True, orden=None):
     """Lo que la página muestra antes de confirmar: la zona, el precio (o «se lo confirmamos») y, si lo escrito nombra
     otro distrito, el aviso (sin mapa no dice «mueva el mapa»). ``UbicacionInvalida`` si el punto no sirve. No guarda
     nada."""
     Ubicacion = env['dcasa.ubicacion']
     _lat, _lon, zona = Ubicacion._validar(lat, lon)
-    precio = Ubicacion._precio(zona['lugar'])
+    vetado = Ubicacion._no_enviamos(zona, orden)
+    precio = {'con_precio': False} if vetado else Ubicacion._precio(zona['lugar'])
     return {
+        # A donde no enviamos, la página lo dice en vez del precio.
+        'no_enviamos': vetado,
         'zona': zona['texto'],
         'barriada': zona['barriada'], 'corregimiento': zona['corregimiento'], 'distrito': zona['distrito'],
         'provincia': zona['provincia'],
@@ -208,10 +211,8 @@ class UbicacionPublica(http.Controller):
         # La vista previa del enlace en WhatsApp, Instagram y Messenger: un pin en un mapa (se entiende sin leer).
         valores = {'empresa': empresa.name, 'token': token, 'estado': 'no_sirve', 'zona': '',
                    'imagen': base + '/dcasa_ubicacion/static/src/img/enlace_mapa.png'}
-        if enlace and enlace.orden_id and enlace.creado_por == 'pedido':
-            # «Volver a mi pedido» lleva el permiso del pedido (no vence): solo para quien ya lo tenía, que llegó
-            # desde la página de su pedido. Un enlace del chat puede ir a otra persona (quien recibe): sin él.
-            valores['volver'] = enlace.orden_id.sudo().get_portal_url()
+        if enlace:
+            valores['volver'] = enlace._url_de_vuelta()
         # Sin callejones sin salida (auditoría 1): vencido o inventado, «💬 Pedir otro enlace por WhatsApp» (sin decir
         # de quién ni de qué pedido); ya usado, «📍 Cambiar» pide otro por WhatsApp.
         if not enlace:
@@ -263,10 +264,10 @@ class UbicacionPublica(http.Controller):
             return _json({'error': 'Este enlace ya no sirve.'}, 404)
         cuerpo = _cuerpo() or {}
         try:
-            datos = vista_previa(request.env, cuerpo.get('lat'), cuerpo.get('lon'))
+            datos = vista_previa(request.env, cuerpo.get('lat'), cuerpo.get('lon'), orden=enlace.orden_id.sudo())
             if _pedido_ya_cobrado(enlace):
                 # La venta ya está confirmada: nada de «Envío $15» (auditoría 1).
-                datos.update(precio=None, mostrar_precio=False)
+                datos.update(precio=None, mostrar_precio=False, no_enviamos='')
             return _json(datos)
         except UbicacionInvalida as error:
             return _json({'error': str(error.args[0]), 'motivo': error.motivo}, 422)
@@ -308,7 +309,11 @@ class UbicacionPublica(http.Controller):
                                      recibe=recibe, telefono=telefono)
         except UbicacionInvalida as error:
             return _json({'error': str(error.args[0]), 'motivo': error.motivo}, 422)
-        return _json({'ok': True, 'zona': zona['texto']})
+        respuesta = {'ok': True, 'zona': zona['texto']}
+        volver = enlace._vuelve_sola()
+        if volver:
+            respuesta['volver'] = volver
+        return _json(respuesta)
 
     @http.route('/u/<string:token>/foto', type='http', auth='public', methods=['POST'], csrf=False,
                 save_session=False, max_content_length=casa.MAX_FOTO_BYTES)

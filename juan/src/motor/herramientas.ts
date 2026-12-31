@@ -229,8 +229,12 @@ export const ARMAN_LA_COTIZACION: ReadonlySet<string> = new Set(["cotizar", "agr
 /** Las que traen el resumen de la cotización con el enlace de pago en `pago` (el de Yappy de la configuración, o nada). */
 export const TRAEN_EL_PAGO_DEL_RESUMEN: ReadonlySet<string> = new Set(["cotizar", "agregar_envio", "envio_por_agencia"]);
 
-/** La página de UN pedido en el portal de Odoo. */
+/**
+ * La página de UN pedido en el portal de Odoo, o la del enlace único donde la clienta completa sus datos, confirma su dirección y paga
+ * (`/mi-compra/<id>/<firma>`, 2026-12-30, addons/dcasa_compra).
+ */
 const RUTA_DE_UN_PEDIDO = /^https:\/\/[^/]+\/my\/orders\/\d+\?/;
+const RUTA_DE_LA_COMPRA = /^\/mi-compra\/\d+\/[0-9a-f]{32}$/;
 
 const SIN_ENLACE_DE_PAGO = {
   estado: "sin_enlace",
@@ -244,14 +248,20 @@ const SIN_DATOS_DE_TRANSFERENCIA = {
     "No hay datos para transferencia que se puedan dar ahora: no des ningún número de cuenta ni dato bancario. La transferencia la coordina una vendedora: llama a pasar_a_vendedora y dile al cliente exactamente el texto que devuelva.",
 };
 
-/** ¿Es un enlace del portal de la tienda como los arma Odoo: https, con la llave de acceso de esa cotización? */
+/** ¿Es un enlace de la tienda como los arma Odoo: https, con la llave de acceso de esa cotización o la firma de su compra? */
 function esEnlaceDelPortal(enlace: string): boolean {
   try {
     const u = new URL(enlace);
-    return u.protocol === "https:" && !!u.searchParams.get("access_token") && !/\s/.test(enlace);
+    if (u.protocol !== "https:" || /\s/.test(enlace)) return false;
+    return !!u.searchParams.get("access_token") || esEnlaceDeLaCompra(u);
   } catch {
     return false;
   }
+}
+
+/** El enlace único, tal cual lo da Odoo: sin usuario, sin nada pegado detrás de la firma. */
+function esEnlaceDeLaCompra(u: URL): boolean {
+  return RUTA_DE_LA_COMPRA.test(u.pathname) && !u.search && !u.hash && !u.username && !u.password;
 }
 
 /**
@@ -264,7 +274,7 @@ export function conElEnlaceDePago(resultado: unknown, configurado: string | unde
   if (!esObjeto(resultado) || !("enlace" in resultado)) return resultado;
   if (configurado && resultado.enlace === configurado) return resultado;
   const enlace = typeof resultado.enlace === "string" ? resultado.enlace.trim() : "";
-  if (reg && resultado.modo === "en_linea" && RUTA_DE_UN_PEDIDO.test(enlace) && esEnlaceDelPortal(enlace)) {
+  if (reg && resultado.modo === "en_linea" && (RUTA_DE_UN_PEDIDO.test(enlace) || enlace.includes("/mi-compra/")) && esEnlaceDelPortal(enlace)) {
     reg.enlacesPortal.push(enlace);
     return resultado;
   }

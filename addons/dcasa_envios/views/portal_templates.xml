@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- La página del pedido (el enlace de pago): si va a un lugar a donde no enviamos, se dice arriba. -->
+    <template id="portal_pedido_vetado" name="Pedido: no enviamos ahí" inherit_id="sale.sale_order_portal_template">
+        <xpath expr="//div[@id='portal_sale_content']" position="before">
+            <t t-set="dcasa_vetado" t-value="sale_order._dcasa_mensaje_vetado()"/>
+            <div t-if="dcasa_vetado" class="alert alert-warning o_dcasa_pedido_vetado" role="alert"
+                 t-out="dcasa_vetado"/>
+        </xpath>
+    </template>
+</odoo>

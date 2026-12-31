@@ -6,7 +6,9 @@ Tres listas de Ajustes de Juan, que Gerencia cambia en la pantalla o por MCP (``
   directo, con el monto de Ajustes (lo que cobra el motorizado por llevarlo al Ferguson), sin pedir la barriada ni
   pasar a una persona.
 * ``ambas`` (Panamá Oeste): el motorizado (la calculadora) o el Ferguson, lo que prefiera la clienta.
-* ``sin_envio`` (Darién): «por el momento no enviamos a Darién»; sin cifras y sin pasar a una persona.
+* ``sin_envio`` (Darién): «por el momento no enviamos a Darién»; sin cifras y sin pasar a una persona. Desde el
+  2026-12-30 no es una lista aparte: son los vetos «de ninguna forma» de Envíos › Lugares a donde no enviamos
+  (``dcasa.envio.veto``), y MANDAN sobre las otras dos listas.
 
 La ciudad de Panamá no está en ninguna: solo el motorizado, como siempre.
 
@@ -18,7 +20,7 @@ promete un envío a donde no se envía, y el interior va por el Ferguson aunque 
 """
 import re
 
-from odoo.addons.dcasa_envios.motor.buscador import sin_tildes
+from odoo.addons.dcasa_envios.motor.vetos import NOMBRE_DE_OTRA_COSA, buscar, clave, palabras  # noqa: F401
 
 AGENCIA, AMBAS, SIN_ENVIO = 'agencia', 'ambas', 'sin_envio'
 ORDEN = (SIN_ENVIO, AGENCIA, AMBAS)
@@ -33,21 +35,7 @@ LUGARES_DE_FABRICA = {
 }
 MAX_LISTA = 2000            # letras de cada lista en Ajustes
 MAX_ENTRADA = 60            # letras de cada lugar de una lista
-# Delante del nombre, lo vuelven el nombre de otra cosa: «Calle Colón», «Plaza Herrera», «Barrio Colón».
-NOMBRE_DE_OTRA_COSA = frozenset((
-    'calle', 'avenida', 'av', 'ave', 'avda', 'via', 'barrio', 'barriada', 'bda', 'urbanizacion', 'urb',
-    'residencial', 'res', 'ph', 'edificio', 'edif', 'torre', 'torres', 'plaza', 'paseo', 'boulevard', 'bulevar',
-    'callejon', 'condominio', 'colegio', 'escuela', 'instituto', 'hospital', 'clinica', 'policlinica', 'parque',
-    'hotel', 'super', 'supermercado', 'mall', 'centro', 'comercial', 'restaurante', 'farmacia', 'iglesia',
-    'parroquia', 'estadio', 'terminal', 'banco', 'cooperativa',
-))
 RE_SEPARADOR = re.compile(r'[,;\n]+')
-RE_NO_ALFANUMERICO = re.compile(r'[^a-z0-9]+')
-
-
-def palabras(texto):
-    """Las palabras de ``texto`` en minúsculas y sin tildes («Chiriquí» → «chiriqui»); la «ñ» queda «n»."""
-    return [p for p in RE_NO_ALFANUMERICO.split(sin_tildes(texto)) if p]
 
 
 def leer_lista(texto):
@@ -68,33 +56,6 @@ def escribir_lista(lugares):
     return ', '.join(lugares)
 
 
-def clave(lugar):
-    """Para comparar dos lugares de las listas: «Colón» = «colon» = « COLÓN »."""
-    return ' '.join(palabras(lugar))
-
-
-def buscar(texto, lugares):
-    """El lugar de ``lugares`` que nombra ``texto``, o ``None``. Palabras enteras y seguidas, nunca justo después de
-    una palabra de ``NOMBRE_DE_OTRA_COSA``. Si nombra varios, el que aparece primero en el texto; si dos empiezan en la
-    misma palabra, el más largo («Isla Colón» antes que «Colón»)."""
-    dichas = palabras(texto)
-    mejor = None
-    for lugar in lugares:
-        buscadas = palabras(lugar)
-        largo = len(buscadas)
-        if not largo:
-            continue
-        for inicio in range(len(dichas) - largo + 1):
-            if dichas[inicio:inicio + largo] != buscadas:
-                continue
-            if inicio and dichas[inicio - 1] in NOMBRE_DE_OTRA_COSA:
-                continue
-            if mejor is None or (inicio, -largo) < mejor[0]:
-                mejor = ((inicio, -largo), lugar)
-            break
-    return mejor[1] if mejor else None
-
-
 def region(texto, listas):
     """``(region, lugar)``: la región del texto según ``listas`` (``{region: [lugares]}``) y el lugar de la lista que
     la nombró, o ``(None, None)``. Si nombra lugares de dos listas, manda la primera de ``ORDEN``."""
@@ -106,9 +67,11 @@ def region(texto, listas):
 
 
 def repetidos(listas):
-    """Los lugares que están en más de una lista (como se escribieron en la primera), para no dejarlos guardar."""
+    """Los lugares que están en la lista de la agencia y en la de «lo que prefiera» (como se escribieron en la primera),
+    para no dejarlos guardar. La de «no enviamos» no cuenta: un veto manda sobre las otras dos, y Gerencia lo pone y lo
+    quita en Envíos sin tener que tocar estas listas."""
     dueno, salida = {}, []
-    for cual in ORDEN:
+    for cual in (AGENCIA, AMBAS):
         for lugar in listas.get(cual) or ():
             llave = clave(lugar)
             if llave in dueno and dueno[llave] != cual and lugar not in salida:

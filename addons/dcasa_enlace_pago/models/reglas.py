@@ -47,7 +47,7 @@ class DcasaEnlacePago(models.AbstractModel):
             return self.env._('la venta %s está cancelada', orden.name)
         if orden.currency_id.compare_amounts(orden.amount_total, 0) <= 0:
             return self.env._('la venta %s no tiene nada que cobrar', orden.name)
-        if orden.transaction_ids.filtered(lambda t: t.state in ('pending', 'authorized', 'done')):
+        if self._pagos_que_lo_frenan(orden):
             return self.env._('la venta %s ya tiene un pago en línea', orden.name)
         if orden.invoice_ids.filtered(lambda f: f.state == 'posted' and f.move_type == 'out_invoice'):
             return self.env._('la venta %s ya está facturada: se cobra con su factura', orden.name)
@@ -55,7 +55,24 @@ class DcasaEnlacePago(models.AbstractModel):
             return self.env._('la clienta ya mandó un comprobante de %s: primero valídelo', orden.name)
         if orden.state != 'sale' and orden.validity_date and orden.validity_date < Date.context_today(orden):
             return self.env._('la cotización %s ya venció: hay que hacerla otra vez', orden.name)
+        vetado = self._lugar_que_lo_frena(orden)
+        if vetado:
+            return self.env._('%(venta)s va a %(lugar)s, a donde no enviamos. Cambie la entrega o, si sí se va a '
+                              'llevar, Gerencia toca «Enviar de todas formas» en la venta',
+                              venta=orden.name, lugar=vetado)
         return ''
+
+    @api.private
+    @api.model
+    def _pagos_que_lo_frenan(self, orden):
+        """Los pagos en línea por los que no se saca otro enlace."""
+        return orden.transaction_ids.filtered(lambda t: t.state in ('pending', 'authorized', 'done'))
+
+    @api.private
+    @api.model
+    def _lugar_que_lo_frena(self, orden):
+        """El lugar vetado por el que no se saca el enlace, o ``''``."""
+        return orden._dcasa_lugar_vetado()
 
     @api.private
     @api.model
@@ -95,12 +112,7 @@ class DcasaEnlacePago(models.AbstractModel):
     def _avisos(self, orden):
         """Lo que hay que mirar antes de mandarlo y no lo frena."""
         orden = orden.sudo()
-        avisos = []
-        if not orden.order_line.filtered(lambda linea: not linea.display_type and linea._dcasa_es_envio()):
-            avisos.append(self.env._('La cotización no lleva el envío: el enlace cobra %s, sin envío.',
-                                     dinero(orden.amount_total)))
-        if not (orden.partner_id.email or '').strip() and self._como_cobra(orden) == 'en_linea':
-            avisos.append(self.env._('La clienta no tiene correo guardado: para pagar con tarjeta hace falta.'))
+        avisos = self._avisos_de_sus_datos(orden)
         agotados = orden._dcasa_enlace_agotados()
         if agotados:
             avisos.append(self.env._('Ya no alcanza en bodega: %s. Consígalo o cambie la cotización antes de cobrar.',
@@ -109,21 +121,45 @@ class DcasaEnlacePago(models.AbstractModel):
 
     @api.private
     @api.model
-    def _url(self, orden):
-        """Deja ESA venta lista para pagarse completa sin firma ni sesión, arranca su reloj y devuelve el enlace."""
+    def _avisos_de_sus_datos(self, orden):
+        """Lo que le falta a la venta o a la ficha y la página del pedido no pide (``dcasa_compra`` sí lo pide)."""
+        avisos = []
+        if not orden.order_line.filtered(lambda linea: not linea.display_type and linea._dcasa_es_envio()):
+            avisos.append(self.env._('La cotización no lleva el envío: el enlace cobra %s, sin envío.',
+                                     dinero(orden.amount_total)))
+        if not (orden.partner_id.email or '').strip() and self._como_cobra(orden) == 'en_linea':
+            avisos.append(self.env._('La clienta no tiene correo guardado: para pagar con tarjeta hace falta.'))
+        return avisos
+
+    @api.private
+    @api.model
+    def _exigir_enlace(self, orden):
+        """``UserError`` si a esta venta no se le puede sacar un enlace para pagar en línea."""
         porque = self._por_que_no(orden)
         if porque:
             raise UserError(self.env._('No se sacó el enlace de pago: %s.', porque))
         if not self._formas_de_pago(orden):
             raise UserError(self.env._('No se sacó el enlace de pago: la tienda no tiene encendida ninguna forma de '
                                        'pago en línea. Gerencia las enciende en Sitio web › Proveedores de pago.'))
+
+    @api.private
+    @api.model
+    def _se_paga_completa(self, orden):
+        """La cotización se paga entera, sin firma: nunca un abono."""
+        valores = {'require_payment': True, 'require_signature': False, 'prepayment_percent': 1.0}
+        if any(orden[campo] != valor for campo, valor in valores.items()):
+            orden.write(valores)
+
+    @api.private
+    @api.model
+    def _url(self, orden):
+        """Deja ESA venta lista para pagarse completa sin firma ni sesión, arranca su reloj y devuelve el enlace."""
+        self._exigir_enlace(orden)
         orden = orden.sudo()
         orden._dcasa_marcar_enlace()
         extra = ABRIR_EL_PAGO
         if orden.state in ('draft', 'sent'):
-            valores = {'require_payment': True, 'require_signature': False, 'prepayment_percent': 1.0}
-            if any(orden[campo] != valor for campo, valor in valores.items()):
-                orden.write(valores)
+            self._se_paga_completa(orden)
             if not orden._has_to_be_paid():
                 raise UserError(self.env._('No se pudo dejar %s lista para pagarse en línea: no se sacó el enlace.',
                                            orden.name))

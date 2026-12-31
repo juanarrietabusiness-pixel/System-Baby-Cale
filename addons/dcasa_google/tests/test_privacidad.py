@@ -1,14 +1,20 @@
-"""La política de privacidad explica «Entrar con Google» antes de que el botón se encienda (Google lo exige)."""
+"""La política de privacidad explica «Entrar con Google» cuando está encendido (apagado: test_revision.py)."""
 import re
 
 from odoo.tests import HttpCase, tagged
+
+from .common import CLIENT_ID, SECRETO
 
 
 @tagged('post_install', '-at_install')
 class TestPrivacidadGoogle(HttpCase):
 
-    def test_la_politica_lo_dice_con_el_boton_apagado(self):
-        self.env.ref('auth_oauth.provider_google').write({'enabled': False, 'client_id': False})
+    def setUp(self):
+        super().setUp()
+        self.env.ref('auth_oauth.provider_google').write({
+            'enabled': True, 'client_id': CLIENT_ID, 'dcasa_client_secret': SECRETO})
+
+    def test_la_politica_lo_dice_con_google_encendido(self):
         html = ' '.join(self.url_open('/privacidad').text.split())
         seccion = re.search(r'<div id="privacidad-google">(.*?)</div>', html)
         self.assertTrue(seccion)

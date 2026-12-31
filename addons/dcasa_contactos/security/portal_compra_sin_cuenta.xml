@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- La compra web sin cuenta cuelga (parent_id) de la ficha dueña del celular, pero puede ser de OTRA persona
+         (models/compra_sin_cuenta.py). Las reglas del portal de Odoo usan «child_of», que baja por parent_id: el usuario de
+         la tienda de esa ficha veía ese pedido en /my/orders. Estas reglas son globales (se suman con «y» a las de Odoo) y
+         al equipo no le cambian nada: a un usuario de la tienda solo le quitan lo que cuelga de un contacto de compra sin
+         cuenta que no es su propia ficha comercial. Cuando el equipo toca «Es la misma persona», lo vuelve a ver. -->
+    <record id="regla_portal_pedido_sin_lo_ajeno" model="ir.rule">
+        <field name="name">Portal: sin los pedidos de una compra web sin cuenta ajena</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="domain_force">[(1, '=', 1)] if not user.share else ['|', ('partner_id.commercial_partner_id', '=', user.commercial_partner_id.id), ('partner_id.commercial_partner_id.dcasa_compra_sin_cuenta', '=', False)]</field>
+    </record>
+    <record id="regla_portal_pedido_linea_sin_lo_ajeno" model="ir.rule">
+        <field name="name">Portal: sin las líneas de pedido de una compra web sin cuenta ajena</field>
+        <field name="model_id" ref="sale.model_sale_order_line"/>
+        <field name="domain_force">[(1, '=', 1)] if not user.share else ['|', ('order_id.partner_id.commercial_partner_id', '=', user.commercial_partner_id.id), ('order_id.partner_id.commercial_partner_id.dcasa_compra_sin_cuenta', '=', False)]</field>
+    </record>
+    <record id="regla_portal_factura_sin_lo_ajeno" model="ir.rule">
+        <field name="name">Portal: sin las facturas de una compra web sin cuenta ajena</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="domain_force">[(1, '=', 1)] if not user.share else ['|', ('partner_id.commercial_partner_id', '=', user.commercial_partner_id.id), ('partner_id.commercial_partner_id.dcasa_compra_sin_cuenta', '=', False)]</field>
+    </record>
+    <record id="regla_portal_factura_linea_sin_lo_ajeno" model="ir.rule">
+        <field name="name">Portal: sin las líneas de factura de una compra web sin cuenta ajena</field>
+        <field name="model_id" ref="account.model_account_move_line"/>
+        <field name="domain_force">[(1, '=', 1)] if not user.share else ['|', ('move_id.partner_id.commercial_partner_id', '=', user.commercial_partner_id.id), ('move_id.partner_id.commercial_partner_id.dcasa_compra_sin_cuenta', '=', False)]</field>
+    </record>
+    <record id="regla_portal_contacto_sin_lo_ajeno" model="ir.rule">
+        <field name="name">Portal: sin los contactos de una compra web sin cuenta ajena</field>
+        <field name="model_id" ref="base.model_res_partner"/>
+        <field name="domain_force">[(1, '=', 1)] if not user.share else ['|', ('commercial_partner_id', '=', user.commercial_partner_id.id), ('commercial_partner_id.dcasa_compra_sin_cuenta', '=', False)]</field>
+    </record>
+</odoo>

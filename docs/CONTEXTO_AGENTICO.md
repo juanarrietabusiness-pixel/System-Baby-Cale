@@ -3129,6 +3129,19 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **Trampa:** marcar la casa cambia el nombre del lugar del envío y con él la huella del resumen: sin `_dcasa_ubic_huella_sin_lugar`, la
   clienta confirmaba otra vez el mismo total.
 
+## Se cobraba el envío de otro lugar, y tres frenos que miraban a medias (2026-12-30)
+
+- **El envío viejo.** Al marcar la casa por `/u` solo se rehacía el envío si el lugar tenía precio; si no, seguía y cobraba el de antes. Por el
+  clip no se rehacía nunca. Ahora `_dcasa_ubic_envio_de_otro_lugar` (sin precio: ni enlace ni cuenta, lo pone una persona) y
+  `_dcasa_ubic_envio_a_su_casa` (con precio: se rehace y se confirma el total). Valen con el enlace único encendido y apagado.
+- **Lo que se respeta:** el precio que escribió una persona y el del vecino de la misma barriada (el PH de al lado). Para destrabar, el
+  equipo escribe el precio en la línea; ponerlo con la calculadora para otro lugar la deja igual de frenada.
+- **La agencia que puso una persona no lleva `dcasa_envio_agencia`** (con la marca, el sistema la reemplazaría sola): se pregunta con
+  `_dcasa_envio_agencia_de`, que también lee el nombre de la línea.
+- **«2» y enseguida «no, mejor …»:** se buscaba el último mensaje que ESCOGIERA, saltándose la corrección. Una corrección anula el
+  número de antes: gana la nueva o se le pregunta otra vez.
+- **Un anticipo pagado no es `partial`:** su factura queda `paid`. El freno del enlace mira cualquier factura con algo pagado.
+
 ## Caleb: lo que hay, la marca que se ofrece, el primer mensaje y el combo (2026-12-30)
 
 - **Negaba una talla que hay u ofrecía lo que no hay.** La guardia solo miraba «dice que hay algo agotado», nunca «dice que no hay y sí
@@ -3142,6 +3155,34 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **El combo no salía junto al precio.** Bastaba que el saludo nombrara los combos para callarlo en toda la conversación.
 - **Trampa:** el modelo puede volver a consultar un producto en el turno y entonces es OTRO objeto en el catálogo: se compara por código y
   nombre, nunca con `===` entre dos catálogos.
+
+## Un correo o un celular escrito no prueba de quién es (2026-12-30)
+
+- **Falla (Google, apagado):** la ficha se ligaba sola por el correo aunque ese correo lo hubiera escrito otra persona en
+  `/socios/registro` con su propio PIN: las dos entraban a la misma cuenta. **Arreglo:** con PIN y el correo sin comprobar
+  (`_reclamada_sin_probar_el_correo`) no se liga ni sale el código por correo; la dueña del correo puede crear una cuenta aparte.
+- **Falla (ya estaba en vivo, sin Google):** la compra de una invitada cuelga (`parent_id`) de la ficha dueña del celular, y las reglas
+  del portal de Odoo usan `child_of`: el usuario de esa ficha la veía en `/my/orders`. Poner `commercial_partner_id` propio no
+  bastaba. **Arreglo:** reglas GLOBALES en `dcasa_contactos` (pedidos, facturas, sus líneas y contactos).
+- **Trampa:** las reglas de un mismo grupo se suman con «o»: una regla más para el portal nunca quita nada. Para quitar, la regla va
+  sin grupo y con `user.share` en el dominio, así al equipo no le cambia.
+- **Trampa:** `-i` de un módulo ya instalado no corre sus pruebas aquí: va en `-u`.
+## Lo que enseñó la revisión del enlace único (2026-12-30)
+
+- **Tapar la página del pedido no tapa el pedido.** El mismo token da el PDF, el html y el text (`report_type`), el XML
+  (`download_edi`), las guías (`/my/picking/pdf`) y los mensajes con la cotización adjunta (`/mail/chatter_fetch`). Lo que se
+  esconda se esconde en los cinco; decide `_dcasa_compra_oculta_datos`.
+- **Un dato de otra ficha se delata por lo que lo rodea:** una etiqueta, la huella del pedido (cambiaba el contacto de la factura) o lo
+  que deja corregir el enlace siguiente. La prueba compara el recorrido entero con un dato libre y con uno ajeno.
+- **Un campo sin `groups` en `sale.order` lo lee el portal por RPC**, aunque ninguna pantalla lo enseñe.
+- **Un pago `draft` cierra la edición**: antes de dar un enlace nuevo, mirar si ya hay uno a medio abrir.
+- **«Chepo, vía a Darién» vetaba Darién.** El veto se salta solo si el texto nombra otro lugar que el veto no alcanza.
+- **Trampa: las pruebas de navegador se saltan sin `websocket-client`** y aquí no lo hay (el CI sí lo instala). Al ponerlo,
+  las de `dcasa_compra` fallaban: la base de Conversaciones tapa `requests.get`, y Odoo le habla así al navegador.
+- **Una orden de Yappy sin aviso se queda `pending` para siempre** (el cron solo le avisa a Caja). «No abrir otro mientras haya un
+  `pending`» dejaba sin poder pagar a quien no aprobó a tiempo: se cuenta desde `dcasa_yappy_iniciada`, sin cancelar nada.
+- **Trampa de pruebas: `amount_paid` no se recalcula al cambiar el estado del pago** (solo depende de `transaction_ids`). En una
+  prueba, vaciar el caché entre el aviso y `_post_process`, o el pedido pagado no se confirma.
 
 ## Lo que enseñó el 403 de Factura Fácil del 2026-12-23
 
@@ -3157,3 +3198,23 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - La ejecución manual de CI queda en fila detrás del push a main del mismo merge (mismo `concurrency`); el push solo
   corre pruebas y se puede cancelar.
 
+
+### 2026-12-30 (noche) · Una descripción 16 letras más larga tumbó una corrida de dos horas
+
+- **Falla:** `dcasa_brian` `TestHerramientas.test_contrato_para_modelos_pequenos`: «275 not less than 260 : juan_enlace_de_pago». La
+  única falla de 9,834 pruebas, al final de una corrida de más de dos horas.
+- **Causa:** el enlace único alargó la descripción de esa herramienta. La prueba vive en `dcasa_brian`, no en
+  `dcasa_conversaciones`, que es donde se tocó, y en la máquina solo se corrieron los módulos cambiados.
+- **Arreglo:** la descripción quedó en 256 letras, con lo mismo dicho.
+- **Regla:** quien toque un `@herramienta(...)` corre también `/dcasa_brian:TestHerramientas` con `-u dcasa_brian` (con otro `-u`
+  corre cero pruebas y parece que pasó) y mira cuántas corrieron.
+
+### 2026-12-31 · Las reglas del portal no tapan lo que Odoo busca con `sudo()`
+
+- **Falla:** con `portal_compra_sin_cuenta.xml` puesto, la cuenta de una ficha todavía podía poner en su carrito el contacto de una
+  compra sin cuenta ajena (`/shop/update_address`) y leer su nombre y su dirección en `/shop/payment`. El pago exprés
+  (`_find_child_partner`) tenía lo mismo. La encontró D'CASA; aquí la prueba falla sin el arreglo.
+- **Causa:** esas dos rutas buscan con `sudo()` y `child_of`; una `ir.rule` no se aplica con `sudo()`.
+- **Arreglo:** `DcasaCheckout` (`website_dcasa/controllers/main.py`) rechaza la dirección si su ficha comercial es de una compra sin
+  cuenta y no es la del carrito.
+- **Regla:** al tapar datos con una regla de acceso, buscar también `sudo()` + `child_of` en los controladores de Odoo.

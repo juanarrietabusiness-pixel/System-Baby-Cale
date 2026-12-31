@@ -28,6 +28,10 @@ corrigen sus fallas (ver «Qué mejora frente a Nébula»).
 
 ## La casa en el mapa antes de pagar (2026-12-30)
 
+> Con «Un solo enlace para completar los datos y pagar» encendido (de fábrica), la casa se marca **dentro** del enlace de pago y
+> el asistente ya no manda antes el del mapa ([ENLACE_DE_COMPRA.md](ENLACE_DE_COMPRA.md)). Lo de abajo vale para los datos para
+> transferencia y con ese interruptor apagado.
+
 Pedido del dueño: «prefiero que el bot le mande el link de dirección al cliente antes de que se cierre una venta». Antes salía
 primero el enlace de pago y la ubicación se pedía después: de las 10 últimas ventas del asistente, 5 quedaron sin punto.
 

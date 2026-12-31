@@ -556,8 +556,8 @@ class SaleOrder(models.Model):
 
         Devuelve ``{'puesto': True, 'linea_envio', 'linea_promocion', 'resultado', 'terminos', 'ya_estaba'}``
         (``resultado``: lo que dijo el motor, para la frase al cliente) o ``{'puesto': False, 'motivo'}`` con motivo
-        ``confirmada`` (no es borrador ni enviada), ``ajeno`` (ya tiene un envío o un flete que puso una persona) o
-        ``sin_transportista``."""
+        ``confirmada`` (no es borrador ni enviada), ``ajeno`` (ya tiene un envío o un flete que puso una persona),
+        ``sin_transportista`` o ``vetado`` (a ese lugar no se envía: ``venta_veto.py``)."""
         self.ensure_one()
         if self.state not in ESTADOS_EDITABLES or self.locked:
             return {'puesto': False, 'motivo': 'confirmada'}
@@ -597,7 +597,7 @@ class SaleOrder(models.Model):
         tiene ese mismo envío, no se toca. Corre con ``sudo`` (lo llama el servidor).
 
         Devuelve ``{'puesto': True, 'ya_estaba', 'linea_envio'}`` o ``{'puesto': False, 'motivo'}`` con los motivos
-        de ``_dcasa_envio_poner`` (``confirmada``, ``ajeno`` o ``sin_transportista``)."""
+        de ``_dcasa_envio_poner`` (``confirmada``, ``ajeno``, ``sin_transportista`` o ``vetado``)."""
         self.ensure_one()
         if self.state not in ESTADOS_EDITABLES or self.locked:
             return {'puesto': False, 'motivo': 'confirmada'}

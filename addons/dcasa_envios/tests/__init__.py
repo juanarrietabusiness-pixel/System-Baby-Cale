@@ -10,4 +10,5 @@ from . import (  # noqa: F401
     test_permisos,
     test_promocion,
     test_promocion_motor,
+    test_vetos,
 )

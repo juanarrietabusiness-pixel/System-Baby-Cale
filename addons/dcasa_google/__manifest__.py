@@ -21,7 +21,7 @@ Entrar con Google a Mi cuenta
 * El usuario que se crea es SIEMPRE del portal: un usuario del equipo nunca entra ni se liga por este camino.
 * Registro de quién ligó qué, cuándo y desde dónde, y un aviso por correo a la ficha.
 """,
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.1.0',
     'category': 'Website/Website',
     'author': 'Equipo de la tienda',
     'license': 'LGPL-3',

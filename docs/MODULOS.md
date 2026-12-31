@@ -59,6 +59,7 @@ pero sin efecto hasta que alguien lo enciende.
 | `dcasa_meta_eventos` | Píxel de Meta con consentimiento y las ventas pagadas por la Conversions API | base, contactos, tienda_borde, website_dcasa | (`estado_de_meta` en `dcasa_brian`) | **Sí**: interruptor, sección de Meta en la política de privacidad, `META_CAPI_TOKEN` y el consentimiento de la persona | [META_EVENTOS.md](META_EVENTOS.md) |
 | `dcasa_fe_pa` | Factura electrónica de la DGI (preparación, PAC simulado) | base, invoice | (1 en `dcasa_brian`) | **Sí** (se instala apagado desde el 2026-12-18) | [FACTURA_ELECTRONICA.md](FACTURA_ELECTRONICA.md) |
 | `dcasa_enlace_pago` | Enlace de pago desde Conversaciones, con reloj y freno de agotados | conversaciones, envios, website_dcasa | 1 | No (se apaga en Ajustes de Juan) | Abajo |
+| `dcasa_compra` | Un solo enlace donde la clienta completa sus datos una vez, confirma a dónde va y paga; aviso de la hora de corte | enlace_pago, ubicacion, zona_ataque, barras, contactos | — | No (se apaga en Ajustes de Juan) | [ENLACE_DE_COMPRA.md](ENLACE_DE_COMPRA.md) |
 | `dcasa_choferes` | «Mis entregas» del chofer (celular y PIN) y Tablero de entregas | envios, ubicacion, socios, correo | 3 en `dcasa_brian` | Sin choferes registrados no cambia nada; correo «en camino» y avisos push apagados | [CHOFERES.md](CHOFERES.md) |
 | `dcasa_zona_ataque` | CRM › Zona de Ataque: las ventas a medias, en orden, para escribirles y cerrarlas | conversaciones, sofia, website_sale, sale_crm | 2 | No (se apaga en Ajustes de Juan). No le escribe a nadie | [ZONA_DE_ATAQUE.md](ZONA_DE_ATAQUE.md) |
 | `dcasa_seguridad` | Doble factor, bloqueos, accesos, puerta del equipo `/master`, Turnstile, robots.txt | — | — | La obligatoriedad y la puerta dependen de variables | [SEGURIDAD_ACCESO.md](SEGURIDAD_ACCESO.md) |
@@ -89,6 +90,7 @@ flowchart TD
   socios --> micuenta
   invoice --> micuenta
   micuenta --> google[dcasa_google]
+  enlacepago[dcasa_enlace_pago] --> compra[dcasa_compra]
   socios --> google
   interfaz --> conta[dcasa_contabilidad]
   invoice --> conta
@@ -636,6 +638,15 @@ además como módulo de todo el servidor (`server_wide_modules = base,web,dcasa_
   tienda, el enlace de tarjeta del asistente) siguen como siempre.
 - **Reglas en un solo lugar:** `dcasa.enlace.pago` (`models/reglas.py`). Brian: `sacar_enlace_de_pago_en_linea`.
 - **Ajustes de Juan:** `enlace_linea_activo`, `enlace_linea_horas` (1 a 72; 8), `enlace_linea_frenar_agotados`.
+
+## `dcasa_compra` — Un solo enlace para completar los datos y pagar
+
+- **Para qué:** con «Un solo enlace para completar los datos y pagar» encendido (de fábrica), el enlace de pago de una
+  cotización es `/mi-compra/<id>/<firma>`: pide lo que falta, pregunta a dónde va y lleva a pagar. Una venta ya confirmada
+  sigue con la página del pedido.
+- **Modelo:** `dcasa.compra.enlace`. **La puerta:** `sale.order._dcasa_compra_por_que_no_paga`.
+- **Ajustes de Juan:** `un_solo_enlace`, `aviso_hora_corte`, `hora_corte` (13:00). Todo en
+  [ENLACE_DE_COMPRA.md](ENLACE_DE_COMPRA.md).
 
 ## `dcasa_fe_pa` — Factura electrónica DGI (preparación)
 

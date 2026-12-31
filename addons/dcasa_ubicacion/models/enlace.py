@@ -15,6 +15,7 @@ from markupsafe import Markup, escape
 from odoo import api, fields, models
 
 from ..motor import geo
+from .zona import UbicacionInvalida
 
 _logger = logging.getLogger(__name__)
 
@@ -118,6 +119,17 @@ class UbicacionEnlace(models.Model):
             return self.sudo().browse()
         return self.sudo().search([('huella', '=', geo.huella(token))], limit=1)
 
+    def _url_de_vuelta(self):
+        """A dónde lleva «Volver a mi pedido», o ``''``. Lleva el permiso del pedido (no vence): solo para quien ya lo
+        tenía, que llegó desde la página de su pedido. Un enlace del chat puede ir a otra persona (quien recibe)."""
+        self.ensure_one()
+        enlace = self.sudo()
+        return enlace.orden_id.get_portal_url() if enlace.orden_id and enlace.creado_por == 'pedido' else ''
+
+    def _vuelve_sola(self):
+        """A dónde vuelve la página sola al confirmar el punto (``dcasa_compra``: a su compra), o ``''``."""
+        return ''
+
     def _confirmar(self, lat, lon, origen, precision=None, referencia=None, recibe=None, telefono=None):
         """La clienta confirmó su punto en la página del enlace. Guarda el punto en su ficha (y, si los escribió, quién
         recibe y el teléfono de respaldo: ``None`` o vacío no borra lo que ya había), marca el enlace usado y le
@@ -126,6 +138,11 @@ class UbicacionEnlace(models.Model):
         vez). La foto de la casa va aparte (``POST /u/<secreto>/foto``), apenas la toma."""
         self.ensure_one()
         enlace = self.sudo()
+        _lat, _lon, donde = self.env['dcasa.ubicacion']._validar(lat, lon)
+        no_enviamos = enlace._no_enviamos(donde)
+        if no_enviamos:
+            raise UbicacionInvalida(self.env._('%s. Marque otra dirección o escríbanos por WhatsApp.', no_enviamos),
+                                    'vetado')
         zona = enlace.partner_id._dcasa_poner_ubicacion(lat, lon, origen, precision=precision,
                                                         referencia=referencia, confirmada=True)
         enlace.partner_id._dcasa_poner_quien_recibe(recibe=recibe or None, telefono=telefono or None, al_dia=False)
@@ -171,6 +188,14 @@ class UbicacionEnlace(models.Model):
                 conv._dcasa_escribir_como_asistente(self._texto_para_la_clienta(zona))
         except Exception:   # noqa: BLE001 — el punto ya quedó; el aviso es un extra
             _logger.exception('Ubicación: no se pudo avisar por el chat a la conversación %s', conv.id)
+
+    def _no_enviamos(self, zona):
+        """Lo que se le dice si a ese punto no se le lleva, o ``''``. Con la venta ya confirmada nunca: lo pagado se
+        entrega donde diga."""
+        orden = self.orden_id.sudo()
+        if orden and orden.state not in ('draft', 'sent'):
+            return ''
+        return self.env['dcasa.ubicacion']._no_enviamos(zona, orden)
 
     def _texto_para_la_clienta(self, zona):
         """«✅ ¡Listo! Recibimos su ubicación: Brisas del Golf, San Miguelito. 🚚 Envío $5.00. ¿Se lo sumamos a su

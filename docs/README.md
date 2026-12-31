@@ -85,6 +85,7 @@
 | `dcasa_envios` (calculadora de envíos; los datos los carga Gerencia, no están en el repositorio) | [ENVIOS.md](ENVIOS.md) |
 | `dcasa_choferes` (pantalla de los choferes, tablero de entregas) | [CHOFERES.md](CHOFERES.md) |
 | `dcasa_zona_ataque` (ventas a medias, para recuperarlas) | [ZONA_DE_ATAQUE.md](ZONA_DE_ATAQUE.md) |
+| `dcasa_compra` (un solo enlace para completar los datos, confirmar la dirección y pagar) | [ENLACE_DE_COMPRA.md](ENLACE_DE_COMPRA.md) |
 | `dcasa_google` (entrar a Mi cuenta con Google, apagado; los pasos para crear las credenciales) | [MI_CUENTA_GOOGLE.md](MI_CUENTA_GOOGLE.md) |
 | `dcasa_ubicacion` (punto de entrega, QR del motorizado, avisos) | [UBICACION.md](UBICACION.md) |
 | `dcasa_camila` (Camila, la asistente del mail marketing; las campañas salen por Resend con su propia clave) | [CAMILA.md](CAMILA.md) |

@@ -31,6 +31,12 @@ class ResPartner(models.Model):
     dcasa_google_ligado = fields.Boolean(string='Tiene Google ligado', compute='_compute_dcasa_google_estado',
                                          groups='sales_team.group_sale_salesman')
 
+    dcasa_google_listo = fields.Boolean(string='Google está encendido', compute='_compute_dcasa_google_listo',
+                                        groups='sales_team.group_sale_salesman')
+
+    def _compute_dcasa_google_listo(self):
+        self.dcasa_google_listo = self.env['auth.oauth.provider']._dcasa_google_listo()
+
     @api.depends('user_ids.oauth_uid', 'user_ids.oauth_provider_id')
     def _compute_dcasa_google_estado(self):
         proveedor = self.env['auth.oauth.provider']._dcasa_google()
@@ -77,6 +83,10 @@ class ResPartner(models.Model):
                                   'Eso solo lo hace Gerencia. Pídeselo y queda anotado a su nombre.'))
         ficha = self.commercial_partner_id
         codigo, proposito = self.env['dcasa.google']._codigo_de_mostrador(ficha, self.env.user)
+        # Quien puso ese PIN sigue entrando después de ligar: si no fue esta persona, hay que cambiarlo.
+        con_pin = self.env._(' OJO: esta ficha ya tiene un PIN y nadie comprobó su correo. Pregúntale si ese PIN lo '
+                             'puso ella; si no, Gerencia lo reinicia antes de mandar el código.') \
+            if self.env['dcasa.google']._reclamada_sin_probar_el_correo(ficha) else ''
         que = 'CAMBIAR el Google' if proposito == 'cambiar' else 'ligar su Google'
         return {
             'type': 'ir.actions.client', 'tag': 'display_notification',
@@ -87,7 +97,7 @@ class ResPartner(models.Model):
                     'número. Vale %(min)s minutos y sirve una sola vez. Entra a Mi cuenta con Google, abre «¿Ya '
                     'compraste antes?» y escribe su celular y este código. El código no vuelve a salir en ninguna '
                     'pantalla.', nombre=ficha.name or '', min=R.MINUTOS_CODIGO,
-                    celular=RS.celular_fmt(ficha.dcasa_celular or R.celular_del_programa(ficha.phone))),
+                    celular=RS.celular_fmt(ficha.dcasa_celular or R.celular_del_programa(ficha.phone))) + con_pin,
                 'sticky': True, 'type': 'warning',
             },
         }

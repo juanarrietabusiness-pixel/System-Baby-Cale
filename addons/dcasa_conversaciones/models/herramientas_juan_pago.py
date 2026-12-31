@@ -64,7 +64,8 @@ class BrianHerramientasJuanPago(models.AbstractModel):
     @herramienta(
         nombre=PREFIJO + 'enlace_de_pago',
         descripcion='Para cerrar la venta: el enlace para pagar la cotización de ESTA conversación y su total exacto '
-                    '(productos más envío). Úsala cuando ya confirmó el resumen, si el enlace venció o si dice que ya '
+                    '(productos más envío); ahí confirma su dirección y completa sus datos. '
+                    'Úsala cuando ya confirmó el resumen, si venció o si dice que ya '
                     'pagó. Solo salen de aquí.',
         parametros={
             'cotizacion': {'type': 'string', 'description': 'Solo si tiene más de una cotización abierta: el número de '
@@ -94,8 +95,9 @@ class BrianHerramientasJuanPago(models.AbstractModel):
         if no:
             return no
         # El total es siempre productos más envío (decisión del dueño, 2026-12-08): sin el envío, ningún total.
-        if self._j_asegurar_envio(conv, orden)['estado'] in ('falta', 'no_se_pudo'):
-            return self._j_sin_envio('enlace_de_pago')
+        envio = self._j_asegurar_envio(conv, orden)
+        if envio['estado'] in ('falta', 'no_se_pudo'):
+            return self._j_sin_envio('enlace_de_pago', envio=envio)
         falta = self._j_con_ubicacion_o_sin(sin_ubicacion)._j_falta_confirmar(conv, orden, 'enlace_de_pago')
         if falta:
             return falta
@@ -205,6 +207,8 @@ class BrianHerramientasJuanPago(models.AbstractModel):
         if no:
             return no
         envio = self._j_asegurar_envio(conv, orden)
+        if envio.get('motivo') == 'vetado':       # a donde no enviamos: ni los datos de la cuenta
+            return self._j_sin_envio('datos_de_transferencia', envio=envio)
         if envio['estado'] in ('falta', 'no_se_pudo'):
             if self._j_transferencia_solo_con_pedido():
                 return self._j_transferencia_despues('sin_envio')

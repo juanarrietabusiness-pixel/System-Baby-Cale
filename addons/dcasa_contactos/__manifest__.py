@@ -20,7 +20,7 @@ Una persona, una ficha:
   los datos del cliente se corrigen dentro de la cotización y la factura; al crear un cliente que ya existe, sale su
   ficha con el botón «Es esta persona», que la abre con lo escrito encima.
 """,
-    'version': '19.0.1.3.0',
+    'version': '19.0.1.4.0',
     'category': 'Sales/CRM',
     'author': "D'CASA Panamá",
     'website': 'https://dcasapty.com',
@@ -28,6 +28,7 @@ Una persona, una ficha:
     'depends': ['dcasa_base', 'dcasa_socios', 'hr', 'mail', 'phone_validation', 'sale_management', 'account'],
     'data': [
         'security/ir.model.access.csv',
+        'security/portal_compra_sin_cuenta.xml',
         'views/duplicado_views.xml',
         'views/sale_order_views.xml',
         'views/res_partner_views.xml',

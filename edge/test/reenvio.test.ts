@@ -215,6 +215,14 @@ describe("qué se puede repetir", () => {
     expect(rutaParaRegistro("/choferes/entregas")).toBe("/choferes/entregas");
   });
 
+  it("la firma del enlace único de la compra (/mi-compra/) nunca va al registro", () => {
+    const firma = "abcdefab".repeat(4); // un HMAC puede salir sin dígitos en una prueba: igual se tapa
+    for (const sufijo of ["", "/estado", "/pagar"]) {
+      expect(rutaParaRegistro(`/mi-compra/12/${firma}${sufijo}`)).toBe("/mi-compra/:token");
+      expect(rutaParaRegistro(`/es/mi-compra/12/${firma}${sufijo}`)).toBe("/mi-compra/:token");
+    }
+  });
+
   it("el secreto de la ubicación de entrega (/u/ y /entrega/) nunca va al registro", () => {
     const secreto = "pQrStUvWxYzAbCdEfGhIjK";
     for (const sufijo of ["", "/zona", "/buscar", "/guardar"]) {

@@ -64,6 +64,7 @@
                        background: #fff; }
             .dato { display: flex; align-items: center; gap: 12px; margin: 4px 0; font-weight: 600; }
             .dato.precio { font-size: 1.35rem; font-weight: 700; }
+            .dato.precio.vetado, body.marcar:not(.sin-mapa) .tarjeta .dato.precio.vetado { font-size: 1.05rem; color: #9b1c1c; }
             .listo { margin: 32px 0 0; text-align: center; }
             .listo .dato { justify-content: center; }
             .check { display: inline-flex; align-items: center; justify-content: center; width: 96px; height: 96px;
@@ -474,11 +475,13 @@
   var ref = el("o_dcasa_referencia"), confirmar = el("o_dcasa_confirmar"), error = el("o_dcasa_error");
   var buscar = el("o_dcasa_buscar"), lista = el("o_dcasa_lista");
   var ultimo = null, zonaValida = false, zonaError = false, zonaRed = false, pedido = 0, reloj = null, relojBuscar = null;
+  var noEnviamos = "";
   var respaldo = el("o_dcasa_respaldo"), wa = el("o_dcasa_wa"), waDir = el("o_dcasa_wa_dir");
   var zonaLinea = el("o_dcasa_zona_linea"), reintentar = el("o_dcasa_reintentar");
   var confirmarTexto = el("o_dcasa_confirmar_texto"), sinPermiso = false;
   var SIN_SENAL = "📶 Sin señal. Toque para reintentar";
   var falloGuardar = false, ratoPasado = false, RATO_MS = 60000;
+  var subiendoFoto = Promise.resolve();
   var recibe = el("o_dcasa_recibe"), tel = el("o_dcasa_tel");
   var foto = el("o_dcasa_foto"), fotoVista = el("o_dcasa_foto_vista"), fotoAviso = el("o_dcasa_foto_aviso"),
     fotoTexto = el("o_dcasa_foto_texto");
@@ -579,6 +582,7 @@
       if (zonaError) return zonaRed ? SIN_SENAL + " 👆" : "📍 Ese punto no sirve: elija otro";
       return "⏳ Un momento…";
     }
+    if (noEnviamos) return "📍 Marque otra dirección o escríbanos por WhatsApp";
     if (!ref.value.trim()) return "🏠 Escriba su número de casa";
     return "";
   }
@@ -603,6 +607,7 @@
     var n = ++pedido;
     clearTimeout(reloj);
     zonaValida = false;
+    noEnviamos = "";
     zonaError = false;
     zonaRed = false;
     tarjeta.hidden = false;
@@ -631,7 +636,10 @@
       zonaValida = true;
       zona.textContent = corta(r.j) || "Fuera de nuestra lista";
       // Con el pedido ya confirmado no se habla de precio: lo cobrado no se cambia (controllers/publico.py).
+      noEnviamos = r.j.no_enviamos || "";
+      precioLinea.classList.toggle("vetado", !!noEnviamos);
       if (r.j.mostrar_precio === false) precioLinea.hidden = true;
+      else if (noEnviamos) precio.textContent = noEnviamos;
       else precio.textContent = r.j.precio ? "Envío " + r.j.precio : "Envío: se lo confirmamos";
       actualizar();
     });
@@ -763,7 +771,7 @@
     var archivo = foto.files && foto.files[0];
     if (!archivo) return;
     avisoFoto("📷 Subiendo la foto…", true);
-    achicar(archivo).then(function (r) {
+    subiendoFoto = achicar(archivo).then(function (r) {
       fotoVista.hidden = !r.vista;
       if (r.blob.size > MAX_FOTO) { avisoFoto("La foto pesa mucho. Tómela otra vez 📷"); return null; }
       return fetch(base + "/foto", { method: "POST", credentials: "same-origin",
@@ -801,6 +809,14 @@
         // El respaldo va junto al error: con mapa, encima del pie de la hoja; sin mapa, debajo de «Sí, aquí es».
         // Que se vea (auditoría 2).
         if (!respaldo.hidden) respaldo.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        return;
+      }
+      if (r.j.volver) {
+        // Vino de su compra: vuelve sola, sin otra pantalla. Si la foto sigue subiendo, se espera (a lo sumo 15 s).
+        confirmarTexto.textContent = "✓ Listo, volviendo…";
+        confirmar.disabled = true;
+        Promise.race([subiendoFoto, new Promise(function (ya) { setTimeout(ya, 15000); })])
+          .then(function () { window.location.replace(r.j.volver); });
         return;
       }
       el("o_dcasa_formulario").hidden = true;
