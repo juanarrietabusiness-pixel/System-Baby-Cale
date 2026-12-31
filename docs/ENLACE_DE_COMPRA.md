@@ -41,6 +41,9 @@ se les sacó el enlace único. **Nunca frena ni cambia un pago que ya empezó.**
   rechazo, cancelación o expiración, enseguida. La página pregunta sola cada 15 segundos (hasta 10 minutos) y saca el botón.
 - El total y la entrega siguen cerrados mientras exista ese `pending`: su aviso puede llegar tarde. Si llega, paga y confirma una
   sola vez; el segundo cobro va a revisión de una persona. Si el equipo cambió el total, también va a revisión.
+- **Si el dinero entró y lo mira una persona** (`dcasa_yappy_revision`, `dcasa_tilopay_revision`): las dos páginas avisan «no pague
+  otra vez» sin frenar, y el asistente la pasa a una persona. Esa marca no se quita nunca: el aviso se va cuando alguien de
+  Gerencia marca como hecha la tarea del cobro (o el pedido queda pagado). Se cierra al resolverlo, no antes.
 - Un `pending` que no es de Yappy frena sin límite de tiempo. Tilopay no usa `pending`: sus intentos quedan en `draft`.
 - **Si el enlace venció y el equipo le dio más tiempo a la venta**, la página del pedido y el mapa dan un enlace único nuevo.
 
