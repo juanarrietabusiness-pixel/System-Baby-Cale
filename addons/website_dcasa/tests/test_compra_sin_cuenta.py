@@ -209,3 +209,28 @@ class TestCompraSinCuenta(HttpCase):
         self.assertNotIn('Calle Escrita 12', self.url_open('/my/addresses').text)
         self.assertFalse(contacto.with_user(usuaria).sudo()._can_be_edited_by_current_customer())
         self.assertNotIn('¿Ya compraste con nosotros?', pagina, 'La nota es solo para quien no entró')
+
+    def test_el_visitante_llega_a_pagar_y_abre_su_pedido_y_su_factura_con_el_enlace(self):
+        """Las reglas que tapan la compra de otra persona (dcasa_contactos, portal_compra_sin_cuenta.xml) valen también
+        para el visitante, y su compra es justo de un contacto sin cuenta: no le pueden cerrar la suya."""
+        proveedor = self.env['payment.provider'].sudo().search([('code', '=', 'custom')], limit=1)
+        if proveedor:
+            proveedor.write({'state': 'enabled', 'is_published': True})
+        orden, _respuesta = self._comprar()
+        self.assertTrue(orden.partner_id.dcasa_compra_sin_cuenta)
+        for ruta in ('/shop/cart', '/shop/checkout', '/shop/payment'):
+            pagina = self.url_open(ruta)
+            self.assertEqual(pagina.status_code, 200, ruta)
+        self.assertIn('zapatera de prueba', self.url_open('/shop/cart').text.lower())
+        orden.action_confirm()
+        factura = orden._create_invoices()
+        factura.action_post()
+        self.authenticate(None, None)                       # otro teléfono: solo tiene el enlace
+        for documento in (orden, factura):
+            enlace = documento.get_portal_url()
+            pagina = self.url_open(enlace)
+            self.assertEqual(pagina.status_code, 200)
+            self.assertIn(documento.name, pagina.text, documento._name)
+            reporte = self.url_open(f'{enlace}&report_type=html').text.lower()
+            self.assertIn('zapatera de prueba', reporte, documento._name)
+            self.assertNotIn(documento.name, self.url_open(enlace.split('?')[0]).text, 'Sin el enlace, nada')
