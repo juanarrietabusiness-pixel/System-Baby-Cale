@@ -3242,6 +3242,9 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **Cuarta revisión (308 frases nuevas):** «ese link ya no sirve» se leía como un no, y un «sí» a la misma pregunta repetida sin el monto no contaba.
   Lo del enlace que no abre se mira antes que los noes, y el monto se toma del último resumen (`conElTotalDelResumen`). Las frases quedaron en
   `juan/test/dcasa/puerta-del-cobro.test.ts`: quien cambie las reglas, que escriba primero frases nuevas y las pruebe contra lo que está en vivo.
+- **Quinta revisión (245 frases, contra lo que estaba en vivo):** «ya cobré la quincena, mándame el link» se leía como «paga después». Se quita del
+  texto lo que se parece a un no y no lo es (`NO_ES_UN_NO`) antes de buscar los noes. Resultado: 0 enlaces inventados, 0 cobros sin su sí y nadie
+  sin salida.
 - **Regla:** a un modelo no se le prohíben formas de inventar, se le da la lista de lo que vale. Una herramienta nueva que devuelva un enlace
   entra sola en la lista.
 

@@ -213,7 +213,7 @@ const PAGA_DESPUES = new RegExp(
 const DE_OTRA_FORMA = /\b(?:transferencia|ach|efectivo|contra ?entrega|al recibir|cuando me llegue|banca en linea|partes|mitad|abon\w*|cuotas|plazos)\b/;
 const DICE_QUE_NO = new RegExp(
   [
-    "\\bno (?:me |le |nos )?(?:lo |la )?(?:manden?|mandes|envien?|envies|pasen?|pases|escriban?|escribas)\\b", "\\bdeje?n? de (?:mandar|enviar|escribir)", "\\bno quiero\\b", "\\bdesconfi", "\\bme da miedo", "\\bno me gustan?\\b",
+    "\\bno (?:me |le |nos )?(?:lo |la )?(?:manden?|mandes|(?:re)?envien?|(?:re)?envies|pasen?|pases|escriban?|escribas)\\b", "\\bdeje?n? de (?:mandar|enviar|escribir)", "\\bno quiero\\b", "\\bdesconfi", "\\bme da miedo", "\\bno me gustan?\\b",
     "\\b(?:pensar(?:lo)?|pienso|consult(?:ar|arlo|o))\\b", "\\b(?:ya no|no gracias|no me interesa|mejor no|pero no|no estoy segur[oa]|no se|para nada|nop|nel|negativo|stop)\\b(?! me (?:abre|carga|sale|deja))", "\\bno (?:lo |la |los |las )?(?:deseo|compro|necesito)\\b",
     "\\bya compre\\b", "\\bdeje(?:lo|me) (?:asi|pensar|ver)\\b", "\\b(?:mal|incorrect[oa]|equivocad[oa]|equivoque)\\b", "\\bno es (?:asi|lo que|una?)\\b", "\\bfalta (?:un|una|el|la)\\b", "\\bcancel(?:e|en|eme|ar|o)\\b[^.!?\\n]{0,12}\\b(?:pedido|orden|compra)\\b", "\\bcancele(?:lo|la|melo)\\b", "(?<!\\bno (?:le |lo |la )?)\\bcambi(?:ar|e|eme)\\b", "\\bno (?:esta|confirmo)\\b(?! mal)",
   ].join("|"),
@@ -228,7 +228,7 @@ const NO_TAN_RAPIDO =
   /\besper(?:a|e|ate|ese|eme|en)\b|\bmomento\b|\bmas tarde\b|\b(?:le|te) escribo\b|\bcuando tenga\b|\botro lado\b|\bhabl(?:o|ar|arlo|e) con\b|\bluego\b|\bdespues\b|\bdej(?:a|e|ame|eme)\b|\btodavia\b|\baun\b|\bpregunt|\brevis|\bdecid|\bver(?:lo|la)?\b(?= (?:bien|con|si|primero|que))|\b(?:era|eran|son|seria|serian) (?:la |el |de |talla |un|dos|tres|\d)|\bpero (?!bueno|dale|si\b|ok|esta bien|todo bien|igual|ya)|^(?:ah|ay|uy|siempre|mejor|hoy|entonces) no\b|(?<!por que |como |porque )\bno[ .!]*$/;
 /** Se parecen a un no y no lo son: ya le pagaron, o cambió de tarjeta o de teléfono. No cuentan al buscar los noes. */
 const NO_ES_UN_NO =
-  /\b(?:ya|hoy|ayer|recien|por fin) cobre\b|\bacabo de cobrar\b|\b(?:ya )?me (?:pagaron|depositaron|(?:cayo|llego|entro|dieron) (?:la|mi|el) (?:quincena|plata|salario|sueldo))\b|\b(?:me )?(?:equivoque|cambie) de (?:tarjeta|celular|telefono|cel|numero)\b/g;
+  /\b(?:(?:ya|hoy|ayer|recien|por fin) cobre|cobre (?:hoy|ayer)|acabo de cobrar|(?:ya )?me (?:pagaron|depositaron))\b(?: (?:la|mi) quincena\b)?|\bya salio la quincena\b|\b(?:ya )?me (?:cayo|llego|entro|dieron) (?:la|mi|el) (?:quincena|plata|salario|sueldo)\b|\b(?:me )?(?:equivoque|cambie) de (?:tarjeta|celular|telefono|cel|numero)\b/g;
 const CARO = /\bcar(?:o|a|os|as|ito|isimo)\b/;
 const PIDE_PAGAR = new RegExp(
   [

@@ -89,12 +89,14 @@ describe("la puerta del cobro con frases de verdad", () => {
   it("«ya cobré, mándame el link» quiere pagar (en quincena se leía como «paga después»)", () => {
     for (const f of [
       "hola ya cobre, mandame el link", "ya cobre pasame el link", "ya cobré, quiero pagar", "ya me cayo la quincena, mandame el link", "hoy cobre, mandame el enlace",
+      "sí buenas mira ya me pagaron la quincena entonces mándame el enlace para pagarte de una vez", "ya cobre la quincena, mandame el link", "ya me pagaron la quincena, quiero pagar",
+      "ya me depositaron la quincena mandame el enlace", "ya salio la quincena mandame el link", "cobre ayer, mandame el link",
       "no lo encuentro, me lo reenvias", "no lo veo, mandamelo otra vez", "no me aparece el link", "me equivoque de tarjeta, mandame el link otra vez", "Cambie de celular, me mandas el link",
     ])
       for (const antes of [false, true]) expect(abre(f, RESUMEN, antes), f).toBe(true);
     for (const f of [
       "cuando cobre le escribo", "espero la quincena", "cobro el viernes", "ya cobré pero le pago mañana", "ya cobré pero la talla está mal", "me equivoqué de talla, mándame el link", "ya me llegó", "ya cobré",
-      "no mandes el link todavia", "no me mandes link", "no me envies el enlace aun que no tengo saldo", "no me lo mandes", "no me pases el link todavia",
+      "no mandes el link todavia", "no me mandes link", "no me envies el enlace aun que no tengo saldo", "no me lo mandes", "ya me lo mandaste no me lo reenvies", "ya cobre pero no me alcanza", "todavia no me pagan la quincena", "no me pases el link todavia",
     ])
       expect(abre(f), f).toBe(false);
   });
