@@ -117,14 +117,29 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
-### 2026-12-31: el total con el envío y el aviso con sábados y feriados (propuesta 38). SIN desplegar
+### 2026-12-31 (tarde): Yappy vencido y mensajes a medias. En la rama, SIN desplegar
+
+- **Mensajes a medias (chat 769):** un seguimiento salió cortado («…de la promo de toallitas Nateen»). Nadie miraba si la IA había terminado.
+  Ahora un seguimiento a medias se pide otra vez y, si sigue igual, no sale; una respuesta que el proveedor corta por su tope llega hasta la
+  última frase entera. No se comprobó por qué paró la IA: el registro de esa llamada no lo guarda.
+- Cuando el pago con Yappy no se aprueba a tiempo, Odoo da el mismo enlace de la compra y el Worker lo cambiaba por «sin enlace». Ahora pasa.
+  Juan lo pidió en un paquete aparte. Solo toca `juan/`: se publica con Desplegar Juan.
+
+### 2026-12-31: enlaces de pago, el total con el envío y el aviso con sábados y feriados. EN PRODUCCIÓN (PR #45), 3:01 p. m.
+
+- **Desplegar 53027611112** (2:44 a 2:59 p. m., con respaldo): `app_version` `f7756005dff810fa966de28fb3a40d9b1758cad3`, `imagen_digest`
+  `sha256:525ceef08d9de5cd4b5e162006cda36fd0baa72f6567485f9c4b8b814f21210f`. Después, Desplegar Juan 53029518816 (main `be139443`). CI 53007235558
+  y 53027298103 en verde.
+- **Vuelta atrás:** `ceb1f6efbe31ce7c9a90e4b2a7ac013c9cb99f89` con `sha256:31a48a8cc04d8fa929242733178f1e67c9a412774d6b931fe154bdb54832e65f`;
+  Caleb, desde `108a758a`.
 
 - **Caleb** no da como «total» un monto sin el envío (chat 46) y «12:00 m. d.» ya no corta la frase. Causa y arreglo en `CONTEXTO_AGENTICO.md`.
 - **El aviso antes de pagar** respeta sábados, domingos y los «Días sin envíos» de Ajustes de Juan. De fábrica solo trae el 01/01/2027: el
   dueño anota los demás.
 - **Enlaces:** Caleb solo manda los que le dio el sistema en ese turno o los oficiales, y con el «sí» al resumen el código pide y pone el de
-  pago (chats 755 y 770). Pedido por Juan el 31 de diciembre para salir en este mismo paquete.
+  pago (chats 755 y 770). Sin su sí, no hay cobro: con duda, Caleb le pregunta. Cinco revisiones aparte (`CONTEXTO_AGENTICO.md`). Pedido por Juan el 31 de diciembre para salir en este mismo paquete.
 - Juan pidió el 31 de diciembre publicar sin esperar a las 6:00 p. m.; vale para estos dos paquetes, no cambia la regla.
+- **Queda abierto:** «cambié de celular, me mandas el link» no recibe el enlace (antes tampoco).
 
 ### 2026-12-30 (noche): enlace único, vetos y arreglos de la revisión. Unido (PR #44) y lanzado a producción el 2026-12-31, 12:11 p. m.
 

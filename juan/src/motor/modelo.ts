@@ -8,7 +8,7 @@
 
 import { generateText, stepCountIs, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import { hayDudaUObjecion, hayFrustracion } from "../dcasa/intencion";
-import { recortar } from "../dcasa/texto";
+import { hastaLoEntero, recortar } from "../dcasa/texto";
 import type { ProveedorIa } from "../config";
 import { topeDeSalida } from "./proveedores";
 import { usoDelSdk, type Nivel, type Uso } from "./precios";
@@ -129,7 +129,9 @@ export async function correrTurno(e: EntradaDelTurno): Promise<SalidaDelTurno> {
     maxRetries: 0,
     ...(e.abortSignal ? { abortSignal: e.abortSignal } : {}),
   });
-  const texto = respuestaDelPaso({ text: r.text, toolCalls: r.steps.at(-1)?.toolCalls ?? [] });
+  const dicho = respuestaDelPaso({ text: r.text, toolCalls: r.steps.at(-1)?.toolCalls ?? [] });
+  // El proveedor lo cortó por el tope de tokens: a la clienta no le llega media frase. Sin nada entero, es como si no hubiera contestado.
+  const texto = r.finishReason === "length" ? hastaLoEntero(dicho) : dicho;
   const consultas = r.steps.flatMap((paso) => paso.toolResults.map((t) => ({ herramienta: t.toolName, resultado: t.output })));
   return { texto, uso: usoDelSdk(r.totalUsage), pasos: r.steps.length, sinTexto: texto.length === 0, consultas, mensajes: r.responseMessages };
 }

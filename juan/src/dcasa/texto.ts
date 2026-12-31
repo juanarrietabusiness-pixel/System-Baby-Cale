@@ -58,3 +58,18 @@ export function recortar(t: string, max: number): string {
   const corte = t.slice(0, max);
   return /[\ud800-\udbff]$/.test(corte) ? corte.slice(0, -1) : corte;
 }
+
+/** Termina como un mensaje entero: con punto, pregunta, emoji, cierre o un enlace. «…de la promo de toallitas Nateen» no (chat 769). */
+export function terminaEntero(texto: string): boolean {
+  const t = texto.trim();
+  return /(?:[.!?…:;)\]»"”*_]|[^\p{L}\p{N}\p{P}\s])$/u.test(t) || /https?:\/\/\S+$/i.test(t);
+}
+
+/** Lo que quedó entero de un texto que el proveedor cortó: hasta la última oración o renglón completo. «» si no quedó ninguno. */
+export function hastaLoEntero(texto: string): string {
+  const t = texto.trim();
+  let fin = 0;
+  // Un punto dentro de una cifra o de un enlace no cierra nada: tiene que venir un espacio.
+  for (const m of t.matchAll(/[.!?…](?=\s)|\n/g)) fin = m.index + (m[0] === "\n" ? 0 : 1);
+  return t.slice(0, fin).trim();
+}

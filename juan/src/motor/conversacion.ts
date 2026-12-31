@@ -22,7 +22,7 @@ import { conLaListaDelPrimerMensaje, esSaludoGeneral, notaDelPrimerMensaje, prod
 import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { claveDeEnlace, conElTotalDelResumen, confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, nombraUnEnlace, permisoDeCobro, totalesDichos, yaDijoQueSi, type PermisoDeCobro } from "../dcasa/enlaces";
-import { oraciones, recortar } from "../dcasa/texto";
+import { oraciones, recortar, terminaEntero } from "../dcasa/texto";
 import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
@@ -3548,8 +3548,8 @@ export class MotorConversacion {
     const pesosDelSeguimiento = this.pesoDeLaConversacion([]).pesos;
     const saludo = saludoDeLaHora(cfg.horario.zona, ahora);
     let r: { salida: SalidaDelTurno; usado: SeleccionDeModelo };
-    try {
-      r = await this.correrConRespaldo(plan, {
+    const pedirle = (aviso = "") =>
+      this.correrConRespaldo(plan, {
         sistemaEstable: promptSeguimiento(cfg, {
           numero,
           interes: s.contexto?.interes ?? "",
@@ -3559,11 +3559,19 @@ export class MotorConversacion {
           peso: pesosDelSeguimiento.map((p) => pesoLegible(p)).join(" y "),
           delDia,
         }),
-        sistemaDinamico: "Redacta el mensaje de seguimiento ahora.",
+        sistemaDinamico: `Redacta el mensaje de seguimiento ahora.${aviso}`,
         mensajes: [{ role: "user", content: conversacionDelSeguimiento(filasDelSeguimiento, cfg.horario.zona, ahora, numero) }],
         herramientas: {},
         cachear: false,
       });
+    // Un borrador a medias («Paso a saludarle por su pedido de la promo de toallitas Nateen», chat 769, 2026-12-31) se pide otra vez.
+    const aMedias = (t: string) => !new RegExp(`${NO_ESCRIBIR}|${OTRO_DIA}`.replaceAll("_", "[ _]?"), "i").test(t) && !terminaEntero(t);
+    try {
+      r = await pedirle();
+      if (aMedias(r.salida.texto)) {
+        await this.anotarGasto(mes, r.usado.modelo, r.salida.uso, cfg);
+        r = await pedirle(" Escríbelo entero: termina la última frase, con su punto o su pregunta.");
+      }
     } catch (err) {
       this.log("error", "seguimiento: la IA falló", limpiarError(err));
       return { ok: false, error: "la IA no pudo redactar el seguimiento" };
@@ -3577,6 +3585,8 @@ export class MotorConversacion {
     // La conversación muestra que ya compró, que dijo que no o que espera al equipo: no se le escribe. El motivo no puede sonar a «no lo
     // contacten»: Odoo marcaría la ficha para siempre (`MOTIVOS_DE_BAJA`).
     if (new RegExp(NO_ESCRIBIR.replace("_", "[ _]?"), "i").test(r.salida.texto)) return cierra("descartado", "por lo que dice la conversación, no toca escribirle");
+
+    if (aMedias(r.salida.texto)) return cierra("descartado", "el mensaje quedó a medias");
 
     // Un seguimiento no lleva cifras de dinero: cualquiera es una invención. Lo que trae una caja, solo del catálogo visto; la talla, la del
     // peso y la ya recomendada; ninguna marca que la tienda no venda (2026-12-17).

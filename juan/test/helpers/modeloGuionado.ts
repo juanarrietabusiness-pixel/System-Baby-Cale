@@ -8,7 +8,8 @@ export interface LlamadaGuionada {
 }
 
 export type PasoDelGuion =
-  | { texto: string; entrada?: number; salida?: number; cacheLectura?: number; alGenerar?: () => Promise<void> | void }
+  /** `cortado`: el proveedor paró por el tope de tokens (finish_reason «length»). */
+  | { texto: string; cortado?: true; entrada?: number; salida?: number; cacheLectura?: number; alGenerar?: () => Promise<void> | void }
   | { llamadas: LlamadaGuionada[]; texto?: string; entrada?: number; salida?: number; alGenerar?: () => Promise<void> | void }
   | { error: Error; alGenerar?: () => Promise<void> | void }
   /**
@@ -64,7 +65,7 @@ export function modeloGuionado(pasos: PasoDelGuion[], id = "claude-haiku-4-5"): 
       const cacheLectura = "cacheLectura" in paso && paso.cacheLectura !== undefined ? paso.cacheLectura : 0;
       return {
         content,
-        finishReason: { unified: "llamadas" in paso ? ("tool-calls" as const) : ("stop" as const), raw: undefined },
+        finishReason: { unified: "llamadas" in paso ? ("tool-calls" as const) : "cortado" in paso && paso.cortado ? ("length" as const) : ("stop" as const), raw: undefined },
         usage: {
           inputTokens: { total: entrada + cacheLectura, noCache: entrada, cacheRead: cacheLectura, cacheWrite: 0 },
           outputTokens: { total: salida, text: salida, reasoning: 0 },
