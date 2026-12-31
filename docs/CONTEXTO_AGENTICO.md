@@ -3208,3 +3208,13 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **Arreglo:** la descripción quedó en 256 letras, con lo mismo dicho.
 - **Regla:** quien toque un `@herramienta(...)` corre también `/dcasa_brian:TestHerramientas` con `-u dcasa_brian` (con otro `-u`
   corre cero pruebas y parece que pasó) y mira cuántas corrieron.
+
+### 2026-12-31 · Las reglas del portal no tapan lo que Odoo busca con `sudo()`
+
+- **Falla:** con `portal_compra_sin_cuenta.xml` puesto, la cuenta de una ficha todavía podía poner en su carrito el contacto de una
+  compra sin cuenta ajena (`/shop/update_address`) y leer su nombre y su dirección en `/shop/payment`. El pago exprés
+  (`_find_child_partner`) tenía lo mismo. La encontró D'CASA; aquí la prueba falla sin el arreglo.
+- **Causa:** esas dos rutas buscan con `sudo()` y `child_of`; una `ir.rule` no se aplica con `sudo()`.
+- **Arreglo:** `DcasaCheckout` (`website_dcasa/controllers/main.py`) rechaza la dirección si su ficha comercial es de una compra sin
+  cuenta y no es la del carrito.
+- **Regla:** al tapar datos con una regla de acceso, buscar también `sudo()` + `child_of` en los controladores de Odoo.
