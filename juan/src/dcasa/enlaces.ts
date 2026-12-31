@@ -115,9 +115,9 @@ export function nombraUnEnlace(oracion: string): boolean {
 // ── «Sí» al resumen ──
 // Conservador a propósito, y con listas cerradas: Odoo solo comprueba que ella escribió algo después del resumen, no que dijo que sí. Un
 // «listo, ya le pagué» o un «ok, le pago el 15» no pueden recibir el enlace de cobro. Lo que no esté aquí lo decide el modelo.
-const RESTO_DE_LA_PREGUNTA = "(?: (?:producto|productos|talla|tallas|cantidad|envio|total|direccion|y|e|el|la|con|su|para|darle|enviarle|mandarle|pasarle|pago|enlace|de|pagar|poder|proceder|asi|todo|pedido))*";
+const RESTO_DE_LA_PREGUNTA = "(?: (?:en|producto|productos|talla|tallas|cantidad|envio|total|direccion|y|e|el|la|con|su|para|darle|enviarle|mandarle|pasarle|pago|enlace|de|pagar|poder|proceder|asi|todo|pedido))*";
 const PREGUNTA_SI_ESTA_BIEN = new RegExp(
-  `^(?:(?:me |nos )?confirma(?:n)? (?:que |si )?)?(?:(?:todo |el pedido |su pedido )?(?:esta |es |queda )?(?:todo )?(?:correcto|bien))${RESTO_DE_LA_PREGUNTA}$|^(?:le parece bien|confirmamos(?: (?:el|su) pedido)?|esta de acuerdo)$`,
+  `^(?:(?:me |nos )?confirma(?:n)? (?:que |si )?)?(?:(?:todo |el pedido |su pedido )?(?:esta |es |queda )?(?:todo )?(?:correcto|bien))${RESTO_DE_LA_PREGUNTA}$|^(?:le parece bien|confirmamos(?: (?:el|su) pedido)?|esta de acuerdo(?: con el total)?)$`,
 );
 const DICEN_SI: ReadonlySet<string> = new Set("si sii siii sip ok okay okey oki okis dale dele claro correcto perfecto listo exacto exactamente confirmo confirmado adelante excelente vale bien acuerdo yes".split(" "));
 const RELLENO: ReadonlySet<string> = new Set("hola buenas buenos buen dia dias tarde tardes noche noches todo esta es muy asi por favor porfa porfavor gracias muchas mil que eso ese esa mismo misma pues de el mi pedido senora señora señor señorita amor entonces y super".split(" "));
@@ -181,6 +181,13 @@ function preguntaSiEstaBien(ultimoDelBot: string): boolean {
   return PREGUNTA_SI_ESTA_BIEN.test(normalizar(preguntasDe(ultimoDelBot).at(-1) ?? ""));
 }
 
+/** Pregunta «¿todo está correcto?» sin repetir el monto: vale el total del último resumen. «¿Le parece bien?» a secas puede ser de otra cosa. */
+export function conElTotalDelResumen(ultimoDelBot: string, ultimoTotal: number | undefined): string {
+  const p = normalizar(preguntasDe(ultimoDelBot).at(-1) ?? "");
+  if (ultimoTotal === undefined || totalesDichos(ultimoDelBot).length > 0 || !preguntaSiEstaBien(ultimoDelBot) || /parece|acuerdo/.test(p)) return ultimoDelBot;
+  return `Total: $${ultimoTotal.toFixed(2)}\n${ultimoDelBot}`;
+}
+
 /** Los montos que dijo como total («*Total: $44.00*», «el total es $44»). Un «le paso el total» sin monto no es un resumen. */
 export function totalesDichos(texto: string): number[] {
   return [...texto.matchAll(/\btotal\b[^\n$]{0,60}\$\s?([\d,]+(?:\.\d{1,2})?)/gi)].map((m) => Number(m[1].replace(/,/g, ""))).filter(Number.isFinite);
@@ -208,20 +215,29 @@ const DICE_QUE_NO = new RegExp(
   [
     "\\bno (?:me |le |nos )?(?:manden?|envien?|pasen?|escriban?)\\b", "\\bdeje?n? de (?:mandar|enviar|escribir)", "\\bno quiero\\b", "\\bdesconfi", "\\bme da miedo", "\\bno me gustan?\\b",
     "\\b(?:pensar(?:lo)?|pienso|consult(?:ar|arlo|o))\\b", "\\b(?:ya no|no gracias|no me interesa|mejor no|pero no|no estoy segur[oa]|no se|para nada|nop|nel|negativo|stop)\\b(?! me (?:abre|carga|sale|deja))", "\\bno (?:lo |la |los |las )?(?:deseo|compro|necesito)\\b",
-    "\\bya compre\\b", "\\bdeje(?:lo|me) (?:asi|pensar|ver)\\b", "\\b(?:mal|incorrect[oa]|equivocad[oa]|equivoque)\\b", "\\bno es (?:asi|lo que|una?)\\b", "\\bfalta (?:un|una|el|la)\\b", "\\bcancel(?:e|en|eme|ar|o)\\b[^.!?\\n]{0,12}\\b(?:pedido|orden|compra)\\b", "\\bcancele(?:lo|la|melo)\\b", "\\bcambi(?:ar|e|eme)\\b",
+    "\\bya compre\\b", "\\bdeje(?:lo|me) (?:asi|pensar|ver)\\b", "\\b(?:mal|incorrect[oa]|equivocad[oa]|equivoque)\\b", "\\bno es (?:asi|lo que|una?)\\b", "\\bfalta (?:un|una|el|la)\\b", "\\bcancel(?:e|en|eme|ar|o)\\b[^.!?\\n]{0,12}\\b(?:pedido|orden|compra)\\b", "\\bcancele(?:lo|la|melo)\\b", "(?<!\\bno (?:le |lo |la )?)\\bcambi(?:ar|e|eme)\\b", "\\bno (?:esta|confirmo)\\b(?! mal)",
   ].join("|"),
 );
+/** El enlace que tiene no le sirve, no le llegó o no sabe usarlo: quiere pagar, aunque lo diga con un «no». */
+const NO_LE_SIRVE_EL_ENLACE =
+  /\b(?:enlace|link|pagina)\b[^.!?\n]{0,20}\b(?:no (?:me |se )?(?:abre|sirve|funciona|carga|llego|sale|deja|encuentro)|venc|expir|error)|\bno (?:me |lo |la |se )?(?:abre|sirve|funciona|carga|llego|sale|encuentro|veo)\b[^.!?\n]{0,12}\b(?:enlace|link|pagina)\b|\bya no (?:me |se )?(?:abre|sirve|funciona|carga|sale|deja)\b|\bno se (?:como |por donde |donde )?(?:se )?(?:pag|hacerlo|hago|entrar)/;
+/** Dicho a secas solo puede ser del enlace si ya tenía uno («no me llegó» también se dice de un paquete). */
+const NO_LE_SIRVE_A_SECAS = /^(?:es que )?no (?:me |lo |la |se )?(?:abre|carga|llego|sale|encuentro|veo|deja|funciona)(?: nada)?[ .!]*$/;
+/** «Sí, pero…», «ok, luego», «espere»: empieza como un sí y no lo es. */
+const NO_TAN_RAPIDO =
+  /\besper(?:a|e|ate|ese|eme|en)\b|\bmomento\b|\bmas tarde\b|\b(?:le|te) escribo\b|\bcuando tenga\b|\botro lado\b|\bhabl(?:o|ar|arlo|e) con\b|\bluego\b|\bdespues\b|\bdej(?:a|e|ame|eme)\b|\btodavia\b|\baun\b|\bpregunt|\brevis|\bdecid|\bver(?:lo|la)?\b(?= (?:bien|con|si|primero|que))|\b(?:era|eran|son|seria|serian) (?:la |el |de |talla |un|dos|tres|\d)|\bpero (?!bueno|dale|si\b|ok|esta bien|todo bien|igual|ya)|^(?:ah|ay|uy|siempre|mejor|hoy|entonces) no\b|(?<!por que |como |porque )\bno[ .!]*$/;
+const CARO = /\bcar(?:o|a|os|as|ito|isimo)\b/;
 const PIDE_PAGAR = new RegExp(
   [
     "\\b(?:mand|envi|pas|repit|comparta|deme|dame|da|quiero|necesito|cual|donde|lleg|falta)\\w*\\b[^.!?\\n]{0,30}\\b(?:enlace|link|yappy)\\b", "^(?:el )?(?:enlace|link|yappy|tarjeta)\\b[^.!?\\n]{0,14}$", "\\bmand\\w* para pagar\\b",
     "\\bvenci[od]\\w*|\\bno (?:me )?(?:abre|carga|funciona|deja)\\b|\\bsale error\\b",
     "\\b(?:como|donde|con que|a quien|a que (?:numero|yappy|cuenta)|cual)\\b[^.!?\\n]{0,30}\\b(?:pag\\w*|yappe\\w*|yappy|cancelo|deposit\\w*|plata)\\b",
-    "\\b(?:quiero|voy a|vamos a|deseo|puedo|list[oa] para|se puede|me gustaria|numero para) (?:ya )?pagar", "\\b(?:hacer|hago|hacerle) el (?:pago|yappy)\\b", "\\b(?:le |lo |la )?(?:pago|yappeo) (?:ya|ahora|de una)\\b(?! me)", "\\bpago (?:con|por|x) (?:yappy|tarjeta)\\b", "\\b(?:le )?yappeo\\b",
+    "\\b(?:quiero|voy a|vamos a|deseo|puedo|list[oa] para|se puede|me gustaria|numero para) (?:ya )?pagar", "\\b(?:hacer|hago|hacerle) el (?:pago|yappy)\\b", "\\bya (?:le |lo |la )?pago\\b", "\\bcobr[ea]me\\b", "\\bno me (?:ha )?(?:mando|mandado|envio|enviado|paso|pasado)\\b", "\\b(?:le |lo |la )?(?:pago|yappeo) (?:ya|ahora|de una)\\b(?! me)", "\\bpago (?:con|por|x) (?:yappy|tarjeta)\\b", "\\b(?:le )?yappeo\\b",
     "(?:^|[.,!?\\n] ?|\\b(?:mejor|entonces|ok|si) )(?:por|con|x) (?:yappy|tarjeta)\\b", "\\bcancelar\\b[^.!?\\n]{0,25}\\b(?:yappy|tarjeta|total)\\b", "\\bme (?:puede )?cobr(?:a|ar|e)\\b",
   ].join("|"),
 );
 const ACEPTA =
-  /^(?:(?:hola|buen[oa]s?(?: dias?| tardes?| noches?)?|no|bueno|y|ay|mi amor|pues)[ ,.]+)*(?:s+i+|sip|ok\w*|oki\w*|dale|dele|claro|correcto|perfecto|list[oa]|confirm\w+|de acuerdo|exact\w+|esta (?:bien|correcto|perfecto|todo)|tod[oa] (?:esta )?(?:muy )?(?:bien|correcto|ok|perfecto)|asi (?:esta|mismo)|hagale|proced\w+|aja|eso (?:mismo|es)|me l[oa] llevo|l[oa] (?:quiero|compro)|es[ea] es|nada mas|bien|vale|va|adelante)\b|\bpero (?:bueno|dale|si)\b/;
+  /^(?:(?:hola|buen[oa]s?(?: dias?| tardes?| noches?)?|bueno|y|ay|mi amor|pues|no tengo dudas?)[ ,.]+|no(?:[,.]+ ?| (?=todo|asi|nada mas|hay problema)))*(?:s+i+|sip|ta bien|tabien|esta bn|asi es|hay problema|ok\w*|oki\w*|dale|dele|claro|correcto|perfecto|list[oa]|confirm\w+|de acuerdo|exact\w+|esta (?:bien|correcto|perfecto|todo)|tod[oa] (?:esta )?(?:muy )?(?:bien|correcto|ok|perfecto)|asi (?:esta|mismo)|hagale|proced\w+|aja|eso (?:mismo|es)|me l[oa] llevo|l[oa] (?:quiero|compro)|es[ea] es|nada mas|bien|vale|va|adelante)\b|\bpero (?:bueno|dale|si)\b/;
 const PREGUNTA_POR_EL_SI = /\bconfirma|\bcorrecto|\benlace\b|\blink\b|\bpagar\b|\bproced/;
 const PREGUNTA_OTRA_COSA = /\bagreg|\bsum[oa]\b|\bdireccion|\bubicacion|\bbarriada|\bavis[oe]\b|\botr[oa]s?\b|\btallas?\b| o /;
 
@@ -229,7 +245,7 @@ const PREGUNTA_OTRA_COSA = /\bagreg|\bsum[oa]\b|\bdireccion|\bubicacion|\bbarria
 function esperaElSi(ultimoDelBot: string): boolean {
   const p = normalizar(preguntasDe(ultimoDelBot).at(-1) ?? "");
   // Sin el monto a la vista, «¿le parece bien?» puede ser de cualquier cosa; «¿todo está correcto?» es del pedido.
-  if (preguntaSiEstaBien(ultimoDelBot)) return totalesDichos(ultimoDelBot).length > 0 || (!/\btotal\b/i.test(ultimoDelBot) && !/parece|acuerdo/.test(p));
+  if (preguntaSiEstaBien(ultimoDelBot)) return totalesDichos(ultimoDelBot).length > 0 || !/parece|acuerdo/.test(p);
   return PREGUNTA_POR_EL_SI.test(p) && !PREGUNTA_OTRA_COSA.test(p);
 }
 
@@ -239,10 +255,16 @@ export function permisoDeCobro(mensajes: readonly string[], ultimoDelBot: string
   const todo = partes.join("\n");
   const algo = (r: RegExp) => partes.some((p) => r.test(p)) || r.test(todo);
   if (algo(YA_PAGO)) return { ok: false, por: "ya_pago" };
+  if (algo(NO_LE_SIRVE_EL_ENLACE) || (yaHabiaDichoQueSi && partes.some((p) => NO_LE_SIRVE_A_SECAS.test(p)))) return { ok: true, por: "pide" };
   const enLinea = /\b(?:por|con|x|mejor) (?:yappy|tarjeta)\b/.test(todo);
   const cancelaPagando = /\bcancelar\b[^.!?\n]{0,30}\b(?:yappy|tarjeta|total)\b/.test(todo);
   if ((algo(DICE_QUE_NO) && !cancelaPagando) || algo(PAGA_DESPUES) || (algo(DE_OTRA_FORMA) && !enLinea && !/\b(?:no (?:puedo|tengo)|sin)\b[^.!?,\n]{0,8}\b(?:transferencia|efectivo)/.test(todo)) || /[👎🙄😒😡😠🙁]/u.test(todo)) return { ok: false, por: "no" };
   if (algo(PIDE_PAGAR)) return { ok: true, por: "pide" };
+  // «Está caro, pero bueno, dale» sí es un sí.
+  if (algo(NO_TAN_RAPIDO) || (CARO.test(todo) && !/\bpero (?:bueno|dale|si|ok|igual)\b/.test(todo))) return { ok: false, por: "no" };
+  // «Ok, ¿y a qué hora llega?»: pregunta algo; primero se le contesta. Con «todo correcto» dicho, sí es un sí.
+  if (/\?|\b(?:cuanto|cuando|que hora|una duda|una pregunta)\b/.test(todo.replace(/\bno tengo (?:una |ninguna )?duda/g, "")) && !/\btodo (?:esta )?(?:bien|correct|ok|perfect)/.test(todo))
+    return yaHabiaDichoQueSi ? { ok: true, por: "antes" } : { ok: false, por: "falta" };
   const acepta = partes.some((p) => ACEPTA.test(p)) || /[👍👌✅]/u.test(todo);
   // «Sí, todo correcto» habla del pedido aunque la pregunta haya quedado arriba.
   if (acepta && /\btodo (?:esta )?correct|\bconfirmo\b/.test(todo) && !todo.includes("?")) return { ok: true, por: "si" };

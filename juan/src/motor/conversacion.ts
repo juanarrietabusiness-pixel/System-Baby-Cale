@@ -21,7 +21,7 @@ import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
 import { conLaListaDelPrimerMensaje, esSaludoGeneral, notaDelPrimerMensaje, productosDelPrimerMensaje, renglonesDelPrimerMensaje } from "../dcasa/primer-mensaje";
 import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
-import { claveDeEnlace, confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, nombraUnEnlace, permisoDeCobro, totalesDichos, yaDijoQueSi, type PermisoDeCobro } from "../dcasa/enlaces";
+import { claveDeEnlace, conElTotalDelResumen, confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, nombraUnEnlace, permisoDeCobro, totalesDichos, yaDijoQueSi, type PermisoDeCobro } from "../dcasa/enlaces";
 import { oraciones, recortar } from "../dcasa/texto";
 import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
@@ -2498,10 +2498,11 @@ export class MotorConversacion {
     });
     // La puerta del cobro: antes de pedirle el enlace a Odoo (que además le programa un recordatorio de pago). Vale igual si lo pide el modelo.
     const dice = pend.map((f) => f.texto);
-    const antesDijo = this.ultimoDelBotAntesDe(ids);
+    const deAntes = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.id < Math.min(...ids));
+    const ultimoTotal = deAntes.filter((f) => f.rol === "bot").flatMap((f) => totalesDichos(f.texto)).at(-1);
+    const antesDijo = conElTotalDelResumen(this.ultimoDelBotAntesDe(ids), ultimoTotal);
     // Un «sí» que cita otro mensaje es la respuesta a ese, no al resumen: lo decide el modelo.
     let yaConfirmo = !op.sinArchivos && pend.every((f) => !f.adjuntos && !(f.contexto && /"cita"/.test(f.contexto))) && confirmaElResumen(dice, antesDijo);
-    const deAntes = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => f.id < Math.min(...ids));
     const permiso: PermisoDeCobro = op.sinArchivos || yaConfirmo ? { ok: true, por: "si" } : permisoDeCobro(dice, antesDijo, yaDijoQueSi(deAntes, cfg.enlace_pago_yappy));
     if (!op.sinArchivos) this.ponerLaPuertaDelCobro(herramientas, registro, permiso, antesDijo);
 
@@ -2652,6 +2653,7 @@ export class MotorConversacion {
     // el «sí» o con el pedido ya pagado no devuelve enlace, y el modelo contesta con lo que dijo.
     const delEnlace: ModelMessage[] = [];
     let faltoElEnlace = false;
+    let pideSinSuSi = false;
     const conElEnlaceReal = async (borrador: string): Promise<ReturnType<typeof analizar>> => {
       const a = analizar(borrador, contextoDeRevision());
       if (op.sinArchivos || a.graves.some((g) => g.tipo === "fuga")) return a;
@@ -2660,6 +2662,7 @@ export class MotorConversacion {
       // Dijo que no, que ya pagó, que paga después, o solo preguntó algo: ningún enlace de cobro, ni el de verdad.
       if (!permiso.ok) {
         const conCobro = loDa || a.limpio.includes(cfg.enlace_pago_yappy || "\0") || registro.enlacesPortal.some((u) => a.limpio.includes(u));
+        pideSinSuSi ||= conCobro;
         return conCobro ? { ...a, graves: [...a.graves, { tipo: "cobro_sin_si", detalle: "el enlace de pago sin su sí" }] } : a;
       }
       let toca = yaConfirmo && !registro.pasoAVendedora && !registro.llamadas.some((l) => ARMAN_LA_COTIZACION.has(l.nombre)) && !hizo(DAN_OTRA_FORMA_DE_PAGO);
@@ -2714,6 +2717,7 @@ export class MotorConversacion {
 
     let texto = analisis.limpio;
     let sinEnlaceDePago = false;
+    const quisoCobrar = pideSinSuSi || registro.llamadas.some((l) => DAN_UN_ENLACE_DE_PAGO.has(l.nombre));
     if (analisis.graves.some((g) => g.tipo === "fuga")) {
       texto = TEXTO_FUGA;
     } else if (analisis.graves.length > 0) {
@@ -2730,6 +2734,9 @@ export class MotorConversacion {
     }
     if (!texto && registro.textoDeVendedora) texto = limpiarForma(registro.textoDeVendedora);
     if (!texto) texto = TEXTO_SIN_DATO;
+    // Iba a darle el enlace y falta su sí: nunca se queda en «¡Listo!», siempre se le pregunta (con la pregunta que su «sí» contesta).
+    if (!permiso.ok && permiso.por === "falta" && quisoCobrar && ultimoTotal !== undefined && !registro.pasoAVendedora && texto !== TEXTO_FUGA && !texto.includes("?"))
+      texto = texto === TEXTO_SIN_DATO ? TEXTO_SIN_SU_SI.falta : `${texto}\n\n${TEXTO_SIN_SU_SI.falta}`;
     // Quería pagar y Odoo no dio el enlace: no se le deja en el aire, y abajo se le anota al equipo.
     if (faltoElEnlace && !registro.pasoAVendedora && enlacesEn(texto).length === 0 && texto !== TEXTO_FUGA) texto = texto === TEXTO_SIN_DATO ? TEXTO_SIN_ENLACE : `${texto}\n\n${TEXTO_SIN_ENLACE}`;
     else faltoElEnlace = false;
