@@ -25,6 +25,13 @@ class DcasaEnlacePagoCompra(models.AbstractModel):
 
     @api.private
     @api.model
+    def _pagos_que_lo_frenan(self, orden):
+        """Con el enlace único, una orden de Yappy que se cerró sin aprobarse no frena: puede pagar otra vez."""
+        pagos = super()._pagos_que_lo_frenan(orden)
+        return pagos.filtered(lambda t: not t._dcasa_compra_se_quedo()) if orden._dcasa_compra_unica() else pagos
+
+    @api.private
+    @api.model
     def _lugar_que_lo_frena(self, orden):
         """El enlace único sí sale: su página no deja pagar hacia un lugar vetado y ahí mismo ella pone otra dirección.
         Con el enlace fijo de Yappy no hay página que lo frene: ese sigue sin salir."""

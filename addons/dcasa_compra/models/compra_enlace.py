@@ -256,13 +256,14 @@ class CompraEnlace(models.Model):
         completa = enlace._completa_datos(situacion, faltan)
         # Un pago que ya salió hacia el banco: ni se edita ni se paga otra vez. Uno a medio abrir se puede retomar.
         en_camino = situacion == 'pago' and bool(orden.transaction_ids.filtered(
-            lambda tx: tx.state in ('pending', 'authorized', 'done')))
+            lambda tx: tx.state in ('pending', 'authorized', 'done') and not tx._dcasa_compra_se_quedo()))
         ficha = orden._dcasa_compra_ficha_del_documento()
         documento = orden.dcasa_compra_cedula or ficha.vat
         lineas = orden.order_line.filtered(lambda ln: not ln.display_type and not ln._dcasa_es_envio())
         return {
             'situacion': situacion, 'version': enlace.version, 'huella': enlace._huella_del_pedido(),
             'faltan': faltan, 'edita': edita, 'completa': completa, 'pago_en_camino': en_camino,
+            'aviso_de_pago': orden._dcasa_compra_pago_en_camino() or orden._dcasa_compra_aviso_de_reintento(),
             'una_sola_vez': bool((edita or completa) and UNA_SOLA_VEZ & set(faltan)),
             'puede_pagar': bool(not faltan and not en_camino and situacion in ('abierto', 'confirmada', 'pago')),
             'saludo': RS.primer_nombre(cliente.name),

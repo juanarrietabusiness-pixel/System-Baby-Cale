@@ -47,7 +47,7 @@ class DcasaEnlacePago(models.AbstractModel):
             return self.env._('la venta %s está cancelada', orden.name)
         if orden.currency_id.compare_amounts(orden.amount_total, 0) <= 0:
             return self.env._('la venta %s no tiene nada que cobrar', orden.name)
-        if orden.transaction_ids.filtered(lambda t: t.state in ('pending', 'authorized', 'done')):
+        if self._pagos_que_lo_frenan(orden):
             return self.env._('la venta %s ya tiene un pago en línea', orden.name)
         if orden.invoice_ids.filtered(lambda f: f.state == 'posted' and f.move_type == 'out_invoice'):
             return self.env._('la venta %s ya está facturada: se cobra con su factura', orden.name)
@@ -61,6 +61,12 @@ class DcasaEnlacePago(models.AbstractModel):
                               'llevar, Gerencia toca «Enviar de todas formas» en la venta',
                               venta=orden.name, lugar=vetado)
         return ''
+
+    @api.private
+    @api.model
+    def _pagos_que_lo_frenan(self, orden):
+        """Los pagos en línea por los que no se saca otro enlace."""
+        return orden.transaction_ids.filtered(lambda t: t.state in ('pending', 'authorized', 'done'))
 
     @api.private
     @api.model
