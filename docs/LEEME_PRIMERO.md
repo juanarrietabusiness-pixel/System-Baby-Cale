@@ -117,6 +117,10 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-31, 6:56 p. m.: SIN MÁS DESPLIEGUES por ahora (pedido de Juan)
+
+- Después del reinicio de Odoo de esta noche (CI 53056918587) no se publica nada en Baby Caleb hasta que Juan lo diga: lleva ese trabajo aparte.
+
 ### 2026-12-31 (tarde): Yappy vencido y mensajes a medias. EN PRODUCCIÓN (PR #46), 6:50 p. m.
 
 - **Desplegar Juan 53057774149** (main `773c9677`). Solo Caleb. **Vuelta atrás:** Desplegar Juan desde `be139443`.
