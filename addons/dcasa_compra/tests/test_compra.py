@@ -556,6 +556,33 @@ class TestCompletaYPaga(CompraCase):
         self.assertEqual([hora_de_corte(h) for h in (0, 9.25, 12, 13)],
                          ['las 12:00 a. m.', 'las 9:15 a. m.', 'las 12:00 p. m.', 'la 1:00 p. m.'])
 
+    def test_el_aviso_respeta_sabados_domingos_y_feriados(self):
+        self.ajustes.dias_sin_envios = '01/01/2027\n\n04/01/2027'
+        for ahora, inicio, cuando, un_dia in (
+            # Hora de Panamá = UTC - 5. Jueves 31 de diciembre: mañana es feriado y el sábado sí hay.
+            ('2026-12-31 15:00:00', 'Si paga después de la 1:00 p. m.,', 'salga el sábado 2 de enero.', False),
+            ('2027-01-01 15:00:00', 'Hoy no hay envíos:', 'salga al día siguiente.', True),
+            # Sábado: 11:59 a. m. y 12:00; el domingo no hay y el lunes 4 es feriado.
+            ('2027-01-02 16:59:00', 'Si paga después de las 12:00 p. m.,', 'salga el martes 5 de enero.', False),
+            ('2027-01-02 17:00:00', 'Ya pasaron las 12:00 p. m.:', 'salga el martes 5 de enero.', False),
+            ('2027-01-03 15:00:00', 'Hoy no hay envíos:', 'salga el martes 5 de enero.', False),
+        ):
+            with self.subTest(ahora=ahora):
+                texto = self.orden._dcasa_aviso_de_salida(fields.Datetime.to_datetime(ahora))
+                self.assertTrue(texto.startswith(inicio), texto)
+                self.assertIn(cuando, texto)
+                self.assertEqual('24 horas' in texto, un_dia, texto)
+        self.por_agencia()
+        self.assertIn('hacia Agencia Inventada el martes 5 de enero.',
+                      self.orden._dcasa_aviso_de_salida(fields.Datetime.to_datetime('2027-01-02 17:00:00')))
+
+    def test_una_fecha_que_no_existe_no_se_guarda(self):
+        for mala in ('1 de enero', '31/02/2027', '01/01'):
+            with self.subTest(fecha=mala), self.assertRaises(ValidationError), self.env.cr.savepoint():
+                self.ajustes.dias_sin_envios = mala
+        self.ajustes.dias_sin_envios = False
+        self.assertEqual(self.ajustes._dcasa_dias_sin_envios(), set())
+
 
 @tagged('post_install', '-at_install')
 class TestSusDatos(CompraCase):

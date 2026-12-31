@@ -54,7 +54,7 @@ import {
   type TallaDelCatalogo,
   type Tramo as TramoDeTalla,
 } from "./tallas";
-import { escaparRegex, normalizar, oraciones, sinAcentos } from "./texto";
+import { ENTRE_ORACIONES, escaparRegex, normalizar, oraciones, sinAcentos } from "./texto";
 
 export type TipoProblema =
   | "precio_inventado"
@@ -84,7 +84,8 @@ export type TipoProblema =
   | "talla_que_no_tiene"
   | "contradice_talla"
   | "marca_ajena"
-  | "narra_su_trabajo";
+  | "narra_su_trabajo"
+  | "total_sin_envio";
 
 export interface Problema {
   tipo: TipoProblema;
@@ -225,6 +226,11 @@ export interface ContextoRevision {
   tallaPorPeso?: TallaPorPeso;
   /** Seguimiento: las marcas que nombró la clienta y la tienda no vende (`marcasQueNoVendemos`): no salen. */
   marcasAjenas?: readonly string[];
+  /**
+   * Los totales que Odoo dio con el envío o para pagar, y las cifras que escribió una persona del equipo: solo esos se dicen como «el
+   * total» (chat 46, 2026-12-31: el precio de la caja salió como total a pagar). Sin él, no se revisa.
+   */
+  totales?: ReadonlySet<number>;
 }
 
 /**
@@ -813,7 +819,7 @@ function oracionesConPosicion(t: string): Tramo[] {
     if (fin > inicio) salida.push({ inicio, fin });
   };
   let desde = 0;
-  for (const m of t.matchAll(/(?<=[.!?…])\s+|\n+/g)) {
+  for (const m of t.matchAll(ENTRE_ORACIONES)) {
     agregar(desde, m.index!);
     desde = m.index! + m[0].length;
   }
@@ -1486,6 +1492,7 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   for (const p of ctx.escritoAMano ? [] : detectarNarraSuTrabajo(limpio).slice(0, 1)) graves.push({ tipo: "narra_su_trabajo", detalle: p });
   for (const p of ctx.sinOfrecerPersona ? detectarOfreceVendedora(limpio).slice(0, 1) : []) graves.push({ tipo: "ofrece_vendedora", detalle: p });
   for (const p of revisarTallasPorOracion(limpio, ctx).flat()) graves.push(p);
+  for (const d of totalesSinEnvio(limpio, ctx).flat()) graves.push({ tipo: "total_sin_envio", detalle: d });
 
   return { limpio, graves };
 }
@@ -1499,12 +1506,15 @@ function problemasPorOracion(limpio: string, ctx: ContextoRevision): Problema[][
   // Las tallas también: un renglón «- XL: $50» habla del producto que nombró el renglón de arriba.
   const deTallas = revisarTallasPorOracion(limpio, ctx);
   const de = productosDeCadaOracion(limpio, ctx);
+  // El total también: el aviso de que falta el envío puede ir en la oración que sigue, y el monto, en el renglón de abajo.
+  const deTotales = totalesSinEnvio(limpio, ctx);
   return oraciones(limpio).map((o, i) => {
     const propios = analizarOracion(o, ctx).graves.map((g) => (g.tipo === "precio_inventado" && !g.hecho ? { ...g, hecho: hechoParaLaOracion(o, ctx, de[i]) } : g));
     return [
       ...propios,
       ...(delEnvio[i] ?? []).map((d): Problema => ({ tipo: "promesa", detalle: d })),
       ...(deTallas[i] ?? []),
+      ...(deTotales[i] ?? []).map((d): Problema => ({ tipo: "total_sin_envio", detalle: d })),
       ...cuentas.filter((c) => o.includes(c)).map((c): Problema => ({ tipo: "cuenta_bancaria", detalle: c })),
     ];
   });
@@ -1670,6 +1680,9 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     contradice_talla: "una talla distinta de la que ya se le recomendó en la conversación",
     marca_ajena: "una marca que la tienda no vende (habla solo de lo que la tienda tiene)",
     narra_su_trabajo: "contar tus pasos o lo que piensas en vez de contestar (escribe solo lo que se le dice a la clienta, hablándole a ella)",
+    total_sin_envio:
+      "un total que no lleva el envío o que no salió de una cotización (el precio de una caja no es el total: llama a cotizar y suma el " +
+      "envío con agregar_envio, y di ese total; si todavía no sabes a dónde va, no digas ningún total y pregúntaselo)",
   };
   const lista = [...new Set(graves.map((g) => `${por[g.tipo]} («${g.detalle}»)`))].join("; ");
   const buenos = [...new Set(graves.flatMap((g) => (g.hecho ? [g.hecho] : [])))].join(" ");
@@ -1684,6 +1697,58 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
   );
 }
 
+
+// ── El total lleva el envío (chat 46, 2026-12-31) ───────────────────────────────
+
+/** Justo antes del monto: «el total a pagar es $55», «Total de su pedido (S00042): *$55*», «debe pagar $55». Ni el «subtotal» ni el «total de productos». */
+const TOTAL_DICHO_ANTES =
+  /\b(?:totales|total(?! (?:de|en|por) (?:los )?productos\b)|a pagar|(?:debe|tiene que|hay que) pagar)\b(?:\(?\s*s\d{3,}\s*\)?|\b\d{1,2} \p{L}+|[^$\d.!?\n]){0,60}$/u;
+const TOTAL_DICHO_DESPUES = /^[\s*_]*(?:(?:en|de) total|totales)\b/;
+/** El monto va en el renglón de abajo: «Total a pagar:» y luego «$55». */
+const RENGLON_DE_TOTAL = /\b(?:total|a pagar)\b[^$\d]{0,30}:[\s*_]*$/;
+const EMPIEZA_CON_MONTO = /^[\s*_•-]*(?:\$|b\/\.|usd)/;
+/** Dice claro que el envío falta o va aparte. «Sin costo de envío» y «ya no falta el envío» son otra cosa. */
+const DICE_QUE_FALTA_EL_ENVIO = new RegExp(
+  [
+    String.raw`(?<!\bno )(?:\b(?:sin|mas|falta|faltaria|aparte|antes)|\+)\s*(?:(?:sumar(?:le)?|agregar(?:le)?|contar|incluir)\s+)?(?:con\s+)?(?:(?:el|del|lo del|de)\s+)?(?:envio|delivery)\b`,
+    String.raw`\bmas (?:el )?costo del? envio\b`,
+    String.raw`(?:\bmas|\+) ?\$ ?\d+(?:[.,]\d+)? (?:de|del|por el) (?:envio|delivery)\b`,
+    String.raw`\bno (?:incluye|lleva|cuenta|trae) (?:todavia |aun )?(?:el )?(?:costo del )?(?:envio|delivery)\b`,
+    String.raw`\b(?:envio|delivery) (?:va |se \p{L}+ |es )?(?:aparte|por separado)\b`,
+    String.raw`\bse le (?:suma|agrega) el (?:envio|delivery)\b`,
+  ].join("|"),
+  "u",
+);
+/** «El combo le queda en $90 en total», «las 2 cajas le salen en $35 en total»: es lo que cuesta eso, no lo que paga por el pedido. */
+const PRECIO_DE_UN_GRUPO = /\b(?:combos?|kits?|(?:\d{1,2}|dos|tres|cuatro|ambas|ambos) (?:cajas|paquetes|unidades))\b/;
+const DEL_PEDIDO = /\b(?:pagar|pedido|cotizacion|orden|compra)\b/;
+const ES_UN_AHORRO = /\bahorr\p{L}*[^$\d.!?\n]{0,30}$/u;
+
+/** Por oración (en el orden de `oraciones()`), los montos que se dan como total sin que Odoo los haya dado con el envío. */
+function totalesSinEnvio(texto: string, ctx: ContextoRevision): string[][] {
+  const lista = oraciones(texto);
+  const salida: string[][] = lista.map(() => []);
+  const { totales } = ctx;
+  if (!totales || ctx.escritoAMano) return salida;
+  const planas = lista.map(sinAcentos);
+  const abiertas = ctx.catalogo?.abiertas ?? [];
+  lista.forEach((o, i) => {
+    const t = planas[i];
+    if (DICE_QUE_FALTA_EL_ENVIO.test(t) || (planas[i + 1] !== undefined && DICE_QUE_FALTA_EL_ENVIO.test(planas[i + 1]))) return;
+    const sigueAlRenglon = i > 0 && RENGLON_DE_TOTAL.test(planas[i - 1]) && EMPIEZA_CON_MONTO.test(t);
+    const deUnGrupo = /\ben total\b/.test(t) && PRECIO_DE_UN_GRUPO.test(t) && !DEL_PEDIDO.test(t);
+    extraerMontos(o).forEach((m, k) => {
+      const antes = sinAcentos(o.slice(0, m.inicio));
+      if (!TOTAL_DICHO_ANTES.test(antes) && !TOTAL_DICHO_DESPUES.test(sinAcentos(o.slice(m.fin))) && !(sigueAlRenglon && k === 0)) return;
+      if (deUnGrupo || ES_UN_AHORRO.test(antes) || cercano(totales, m.valor)) return;
+      // «Tiene dos cotizaciones: S00041 (total $60.00) y S00042 (total $90.00). ¿Cuál va a pagar?»: así lo pide Odoo.
+      if (abiertas.some((c) => casi(c.total, m.valor) && o.includes(c.numero))) return;
+      salida[i].push(m.texto);
+      if (sigueAlRenglon && k === 0) salida[i - 1].push(m.texto);
+    });
+  });
+  return salida;
+}
 
 // ── Lo que se dice de una talla (incidente del 2026-12-15) ───────────────────────
 

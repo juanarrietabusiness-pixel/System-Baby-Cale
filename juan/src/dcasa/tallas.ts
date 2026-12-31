@@ -70,6 +70,10 @@ export interface CatalogoDelTurno {
   kits: readonly number[];
   /** Los totales que calculó Odoo en este turno (cotización, envío, pago): una de esas cifras no es «el precio de otra talla». */
   cuentas: readonly number[];
+  /** De esos, los totales que ya llevan el envío (o que Odoo da para pagar): los únicos que se dicen como «el total» (chat 46, 2026-12-31). */
+  totales?: readonly number[];
+  /** Solo de este turno: las cotizaciones abiertas que Odoo dio para que la clienta escoja («S00041 (total $60.00)»). Alguna puede no llevar envío. */
+  abiertas?: readonly { numero: string; total: number }[];
 }
 
 /** Un pedazo de una oración que nombra un producto con tallas y alguna de esas tallas. */

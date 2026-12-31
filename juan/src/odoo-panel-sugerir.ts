@@ -192,6 +192,7 @@ export const QUE_SE_QUITO: Record<TipoProblema, string> = {
   contradice_talla: "una talla distinta de la que ya se le recomendó",
   marca_ajena: "una marca que la tienda no vende",
   narra_su_trabajo: "una frase donde el asistente contaba sus pasos en vez de contestar",
+  total_sin_envio: "un total que no lleva el envío o que no salió de una cotización",
 };
 
 /** Lo que dice la revisión de un borrador. */

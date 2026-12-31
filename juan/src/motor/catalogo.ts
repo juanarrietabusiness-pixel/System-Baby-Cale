@@ -35,6 +35,7 @@ export const HERRAMIENTAS_DE_CUENTAS: ReadonlySet<string> = new Set([
   "enlace_de_pago",
   "datos_de_transferencia",
   "pagar_con_tarjeta",
+  "anotar_fecha_de_pago",
 ]);
 const CLAVES_DE_CUENTAS = /total|subtotal|itbms|envio|monto|abono|saldo|pagar/i;
 const ETIQUETAS: readonly Etiqueta[] = ["disponible", "pocas", "agotado"];
@@ -80,6 +81,8 @@ export class CatalogoVisto {
   private readonly productos = new Map<string, ProductoDelCatalogo>();
   private readonly kits = new Set<number>();
   private readonly cuentas = new Set<number>();
+  private readonly totales = new Set<number>();
+  private readonly abiertas: { numero: string; total: number }[] = [];
   /** Lo que solo vino de tallas_de_hoy (la lista de toda la tienda): vale para la guardia, pero no es «de lo que se habló». */
   private readonly soloDeHoy = new Set<string>();
 
@@ -98,6 +101,20 @@ export class CatalogoVisto {
       this.anotarKits(resultado.kits);
     } else if (HERRAMIENTAS_DE_CUENTAS.has(herramienta)) {
       this.anotarCuentas(resultado);
+      this.anotarTotales(resultado);
+    }
+  }
+
+  /** El total de una cotización con el envío, o el que se paga. El de una cotización que todavía no lo lleva no es «el total». */
+  private anotarTotales(r: Record<string, unknown>): void {
+    const cotizacion = esObjeto(r.cotizacion) ? r.cotizacion : null;
+    for (const de of [r, ...(cotizacion && cotizacion.envio ? [cotizacion] : [])]) {
+      const n = numero(de.total);
+      for (const v of [...(n !== null ? [n] : []), ...montos(de.total_texto)]) this.totales.add(v);
+    }
+    for (const c of Array.isArray(r.cotizaciones) ? r.cotizaciones : []) {
+      if (!esObjeto(c) || !texto(c.numero, 40)) continue;
+      for (const total of montos(c.total_texto)) this.abiertas.push({ numero: texto(c.numero, 40), total });
     }
   }
 
@@ -163,7 +180,7 @@ export class CatalogoVisto {
   }
 
   vista(): CatalogoDelTurno {
-    return { productos: [...this.productos.values()], kits: [...this.kits], cuentas: [...this.cuentas] };
+    return { productos: [...this.productos.values()], kits: [...this.kits], cuentas: [...this.cuentas], totales: [...this.totales], abiertas: [...this.abiertas] };
   }
 
   /**
@@ -192,9 +209,11 @@ export interface MemoriaDelCatalogo {
   productos: { p: ProductoDelCatalogo; t: number }[];
   kits: { v: number; t: number }[];
   cuentas: { v: number; t: number }[];
+  /** Una memoria guardada antes del 2026-12-31 no los trae. */
+  totales?: { v: number; t: number }[];
 }
 
-const MEMORIA_VACIA = (): MemoriaDelCatalogo => ({ productos: [], kits: [], cuentas: [] });
+const MEMORIA_VACIA = (): MemoriaDelCatalogo => ({ productos: [], kits: [], cuentas: [], totales: [] });
 const numeros = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0) : []);
 const instante = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
 
@@ -253,7 +272,7 @@ export function leerMemoriaDelCatalogo(json: string | null, ahora: number, vigen
       const v = numero(x.v);
       return v !== null && vigente(t) ? [{ v, t }] : [];
     });
-  return { productos: productos.slice(-MAX_PRODUCTOS_EN_MEMORIA), kits: valores(crudo.kits).slice(-MAX_KITS_EN_MEMORIA), cuentas: valores(crudo.cuentas).slice(-MAX_CUENTAS_EN_MEMORIA) };
+  return { productos: productos.slice(-MAX_PRODUCTOS_EN_MEMORIA), kits: valores(crudo.kits).slice(-MAX_KITS_EN_MEMORIA), cuentas: valores(crudo.cuentas).slice(-MAX_CUENTAS_EN_MEMORIA), totales: valores(crudo.totales).slice(-MAX_CUENTAS_EN_MEMORIA) };
 }
 
 /** Suma lo de este turno a la memoria: lo que se volvió a consultar reemplaza lo guardado y queda como lo más reciente. */
@@ -268,6 +287,7 @@ export function guardarEnLaMemoria(memoria: MemoriaDelCatalogo, turno: CatalogoD
     productos: productos.slice(-MAX_PRODUCTOS_EN_MEMORIA),
     kits: juntar(memoria.kits, turno.kits, MAX_KITS_EN_MEMORIA),
     cuentas: juntar(memoria.cuentas, turno.cuentas, MAX_CUENTAS_EN_MEMORIA),
+    totales: juntar(memoria.totales ?? [], turno.totales ?? [], MAX_CUENTAS_EN_MEMORIA),
   };
 }
 
@@ -283,6 +303,8 @@ export function catalogoConMemoria(memoria: MemoriaDelCatalogo, turno: CatalogoD
     productos: [...memoria.productos.map((x) => x.p).filter((p) => !nuevas.has(claveDelProducto(p))), ...turno.productos],
     kits: sinRepetir([...memoria.kits.map((x) => x.v), ...turno.kits]),
     cuentas: sinRepetir([...memoria.cuentas.map((x) => x.v), ...turno.cuentas]),
+    totales: sinRepetir([...(memoria.totales ?? []).map((x) => x.v), ...(turno.totales ?? [])]),
+    abiertas: turno.abiertas ?? [],
   };
 }
 
@@ -296,6 +318,8 @@ export function encimaDe(debajo: CatalogoDelTurno, arriba: CatalogoDelTurno): Ca
     productos: [...debajo.productos.filter((p) => !nuevas.has(claveDelProducto(p))), ...arriba.productos],
     kits: sinRepetir([...debajo.kits, ...arriba.kits]),
     cuentas: sinRepetir([...debajo.cuentas, ...arriba.cuentas]),
+    totales: sinRepetir([...(debajo.totales ?? []), ...(arriba.totales ?? [])]),
+    abiertas: [...(debajo.abiertas ?? []), ...(arriba.abiertas ?? [])],
   };
 }
 

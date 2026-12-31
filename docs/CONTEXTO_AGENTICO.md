@@ -3218,3 +3218,16 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **Arreglo:** `DcasaCheckout` (`website_dcasa/controllers/main.py`) rechaza la dirección si su ficha comercial es de una compra sin
   cuenta y no es la del carrito.
 - **Regla:** al tapar datos con una regla de acceso, buscar también `sudo()` + `child_of` en los controladores de Odoo.
+
+### 2026-12-31 · Caleb dio como total el precio de la caja (chat 46)
+
+- **Falla:** con el envío ya cotizado, dijo «el total a pagar es» el precio del producto, sin cotización hecha. La clienta pagó.
+- **Causa:** la guardia de salida (`juan/src/dcasa/salvaguardas.ts`) revisaba que la cifra saliera de Odoo, y salía: era el precio de la caja.
+  A lo dicho como «total» se le perdonaba no ser el precio de una talla, y nadie miraba si era un total.
+- **Arreglo:** `totalSinEnvio`. Solo se dice como total lo que Odoo dio con el envío o para pagar (`CatalogoDelTurno.totales`, con memoria de
+  72 h) o lo que escribió el equipo. El resumen de una cotización sin envío dice «Total sin el envío».
+- **Lo que halló la revisión:** el freno borraba frases buenas: la fecha de pago anotada (`anotar_fecha_de_pago` no estaba en
+  `HERRAMIENTAS_DE_CUENTAS`), «¿cuál de las dos cotizaciones?» (`abiertas`) y el envío avisado en la oración siguiente. Una herramienta de Odoo
+  nueva que dé un total se suma a esa lista, o su frase no sale.
+- **De paso:** «12:00 m. d.» partía la oración y salía media frase. `oraciones()` y `oracionesConPosicion()` cortaban distinto, aunque
+  tienen que dar lo mismo: ahora comparten `ENTRE_ORACIONES`.

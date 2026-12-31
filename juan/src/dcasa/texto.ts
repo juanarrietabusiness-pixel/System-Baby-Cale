@@ -19,14 +19,20 @@ export function normalizar(t: string): string {
     .trim();
 }
 
+/** Dónde acaba una oración (lo usan la guardia y las burbujas: tienen que cortar en el mismo sitio). Tras el mediodía sigue la misma si no
+ * empieza otra: «12:00 m. d., sale…» y «las 12 m. y ya» no se cortan; «las 12:00 m. ¿A qué barriada…?» sí, y «la talla 3 M. ¿Se la envío?» también. */
+export const ENTRE_ORACIONES =
+  /(?<=[.!?…])(?<![AaPp]\. ?[Mm]\.)(?<!(?:\b[Ll]as? \d{1,2}|\b\d{1,2}:\d{2}) ?[Mm]\.(?: ?[Dd]\.)?(?=\s+[^\s¿¡\p{Lu}]))(?<!\b[Bb]\/\.)\s+(?![Mm]\.)|\n+/gu;
+
 /**
  * Parte en oraciones conservando cada una tal cual (incluida su puntuación). La hora «1:00 p. m.» o «8 a. m.» no corta la oración (así
  * «si el pago entra antes de la 1:00 p. m., sale hoy» se revisa entera: la condición va con lo que promete). Tampoco el balboa «B/. 7.95»
  * (conversación 396, 2026-12-17): partido ahí, la cifra quedaba en una oración sin su moneda y la guardia ya no la veía como dinero.
+ * Ni el mediodía, «12:00 m.» o «12:00 m. d.» (chat 46, 2026-12-31): salió «Si su pago entra antes de las 12:00 m.» y nada más.
  */
 export function oraciones(t: string): string[] {
   return t
-    .split(/(?<=[.!?…])(?<![ap]\. ?m\.)(?<!\bB\/\.)\s+(?!m\.)|\n+/i)
+    .split(ENTRE_ORACIONES)
     .map((s) => s.trim())
     .filter(Boolean);
 }

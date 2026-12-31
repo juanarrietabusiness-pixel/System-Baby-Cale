@@ -54,7 +54,7 @@ class TestKitsJuan(CotizarCase):
         self.assertTrue(all(fila['kit'] == 'Kit Zz Navidad' for fila in filas))
         self.assertEqual(sorted(fila['precio_unitario_texto'] for fila in filas), ['$20.00', '$50.00'])
         self.assertIn('Descuento Kit Zz Navidad: −$', datos['resumen_para_el_cliente'])
-        self.assertIn('Total: $65.00', datos['resumen_para_el_cliente'])
+        self.assertIn('Total sin el envío: $65.00', datos['resumen_para_el_cliente'])
         # La misma cotización pedida otra vez se reutiliza (las líneas del kit cuentan como sus productos).
         otra = self.cotizar({'codigo': self.panal.dcasa_codigo_publico, 'opcion': 'S'},
                             {'codigo': self.toallitas.dcasa_codigo_publico})

@@ -12,6 +12,8 @@
             <xpath expr="//field[@name='enlace_linea_frenar_agotados']" position="after">
                 <field name="aviso_hora_corte"/>
                 <field name="hora_corte" widget="float_time" invisible="not aviso_hora_corte"/>
+                <field name="hora_corte_sabado" widget="float_time" invisible="not aviso_hora_corte"/>
+                <field name="dias_sin_envios" placeholder="01/01/2027" invisible="not aviso_hora_corte"/>
             </xpath>
         </field>
     </record>

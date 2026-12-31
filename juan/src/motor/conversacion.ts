@@ -2615,6 +2615,8 @@ export class MotorConversacion {
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
       catalogo,
       pedidoDelCliente: ultimoPedido(pedidoReciente, catalogo, marcaDe(cfg.nombre_publico)),
+      // Solo donde todo se entrega: con tienda física, un pedido que se retira no lleva envío.
+      ...(cfg.venta_solo_en_linea ? { totales: new Set<number>([...(catalogo.totales ?? []), ...(registro.envio.total !== null ? [registro.envio.total] : []), ...historicasDelEquipo]) } : {}),
       };
     };
     let analisis = analizar(salida.texto, contextoDeRevision());

@@ -466,6 +466,7 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   contradice_talla: "una talla distinta de la que ya se le recomendó",
   marca_ajena: "una marca que la tienda no vende",
   narra_su_trabajo: "contar tus pasos o lo que piensas en vez de contestarle (escribe solo lo que se le dice al cliente)",
+  total_sin_envio: "un total que no lleva el envío o que no salió de una cotización",
 };
 
 function notaDeCorreccion(graves: readonly TipoProblema[]): string {

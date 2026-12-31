@@ -117,7 +117,14 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
-### 2026-12-30 (noche): enlace único, vetos y arreglos de la revisión. SIN desplegar
+### 2026-12-31: el total con el envío y el aviso con sábados y feriados (propuesta 38). SIN desplegar
+
+- **Caleb** no da como «total» un monto sin el envío (chat 46) y «12:00 m. d.» ya no corta la frase. Causa y arreglo en `CONTEXTO_AGENTICO.md`.
+- **El aviso antes de pagar** respeta sábados, domingos y los «Días sin envíos» de Ajustes de Juan. De fábrica solo trae el 01/01/2027: el
+  dueño anota los demás.
+- Juan pidió el 31 de diciembre publicar sin esperar a las 6:00 p. m.; vale para estos dos paquetes, no cambia la regla.
+
+### 2026-12-30 (noche): enlace único, vetos y arreglos de la revisión. Unido (PR #44) y lanzado a producción el 2026-12-31, 12:11 p. m.
 
 - Dos revisiones aparte buscaron cómo romper lo nuevo; cada falla tiene su prueba. Detalle en `CONTEXTO_AGENTICO.md` y `ENLACE_DE_COMPRA.md`.
 - **Portal (`dcasa_contactos`):** la compra web sin cuenta de otra persona ya no se ve en `/my`. Ese hueco está en vivo: publicarlo pronto.
