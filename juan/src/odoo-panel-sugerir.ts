@@ -177,6 +177,7 @@ export const QUE_SE_QUITO: Record<TipoProblema, string> = {
   niega_producto: "decir que no manejamos algo que sí se vende aunque no esté publicado en la tienda en línea",
   enlace_de_pago: "un enlace de pago que no es el de la tienda",
   enlace_inventado: "un enlace que no salió del sistema (no abre, o abre otra cosa)",
+  cobro_sin_si: "el enlace de pago a quien no ha dicho que sí",
   pregunta_al_reves: "«¿cómo le pago?», que lo pregunta la clienta",
   cuenta_bancaria: "un número de cuenta (los datos para transferencia están en Ajustes de Juan)",
   tienda_fisica: "una invitación a un local, a pasar a buscar o «cómo llegar» (se vende solo en línea, con entrega a domicilio)",

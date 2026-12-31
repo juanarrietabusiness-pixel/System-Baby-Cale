@@ -115,12 +115,72 @@ describe("lo que halló la revisión", () => {
   });
 });
 
+describe("segunda revisión: a nadie se le manda a pagar sin su sí", () => {
+  const CONTESTA = "Con gusto le ayudo, señora.";
+  it.each([
+    "no", "👎", "está muy caro", "cancele el pedido", "no me mande más enlaces", "déjeme pensarlo", "voy a consultarlo con mi esposo", "¿Hoy mismo llega?", "¿Es seguro pagar por ahí?",
+    "Ya le pagué", "listo, ya hice el yappy", "ok, le pago el viernes", "por transferencia", "pago contra entrega", "¿aceptan efectivo?", "No, gracias, ya no lo quiero",
+  ])("«%s»: aunque el modelo escriba, copie, anuncie o pida el enlace, no sale", async (dice) => {
+    const PIDE = { llamadas: [{ nombre: "enlace_de_pago", args: {} }] };
+    const t = `${CONTESTA} Aquí puede pagar su pedido: ${DEL_755}`;
+    for (const guion of [
+      [{ texto: t }, { texto: t }, { texto: t }],
+      [{ texto: `${CONTESTA}\n\nAquí está el enlace para pagar:` }, { texto: `${CONTESTA}\n\nAquí está el enlace para pagar:` }],
+      [PIDE, { texto: `${CONTESTA}\n\n${FRASE}` }, { texto: `${CONTESTA}\n\n${FRASE}` }],
+    ]) {
+      const { m, dicho } = await conElResumen();
+      m.guion(guion);
+      await m.conversar(dice);
+      expect(dicho()).not.toMatch(/https?:|checkout|mi-compra|enlace para pagar/);
+      expect(dicho()).toContain("Con gusto le ayudo");
+    }
+  });
+
+  it.each([
+    ["¿y si llevo dos?", "Le armo el total de las dos camas ahora mismo. ¿Le parece bien?"],
+    ["quiero dos", "Le sumo la otra y le paso el total. ¿Está de acuerdo?"],
+    ["¿y si llevo dos cuánto sería?", "Por dos camas el total sería $84.00 con el envío. ¿Le parece bien?"],
+  ])("«%s» → «%s» → «sí»: no se le cobra el pedido viejo", async (pregunta, bot) => {
+    const { m } = await conElResumen();
+    m.guion([{ texto: bot }, { texto: bot }]);
+    await m.conversar(pregunta);
+    const n = m.canal.textos.length;
+    m.guion([{ texto: "¡Perfecto! Con mucho gusto." }, { texto: "Le armo la cotización de las dos." }]);
+    await m.conversar("sí");
+    expect(m.canal.textos.slice(n).join("\n")).not.toContain("mi-compra");
+    expect(m.canal.textos.slice(n).join("")).not.toBe("");
+  });
+
+  it("un «sí» que cita otro mensaje, o si cotizar falló en ese turno: el código no pone el enlace", async () => {
+    const a = await conElResumen();
+    a.m.guion([{ texto: "¡Perfecto! Con mucho gusto." }]);
+    await a.m.escribir("sí", { cita: { id: "viejo", autor: "bot", texto: "¿Le aviso cuando llegue la talla 5?" } } as never);
+    await a.m.pasar(16000);
+    expect(a.m.odoo.de("enlace_de_pago")).toHaveLength(0);
+    const b = await conElResumen();
+    b.m.odoo.manejadores.cotizar = () => { throw new Error("caído"); };
+    b.m.guion([{ llamadas: [{ nombre: "cotizar", args: { lineas: [{ codigo: "CAMA-Q-001", cantidad: 2 }] } }] }, { texto: "Un momento, por favor." }]);
+    await b.m.conversar("sí");
+    expect(b.m.odoo.de("enlace_de_pago")).toHaveLength(0);
+  });
+
+  it("lo que sí se le manda: pidió pagar, o el que ya tenía no le abre", async () => {
+    for (const dice of ["¿cómo pago?", "mándeme el link", "quiero pagar", "no me abre", "a qué número le yappeo?", "todo bien, mándelo pues"]) {
+      const { m, dicho } = await conElResumen();
+      m.guion([{ texto: `Aquí puede pagar: ${DEL_755}` }]);
+      await m.conversar(dice);
+      expect(dicho(), dice).toContain(REAL);
+    }
+  });
+});
+
 describe("lo que escribe otro agente (POST /odoo/revisar)", () => {
   const revisar = (texto: string, autor: "agente" | "persona") => revisarTextoEscrito({ texto, canal: null, preciosOk: [], autor }, CONFIG_POR_DEFECTO).texto;
   it("ningún enlace de cobro inventado; uno de producto o de rastreo, sí; y una persona manda el suyo", () => {
     expect(revisar(`Con gusto le ayudo. Aquí puede pagar: ${DEL_755}`, "agente")).toBe("Con gusto le ayudo.");
     expect(revisar(`Con gusto le ayudo. Aquí puede pagar: ${DEL_770}`, "agente")).toBe("Con gusto le ayudo.");
     for (const u of [`${SITIO}/shop/panal-talla-4-12`, "https://rastreo.example.com/guia/123"]) expect(revisar(`Véalo aquí: ${u}`, "agente")).toContain(u);
+    for (const u of ["https://bit.ly/abc", "https://babycaleb.com/c/S209", "yappy.link/abc"]) expect(revisar(`Con gusto le ayudo. Aquí puede pagar: ${u}`, "agente"), u).toBe("Con gusto le ayudo.");
     expect(revisar(`Aquí puede pagar: ${DEL_755}`, "persona")).toContain(DEL_755);
   });
 });
@@ -174,7 +234,7 @@ describe("si ya confirmó el resumen, el código pone el enlace", () => {
     for (const t of [
       "Listo, ya le pagué", "Ok, ya le envié el yappy", "listo, pago hecho", "listo, pago realizado", "ok, le pago en la tarde", "Ok, le pago el 15", "sí, le pago en un rato", "Sí, pago el 5 de enero", "Ok, pagaré a fin de mes",
       "ok, mi esposo paga el próximo mes", "Dale, apenas me paguen le aviso", "ok, deme un chance y le pago", "sí, pago con ACH", "ok, pago por banca en línea", "Sí, ¿puedo pagar en dos partes?", "ok, ¿pago la mitad ahora?",
-      "si, ¿el pago incluye el envío a Colón?", "¿Está bien el total?", "¿Es correcto el total?", "gracias", "hola", "que va", "sí pero no", "listo ya", "ok ok, cuánto es?", "¿ok?", "",
+      "si, ¿el pago incluye el envío a Colón?", "¿Está bien el total?", "¿Es correcto el total?", "gracias", "hola", "que va", "si 🙄", "ok 😒", "👍👎", "sí pero no", "listo ya", "ok ok, cuánto es?", "¿ok?", "",
     ])
       expect(confirmaElResumen([t], RESUMEN), t).toBe(false);
   });
@@ -193,13 +253,14 @@ describe("la lista cerrada", () => {
       DEL_770, DEL_755, "pagosonline.babycalebpanama.com/checkout/S00209", "dcasapty.com/checkout/S00207", "www.otra-tienda.com", "HTTP://DCASAPTY.COM/checkout/1",
       `${REAL}1`, REAL.slice(0, -1), `${REAL}?x=1`, "https://dcasapty.com@malo.com/", "https://x@dcasapty.com/shop", `${SITIO}/shop/panal-13`, "bit.ly/abc", "https://wa.me/50760000000",
       "_https://dcasapty.com/checkout/S1_", "__https://dcasapty.com/checkout/S1__", "dcasapty.com:8443/checkout/S1", "dcasapty.com#pagar", "dcasapty.com?x=1", "pagos.info", "pagos.me", "pagos.tienda", "pagos_dcasapty.com/checkout/S1",
-      "linkhttps://x.com/a", "https:/dcasapty.com/checkout/S1", "yappy://pagar/1", "[Pagar](/checkout/S1)", "[Pagar](dcasapty.com/checkout/S1)", `_${REAL}1_`, "http://127.0.0.1/pagar", "https://dcasapty.com.pagos.com/",
+      "linkhttps://x.com/a", "https:/dcasapty.com/checkout/S1", "yappy://pagar/1", "pañales.com/checkout/S1", "babycalebpanamá.com/checkout/S1", "pagos.babycaleb.com.pe", "yappy.pe", "pagos.es", "pagos.com.mx", "enlace...dcasapty.com/checkout/S1", "@dcasapty.com/checkout/S1",
+      "/checkout/S00209", "https://dcasa\u200Bpty.com/checkout/S1", "[Pagar](/checkout/S1)", "[Pagar](dcasapty.com/checkout/S1)", `_${REAL}1_`, "http://127.0.0.1/pagar", "https://dcasapty.com.pagos.com/",
     ])
       expect(enlacesFueraDeLista(`Aquí: ${t}`, lista), t).toHaveLength(1);
   });
 
   it("no confunde correos, usuarios, horas ni cifras con enlaces", () => {
-    for (const t of ["ana.perez@example.com", "info@dcasapty.com", "@tienda.pa", "1:00 p. m./2:00 p.m.", "$44.00/caja", "Listo.Me confirma", "S00209.Total", "99.9% agua", "producto y/o talla", "etc.", "Entrega a domicilio.Lunes/viernes", "Talla M.Caja/paquete", "Listo.Pa su casa", "(talla M)", "A las 3:30/4:00", "RN/S/M"])
+    for (const t of ["ana.perez@example.com", "info@dcasapty.com", "@tienda.pa", "1:00 p. m./2:00 p.m.", "$44.00/caja", "Listo.Me confirma", "S00209.Total", "99.9% agua", "producto y/o talla", "etc.", "Entrega a domicilio.Lunes/viernes", "Talla M.Caja/paquete", "Listo.Pa su casa", "(talla M)", "A las 3:30/4:00", "Haga su pago.Luego me avisa", "@babycaleb.pa", "Entrega en Panamá/Colón", "pago/transferencia", "Gracias...con gusto", "RN/S/M"])
       expect(enlacesEn(t), t).toEqual([]);
   });
 

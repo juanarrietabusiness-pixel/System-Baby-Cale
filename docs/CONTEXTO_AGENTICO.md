@@ -3233,6 +3233,9 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   contaba como un «sí». Ahora el «sí» es una lista cerrada de frases, y tiene que ser a la última pregunta. Lo de los otros agentes
   (`/odoo/revisar`) tampoco deja salir un enlace con pinta de cobrar.
 - **Trampa:** con las banderas `iu`, `[^\u{80}-\u{10FFFF}]` también excluye la «s» y la «k». La lista de letras va en positivo.
+- **Segunda revisión:** el código le ponía el enlace de verdad a quien decía «no» o «ya le pagué» si el modelo escribía uno, y un «sí» a «le armo el
+  total de las dos, ¿le parece bien?» cobraba el pedido viejo. Ahora `noEsHoraDeCobrar` frena el cobro sin su sí, aunque lo pida el modelo, y el
+  total que ella aceptó tiene que ser el que cobra Odoo. Odoo no frena esto: solo mira que ella escribió algo después del resumen.
 - **Regla:** a un modelo no se le prohíben formas de inventar, se le da la lista de lo que vale. Una herramienta nueva que devuelva un enlace
   entra sola en la lista.
 

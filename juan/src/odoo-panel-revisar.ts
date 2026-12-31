@@ -17,7 +17,7 @@
 import { TODOS_LOS_CANALES, type CanalId } from "./canales/tipos";
 import type { Config } from "./config";
 import { HERRAMIENTAS_DEL_CONTRATO, NOMBRES_DE_HERRAMIENTAS_LOCALES, marcaDe, promptParaFugas } from "./dcasa/prompt";
-import { claveDeEnlace, enlacesEn, esDeCobro } from "./dcasa/enlaces";
+import { claveDeEnlace, enlacesEn, esDeCobro, inventaElEnlaceDePago } from "./dcasa/enlaces";
 import { analizar, detectarFuga, limpiarForma, parseMonto, quitarGraves, type ContextoRevision, type TipoProblema } from "./dcasa/salvaguardas";
 import { oraciones } from "./dcasa/texto";
 import { esObjeto, respuesta } from "./odoo-panel-comun";
@@ -84,15 +84,16 @@ export function contextoDeRevision(p: PeticionRevisar, cfg: Config): ContextoRev
     textoDelPrompt: promptParaFugas(cfg),
     escribePersona: p.autor === "persona",
     escritoAMano: p.autor === "persona",
-    // Un agente manda el cobro con su herramienta, no escrito: aquí ningún enlace con pinta de cobrar. Los demás (un producto, el rastreo de una
+    // Un agente manda el cobro con su herramienta, no escrito: aquí ningún enlace con pinta de cobrar, ni uno en una oración que hable de pagar. Los demás (un producto, el rastreo de una
     // agencia de envíos) no se pueden comprobar sin el turno, y pasan.
-    enlaces: new Set(enlacesEn(p.texto).filter((u) => !esDeCobro(u)).map(claveDeEnlace).filter((c): c is string => c !== null)),
+    enlaces: new Set(enlacesEn(p.texto).filter((u) => !esDeCobro(u) && !oraciones(p.texto).some((o) => o.includes(u) && inventaElEnlaceDePago(o, SIN_LISTA))).map(claveDeEnlace).filter((c): c is string => c !== null)),
     marca: marcaDe(cfg.nombre_publico),
     enlacePago: cfg.enlace_pago_yappy,
     datosTransferencia: cfg.datos_transferencia,
   };
 }
 
+const SIN_LISTA: ReadonlySet<string> = new Set();
 const soloEspacios = (t: string) => t.replace(/\s+/g, " ").trim();
 
 /** Las oraciones de `antes` que ya no están en `despues` (lo que se quitó). */

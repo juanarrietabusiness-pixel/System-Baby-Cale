@@ -21,7 +21,7 @@ import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
 import { conLaListaDelPrimerMensaje, esSaludoGeneral, notaDelPrimerMensaje, productosDelPrimerMensaje, renglonesDelPrimerMensaje } from "../dcasa/primer-mensaje";
 import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
-import { confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, nombraUnEnlace } from "../dcasa/enlaces";
+import { confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, noEsHoraDeCobrar, nombraUnEnlace, totalesDichos } from "../dcasa/enlaces";
 import { oraciones, recortar } from "../dcasa/texto";
 import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
@@ -2633,18 +2633,36 @@ export class MotorConversacion {
     // el «sí» o con el pedido ya pagado no devuelve enlace, y el modelo contesta con lo que dijo.
     const delEnlace: ModelMessage[] = [];
     let faltoElEnlace = false;
-    const yaConfirmo = !op.sinArchivos && pend.every((f) => !f.adjuntos) && confirmaElResumen(pend.map((f) => f.texto), this.ultimoDelBotAntesDe(ids));
+    const dice = pend.map((f) => f.texto);
+    const antesDijo = this.ultimoDelBotAntesDe(ids);
+    // Un «sí» que cita otro mensaje es la respuesta a ese, no al resumen: lo decide el modelo.
+    let yaConfirmo = !op.sinArchivos && pend.every((f) => !f.adjuntos && !(f.contexto && /"cita"/.test(f.contexto))) && confirmaElResumen(dice, antesDijo);
+    const yaTuvoEnlace = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).some((f) => f.rol !== "cliente" && enlacesEn(f.texto).some((u) => u === cfg.enlace_pago_yappy || /\/(?:mi-compra|my\/orders)\//.test(u)));
+    const noCobrar = !op.sinArchivos && !yaConfirmo && noEsHoraDeCobrar(dice, antesDijo, yaTuvoEnlace);
     const conElEnlaceReal = async (borrador: string): Promise<ReturnType<typeof analizar>> => {
       const a = analizar(borrador, contextoDeRevision());
       if (op.sinArchivos || a.graves.some((g) => g.tipo === "fuga")) return a;
       const hizo = (n: ReadonlySet<string>) => registro.llamadas.some((l) => l.ok && n.has(l.nombre));
       const loDa = daElEnlaceSinPedirlo(a.limpio, registro.enlacesPortal, contextoDeRevision().enlaces);
-      const toca = yaConfirmo && !registro.pasoAVendedora && !hizo(ARMAN_LA_COTIZACION) && !hizo(DAN_OTRA_FORMA_DE_PAGO);
+      // Dijo que no, que ya pagó, que paga después, o solo preguntó algo: ningún enlace de cobro, ni el de verdad.
+      if (noCobrar) {
+        const conCobro = loDa || a.limpio.includes(cfg.enlace_pago_yappy || "\0") || registro.enlacesPortal.some((u) => a.limpio.includes(u));
+        return conCobro ? { ...a, graves: [...a.graves, { tipo: "cobro_sin_si", detalle: "el enlace de pago sin su sí" }] } : a;
+      }
+      const toca = yaConfirmo && !registro.pasoAVendedora && !registro.llamadas.some((l) => ARMAN_LA_COTIZACION.has(l.nombre)) && !hizo(DAN_OTRA_FORMA_DE_PAGO);
       let loPidioElWorker = false;
       if ((loDa || toca) && !registro.llamadas.some((l) => DAN_UN_ENLACE_DE_PAGO.has(l.nombre))) {
         const r = await this.pedirElEnlaceDePago(herramientas);
         const frase = typeof r?.frase_para_el_cliente === "string" ? r.frase_para_el_cliente.trim() : "";
         loPidioElWorker = true;
+        // Dijo que sí a un total y Odoo cobraría otro (preguntó por dos y la cotización sigue siendo de una): ese enlace no se le da.
+        if (toca && typeof r?.total === "number" && !totalesDichos(antesDijo).some((t) => Math.abs(t - (r.total as number)) < 0.005)) {
+          yaConfirmo = false;
+          registro.cobro = null;
+          registro.enlacesPortal.splice(0);
+          delEnlace.push({ role: "user", content: `La clienta dijo que sí a otro total: el enlace de ahora cobraría ${String(r.total_texto ?? r.total)}. No des ningún enlace de pago; arma la cotización con lo que pidió y mándale el resumen.` });
+          return { ...a, graves: [...a.graves, { tipo: "cobro_sin_si", detalle: "un total distinto del que ella aceptó" }] };
+        }
         this.log("info", loDa ? "el borrador daba el enlace de pago sin pedirlo: se le pidió a Odoo" : "confirmó el resumen: el enlace de pago se le pidió a Odoo", { estado: r?.estado ?? "sin respuesta" });
         if (!registro.cobro) {
           faltoElEnlace = Boolean(herramientas.enlace_de_pago) && (!r || r.estado === "sin_enlace");
@@ -2695,8 +2713,11 @@ export class MotorConversacion {
     } else if (analisis.graves.length > 0) {
       // Si un dato del producto sigue mal, sale el correcto del catálogo en su lugar (nunca uno inventado); lo demás que falle se quita.
       texto = repararConElCatalogo(analisis.limpio, ctx) || TEXTO_SIN_DATO;
+      // Insistió en mandarla a pagar sin su sí: sale lo demás que le contestó, sin el cobro.
+      const sinSuSi = analisis.graves.some((g) => g.tipo === "cobro_sin_si");
+      if (sinSuSi) texto = oraciones(texto).filter((o) => !hablaDelCobro(o) && enlacesEn(o).every((u) => ctx.enlacePago !== u && !ctx.enlacesPortal?.includes(u))).join(" ").trim() || TEXTO_SIN_DATO;
       // Se le quitó un enlace y no quedó ninguno: «en ese enlace marca su casa» tampoco sale. Si era para pagar, lo ve el equipo.
-      if (analisis.graves.some((g) => g.tipo === "enlace_de_pago" || g.tipo === "enlace_inventado") && enlacesEn(texto).length === 0) {
+      if (!sinSuSi && analisis.graves.some((g) => g.tipo === "enlace_de_pago" || g.tipo === "enlace_inventado") && enlacesEn(texto).length === 0) {
         sinEnlaceDePago = daElEnlaceSinPedirlo(analisis.limpio, ctx.enlacesPortal, ctx.enlaces);
         texto = (!sinEnlaceDePago && oraciones(texto).filter((o) => !nombraUnEnlace(o)).join(" ").trim()) || TEXTO_SIN_DATO;
       }

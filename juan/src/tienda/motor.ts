@@ -450,6 +450,7 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   niega_producto: "decir que no manejamos algo que sí se trabaja aunque no esté en la tienda en línea (di que sí y ofrece WhatsApp)",
   enlace_de_pago: "un enlace de pago (en la web se paga en el carrito)",
   enlace_inventado: "un enlace que no te dio una herramienta (nunca escribas ni adivines uno)",
+  cobro_sin_si: "darle el enlace de pago sin que haya dicho que sí",
   pregunta_al_reves: "preguntarle al cliente cómo le pagas tú (paga él, en el carrito)",
   cuenta_bancaria: "un número de cuenta (en la web se paga en el carrito; la transferencia, por WhatsApp)",
   tienda_fisica: "ofrecer un local, una visita, pasar a buscar o «cómo llegar» (se vende solo en línea, con entrega a domicilio: di la frase tal cual)",

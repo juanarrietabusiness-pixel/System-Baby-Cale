@@ -72,6 +72,7 @@ export type TipoProblema =
   | "enlace_de_pago"
   | "enlace_inventado"
   | "pregunta_al_reves"
+  | "cobro_sin_si"
   | "cuenta_bancaria"
   | "tienda_fisica"
   | "ofrece_vendedora"
@@ -1670,6 +1671,9 @@ export function notaDeCorreccion(graves: readonly Problema[]): string {
     enlace_inventado:
       "un enlace que no te dio el sistema (nunca escribas, completes ni adivines un enlace: solo valen, tal cual, los que devuelve una " +
       "herramienta en esta respuesta; para pagar, llama a enlace_de_pago; si no tienes el enlace, contesta sin él)",
+    cobro_sin_si:
+      "darle el enlace de pago a una clienta que no ha dicho que sí (dijo que no, que ya pagó, que paga después o de otra forma, o solo preguntó " +
+      "algo): no llames a enlace_de_pago ni nombres un enlace; contéstale lo que dijo, y si preguntó algo, respóndeselo",
     pregunta_al_reves: "preguntarle a la clienta cómo le pagas tú (paga ella: dale su enlace con enlace_de_pago)",
     cuenta_bancaria:
       "un número de cuenta que no es el de la tienda o con algún dígito cambiado (los únicos datos de cuenta son los que devuelve " +

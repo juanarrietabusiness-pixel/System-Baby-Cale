@@ -2,7 +2,7 @@
 // «…/checkout/S00209» sin pedirlo y salió, una vez en otro dominio y otra en el nuestro). Solo salen los que devolvió una herramienta EN
 // ESTE TURNO (`RegistroDelTurno.enlaces`) y los oficiales de la tienda (`enlacesOficiales`), exactos. Cualquier otro no sale, tenga la
 // forma que tenga: con o sin «https://», de la tienda o de otro sitio. Los de pago, además, tienen su propia regla (salvaguardas.ts).
-import { normalizar, oraciones } from "./texto";
+import { normalizar, oraciones, sinAcentos } from "./texto";
 
 /**
  * Lo que puede ir en una dirección: hasta un espacio, una comilla o cualquier signo que no sea de teclado (un emoji, una raya, «”»). Va en
@@ -13,7 +13,7 @@ const LETRA = "[!#$%&()*+,\\-./0-9:;=?@A-Z\\[\\]\\\\^_a-z{|}~\\p{L}]";
 const CON_ESQUEMA = new RegExp(`https?:/+${LETRA}+`, "giu");
 const OTRO_ESQUEMA = new RegExp(`[a-z][a-z0-9+-]{1,12}:/+${LETRA}+`, "giu");
 /** «www.» delante: es un enlace aunque la terminación sea rara. */
-const NO_VIENE_DE_ALGO = "(?<![\\p{L}\\p{N}@.-])";
+const NO_VIENE_DE_ALGO = "(?<![\\p{L}\\p{N}@-]|[\\p{L}\\p{N}]\\.)";
 const CON_WWW = new RegExp(`${NO_VIENE_DE_ALGO}www\\.${LETRA}+`, "giu");
 /** «[Pagar](/checkout/S1)»: lo de adentro es el enlace, aunque no lleve dominio. */
 const EN_MARKDOWN = /\]\(([^()\s]{1,500})\)/g;
@@ -21,24 +21,32 @@ const EN_MARKDOWN = /\]\(([^()\s]{1,500})\)/g;
  * Sin «https://»: WhatsApp también lo vuelve enlace. Con una terminación conocida, siempre, con todo lo que lleve detrás (puerto, ruta,
  * «?…», «#…»); con cualquier otra, solo si lleva una ruta. Un correo o un «@usuario» no cuentan, ni un punto sin espacio («Listo.Pa su casa»).
  */
-const DOMINIO = "[a-z0-9-]{1,63}(?:\\.[a-z0-9-]{1,63}){0,4}";
-const TERMINACIONES = "com|net|org|app|dev|shop|store|online|site|website|page|link|pay|io|xyz|click|pa|co|me|info|tienda|us|biz|ly|gl|gg|to|cc|top|live|vip";
+const DOMINIO = "[\\p{L}0-9-]{1,63}(?:\\.[\\p{L}0-9-]{1,63}){0,4}";
+const TERMINACIONES = "com\\.[a-z]{2}|pe|mx|cl|cr|com|net|org|app|dev|shop|store|online|site|website|page|link|pay|io|xyz|click|pa|co|me|info|tienda|us|biz|ly|gl|gg|to|cc|top|live|vip";
 const SIN_ESQUEMA = new RegExp(`${NO_VIENE_DE_ALGO}${DOMINIO}\\.(?:${TERMINACIONES})(?![\\p{L}\\p{N}@-]|\\.[\\p{L}\\p{N}])(?::\\d{1,5})?(?:[/?#]${LETRA}*)?`, "giu");
 const SIN_ESQUEMA_CON_RUTA = new RegExp(`${NO_VIENE_DE_ALGO}${DOMINIO}\\.[a-z]{2,24}(?::\\d{1,5})?/${LETRA}+`, "giu");
+/** Con una terminación cualquiera, si el nombre es de cobrar («yappy.xx», «pagos.xx»). Y «@tienda.com/checkout»: con ruta no es un usuario. */
+const DE_COBRO = new RegExp(`${NO_VIENE_DE_ALGO}[a-z0-9-]{0,40}(?:pagos|yappy|babycale[bn])[a-z0-9-]{0,40}\\.[a-z]{2,3}(?![\\p{L}\\p{N}@.-])`, "giu");
+const TRAS_ARROBA = new RegExp(`(?<![\\p{L}\\p{N}.@-])@${DOMINIO}\\.[a-z]{2,24}/${LETRA}+`, "giu");
+/** Una ruta de cobro suelta («/checkout/S1»): no se toca, pero tampoco se le escribe a nadie. */
+const RUTA_SUELTA = /(?<![\p{L}\p{N}/.])\/(?:checkout|pagar|pagos?|mi-compra|my\/orders)\/[\w/-]+/giu;
+/** Caracteres que no se ven y parten una dirección en dos. */
+const INVISIBLES = /[\u00AD\u200B-\u200F\u2060\uFEFF]/g;
 const LO_QUE_CUELGA = /[.,;:!?)\]*_~]+$/;
 /** «…domicilio.Lunes/viernes»: una oración pegada a la otra, no una dirección (nadie escribe así una terminación). */
 const ORACION_PEGADA = /^[^/?#:]*\.\p{Lu}\p{Ll}+(?:[/?#:]|$)/u;
 
 /** Los enlaces de un texto tal como están escritos (sin la puntuación que les cuelga), en orden y sin repetir. */
-export function enlacesEn(texto: string): string[] {
+export function enlacesEn(crudo: string): string[] {
+  const texto = crudo.replace(INVISIBLES, "");
   const hallados: { i: number; fin: number; url: string }[] = [];
-  for (const patron of [CON_ESQUEMA, OTRO_ESQUEMA, EN_MARKDOWN, CON_WWW, SIN_ESQUEMA, SIN_ESQUEMA_CON_RUTA]) {
+  for (const patron of [CON_ESQUEMA, OTRO_ESQUEMA, EN_MARKDOWN, CON_WWW, SIN_ESQUEMA, SIN_ESQUEMA_CON_RUTA, DE_COBRO, TRAS_ARROBA, RUTA_SUELTA]) {
     for (const m of texto.matchAll(patron)) {
       const i = m.index;
       if (hallados.some((h) => i < h.fin && i + m[0].length > h.i)) continue;
       const url = (m[1] ?? m[0]).replace(LO_QUE_CUELGA, "");
       // Un dominio lleva al menos una letra antes de la terminación: «10.30/caja» no es un enlace.
-      if ((patron === SIN_ESQUEMA || patron === SIN_ESQUEMA_CON_RUTA) && (!/[a-z][a-z0-9-]*\.[a-z]/i.test(url) || ORACION_PEGADA.test(url))) continue;
+      if ((patron === SIN_ESQUEMA || patron === SIN_ESQUEMA_CON_RUTA) && (!/\p{L}[\p{L}0-9-]*\.[a-z]/iu.test(url) || ORACION_PEGADA.test(url))) continue;
       if (url) hallados.push({ i, fin: i + m[0].length, url });
     }
   }
@@ -152,10 +160,10 @@ function leerTrozo(t: string, esPregunta: boolean): "si" | "neutro" | null {
  * ella solo contesta que sí (y, si acaso, pregunta por dónde se paga).
  */
 export function confirmaElResumen(mensajes: readonly string[], ultimoDelBot: string): boolean {
-  const pregunta = normalizar(preguntasDe(ultimoDelBot).at(-1) ?? "");
-  if (!/\btotal\b/i.test(ultimoDelBot) || !PREGUNTA_SI_ESTA_BIEN.test(pregunta)) return false;
+  if (totalesDichos(ultimoDelBot).length === 0 || !preguntaSiEstaBien(ultimoDelBot)) return false;
   let dijoQueSi = false;
   for (const m of mensajes) {
+    if (/[👎🙄😒😡😠🤔😕🙁]/u.test(m)) return false;
     for (const [parte] of m.matchAll(/[^\n,.;!?¿¡]+\s*\??/g)) {
       const t = normalizar(parte);
       if (/[👍👌✅]/u.test(parte)) dijoQueSi = true;
@@ -166,6 +174,40 @@ export function confirmaElResumen(mensajes: readonly string[], ultimoDelBot: str
     }
   }
   return dijoQueSi;
+}
+
+/** Lo último que preguntó el asistente es si el pedido está bien. */
+function preguntaSiEstaBien(ultimoDelBot: string): boolean {
+  return PREGUNTA_SI_ESTA_BIEN.test(normalizar(preguntasDe(ultimoDelBot).at(-1) ?? ""));
+}
+
+/** Los montos que dijo como total («*Total: $44.00*», «el total es $44»). Un «le paso el total» sin monto no es un resumen. */
+export function totalesDichos(texto: string): number[] {
+  return [...texto.matchAll(/\btotal\b[^\n$]{0,60}\$\s?([\d,]+(?:\.\d{1,2})?)/gi)].map((m) => Number(m[1].replace(/,/g, ""))).filter(Number.isFinite);
+}
+
+// ── ¿Se le puede dar el enlace de cobro? ──
+// Aunque el modelo lo escriba o lo pida: a quien dijo que no, que ya pagó, que paga después o de otra forma, o que solo preguntó algo antes de
+// decir que sí, no se le manda a pagar (revisión del 2026-12-31).
+const PIDE_EL_COBRO =
+  /\b(?:como|donde|con que|a que (?:numero|yappy|cuenta))\b[^?.!\n]{0,30}\b(?:pag\w*|yappe\w*|yappy|cancel(?:o|ar)\b|deposit\w*)|\b(?:enlace|link)\b|\b(?:quiero|voy a|deseo|puedo) pagar(?:lo|la|le)?(?: ya| ahora| de una vez| por yappy| con (?:yappy|tarjeta))?\s*(?:$|[.!?,\n])|\b(?:le |lo |la )?pago (?:ya|ahora)\b|\bvencio\b|\bno (?:me )?(?:abre|carga|funciona|sirve|deja)\b/;
+const NO_LO_MANDEN = /\bno (?:me )?(?:mand|envi|pas|escrib)\w*/;
+const YA_PAGO = /\bya (?:se |le |les |lo |la |te )*(?:pag(?:ue|o|amos)|hic(?:e|imos)|hizo|envi(?:e|o)|mand(?:e|o)|transferi\w*|yappe\w*|deposit\w*|cancele)\b|\bpago (?:hecho|realizado|enviado)\b|\bya (?:esta|quedo) pag/;
+const PAGA_DESPUES =
+  /\b(?:pago|pagar|pagare|paga|pagan|paguen|yappeo|deposito|transfiero)\b[^.!?\n]{0,25}\b(?:ma[nñ]ana|luego|despues|mas tarde|en la (?:tarde|noche)|en un rato|al rato|lunes|martes|miercoles|jueves|viernes|sabado|domingo|quincena|fin de mes|proxim[oa]|el (?:dia )?\d{1,2})\b|\bcuando me paguen\b|\bapenas (?:me paguen|cobre|pueda)\b/;
+const DE_OTRA_FORMA = /\b(?:transferencia|ach|efectivo|contra ?entrega|al recibir|banca en linea)\b/;
+const DICE_QUE_NO =
+  /\b(?:pensarlo|consultarlo|(?:muy|demasiado|esta) car[oa]|carisimo|ya no|no gracias|no,? gracias|cancel(?:e|ar|a|eme|en) (?:el|mi|ese|la|todo)|no (?:lo |la |los |las )?(?:quiero|deseo|compro|necesito)|no me interesa|mejor no|deje(?:lo|me) (?:asi|pensar))\b/;
+
+/** `true` = a esta clienta no se le manda el enlace de cobro ahora. `yaTuvoEnlace`: ya se le había dado uno en esta conversación. */
+export function noEsHoraDeCobrar(mensajes: readonly string[], ultimoDelBot: string, yaTuvoEnlace: boolean): boolean {
+  const todo = sinAcentos(mensajes.join("\n"));
+  if (NO_LO_MANDEN.test(todo) || DICE_QUE_NO.test(todo)) return !PIDE_EL_COBRO.test(todo) || NO_LO_MANDEN.test(todo);
+  if (PIDE_EL_COBRO.test(todo)) return false;
+  if (/👎/u.test(todo) || YA_PAGO.test(todo) || PAGA_DESPUES.test(todo) || DE_OTRA_FORMA.test(todo)) return true;
+  if (preguntaSiEstaBien(ultimoDelBot) && mensajes.some((m) => /^no\b/.test(normalizar(m)) && !/^no hay problema/.test(normalizar(m)))) return true;
+  // Solo preguntó algo («¿hoy mismo llega?») y todavía no ha dicho que sí.
+  return !yaTuvoEnlace && mensajes.length > 0 && mensajes.every((m) => m.trim().endsWith("?") && !normalizar(m).split(" ").some((p) => DICEN_SI.has(p)));
 }
 
 /** «¿Cómo le pago?»: eso lo pregunta la clienta. Dicho por el asistente, está al revés (conversación 755). */
