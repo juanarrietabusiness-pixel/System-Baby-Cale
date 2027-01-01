@@ -376,3 +376,50 @@ describe("«¿cómo le pago?» lo pregunta la clienta, no Caleb (755)", () => {
     for (const t of ["¿Cómo desea pagar?", "¿Cómo le pagó a la agencia?", "¿Cómo le cancelo su pedido?", "¿Le explico cómo se hace el pago?", "¿A dónde le envío el pedido?", "¿Cómo le ayudo?", "¿Cómo prefiere pagar?", "Aquí le explico cómo pagar."]) expect(preguntaAlReves(t), t).toBe(false);
   });
 });
+
+// Decisión del dueño (2027-01-01): si ya dio el producto y el lugar y quiere comprar, el total y el enlace van en el mismo mensaje.
+describe("ya dijo que compra: el total y el enlace van juntos, sin otra confirmación", () => {
+  const COTIZADA = { creada: true, cotizacion: "S00209", total: 44, lineas: [{ nombre: "Cama Queen", precio: 40 }], envio: { precio: 4 } };
+  const COTIZAR = { llamadas: [{ nombre: "cotizar", args: { lineas: [{ codigo: "CAMA-Q-001", cantidad: 1 }] } }] };
+  const ENLACE = { llamadas: [{ nombre: "enlace_de_pago", args: {} }] };
+  const mundo = () => {
+    const m = crearMundo();
+    conHerramienta(m);
+    m.odoo.manejadores.cotizar = () => COTIZADA;
+    return m;
+  };
+
+  it.each(["Hola, quiero la cama queen. Es para Ancón. ¿Cómo le pago?", "Quiero la cama queen, envíemela a Ancón"])("«%s»: cotiza y cobra en el mismo turno", async (dice) => {
+    const m = mundo();
+    const g = m.guion([COTIZAR, ENLACE, { texto: FRASE }]);
+    await m.conversar(dice);
+    expect(m.canal.textos.join("\n")).toContain(REAL);
+    expect(m.canal.textos.join("\n")).toContain("$44.00");
+    expect(m.canal.textos.join("\n")).not.toMatch(/me confirma/i);
+    // Odoo se entera de que ya quiere comprar (no le pide confirmar el resumen) y el modelo lo lee en la nota del turno.
+    expect(m.odoo.de("cotizar")[0].quiereComprar).toBe(true);
+    expect(m.odoo.de("enlace_de_pago")[0].quiereComprar).toBe(true);
+    expect(g.prompts()[0]).toContain("<paso_de_la_venta>");
+  });
+
+  it("«quiero dos» con la cotización de antes sin tocar: el enlace de la vieja no pasa; primero se arma con lo que pidió", async () => {
+    const { m, dicho } = await conElResumen();
+    m.guion([ENLACE, { texto: FRASE }, { texto: "Con gusto, le armo el total de las dos." }]);
+    await m.conversar("quiero dos");
+    expect(m.odoo.de("enlace_de_pago")).toHaveLength(0);
+    expect(dicho()).not.toContain("mi-compra");
+  });
+
+  it("si solo pregunta el precio, o dice que paga después, ni aviso a Odoo ni nota ni enlace", async () => {
+    for (const dice of ["¿Cuánto cuesta la cama queen con envío a Ancón?", "Quiero la cama queen para Ancón, pero le pago el viernes"]) {
+      const m = mundo();
+      const g = m.guion([COTIZAR, ENLACE, { texto: FRASE }, { texto: "La cama queen cuesta $40.00 y el envío a Ancón $4.00." }]);
+      await m.conversar(dice);
+      expect(m.odoo.de("enlace_de_pago")).toHaveLength(0);
+      expect(m.odoo.de("cotizar")[0].quiereComprar).toBeUndefined();
+      expect(g.prompts()[0]).not.toContain("<paso_de_la_venta>");
+      expect(m.canal.textos.join("\n")).not.toContain("mi-compra");
+    }
+  });
+});
+

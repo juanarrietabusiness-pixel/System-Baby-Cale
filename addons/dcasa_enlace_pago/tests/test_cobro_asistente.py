@@ -207,6 +207,41 @@ class TestConfirmaYCobraConSuEnlace(CobroAsistenteCase):
         self.assertEqual(datos['estado'], 'agotado')
         self.assertNotIn('http', str(datos))
 
+    def test_si_ya_dijo_que_compra_el_total_y_el_enlace_van_juntos(self):
+        """Decisión del dueño (2027-01-01): con el pedido entero y la clienta diciendo que compra o preguntando cómo
+        pagar (lo lee el Worker y lo avisa con ``quiere_comprar``), no se le pide confirmar el resumen antes de darle
+        con qué pagar. Sin el envío sigue sin haber enlace, y sin ese aviso sigue haciendo falta su sí."""
+        compra = self.env['brian.herramientas'].with_user(self.juan).with_context(
+            juan_conversacion_id=self.conv.id, juan_quiere_comprar=True)
+
+        def pide(nombre, argumentos):
+            resultado = compra.ejecutar(f'juan_{nombre}', argumentos, canal='juan')
+            self.assertTrue(resultado.get('ok'), resultado)
+            return resultado['datos']
+
+        self.cotizar({'codigo': 'ZZ-PANAL', 'opcion': 'S'})
+        self.assertEqual(pide('enlace_de_pago', {})['estado'], 'sin_envio', 'sin el envío no hay enlace')
+        self.envio_a(self.costa)
+        resumen = pide('agregar_envio', {'lugar_id': self.costa.id})
+        self.assertNotIn('pregunta_para_confirmar', resumen)
+        self.assertIn('no le pidas otra confirmación', resumen['instruccion'])
+        self.assertIn('enlace_de_pago', resumen['instruccion'])
+        datos = pide('enlace_de_pago', {})
+        (orden,) = self.ordenes()
+        self.assertEqual((datos['estado'], datos['total']), ('listo', 60.0))
+        self.assertIn(f'/my/orders/{orden.id}', datos['enlace'])
+        self.assertEqual(self.pedir_enlace()['estado'], 'falta_confirmar', 'sin el aviso, todavía falta su sí')
+
+    def test_el_aviso_de_que_compra_llega_del_worker_y_solo_si_es_verdadero(self):
+        from odoo.addons.dcasa_conversaciones.controllers.juan import JuanAPI
+        cuerpo = {'conversacion_id': self.conv.id, 'quiere_comprar': True}
+        self.assertEqual(JuanAPI._contexto_de_herramienta(self.env, cuerpo, 'enlace_de_pago'),
+                         {'juan_conversacion_id': self.conv.id, 'juan_quiere_comprar': True})
+        for otro in ({}, {'quiere_comprar': 'sí'}, {'quiere_comprar': 1}, {'quiere_comprar': False}):
+            self.assertEqual(
+                JuanAPI._contexto_de_herramienta(self.env, dict(otro, conversacion_id=self.conv.id), 'enlace_de_pago'),
+                {'juan_conversacion_id': self.conv.id})
+
 
 @tagged('post_install', '-at_install')
 class TestDespuesDePagar(CobroAsistenteCase):

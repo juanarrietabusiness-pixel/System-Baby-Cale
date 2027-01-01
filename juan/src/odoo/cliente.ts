@@ -229,7 +229,8 @@ export interface OdooApi {
   estado(canal: CanalId, id_externo: string): Promise<EstadoOdoo>;
   config(): Promise<unknown>;
   herramientas(): Promise<DefHerramienta[]>;
-  herramienta(nombre: string, argumentos: Record<string, unknown>, conversacion_id: number | null): Promise<ResultadoHerramienta>;
+  /** `quiereComprar`: el Worker leyó que la clienta ya pidió comprar o pagar; Odoo da el total y el enlace juntos (un Odoo de antes lo ignora). */
+  herramienta(nombre: string, argumentos: Record<string, unknown>, conversacion_id: number | null, quiereComprar?: boolean): Promise<ResultadoHerramienta>;
   seguimientoHecho(cuerpo: CuerpoSeguimientoHecho): Promise<void>;
   /** Opcional: «el asistente está preparando una respuesta» para las pantallas de las vendedoras. Nunca es crítico. */
   escribiendo?(cuerpo: CuerpoEscribiendo): Promise<void>;
@@ -339,8 +340,8 @@ export class OdooCliente implements OdooApi {
    * Ejecutar una herramienta NO se repite solo (una nota o una oportunidad podrían duplicarse), salvo las de `SE_REPITEN_SIN_DUPLICAR`.
    * Si falla, el modelo recibe el error y lo dice con honestidad.
    */
-  async herramienta(nombre: string, argumentos: Record<string, unknown>, conversacion_id: number | null): Promise<ResultadoHerramienta> {
-    return this.ejecutarHerramienta({ nombre, argumentos, conversacion_id });
+  async herramienta(nombre: string, argumentos: Record<string, unknown>, conversacion_id: number | null, quiereComprar?: boolean): Promise<ResultadoHerramienta> {
+    return this.ejecutarHerramienta({ nombre, argumentos, conversacion_id, ...(quiereComprar ? { quiere_comprar: true } : {}) });
   }
 
   /** Brian de la tienda: la misma ruta, SIN la clave `conversacion_id` y con `origen: "tienda"` (un Odoo viejo lo ignora). */

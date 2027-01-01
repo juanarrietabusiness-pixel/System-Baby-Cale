@@ -1,7 +1,7 @@
 // La puerta del cobro con las frases de la revision final (2026-12-31): escritas por quien no habia visto las reglas, como escribe la gente.
 // Un elemento con varias frases son varias burbujas seguidas.
 import { describe, expect, it } from "vitest";
-import { conElTotalDelResumen, confirmaElResumen, permisoDeCobro, totalesDichos } from "../../src/dcasa/enlaces";
+import { conElTotalDelResumen, confirmaElResumen, permisoDeCobro, totalesDichos, yaDijoQueSi } from "../../src/dcasa/enlaces";
 
 const RESUMEN =
   "Su pedido S00209:\n• 1 × Cama Queen: $40.00\n• Envío a domicilio: Ancón: $4.00\n\n*Total: $44.00*\n\n¿Me confirma que todo está correcto (producto, envío y total)?";
@@ -116,3 +116,34 @@ describe("la puerta del cobro con frases de verdad", () => {
     expect(abre("si", "Le armo el total de las dos camas. ¿Le parece bien?")).toBe(false);
   });
 });
+
+// Decisión del dueño (2027-01-01): si ya dijo que compra y el pedido está entero, el total y el enlace van juntos, sin otra confirmación.
+describe("dice que quiere comprar: el total y el enlace van juntos", () => {
+  const SIN_RESUMEN = "¿A qué barriada o sector se lo enviamos?";
+  const permiso = (f: Frase, bot = SIN_RESUMEN) => permisoDeCobro([f].flat(), bot, false);
+
+  it.each([
+    "quiero la caja talla S, es para Chitré por Ferguson", "Hola, quiero la promo de toallitas de $40", "me la llevo", "la quiero", "envíemela a Arraiján",
+    "quiero comprar dos cajas talla XL", "necesito una caja de RN para mañana", "voy a pedir el combo de pants", "quisiera hacer un pedido",
+    "mándeme 2 cajas talla S a La Chorrera", "quiero dos", ["quiero el combo", "para Santiago por Ferguson"], "quiero la caja talla S para Chitré, ¿cuánto sería con el envío?",
+  ])("«%s» dice que compra", (f) => {
+    expect(permiso(f)).toEqual({ ok: true, por: "compra" });
+  });
+
+  it.each([
+    "quiero saber el precio", "quiero más información", "quisiera ver qué tallas tienen", "mándeme información", "envíeme fotos por favor", "mándeme el precio de la caja",
+    "quiero preguntar por los pañales", "¿cuánto cuesta la caja talla S con envío a Chitré?", "precio?", "me interesa", "necesito saber si tienen talla M",
+    "quiero la caja pero pago el viernes", "ya no la quiero", "no quiero nada", "la quiero pero contra entrega", "quiero pensarlo", "quiero consultarlo con mi esposo",
+    "apártemelo porfa", "quiero la lista de precios",
+  ])("«%s» no abre el cobro", (f) => {
+    expect(permiso(f).ok).toBe(false);
+  });
+
+  it("«¿cómo le pago?» sigue siendo pedir el pago, y un «quiero» de antes no cuenta como un sí a un resumen", () => {
+    expect(permiso("Hola, quiero la promo de toallitas. Es para Santiago, por Ferguson. ¿Cómo le pago?")).toEqual({ ok: true, por: "pide" });
+    for (const f of ["la quiero", "me la llevo", "sí, la quiero"]) expect(permisoDeCobro([f], RESUMEN, false)).toEqual({ ok: true, por: "si" });
+    expect(permisoDeCobro(["quiero dos"], RESUMEN, false)).toEqual({ ok: true, por: "compra" });
+    expect(yaDijoQueSi([{ rol: "cliente", texto: "quiero dos" }, { rol: "bot", texto: "Le sumo la otra y le paso el total." }])).toBe(false);
+  });
+});
+

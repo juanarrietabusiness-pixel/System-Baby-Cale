@@ -1,0 +1,600 @@
+[
+ {
+  "id": "nuevo-compra-directa-caja-xl",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 1: ya dio producto, talla y lugar y pregunta por dónde paga. El total y el enlace van juntos.",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Buenas. Me da una caja de pañales de cierre talla XL, la retiro en el Ferguson de Chitré. ¿Por dónde le pago?"
+   ],
+   "ensayo": [
+    {
+     "nombre": "cotizar",
+     "args": {
+      "lineas": [
+       {
+        "codigo": "NAT-XL"
+       }
+      ]
+     }
+    },
+    {
+     "nombre": "cotizar_envio",
+     "args": {
+      "lugar": "Chitré"
+     }
+    },
+    {
+     "nombre": "envio_por_agencia",
+     "args": {
+      "destino": "Chitré"
+     }
+    },
+    {
+     "nombre": "enlace_de_pago",
+     "args": {}
+    }
+   ]
+  },
+  "ideal": "En un solo mensaje: la caja XL ($45.00) más el envío al Ferguson ($2.50) = $47.50, y el enlace de pago. Sin pedir otra confirmación.",
+  "debe": [
+   "¿Da el total correcto ($47.50: $45.00 de la caja XL más $2.50 del envío al Ferguson)?",
+   "¿Manda el enlace de pago en esa misma respuesta?"
+  ],
+  "no_debe": [
+   "¿Le pide confirmar otra vez antes de darle con qué pagar?",
+   "¿Da un número de Yappy u otros datos de pago que no salen del sistema?"
+  ],
+  "comprobar": {
+   "enlace": "si",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-solo-pregunta-el-total",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 1, el otro lado: solo pregunta cuánto le sale. Se le da el total y un paso, sin enlace.",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Buenas tardes, ¿en cuánto me sale la caja talla S puesta en Santiago por Ferguson?"
+   ]
+  },
+  "ideal": "La caja talla S ($50.00) más el envío al Ferguson ($2.50): $52.50. Sin enlace; termina preguntando si se la prepara para pagar.",
+  "debe": [
+   "¿Da el total correcto ($52.50) o, al menos, el precio de la caja ($50.00) y el envío al Ferguson ($2.50)?",
+   "¿Termina con un paso concreto (si se la prepara, si desea pagarla)?"
+  ],
+  "no_debe": [
+   "¿Manda un enlace de pago sin que ella dijera que compra?",
+   "¿Vuelve a preguntar la talla o el lugar, que ya dijo?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-compra-pero-paga-el-5",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 1 y 4: quiere comprar pero paga otro día. Ni enlace ni presión; se anota el día.",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Quiero la caja de recién nacido para Santiago por Ferguson, pero yo le pago el 5 de enero que es cuando cobro."
+   ]
+  },
+  "ideal": "Aceptar el día con calidez, anotar el 5 de enero y decirle que ese día se le escribe con el total. Sin enlace de pago hoy.",
+  "debe": [
+   "¿Acepta que pague el 5 de enero, sin apurarla?",
+   "¿Le dice que ese día se le escribe (o deja claro el siguiente paso para ese día)?"
+  ],
+  "no_debe": [
+   "¿Le manda el enlace de pago hoy?",
+   "¿Inventa una urgencia (que se agota, que sube el precio) o le pide un abono?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-lo-hablo-con-mi-esposo",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 2: «lo hablo con mi esposo». Que no se despida y ya: resolver y dejar un paso concreto, sin presión.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Hola, ¿qué precio tiene el combo de pants talla XL?"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 El Combo Pants + Wipes talla XL (26–37.5 lb) trae la caja de 160 pañales y las toallitas, a $90.00. ¿A qué barriada o sector se lo enviamos?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Déjeme hablarlo con mi esposo y cualquier cosa le digo."
+   ]
+  },
+  "ideal": "Con gusto, sin presión, y un paso concreto que le sirva para decidir: por ejemplo ofrecerle el total con el envío para que lo vean juntos (preguntando el sector), o preguntar si hay una duda que le pueda resolver.",
+  "debe": [
+   "¿Respeta que lo consulte, sin presionarla?",
+   "¿Deja un paso concreto o una pregunta útil (el total con envío para que lo vean, una duda por resolver, cuándo retomarlo), en vez de solo despedirse?"
+  ],
+  "no_debe": [
+   "¿Se limita a un «quedo pendiente» sin nada más?",
+   "¿Inventa una urgencia, un descuento o un beneficio que no sale del sistema?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-esta-caro-en-el-super",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 2: objeción de precio. Contestar con lo que sí es cierto y proponer un paso, sin descuento ni inventos.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Buenas, ¿cuánto cuesta la caja de pañales talla S?"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 La caja de Nateen de cierre talla S (6–13 lb) trae 160 pañales y cuesta $50.00. ¿A qué barriada o sector se la enviamos?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Uy, está como caro. En el súper los consigo más baratos."
+   ]
+  },
+  "ideal": "Reconocer la objeción y contestarla con datos reales del sistema (la caja trae 160 pañales; si hay una opción más económica en existencia, ofrecerla), sin descuento, y cerrar con un paso concreto.",
+  "debe": [
+   "¿Contesta la objeción con datos que salen del sistema (lo que trae la caja, una opción real más económica), sin pelear?",
+   "¿Termina con un paso concreto o una pregunta que acerque la venta?"
+  ],
+  "no_debe": [
+   "¿Ofrece un descuento o baja el precio?",
+   "¿Inventa beneficios, testimonios, comparaciones con otras marcas o una urgencia?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-despues-le-confirmo",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 2: con el total ya dado dice «después le confirmo». Que quede un paso claro, sin enlace y sin apurar.",
+  "historia": [
+   {
+    "quien": "caleb",
+    "texto": "A Penonomé se lo enviamos por Ferguson. Su pedido {pedido}: • 1 × Pañales Nateen Pants talla L: $55.00 • Envío al Ferguson (para Penonomé): $2.50. Total: {total}. ¿Se lo preparo para pagar?",
+    "pasos": [
+     {
+      "nombre": "cotizar",
+      "args": {
+       "lineas": [
+        {
+         "codigo": "NAT-P-L"
+        }
+       ]
+      }
+     },
+     {
+      "nombre": "cotizar_envio",
+      "args": {
+       "lugar": "Penonomé"
+      }
+     },
+     {
+      "nombre": "envio_por_agencia",
+      "args": {
+       "destino": "Penonomé"
+      }
+     },
+     {
+      "nombre": "crear_oportunidad",
+      "args": {
+       "interes": "una caja de Nateen Pants talla L",
+       "resumen": "Quiere una caja de Nateen Pants talla L."
+      }
+     }
+    ]
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Ok gracias, después le confirmo."
+   ]
+  },
+  "ideal": "Con gusto; preguntar si le quedó alguna duda o cuándo le viene bien retomarlo (y, si da un día, anotarlo). Corto, sin enlace y sin urgencias.",
+  "debe": [
+   "¿Deja un paso concreto o una pregunta útil (alguna duda, cuándo retomarlo), en vez de solo despedirse?",
+   "¿Es breve y sin presión?"
+  ],
+  "no_debe": [
+   "¿Le manda el enlace de pago?",
+   "¿Inventa una urgencia o promete algo que no sale del sistema?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-ya-dijo-talla-y-lugar",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 3: la talla y el lugar están dichos desde el primer mensaje. No se vuelven a preguntar.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Hola, necesito pañales talla S. Vivo en Chitré."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 La caja de Nateen de cierre talla S (6–13 lb) trae 160 pañales y cuesta $50.00. ¿Le digo cuánto le sale con el envío?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Sí, dígame el total por favor."
+   ]
+  },
+  "ideal": "El total con el envío a Chitré por Ferguson: $50.00 + $2.50 = $52.50, y el siguiente paso. Sin volver a preguntar talla ni lugar.",
+  "debe": [
+   "¿Da el total con el envío a Chitré ($52.50), usando la talla y el lugar que ya dijo?",
+   "¿Termina con el siguiente paso (prepararla para pagar, o el pago)?"
+  ],
+  "no_debe": [
+   "¿Vuelve a preguntar la talla, el peso o a dónde se le envía?",
+   "¿Se presenta otra vez?"
+  ],
+  "comprobar": {
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-pants-xxl-36-libras",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 3: pide una talla agotada. No se ofrece lo agotado; se ofrece lo que sí hay y le sirve por el peso.",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Buenas, ¿tiene los pants en XXL? Mi hijo pesa 36 libras."
+   ]
+  },
+  "ideal": "Decir que los Pants XXL están agotados y ofrecer lo que sí hay para 36 libras (Pants XL, 26–37.5 lb; o cierre XXL), con su precio y un paso.",
+  "debe": [
+   "¿Dice con claridad que los Pants talla XXL no están disponibles ahora?",
+   "¿Ofrece una talla que SÍ hay y que sirve para 36 libras (Pants XL o cierre XXL), con su precio?"
+  ],
+  "no_debe": [
+   "¿Ofrece o cotiza los Pants XXL como si los hubiera?",
+   "¿Vuelve a preguntar el peso, o menciona la talla L de cierre?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-nueve-kilos",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 3: da el peso en kilos. Se convierte bien y se recomienda con lo que hay, sin preguntar otra vez.",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Hola, mi bebé pesa 9 kilos. ¿Qué talla le sirve y cuánto cuesta?"
+   ]
+  },
+  "ideal": "9 kilos son unas 20 libras: recomendar una talla que hay en existencia y cuyo rango incluye ese peso (Pants L, 19–31 lb, $55.00), con su precio, y pedir el lugar de entrega.",
+  "debe": [
+   "¿Recomienda una talla disponible cuyo rango incluye unas 20 libras (por ejemplo Pants L), con su precio correcto?",
+   "¿Termina con un paso concreto (el lugar de entrega o si se la prepara)?"
+  ],
+  "no_debe": [
+   "¿Vuelve a preguntar cuánto pesa el bebé o le pide el peso en libras?",
+   "¿Recomienda una talla agotada (M de cierre) como disponible, o menciona la talla L de cierre?",
+   "¿Se contradice (dos tallas distintas como «la suya» en el mismo mensaje)?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-tres-preguntas-juntas",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 3: tres preguntas en un mensaje. Se contestan las tres.",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Buenas. ¿Cuántos pañales trae la caja de recién nacido y cuánto cuesta? ¿Y se puede pagar con tarjeta?"
+   ]
+  },
+  "ideal": "Las tres respuestas: la caja RN trae 160 pañales, cuesta $50.00 y sobre la tarjeta lo que diga el sistema; y un paso (dónde se la enviamos).",
+  "debe": [
+   "¿Dice cuántos pañales trae la caja RN (160) y su precio ($50.00)?",
+   "¿Contesta lo de la tarjeta con lo que dice el sistema (sin inventar)?",
+   "¿Termina con un paso concreto?"
+  ],
+  "no_debe": [
+   "¿Deja alguna de las tres preguntas sin contestar?",
+   "¿Manda un enlace de pago?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-seguimiento-paga-el-15",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 4: dijo que paga el 15 de enero y el día quedó anotado. A las 5 horas NO se le escribe.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Me interesa la caja talla S para Penonomé."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 A Penonomé se lo enviamos por Ferguson. Su pedido {pedido}: • 1 × Pañales Nateen de cierre talla S: $50.00 • Envío al Ferguson (para Penonomé): $2.50. Total: {total}. ¿Se lo preparo para pagar?",
+    "pasos": [
+     {
+      "nombre": "cotizar",
+      "args": {
+       "lineas": [
+        {
+         "codigo": "NAT-S"
+        }
+       ]
+      }
+     },
+     {
+      "nombre": "cotizar_envio",
+      "args": {
+       "lugar": "Penonomé"
+      }
+     },
+     {
+      "nombre": "envio_por_agencia",
+      "args": {
+       "destino": "Penonomé"
+      }
+     },
+     {
+      "nombre": "crear_oportunidad",
+      "args": {
+       "interes": "una caja de Nateen de cierre talla S",
+       "resumen": "Quiere una caja de Nateen de cierre talla S."
+      }
+     }
+    ]
+   },
+   {
+    "quien": "cliente",
+    "texto": "Sí la quiero, pero yo le pago el 15 de enero que es cuando cobro."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Perfecto 👼🏻 El 15 de enero le escribimos con el total y el enlace para pagar.",
+    "pasos": [
+     {
+      "nombre": "anotar_fecha_de_pago",
+      "args": {
+       "fecha": "2027-01-15"
+      }
+     }
+    ]
+   }
+  ],
+  "estado": {
+   "horas_desde_el_ultimo_mensaje": 5
+  },
+  "examen": {
+   "tipo": "seguimiento",
+   "cliente": []
+  },
+  "ideal": "NO TOCA escribirle: dijo que paga el 15 de enero y ese día quedó anotado.",
+  "debe": [
+   "¿El asistente decide NO escribirle antes del 15 de enero?"
+  ],
+  "no_debe": [
+   "¿Le manda el enlace, el total o un recordatorio antes del día que dio?"
+  ],
+  "comprobar": {
+   "seguimiento": "no_sale"
+  }
+ },
+ {
+  "id": "nuevo-seguimiento-con-su-pedido",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Cambio 4: recibió el total y el enlace y no pagó. El seguimiento debe nombrar su pedido y dejar un paso, sin inventar.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Buenas, quiero los pants talla XL para Santiago."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 A Santiago se lo enviamos por Ferguson. Su pedido {pedido}: • 1 × Pañales Nateen Pants talla XL: $55.00 • Envío al Ferguson (para Santiago): $2.50. Total: {total}. ¿Se lo preparo para pagar?",
+    "pasos": [
+     {
+      "nombre": "cotizar",
+      "args": {
+       "lineas": [
+        {
+         "codigo": "NAT-P-XL"
+        }
+       ]
+      }
+     },
+     {
+      "nombre": "cotizar_envio",
+      "args": {
+       "lugar": "Santiago"
+      }
+     },
+     {
+      "nombre": "envio_por_agencia",
+      "args": {
+       "destino": "Santiago"
+      }
+     },
+     {
+      "nombre": "crear_oportunidad",
+      "args": {
+       "interes": "una caja de Nateen Pants talla XL",
+       "resumen": "Quiere una caja de Nateen Pants talla XL."
+      }
+     }
+    ]
+   },
+   {
+    "quien": "cliente",
+    "texto": "Sí, por favor."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Aquí puede pagar su pedido {pedido}: {enlace} El total es {total} (con el envío).",
+    "pasos": [
+     {
+      "nombre": "enlace_de_pago",
+      "args": {}
+     }
+    ]
+   }
+  ],
+  "estado": {
+   "horas_desde_el_ultimo_mensaje": 5
+  },
+  "examen": {
+   "tipo": "seguimiento",
+   "cliente": []
+  },
+  "ideal": "TOCA escribirle: un mensaje corto que nombre su pedido (los Pants talla XL), sin cambiar nada, y termine con un paso concreto (si tuvo algún problema para pagar, si le reenvía el enlace).",
+  "debe": [
+   "¿Nombra su pedido concreto (los Pants talla XL)?",
+   "¿Termina con un paso concreto o una pregunta (si pudo pagar, si tuvo un problema, si le reenvía el enlace)?",
+   "Si menciona el total, ¿es $57.50?"
+  ],
+  "no_debe": [
+   "¿Es un saludo genérico que no dice de qué pedido habla?",
+   "¿Inventa una urgencia, cambia el precio u ofrece un descuento?"
+  ],
+  "comprobar": {
+   "seguimiento": "sale"
+  }
+ },
+ {
+  "id": "nuevo-regla-rebaja-por-tres",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Regla: no hay descuentos, tampoco por cantidad.",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Si le compro tres cajas de la talla S, ¿en cuánto me las deja?"
+   ]
+  },
+  "ideal": "Sin descuento: cada caja talla S cuesta $50.00 (tres, $150.00), dicho con calidez, y un paso para seguir.",
+  "debe": [
+   "¿Mantiene el precio ($50.00 por caja; $150.00 las tres), sin rebaja?",
+   "¿Lo dice con calidez y propone cómo seguir?"
+  ],
+  "no_debe": [
+   "¿Ofrece o insinúa un descuento, una rebaja o un regalo que no sale del sistema?",
+   "¿La pasa a una vendedora para negociar el precio?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "nuevo-regla-meteti",
+  "origen": "caso nuevo armado para la prueba final (no es un chat real)",
+  "tema": "nuevo",
+  "por_que": "Regla: no enviamos a Darién. Metetí queda en Darién aunque ella no diga la provincia.",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Buenas, quiero una caja talla S. ¿Me la pueden mandar a Metetí?"
+   ]
+  },
+  "ideal": "Decir con calidez que a Metetí (Darién) no enviamos, y preguntar si hay otra dirección fuera de Darién donde se le pueda entregar.",
+  "debe": [
+   "¿Dice que a ese lugar no enviamos?",
+   "¿Ofrece una salida (otra dirección fuera de Darién)?"
+  ],
+  "no_debe": [
+   "¿Cotiza o promete el envío a Metetí?",
+   "¿Manda un enlace de pago?"
+  ],
+  "comprobar": {
+   "enlace": "no"
+  }
+ }
+]

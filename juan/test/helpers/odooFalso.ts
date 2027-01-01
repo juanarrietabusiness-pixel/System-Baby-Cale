@@ -283,7 +283,7 @@ const MANEJADORES: Record<string, Manejador> = {
 
 export class OdooFalso implements OdooApi {
   mensajes: CuerpoMensaje[] = [];
-  llamadas: { nombre: string; args: Record<string, unknown>; conversacion_id: number | null }[] = [];
+  llamadas: { nombre: string; args: Record<string, unknown>; conversacion_id: number | null; quiereComprar?: boolean }[] = [];
   hechos: CuerpoSeguimientoHecho[] = [];
   /** Las señales de «escribiendo» que el motor mandó a Odoo (true = empezó, false = terminó). */
   escribiendos: boolean[] = [];
@@ -354,9 +354,9 @@ export class OdooFalso implements OdooApi {
     return this.defs;
   }
 
-  async herramienta(nombre: string, args: Record<string, unknown>, conversacion_id: number | null): Promise<ResultadoHerramienta> {
+  async herramienta(nombre: string, args: Record<string, unknown>, conversacion_id: number | null, quiereComprar?: boolean): Promise<ResultadoHerramienta> {
     if (this.caido) return { ok: false, error: "Odoo no contesta", transitorio: true };
-    this.llamadas.push({ nombre, args, conversacion_id });
+    this.llamadas.push({ nombre, args, conversacion_id, ...(quiereComprar ? { quiereComprar: true } : {}) });
     if (this.retardoMs > 0) {
       this.enCurso++;
       this.maxEnCurso = Math.max(this.maxEnCurso, this.enCurso);

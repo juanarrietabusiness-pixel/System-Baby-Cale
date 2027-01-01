@@ -285,7 +285,7 @@ describe("el prompt: cerrar con «sí» o «dale», contra entrega y la quincena
   const p = promptEstable(CONFIG_POR_DEFECTO);
 
   it("con «sí», «dale» o «¿cómo pago?» después del resumen: el total y el enlace en el mismo mensaje", () => {
-    expect(p).toContain("si después del resumen dice «sí», «dale», «listo» o «¿cómo pago?», llama a enlace_de_pago y haz lo que diga: si devuelve falta_ubicacion o confirmar_ubicacion, mándale solo su frase (el enlace para marcar su casa en el mapa va antes del pago; tú no le pidas la ubicación por tu cuenta); si dice que falta confirmar, mándale ese resumen y espera su sí; si devuelve el enlace, dale en ese mismo mensaje su frase con el total y el enlace, sin otra pregunta antes");
+    expect(p).toContain("cuando diga «sí», «dale», «listo» o «¿cómo pago?», llama a enlace_de_pago y haz lo que diga: si devuelve falta_ubicacion o confirmar_ubicacion, mándale solo su frase (el enlace para marcar su casa en el mapa va antes del pago; tú no le pidas la ubicación por tu cuenta); si dice que falta confirmar, mándale ese resumen y espera su sí; si devuelve el enlace, dale en ese mismo mensaje su frase con el total y el enlace, sin otra pregunta antes");
     expect(p).toContain("Cliente: dale\nTú (después del resumen, con enlace_de_pago en ese mismo turno): [frase_para_el_cliente con el total y el enlace]");
   });
 

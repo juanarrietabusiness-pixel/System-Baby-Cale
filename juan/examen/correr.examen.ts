@@ -333,6 +333,9 @@ action = {'type': 'ir.actions.act_window_close', 'infos': infos}
           await e.w.quieta(celular, 300_000).catch(() => {});
           await dormir(1500);
           await e.w.quieta(celular, 120_000).catch(() => {});
+          // Lo que el Worker le contestó a Odoo: «enviado» o «descartado», con su motivo (queda en una nota de la conversación).
+          const notas = await e.admin.buscar("mail.message", [["model", "=", "dcasa.conversacion"], ["res_id", "=", c.id], ["body", "ilike", "Seguimiento n."]], ["body"], { order: "id desc", limit: 1 });
+          r.seguimiento.resultado_del_worker = notas.length ? String(notas[0].body).replace(/<[^>]+>/g, "").slice(0, 300) : "";
         }
 
         r.burbujas = e.w.puente.envios.slice(enviosAntes).filter((x) => x.para === celular || x.para.includes(celular)).flatMap((x) => [...x.chunks, ...x.medios.map((m) => `[${m.tipo}${m.pie ? `: ${m.pie}` : ""}]`)]);

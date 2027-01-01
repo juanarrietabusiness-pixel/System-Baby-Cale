@@ -593,6 +593,8 @@ export interface OpcionesHerramientas {
   odoo: OdooApi;
   defs: DefHerramienta[];
   conversacionId: () => number | null;
+  /** La clienta ya dijo que sí, pidió pagar o dijo que compra (`permisoDeCobro`): se le avisa a Odoo en cada llamada del turno. */
+  quiereComprar?: () => boolean;
   registro: RegistroDelTurno;
   sitio?: string;
   /** Celular de la conversación (WhatsApp): `saldo_puntos` solo se consulta con ese. */
@@ -932,7 +934,7 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
         }
 
         op.alEmpezar?.();
-        const llamar = async () => (op.omitir?.() ? ({ ok: false, resultado: undefined } as ResultadoHerramienta) : odoo.herramienta(def.nombre, argumentos, op.conversacionId()));
+        const llamar = async () => (op.omitir?.() ? ({ ok: false, resultado: undefined } as ResultadoHerramienta) : odoo.herramienta(def.nombre, argumentos, op.conversacionId(), op.quiereComprar?.() === true));
         // Las consultas corren juntas (no escriben nada); las que escriben sobre la conversación, una tras otra.
         const r = await (HERRAMIENTAS_DE_LECTURA.has(def.nombre) ? llamar() : enTurno(llamar));
         registro.llamadas.push({ nombre: def.nombre, ok: r.ok });

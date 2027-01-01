@@ -34,6 +34,11 @@ COMPRA_RECIENTE = timedelta(days=7)
 PREGUNTA_PARA_CONFIRMAR = '¿Me confirma que todo está correcto (producto, talla, envío y total) para darle el pago?'
 PIDE_LA_CONFIRMACION = (' Al final del mismo mensaje pregúntale si todo está correcto («pregunta_para_confirmar»). '
                         'Todavía no des ningún enlace ni datos de pago: cuando diga que sí, llama a enlace_de_pago.')
+# La clienta ya dijo que compra y el pedido está entero: el total y con qué pagar van juntos (decisión del dueño,
+# 2027-01-01).
+COBRA_DE_UNA_VEZ = (' La clienta ya dijo que quiere comprar y el pedido está completo: no le pidas otra confirmación. '
+                    'Llama ahora mismo a enlace_de_pago y, en este mismo mensaje, mándale el resumen con el total y lo '
+                    'que devuelva para pagar.')
 
 
 class SaleOrderCobroDelPedido(models.Model):
@@ -214,13 +219,29 @@ class BrianHerramientasCobroDelPedido(models.AbstractModel):
         if self._j_resumen_confirmado(conv, orden):
             respuesta['instruccion'] += ' Ya confirmó este mismo pedido: si quiere pagar, llama a enlace_de_pago.'
             return
+        if self._j_quiere_comprar():
+            respuesta['instruccion'] += COBRA_DE_UNA_VEZ
+            return
         respuesta['pregunta_para_confirmar'] = PREGUNTA_PARA_CONFIRMAR
         respuesta['instruccion'] += PIDE_LA_CONFIRMACION
 
     @api.model
+    def _j_quiere_comprar(self):
+        """El Worker leyó en lo que escribió la clienta que ya dijo que sí, que pidió pagar o que compra
+        (``permisoDeCobro``, en ``juan/src/dcasa/enlaces.ts``). Entonces no se le pide confirmar el resumen antes: el
+        total y con qué pagar van en el mismo mensaje (decisión del dueño, 2027-01-01). Sigue haciendo falta el pedido
+        entero, con su envío, y la casa en el mapa cuando va con motorizado; y el Worker no deja pasar un enlace cuyo
+        total no sea el que ella vio."""
+        return self.env.context.get('juan_quiere_comprar') is True
+
+    @api.model
     def _j_falta_confirmar(self, conv, orden, herramienta):
-        """``None`` si ya confirmó este resumen; si no, el resumen para que lo confirme (y nada con qué pagar)."""
+        """``None`` si ya confirmó este resumen o ya dijo que compra; si no, el resumen para que lo confirme (y nada
+        con qué pagar)."""
         if self._j_resumen_confirmado(conv, orden):
+            return None
+        if self._j_quiere_comprar():
+            self._j_resumen_dado(conv, orden)
             return None
         self._j_resumen_dado(conv, orden)
         datos = self._j_cotizacion_como_dict(orden)

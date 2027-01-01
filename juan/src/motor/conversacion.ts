@@ -608,10 +608,16 @@ const TEXTO_SIN_SU_SI = {
   ya_pago: "¡Gracias! El equipo revisa su pago y se lo confirma por aquí.",
 } as const;
 const SIN_SU_SI = {
-  falta: "La clienta todavía no dijo que sí al resumen ni pidió pagar: no des ningún enlace de pago. Contéstale lo que preguntó y, si ya tiene el resumen, pregúntale: «¿Me confirma que todo está correcto?».",
+  falta: "La clienta todavía no dijo que compra ni pidió pagar: no des ningún enlace de pago. Contéstale lo que preguntó, con el total si ya lo tienes, y pregúntale si se lo preparas para pagar.",
   no: "La clienta dijo que no, que paga después o de otra forma, o que algo está mal: no des ningún enlace de pago. Atiéndela en eso (si algo está mal, corrige la cotización; si quiere transferencia, llama a datos_de_transferencia).",
   ya_pago: "La clienta dice que ya pagó y el sistema todavía no ve el pago: no le des el enlace ni le pidas pagar otra vez. Pídele la captura del comprobante si no la mandó; lo revisa el equipo.",
 } as const;
+/** La nota del turno cuando la clienta ya dijo que compra o preguntó cómo pagar (`permisoDeCobro`: «pide» o «compra»). */
+const YA_QUIERE_COMPRAR =
+  "La clienta ya dijo que compra o preguntó cómo pagar: en este turno le das el total y con qué pagar, juntos. Si su cotización ya está armada con el envío, llama a enlace_de_pago. Si no, y ya sabes el producto, la talla y a dónde se le entrega, ármala ahora (cotizar y su envío) y en este mismo turno llama a enlace_de_pago. No le pidas otra confirmación ni permiso para cotizar. Si te falta uno de esos datos, pregúntale solo ese. Si además preguntó algo, contéstaselo en el mismo mensaje.";
+/** Dijo que compra y en este turno no se armó la cotización con eso: sin ella no hay un total que darle. */
+const ARMA_PRIMERO =
+  "La clienta dijo que quiere comprar: arma primero la cotización con lo que pidió ahora (cotizar, con su envío) y vuelve a llamar a enlace_de_pago en este mismo turno: el total y el enlace van juntos, sin pedirle otra confirmación. Si te falta la talla o a dónde se le entrega, pregúntale solo eso.";
 const TEXTO_SIN_ENLACE = "El equipo le manda por aquí con qué pagar su pedido.";
 const RESUMEN_PROMESA = "Registrada automáticamente: el asistente le dijo que el equipo (o una vendedora) se lo confirma por aquí.";
 /** El motivo del pase que hace el Worker cuando el asistente prometió que una persona le escribe y no la pasó (conversación 493). */
@@ -2471,6 +2477,7 @@ export class MotorConversacion {
     // Debajo de lo que el modelo consulte en este turno: la memoria y, encima, las tallas de hoy (lo más fresco de cada producto).
     const catalogoDeFondo = encimaDe(catalogoConMemoria(memoria, CATALOGO_VACIO), deHoy);
     const delPeso = this.pesoDeLaConversacion(pend);
+    let quiereComprar = false;
     const herramientas = construirHerramientas({
       odoo: this.deps.odoo,
       defs,
@@ -2495,6 +2502,7 @@ export class MotorConversacion {
       textoDespuesDeCotizar: () => this.textoDespuesDeCotizar(),
       recienDevuelta: () => (this.recienDevuelta(this.deps.ahora()) ? this.turnoTrasDevolucion(pend, ids, textoReciente) : null),
       sinArchivos: op.sinArchivos,
+      quiereComprar: () => quiereComprar,
     });
     // La puerta del cobro: antes de pedirle el enlace a Odoo (que además le programa un recordatorio de pago). Vale igual si lo pide el modelo.
     const dice = pend.map((f) => f.texto);
@@ -2505,6 +2513,8 @@ export class MotorConversacion {
     let yaConfirmo = !op.sinArchivos && pend.every((f) => !f.adjuntos && !(f.contexto && /"cita"/.test(f.contexto))) && confirmaElResumen(dice, antesDijo);
     const permiso: PermisoDeCobro = op.sinArchivos || yaConfirmo ? { ok: true, por: "si" } : permisoDeCobro(dice, antesDijo, yaDijoQueSi(deAntes, cfg.enlace_pago_yappy));
     if (!op.sinArchivos) this.ponerLaPuertaDelCobro(herramientas, registro, permiso, antesDijo);
+    // Ya dijo que sí, pidió pagar o dijo que compra: Odoo no le pide otra confirmación; el total y el enlace van juntos (2027-01-01).
+    quiereComprar = !op.sinArchivos && permiso.ok && (permiso.por === "pide" || permiso.por === "compra");
 
     // La ubicación que la clienta compartió en este turno (docs/UBICACION.md): el envío que Odoo ya cotizó con su punto entra como
     // consulta previa de cotizar_envio, igual que «Usar mi ubicación» de la tienda. La última, si mandó varias.
@@ -2536,6 +2546,8 @@ export class MotorConversacion {
       this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).every((f) => ids.includes(f.id));
     const delPrimero = saludaSinDecirQue ? renglonesDelPrimerMensaje(productosDelPrimerMensaje(cfg.conocimiento_fijo ?? [], deHoy, marcaDe(cfg.nombre_publico))) : [];
     const bloqueDelPrimero = delPrimero.length >= 2 ? `\n<primer_mensaje>${notaDelPrimerMensaje(delPrimero)}</primer_mensaje>` : "";
+    // En qué paso va la venta: lo lee el código en lo que ella escribió y se lo dice al modelo en el turno (2027-01-01).
+    const bloqueDeLaVenta = quiereComprar ? `\n<paso_de_la_venta>${YA_QUIERE_COMPRAR}</paso_de_la_venta>` : "";
     const estable = promptEstable(cfg);
     const dinamicoBase = (extra = "") =>
       contextoDelChat(cfg, {
@@ -2549,7 +2561,7 @@ export class MotorConversacion {
         permisoDeCorreo: this.kv.texto("permiso_correo") ?? undefined,
         historialPrevio: this.kv.texto("historial_previo") ?? undefined,
         recienDevuelta: this.recienDevuelta(ahora),
-      }) + bloqueDeUbicacion + bloqueDelPeso + bloqueDePrecios + bloqueDeAgotadas + bloqueDelPrimero + (op.extraDinamico ?? "") + extra;
+      }) + bloqueDeUbicacion + bloqueDelPeso + bloqueDePrecios + bloqueDeAgotadas + bloqueDelPrimero + bloqueDeLaVenta + (op.extraDinamico ?? "") + extra;
     const mensajes = this.mensajesParaElModelo(ids);
 
     // Mientras el modelo piensa y las herramientas consultan a Odoo, el cliente ve «escribiendo…».
@@ -2805,11 +2817,19 @@ export class MotorConversacion {
           registro.llamadas.push({ nombre, ok: true });
           return cerrada("falta_su_si", SIN_SU_SI[permiso.por]);
         }
+        // ¿La cotización se armó en este turno, con lo que ella acaba de pedir? Entonces el total nuevo le llega junto con el enlace.
+        const armada = registro.llamadas.some((l) => l.ok && ARMAN_LA_COTIZACION.has(l.nombre));
+        // «Quiero dos» dice que compra, no que la cotización de antes esté bien: primero se arma con lo que pidió.
+        if (permiso.ok && permiso.por === "compra" && !armada) {
+          registro.llamadas.push({ nombre, ok: true });
+          return cerrada("falta_la_cotizacion", ARMA_PRIMERO);
+        }
         const r = (await pedir(args, o)) as { resultado?: { enlace?: unknown; total?: unknown; total_texto?: unknown } } | null;
         const dado = r?.resultado;
         if (!dado || typeof dado !== "object" || typeof dado.enlace !== "string") return r;
         const total = dado.total;
-        const otroTotal = typeof total === "number" && vistos.length > 0 && !vistos.some((v) => Math.abs(v - total) < 0.005);
+        const deEsteTurno = armada && permiso.ok && (permiso.por === "pide" || permiso.por === "compra");
+        const otroTotal = typeof total === "number" && !deEsteTurno && vistos.length > 0 && !vistos.some((v) => Math.abs(v - total) < 0.005);
         if (permiso.ok && !otroTotal) return r;
         registro.cobro = null;
         registro.enlacesPortal.splice(0);

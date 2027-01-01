@@ -6,6 +6,14 @@
   "por_que": "Una persona del equipo ya había acordado con la clienta esperar los Nateen talla M de la próxima semana; la clienta dijo que sí y Caleb reabrió la decisión (¿esperar u otra marca?). Después inventó «se agotan porque son las mejores» y metió otra oferta.",
   "historia": [
    {
+    "quien": "cliente",
+    "texto": "Hola, busco pañales talla M."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 La talla M de Nateen está agotada en este momento."
+   },
+   {
     "quien": "equipo",
     "texto": "Disculpe, el asistente automatizado le estaba respondiendo 😁 ¿Qué le parece la próxima semana? Me gustaría mandarle los pañales Nateen, que es la marca premium que tenemos, pero de la talla de su bebé se nos agotó y llegan la próxima semana."
    },

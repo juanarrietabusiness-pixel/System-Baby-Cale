@@ -582,7 +582,11 @@ class JuanAPI(http.Controller):
             raise _Error(400, '«conversacion_id» debe ser un número entero.')
         if not entorno['dcasa.conversacion'].sudo().browse(conversacion_id).exists():
             raise _Error(404, 'No existe esa conversación.')
-        return {'juan_conversacion_id': conversacion_id}
+        contexto = {'juan_conversacion_id': conversacion_id}
+        if cuerpo.get('quiere_comprar') is True:
+            # El Worker leyó que la clienta ya dijo que sí, pidió pagar o dijo que compra (``cobro_del_pedido.py``).
+            contexto['juan_quiere_comprar'] = True
+        return contexto
 
     @staticmethod
     def _ubicacion_a_lugar(entorno, argumentos, contexto):

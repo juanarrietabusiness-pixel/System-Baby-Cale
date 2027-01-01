@@ -197,7 +197,7 @@ export function totalesDichos(texto: string): number[] {
 // Cerrado de fábrica (revisión del 2026-12-31): se abre solo si dijo que sí al resumen, si pide pagar, o si ya había dicho que sí a ese mismo
 // resumen y ahora no dice lo contrario. Odoo no lo comprueba: solo mira que ella escribió algo después. Con duda, se le pregunta: cuesta un
 // mensaje más, y no cobrarle a quien no quiere ni dejar sin enlace a quien sí.
-export type PermisoDeCobro = { ok: true; por: "si" | "pide" | "antes" } | { ok: false; por: "ya_pago" | "no" | "falta" };
+export type PermisoDeCobro = { ok: true; por: "si" | "pide" | "antes" | "compra" } | { ok: false; por: "ya_pago" | "no" | "falta" };
 
 const DINERO = "(?:yappy|pago|transferencia|plata|dinero|comprobante|captura|deposito)";
 const YA_PAGO = new RegExp(
@@ -239,6 +239,24 @@ const PIDE_PAGAR = new RegExp(
     "(?:^|[.,!?\\n] ?|\\b(?:mejor|entonces|ok|si) )(?:por|con|x) (?:yappy|tarjeta)\\b", "\\bcancelar\\b[^.!?\\n]{0,25}\\b(?:yappy|tarjeta|total)\\b", "\\bme (?:puede )?cobr(?:a|ar|e)\\b",
   ].join("|"),
 );
+/**
+ * Dice que quiere comprar («quiero la caja talla S», «me la llevo», «envíemela», «voy a pedir dos»): con el producto, la talla y el lugar ya
+ * dichos, el total y el enlace van en el mismo mensaje, sin pedirle otra confirmación (decisión del dueño, 2027-01-01). Quien solo pregunta
+ * («quiero saber el precio», «mándeme información») no entra: a esa se le contesta y se le pregunta.
+ */
+const NO_ES_COMPRA = "(?:saber|ver|preguntar|consultar|conocer|informacion|info|precios?|costos?|catalogo|lista|cotizacion|detalles?|fotos?|videos?|imagen(?:es)?|ubicacion|direccion|que me|hablar|pensar)";
+const SIN_PREGUNTAR = `(?! (?:\\w+ ){0,3}${NO_ES_COMPRA}\\b)`;
+const QUIERE_COMPRAR = new RegExp(
+  [
+    `\\b(?:quiero|quisiera|deseo|necesito|me gustaria)\\b${SIN_PREGUNTAR} (?:(?:comprar|pedir|ordenar|encargar|llevar)(?:me|le|les)?(?:l[ao]s?)?|hacer (?:el|un|mi) pedido|una?|dos|tres|cuatro|cinco|\\d+|el|la|los|las|es[eao]s?|est[eao]s?|unos|unas|otr[oa]s?|mi|panales|toallitas|wipes|combo|caja|paquete|promo)\\b`,
+    "\\b(?:la|lo|las|los) (?:quiero|compro|llevo|pido|voy a (?:querer|llevar|comprar|pedir))\\b",
+    "\\bme (?:la|lo|las|los) (?:llevo|quedo)\\b",
+    `\\b(?:voy|vamos) a (?:comprar|pedir|ordenar|encargar|llevar)(?:l[ao]s?)?\\b${SIN_PREGUNTAR}`,
+    "\\b(?:hacer|hago|hagamos|realizar) (?:el|un|mi) pedido\\b",
+    `\\b(?:envi|mand|prepar)[ea](?:me|nos)(?:l[ao]s?)?\\b${SIN_PREGUNTAR}`,
+    "\\bme (?:la|lo|las|los) (?:envia|manda|prepara)n?\\b",
+  ].join("|"),
+);
 const ACEPTA =
   /^(?:(?:hola|buen[oa]s?(?: dias?| tardes?| noches?)?|bueno|y|ay|mi amor|pues|no tengo dudas?)[ ,.]+|no(?:[,.]+ ?| (?=todo|asi|nada mas|hay problema)))*(?:s+i+|sip|ta bien|tabien|esta bn|asi es|hay problema|ok\w*|oki\w*|dale|dele|claro|correcto|perfecto|list[oa]|confirm\w+|de acuerdo|exact\w+|esta (?:bien|correcto|perfecto|todo)|tod[oa] (?:esta )?(?:muy )?(?:bien|correcto|ok|perfecto)|asi (?:esta|mismo)|hagale|proced\w+|aja|eso (?:mismo|es)|me l[oa] llevo|l[oa] (?:quiero|compro)|es[ea] es|nada mas|bien|vale|va|adelante)\b|\bpero (?:bueno|dale|si)\b/;
 const PREGUNTA_POR_EL_SI = /\bconfirma|\bcorrecto|\benlace\b|\blink\b|\bpagar\b|\bproced/;
@@ -266,6 +284,12 @@ export function permisoDeCobro(mensajes: readonly string[], ultimoDelBot: string
   if (algo(PIDE_PAGAR)) return { ok: true, por: "pide" };
   // «Está caro, pero bueno, dale» sí es un sí.
   if (algo(NO_TAN_RAPIDO) || (CARO.test(todo) && !/\bpero (?:bueno|dale|si|ok|igual)\b/.test(todo))) return { ok: false, por: "no" };
+  // «Quiero la caja talla S para Chitré»: ya dijo que compra. El enlace sale solo si Odoo tiene el pedido entero, con su envío.
+  if (algo(QUIERE_COMPRAR)) {
+    // «La quiero», «me la llevo» después del resumen es su sí a ese resumen; sin resumen delante, es que compra.
+    const alResumen = partes.some((p) => ACEPTA.test(p)) && esperaElSi(ultimoDelBot) && !todo.includes("?");
+    return { ok: true, por: alResumen ? "si" : "compra" };
+  }
   // «Ok, ¿y a qué hora llega?»: pregunta algo; primero se le contesta. Con «todo correcto» dicho, sí es un sí.
   if (/\?|\b(?:cuanto|cuando|que hora|una duda|una pregunta)\b/.test(todo.replace(/\bno tengo (?:una |ninguna )?duda/g, "")) && !/\btodo (?:esta )?(?:bien|correct|ok|perfect)/.test(todo))
     return yaHabiaDichoQueSi ? { ok: true, por: "antes" } : { ok: false, por: "falta" };
@@ -291,7 +315,8 @@ export function yaDijoQueSi(historial: readonly Dicho[], enlaceFijo?: string): b
   const cierra = () => {
     if (clienta.length > 0) {
       const p = permisoDeCobro(clienta, bot, si);
-      if (p.ok && p.por !== "antes") si = true;
+      // «Quiero dos» no es un sí a lo que ya se le mostró: vale solo en su turno, con la cotización armada con eso.
+      if (p.ok && p.por !== "antes" && p.por !== "compra") si = true;
       if (!p.ok && p.por === "no" && clienta.some((t) => DICE_QUE_NO.test(sinAcentos(t)))) si = false;
       bot = "";
     }
