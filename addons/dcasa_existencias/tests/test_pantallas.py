@@ -37,7 +37,9 @@ class TestPantallasBodega(HttpCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.gerencia = crear_usuario(cls.env, 'pantalla_bodega_gerencia', 'dcasa_base.group_gerencia')
-        cls.gerencia.write({'password': 'pantalla_bodega_gerencia'})
+        # La misma hora que el navegador de la prueba (Odoo lo abre en UTC). Con la de Panamá, el último día del mes
+        # después de las 7:00 p. m. el navegador ya está en el mes siguiente y «Este mes» esconde la merma recién hecha.
+        cls.gerencia.write({'password': 'pantalla_bodega_gerencia', 'tz': 'UTC'})
         producto = cls.env['product.product'].create({
             'name': 'ROPERO DE PRUEBA PANTALLA', 'is_storable': True, 'standard_price': 120.0})
         almacen = cls.env['stock.warehouse'].search([('company_id', '=', cls.env.company.id)], limit=1)

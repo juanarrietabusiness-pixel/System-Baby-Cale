@@ -117,6 +117,14 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-31, 8:35 p. m.: el reinicio de Odoo NO salió a la primera
+
+- La corrida 53056918587 cayó en «Tests de Odoo» (1 prueba de 9838, en sus dos tamaños) y no desplegó nada: la tienda siguió sana.
+- Causa: `test_mermas_en_computadora_y_celular` usaba un usuario con hora de Panamá y el navegador de pruebas va en UTC.
+  El último día del mes, después de las 7:00 p. m., el filtro «Este mes» esconde la merma recién hecha. Solo pasa en la
+  prueba: en la tienda, navegador y usuario van en hora de Panamá. Arreglo: el usuario de la prueba va en UTC.
+- Se vuelve a lanzar el mismo reinicio desde main, sin cambios en la tienda.
+
 ### 2026-12-31, 6:56 p. m.: SIN MÁS DESPLIEGUES por ahora (pedido de Juan)
 
 - Después del reinicio de Odoo de esta noche (CI 53056918587) no se publica nada en Baby Caleb hasta que Juan lo diga: lleva ese trabajo aparte.
