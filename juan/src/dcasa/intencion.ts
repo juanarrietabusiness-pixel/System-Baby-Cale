@@ -117,6 +117,35 @@ export function hayDudaUObjecion(texto: string): boolean {
   return /\b(muy car[oa]s?|esta(n)? car[oa]s?|carisim[oa]s?|no me alcanza|mas barat[oa]s?|no coinciden?|no,? gracias|por ahora no|por el momento no|(lo|la) (voy a pensar|pienso|consulto)|dejeme (pensar|ver)|esperar(e|emos)|(mejor|voy a|vamos a) espera[rmos]*|(todavia|aun) (no (camina|gatea|se sienta|le (queda|sirve|toca))|(es|esta) (muy )?(peque[nñ]|chiquit|bebe)\w*)|(es|esta) muy (peque[nñ]|chiquit)\w*|cuando (ya )?(camine|gatee|crezca|este mas grande)|no (creo|confio|estoy segur[oa])|me da (miedo|desconfianza)|no se si (le|me))/.test(t);
 }
 
+const NO_ROTUNDO = /\b(?:ya (?:l[oa]s? )?(?:compre|consegui)|no me interesa|ya no (?:me interesa|l[oa]s? (?:quiero|necesito))|no,? gracias|numero equivocado|no (?:quiero|deseo) (?:nada|comprar))\b/;
+const LO_DEJA_PARA_DESPUES = new RegExp(
+  [
+    "\\b(?:yo )?(?:le|les|te) (?:aviso|escribo|confirmo|digo|cuento|llamo)\\b",
+    "\\bcualquier cosa\\b",
+    "\\b(?:l[oa]s? )?(?:voy a|vamos a|tengo que|debo|quiero|dejeme|dejame|deje|deja|permitame) (?:pensar|consultar|preguntar|hablar|conversar|ver|revisar|analizar)\\w*",
+    "\\bl[oa] (?:pienso|consulto|hablo|converso|veo|reviso)\\b",
+    "\\b(?:pregunt|consult|habl)\\w* (?:a|con) (?:mi|el|la)\\b",
+    "\\bno (?:se|estoy segur[oa]|creo)\\b",
+    "\\b(?:tengo|me queda) (?:una |la |mis |unas )?dudas?\\b",
+    "\\b(?:despues|luego|mas tarde|ahorita no|ahora no|todavia no|aun no|por ahora|por el momento|otro dia|mas adelante|en otro momento)\\b",
+    "\\b(?:mejor )?(?:dejelo|dejalo|dejemoslo|lo dejo|lo dejamos|dejemos eso)\\b",
+    "\\bcar(?:o|a|os|as|ito|isimo|isima)\\b",
+    "\\bno me (?:alcanza|convence|da confianza)\\b|\\bdesconfi|\\bme da miedo\\b|\\bestafa",
+  ].join("|"),
+);
+
+/**
+ * Duda, pone una objeción o deja la compra para después: «le aviso», «yo le escribo», «lo consulto con mi hija», «no sé si comprar ya»,
+ * «está caro», «mejor déjelo así». Ahí se gana o se pierde la venta, y el modelo tiene que saberlo en ese turno (la nota
+ * `<paso_de_la_venta>`): contestar la duda y dejar un paso concreto, sin presión. Un no rotundo («no me interesa», «ya compré», «no me
+ * escriban») no entra: ese se respeta.
+ */
+export function dudaOPospone(texto: string): boolean {
+  const t = sinAcentos(texto).toLowerCase().replace(/ñ/g, "n");
+  if (!t.trim() || pideQueNoLeEscriban(texto) || NO_ROTUNDO.test(t)) return false;
+  return hayDudaUObjecion(texto) || dejaParaOtroDia(texto) || LO_DEJA_PARA_DESPUES.test(t);
+}
+
 /**
  * ¿Dice que NO está en la ubicación que teníamos guardada? «me mudé», «ya no vivo ahí», «no estoy allá», «envíelo a mi ubicación actual»,
  * «hasta donde estoy». Incidente del 2026-12-02: con eso, Juan cotizó (y pasó a una vendedora) con la dirección de una compra de antes.

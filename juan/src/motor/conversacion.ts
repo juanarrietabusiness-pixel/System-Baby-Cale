@@ -19,7 +19,7 @@ import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sin
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
 import { conLaListaDelPrimerMensaje, esSaludoGeneral, notaDelPrimerMensaje, productosDelPrimerMensaje, renglonesDelPrimerMensaje } from "../dcasa/primer-mensaje";
-import { noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
+import { dudaOPospone, noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { claveDeEnlace, conElTotalDelResumen, confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, nombraUnEnlace, permisoDeCobro, totalesDichos, yaDijoQueSi, type PermisoDeCobro } from "../dcasa/enlaces";
 import { oraciones, recortar, terminaEntero } from "../dcasa/texto";
@@ -614,7 +614,21 @@ const SIN_SU_SI = {
 } as const;
 /** La nota del turno cuando la clienta ya dijo que compra o preguntó cómo pagar (`permisoDeCobro`: «pide» o «compra»). */
 const YA_QUIERE_COMPRAR =
-  "La clienta ya dijo que compra o preguntó cómo pagar: en este turno le das el total y con qué pagar, juntos. Si su cotización ya está armada con el envío, llama a enlace_de_pago. Si no, y ya sabes el producto, la talla y a dónde se le entrega, ármala ahora (cotizar y su envío) y en este mismo turno llama a enlace_de_pago. No le pidas otra confirmación ni permiso para cotizar. Si te falta uno de esos datos, pregúntale solo ese. Si además preguntó algo, contéstaselo en el mismo mensaje.";
+  "La clienta ya dijo que compra o preguntó cómo pagar: en este turno le das el total y con qué pagar, juntos. Si su cotización ya está armada con el envío, llama a enlace_de_pago. Si no, y ya sabes el producto, la talla y a dónde se le entrega, ármala ahora (cotizar y su envío) y en este mismo turno llama a enlace_de_pago. No le pidas otra confirmación ni permiso para cotizar. Solo si de verdad falta uno de esos datos (lo que ya dijo o ya está en su cotización no se vuelve a preguntar), pregúntale ese. Si además preguntó algo, contéstaselo en el mismo mensaje.";
+/**
+ * La nota del turno cuando duda, pone una objeción o lo deja para después (`dudaOPospone`): que no se despida y ya. Lleva lo que el código
+ * sabe del paso en que va: si ya se le dio su total, no se le vuelve a pedir nada; si no, se le pide solo lo que falta para dárselo.
+ */
+function notaDeLaDuda(total: number | undefined): string {
+  const comun =
+    "aquí se gana o se pierde la venta. No te despidas con un «quedo atento» o «me avisa», ni la invites a esperar. En un mensaje corto, de usted: (1) si puso una objeción o una duda (pagar antes de recibir, el precio, si le conviene), antes de contestar llama a buscar_conocimiento con esa objeción y contéstala con lo que devuelva, dicho con tus palabras y sin agregarle nada; «así funciona» o «es seguro» no son una razón, y nunca descuentos, urgencias, garantías ni testimonios inventados;";
+  if (total !== undefined)
+    return `La clienta está dudando o dejando la compra para después, y ya tiene su pedido armado con su total ($${total.toFixed(2)}, con el envío): ${comun} (2) dile en una línea que su pedido queda armado por $${total.toFixed(2)}, con el mismo producto (no lo cambies ni le pongas otro nombre) y sin volver a pedirle datos que ya dio; (3) termina con UNA sola pregunta: qué duda le queda por aclarar o qué día le viene bien retomarlo (si dice un día, anótalo con anotar_fecha_de_pago). Sin enlace de pago y sin presión.`;
+  return `La clienta está dudando o dejando la compra para después, y todavía no se le ha dado su total: ${comun} (2) nómbrale el producto que ya le interesó (el mismo, sin cambiarlo ni ofrecerle otros); (3) termina con UNA sola pregunta, la PRIMERA de esta lista que todavía no esté contestada en la conversación (lee todo antes; no preguntes nada ya dicho): a) si aún no hay talla, dile el dato exacto que necesita averiguar (basta el peso aproximado del bebé o la talla que usa hoy) y, para ir adelantando, pregúntale a qué barriada o sector sería el envío; b) si ya hay producto y talla, a qué barriada o sector sería el envío, para dejarle el total exacto y que cuando decida solo le falte pagar; c) si ya dio también el lugar, dale el total (producto más envío, con las cifras de las herramientas) y pregúntale qué duda le queda. Sin enlace de pago y sin presión.`;
+}
+/** Pidió pagar o dijo que sí, y ya vio su total: solo falta darle con qué pagar. Sin esto, a veces volvía a cotizar o a preguntar la talla. */
+const yaTieneSuTotal = (total: number): string =>
+  `La clienta ya vio su pedido con su total ($${total.toFixed(2)}) y ahora dijo que sí o pidió pagar: llama ahora a enlace_de_pago y sigue lo que devuelva; en este mismo mensaje va el total y cómo pagar. No vuelvas a cotizar ni a calcular el envío, y no le preguntes la talla, el lugar ni nada que ya esté en su pedido. Si además preguntó algo, contéstaselo en el mismo mensaje, en una línea.`;
 /** Dijo que compra y en este turno no se armó la cotización con eso: sin ella no hay un total que darle. */
 const ARMA_PRIMERO =
   "La clienta dijo que quiere comprar: arma primero la cotización con lo que pidió ahora (cotizar, con su envío) y vuelve a llamar a enlace_de_pago en este mismo turno: el total y el enlace van juntos, sin pedirle otra confirmación. Si te falta la talla o a dónde se le entrega, pregúntale solo eso.";
@@ -2547,7 +2561,9 @@ export class MotorConversacion {
     const delPrimero = saludaSinDecirQue ? renglonesDelPrimerMensaje(productosDelPrimerMensaje(cfg.conocimiento_fijo ?? [], deHoy, marcaDe(cfg.nombre_publico))) : [];
     const bloqueDelPrimero = delPrimero.length >= 2 ? `\n<primer_mensaje>${notaDelPrimerMensaje(delPrimero)}</primer_mensaje>` : "";
     // En qué paso va la venta: lo lee el código en lo que ella escribió y se lo dice al modelo en el turno (2027-01-01).
-    const bloqueDeLaVenta = quiereComprar ? `\n<paso_de_la_venta>${YA_QUIERE_COMPRAR}</paso_de_la_venta>` : "";
+    const duda = !op.sinArchivos && !permiso.ok && permiso.por !== "ya_pago" && dudaOPospone(dice.join("\n"));
+    const yaConTotal = !op.sinArchivos && permiso.ok && (permiso.por === "si" || permiso.por === "pide") && ultimoTotal !== undefined;
+    const pasoDeLaVenta = yaConTotal ? yaTieneSuTotal(ultimoTotal) : quiereComprar ? YA_QUIERE_COMPRAR : duda ? notaDeLaDuda(ultimoTotal) : "";
     const estable = promptEstable(cfg);
     const dinamicoBase = (extra = "") =>
       contextoDelChat(cfg, {
@@ -2561,8 +2577,14 @@ export class MotorConversacion {
         permisoDeCorreo: this.kv.texto("permiso_correo") ?? undefined,
         historialPrevio: this.kv.texto("historial_previo") ?? undefined,
         recienDevuelta: this.recienDevuelta(ahora),
-      }) + bloqueDeUbicacion + bloqueDelPeso + bloqueDePrecios + bloqueDeAgotadas + bloqueDelPrimero + bloqueDeLaVenta + (op.extraDinamico ?? "") + extra;
+      }) + bloqueDeUbicacion + bloqueDelPeso + bloqueDePrecios + bloqueDeAgotadas + bloqueDelPrimero + (op.extraDinamico ?? "") + extra;
     const mensajes = this.mensajesParaElModelo(ids);
+    // La nota va pegada a lo último que escribió la clienta, que es lo que el modelo contesta: en el bloque del sistema, detrás de todas
+    // las reglas, el modelo económico casi no la seguía (medido con el examen, 2027-01-01).
+    const ultimo = mensajes.at(-1);
+    if (pasoDeLaVenta && ultimo?.role === "user" && typeof ultimo.content === "string") {
+      mensajes[mensajes.length - 1] = { role: "user", content: `${ultimo.content}\n\n[Sistema: paso de la venta en este turno (no lo escribió la clienta; no lo menciones). ${pasoDeLaVenta}]` };
+    }
 
     // Mientras el modelo piensa y las herramientas consultan a Odoo, el cliente ve «escribiendo…».
     if (!op.sinEscribiendo) this.mostrarEscribiendo();

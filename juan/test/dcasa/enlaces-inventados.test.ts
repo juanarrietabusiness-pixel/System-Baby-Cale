@@ -399,7 +399,7 @@ describe("ya dijo que compra: el total y el enlace van juntos, sin otra confirma
     // Odoo se entera de que ya quiere comprar (no le pide confirmar el resumen) y el modelo lo lee en la nota del turno.
     expect(m.odoo.de("cotizar")[0].quiereComprar).toBe(true);
     expect(m.odoo.de("enlace_de_pago")[0].quiereComprar).toBe(true);
-    expect(g.prompts()[0]).toContain("<paso_de_la_venta>");
+    expect(g.prompts()[0]).toContain("[Sistema: paso de la venta en este turno (no lo escribió la clienta; no lo menciones). La clienta ya dijo que compra o preguntó cómo pagar");
   });
 
   it("«quiero dos» con la cotización de antes sin tocar: el enlace de la vieja no pasa; primero se arma con lo que pidió", async () => {
@@ -417,7 +417,7 @@ describe("ya dijo que compra: el total y el enlace van juntos, sin otra confirma
       await m.conversar(dice);
       expect(m.odoo.de("enlace_de_pago")).toHaveLength(0);
       expect(m.odoo.de("cotizar")[0].quiereComprar).toBeUndefined();
-      expect(g.prompts()[0]).not.toContain("<paso_de_la_venta>");
+      expect(g.prompts()[0]).not.toContain("ya dijo que compra o preguntó cómo pagar");
       expect(m.canal.textos.join("\n")).not.toContain("mi-compra");
     }
   });
