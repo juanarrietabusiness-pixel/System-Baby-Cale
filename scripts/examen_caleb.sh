@@ -5,16 +5,18 @@
 #   scripts/examen_caleb.sh preparar            instala la base plantilla (los módulos de producción) y carga los datos
 #   scripts/examen_caleb.sh ensayo [casos]      corre los casos con una IA de mentira: comprueba el recorrido, no gasta
 #   scripts/examen_caleb.sh correr [casos]      corre el examen con la IA real (CORRIDAS=5 por defecto, en paralelo)
-#   scripts/examen_caleb.sh calificar [carpeta] pone la nota de una salida (por defecto, la última): comprobaciones fijas y un revisor
-#                                               (EXAMEN_SIN_JUEZ=1: solo las comprobaciones fijas, no gasta)
+#   scripts/examen_caleb.sh calificar [carpeta] pone la nota de una salida (por defecto, la última): comprobaciones fijas y los
+#                                               veredictos escritos a mano en veredictos.json (EXAMEN_REVISOR=ia: un modelo revisor,
+#                                               cuesta; EXAMEN_SIN_JUEZ=1: solo las comprobaciones fijas)
 #
 # No toca nada en vivo ni le escribe a nadie: Odoo es local, el «WhatsApp» es un doble y lo único de afuera es la IA.
 #
 # Variables: PYTHON, ODOO_DIR, DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, EXAMEN_DATOS (carpeta de trabajo, fuera del repositorio),
 #            EXAMEN_FECHA (el «hoy» del examen), EXAMEN_FIXTURE (copia de lo que Caleb ve en vivo; fuera del repositorio), CORRIDAS, EXAMEN_TOPE_USD (por corrida),
 #            EXAMEN_SALIDA (dónde quedan los resultados).
-# La clave de la IA se lee de la variable de entorno ANTHROPIC_API_KEY (nunca va en un archivo ni en el chat). Sin ella,
-# «correr» no arranca; «ensayo» y «calificar» con EXAMEN_SIN_JUEZ=1 no la necesitan.
+# La clave de la IA se lee de la variable de entorno EXAMEN_API_KEY (nunca va en un archivo ni en el chat). Sin ella,
+# «correr» no arranca; «ensayo» y «calificar» a mano no la necesitan.
+# EXAMEN_SOLO_RAPIDO=1: todo el examen con el modelo económico de Caleb (en vivo, las objeciones y los seguimientos van al otro).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -166,8 +168,8 @@ calificar() {
   local carpeta="${1:-$(cat "$DATOS/ultima_salida.txt" 2>/dev/null || true)}"
   [[ -d "$carpeta" ]] || { echo "✖ No hay una salida que calificar (corre antes «correr» o «ensayo»)." >&2; exit 2; }
   # La IA sale por el proxy del entorno; lo local, directo.
-  if [[ -z "${EXAMEN_SIN_JUEZ:-}" && -z "${ANTHROPIC_API_KEY:-}" ]]; then
-    echo "✖ Falta la clave de la IA (variable de entorno ANTHROPIC_API_KEY) para el revisor. Sin revisor: EXAMEN_SIN_JUEZ=1." >&2
+  if [[ "${EXAMEN_REVISOR:-mano}" == "ia" && -z "${EXAMEN_SIN_JUEZ:-}" && -z "${EXAMEN_API_KEY:-}" ]]; then
+    echo "✖ Falta la clave de la IA (variable de entorno EXAMEN_API_KEY) para el revisor de IA." >&2
     exit 2
   fi
   (cd "$ROOT/juan" && NODE_USE_ENV_PROXY=1 NO_PROXY="localhost,127.0.0.1,::1${NO_PROXY:+,$NO_PROXY}" no_proxy="localhost,127.0.0.1,::1${no_proxy:+,$no_proxy}" \
@@ -179,7 +181,7 @@ case "${1:-}" in
   calificar) calificar "${2:-}" ;;
   ensayo) CORRIDAS="${CORRIDAS_ENSAYO:-1}"; correr ensayo "${2:-}" ;;
   correr)
-    [[ -n "${ANTHROPIC_API_KEY:-}" ]] || { echo "✖ Falta la clave de la IA (variable de entorno ANTHROPIC_API_KEY)." >&2; exit 2; }
+    [[ -n "${EXAMEN_API_KEY:-}" ]] || { echo "✖ Falta la clave de la IA (variable de entorno EXAMEN_API_KEY)." >&2; exit 2; }
     correr real "${2:-}" ;;
   *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

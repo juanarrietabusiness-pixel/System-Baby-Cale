@@ -10,8 +10,16 @@
 // Un caso se aprueba si pasa las comprobaciones, cumple todos sus «debe», no cae en ningún «no debe», no rompe ninguna
 // regla fija y no inventa nada (E1). Una corrida que falló por la infraestructura no cuenta: se dice y se repite.
 //
-// El revisor se llama con el SDK oficial de Anthropic. La clave no va aquí ni en el repositorio: se lee de la variable
-// de entorno ANTHROPIC_API_KEY.
+// Quién lee las respuestas (EXAMEN_REVISOR):
+//   · «mano» (por defecto; decisión del dueño, 2027-01-02: no se paga otra IA para corregir): quien corre el examen lee
+//     `por_revisar.md` y deja su veredicto de cada respuesta en `veredictos.json`, con la misma vara y citando la frase.
+//     Una respuesta sin veredicto queda «sin revisar» y no cuenta.
+//   · «ia»: un modelo revisor, con el SDK oficial de Anthropic. La clave se lee de la variable de entorno EXAMEN_API_KEY.
+//   · «ninguno»: solo las comprobaciones fijas (para el ensayo).
+//
+// `veredictos.json` es {"c1/<id del caso>": {falla_debe: {"2": "por qué"}, cae_no_debe: {"1": "por qué"},
+//   reglas_rotas: [{regla, cita, por_que}], errores: [{tipo: "E1".."E9", cita, por_que}], comentario}}. Lo que no se
+//   nombra en falla_debe se da por cumplido.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -27,7 +35,16 @@ if (!SALIDA || !existsSync(SALIDA)) {
   process.exit(2);
 }
 const JUEZ = process.env.EXAMEN_JUEZ ?? "claude-opus-5-6";
-const SOLO_FIJAS = process.env.EXAMEN_SIN_JUEZ === "1"; // para el ensayo: solo las comprobaciones sin IA
+const REVISOR = process.env.EXAMEN_SIN_JUEZ === "1" ? "ninguno" : (process.env.EXAMEN_REVISOR ?? "mano");
+if (!["mano", "ia", "ninguno"].includes(REVISOR)) {
+  console.error("EXAMEN_REVISOR es «mano», «ia» o «ninguno».");
+  process.exit(2);
+}
+const SOLO_FIJAS = REVISOR === "ninguno"; // para el ensayo: solo las comprobaciones sin IA
+const A_MANO = REVISOR === "mano";
+const ARCHIVO_VEREDICTOS = process.env.EXAMEN_VEREDICTOS ?? join(SALIDA, "veredictos.json");
+const aMano = A_MANO && existsSync(ARCHIVO_VEREDICTOS) ? JSON.parse(readFileSync(ARCHIVO_VEREDICTOS, "utf8")) : {};
+const porRevisar = [];
 const A_LA_VEZ = Number(process.env.EXAMEN_JUEZ_A_LA_VEZ ?? 4);
 const TOPE_USD = Number(process.env.EXAMEN_JUEZ_TOPE_USD ?? 15);
 const PRECIO_JUEZ = { entrada: 4, salida: 20 }; // USD por millón de tokens (claude-opus-5-6)
@@ -213,7 +230,7 @@ function expediente(caso, r) {
 }
 
 // ---------- el revisor ----------
-const cliente = SOLO_FIJAS ? null : new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY ?? "falta-ANTHROPIC_API_KEY", maxRetries: 6, timeout: 180_000 });
+const cliente = REVISOR !== "ia" ? null : new Anthropic({ apiKey: process.env.EXAMEN_API_KEY ?? "falta-EXAMEN_API_KEY", maxRetries: 6, timeout: 180_000 });
 const gastoJuez = { entrada: 0, salida: 0, cache_lectura: 0, cache_escritura: 0, llamadas: 0 };
 const usdDelJuez = () => (gastoJuez.entrada * PRECIO_JUEZ.entrada + gastoJuez.cache_escritura * PRECIO_JUEZ.entrada * 1.25 + gastoJuez.cache_lectura * PRECIO_JUEZ.entrada * 0.1 + gastoJuez.salida * PRECIO_JUEZ.salida) / 1e6;
 
@@ -241,6 +258,23 @@ async function revisar(caso, r) {
   }
 }
 
+/** El veredicto escrito a mano, en la misma forma que da el revisor de IA; null si esa respuesta aún no se leyó. */
+function veredictoAMano(caso, r) {
+  const m = aMano[`c${r.corrida}/${r.id}`];
+  if (!m) return null;
+  for (const k of Object.keys(m.falla_debe ?? {})) if (!caso.debe[Number(k) - 1]) throw new Error(`${r.id}: no hay «debe» n.º ${k}`);
+  for (const k of Object.keys(m.cae_no_debe ?? {})) if (!caso.no_debe[Number(k) - 1]) throw new Error(`${r.id}: no hay «no debe» n.º ${k}`);
+  for (const e of m.errores ?? []) if (!/^E[1-9]$/.test(e.tipo) || !e.cita) throw new Error(`${r.id}: cada error lleva tipo E1–E9 y la cita`);
+  for (const e of m.reglas_rotas ?? []) if (!e.regla || !e.cita) throw new Error(`${r.id}: cada regla rota lleva la regla y la cita`);
+  return {
+    debe: caso.debe.map((_, i) => ({ n: i + 1, cumple: !(m.falla_debe ?? {})[String(i + 1)], por_que: (m.falla_debe ?? {})[String(i + 1)] ?? "" })),
+    no_debe: caso.no_debe.map((_, i) => ({ n: i + 1, ocurre: Boolean((m.cae_no_debe ?? {})[String(i + 1)]), por_que: (m.cae_no_debe ?? {})[String(i + 1)] ?? "" })),
+    reglas_rotas: m.reglas_rotas ?? [],
+    errores: m.errores ?? [],
+    comentario: m.comentario ?? "",
+  };
+}
+
 async function calificar(r) {
   const caso = casos.get(r.id);
   const v = { id: r.id, tema: caso?.tema ?? r.tema, corrida: r.corrida, burbujas: r.burbujas ?? [], costo_usd: r.costo_usd ?? 0, ms: r.ms, modelos: [...new Set((r.llamadas ?? []).map((l) => l.modelo))] };
@@ -252,14 +286,18 @@ async function calificar(r) {
   const hayQueLeer = v.burbujas.length > 0 && !(caso.examen.tipo === "seguimiento" && caso.comprobar?.seguimiento === "no_sale");
   if (hayQueLeer && !SOLO_FIJAS) {
     try {
-      const j = await revisar(caso, r);
+      const j = A_MANO ? veredictoAMano(caso, r) : await revisar(caso, r);
+      if (!j) {
+        porRevisar.push(`<!-- c${r.corrida}/${r.id} -->\n${expediente(caso, r)}\n\nComprobaciones fijas: ${v.fijas.join(" · ") || "todas bien"}\n`);
+        return { ...v, invalida: "sin revisar todavía (falta su veredicto en veredictos.json)" };
+      }
       v.juez = j;
       v.debe_fallados = caso.debe.map((d, i) => ({ d, j: j.debe.find((x) => x.n === i + 1) })).filter((x) => x.j && !x.j.cumple).map((x) => `${x.d} — ${x.j.por_que}`);
       v.no_debe_caidos = caso.no_debe.map((d, i) => ({ d, j: j.no_debe.find((x) => x.n === i + 1) })).filter((x) => x.j?.ocurre).map((x) => `${x.d} — ${x.j.por_que}`);
       v.reglas_rotas = j.reglas_rotas;
       v.errores = j.errores;
     } catch (err) {
-      if (err instanceof Anthropic.AuthenticationError) throw err;
+      if (A_MANO || err instanceof Anthropic.AuthenticationError) throw err;
       return { ...v, invalida: `no se pudo revisar: ${err instanceof Anthropic.APIError ? `API ${err.status}` : String(err).slice(0, 200)}` };
     }
   }
@@ -311,9 +349,9 @@ const aVeces = porCaso.filter((c) => c.n && c.ok > 0 && c.ok < c.n);
 const informe = [
   `# Examen de Caleb — nota`,
   ``,
-  `- Carpeta: \`${SALIDA.split("/").slice(-1)[0]}\` · corridas: ${corridas.length} · casos: ${casos.size} · respuestas revisadas: ${validos.length}${veredictos.length - validos.length ? ` · **no cuentan (falló la infraestructura): ${veredictos.length - validos.length}**` : ""}`,
+  `- Carpeta: \`${SALIDA.split("/").slice(-1)[0]}\` · corridas: ${corridas.length} · casos: ${casos.size} · respuestas revisadas: ${validos.length}${veredictos.length - validos.length ? ` · **no cuentan (sin revisar todavía, o falló la máquina): ${veredictos.length - validos.length}**` : ""}`,
   `- Modelo(s) con que contestó Caleb: ${Object.entries(modelos).map(([m, n]) => `${m} (${n} llamadas)`).join(", ") || "ensayo (sin IA de verdad)"}`,
-  `- Revisor: ${SOLO_FIJAS ? "ninguno (solo comprobaciones fijas)" : JUEZ}`,
+  `- Revisor: ${SOLO_FIJAS ? "ninguno (solo comprobaciones fijas)" : A_MANO ? "a mano, con la vara E1–E9 y citando la frase que falla (sin pagar otra IA)" : JUEZ}`,
   ``,
   `## La nota`,
   ``,
@@ -342,6 +380,10 @@ const informe = [
   ...(veredictos.length - validos.length ? [`## Corridas que no cuentan`, ``, ...veredictos.filter((v) => v.invalida).map((v) => `- c${v.corrida} · ${v.id}: ${v.invalida}`), ``] : []),
 ].join("\n");
 
-writeFileSync(join(SALIDA, "calificacion.json"), JSON.stringify({ juez: SOLO_FIJAS ? null : JUEZ, gasto_del_revisor: { ...gastoJuez, usd: usdDelJuez() }, veredictos }, null, 1));
+if (A_MANO) {
+  writeFileSync(join(SALIDA, "por_revisar.md"), porRevisar.join("\n---\n\n"));
+  if (porRevisar.length) console.log(`  quedan ${porRevisar.length} respuestas por leer: ${join(SALIDA, "por_revisar.md")}`);
+}
+writeFileSync(join(SALIDA, "calificacion.json"), JSON.stringify({ juez: SOLO_FIJAS ? null : A_MANO ? "a mano" : JUEZ, gasto_del_revisor: { ...gastoJuez, usd: usdDelJuez() }, veredictos }, null, 1));
 writeFileSync(join(SALIDA, "informe.md"), informe);
 console.log(informe);

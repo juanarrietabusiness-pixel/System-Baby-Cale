@@ -63,7 +63,8 @@ function cargarCasos(): Caso[] {
     .filter((f) => f.endsWith(".json"))
     .sort()
     .flatMap((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as Caso[]);
-  return SOLO.length ? todos.filter((c) => SOLO.includes(c.id)) : todos;
+  // EXAMEN_CASOS: ids de casos y/o grupos «tema:<tema>» (p. ej. «tema:regla,paga-el-8-de-enero»).
+  return SOLO.length ? todos.filter((c) => SOLO.includes(c.id) || SOLO.includes(`tema:${c.tema}`)) : todos;
 }
 
 describe(`Examen de Caleb · corrida ${CORRIDA} · ${MODO}`, () => {
@@ -73,8 +74,15 @@ describe(`Examen de Caleb · corrida ${CORRIDA} · ${MODO}`, () => {
 
   beforeAll(async () => {
     await e.iniciar();
-    ia = ponerLaIa(); // encima del doble de IA de la integración
     mkdirSync(join(SALIDA, `c${CORRIDA}`), { recursive: true });
+    const [antes] = await e.admin.buscar("dcasa.juan.ajustes", [], ["modelo_rapido", "modelo_inteligente"]);
+    if (process.env.EXAMEN_SOLO_RAPIDO === "1") {
+      // Todo el examen con el modelo económico (en vivo, las objeciones y los seguimientos van al «inteligente»).
+      await e.admin.escribir("dcasa.juan.ajustes", [antes.id], { modelo_inteligente: antes.modelo_rapido });
+    }
+    const [ahora] = await e.admin.buscar("dcasa.juan.ajustes", [], ["modelo_rapido", "modelo_inteligente"]);
+    writeFileSync(join(SALIDA, `c${CORRIDA}`, "_modelos.json"), JSON.stringify({ en_vivo: { rapido: antes.modelo_rapido, inteligente: antes.modelo_inteligente }, en_este_examen: { rapido: ahora.modelo_rapido, inteligente: ahora.modelo_inteligente } }));
+    ia = ponerLaIa(); // encima del doble de IA de la integración
   });
   afterAll(async () => {
     await e.cerrar();

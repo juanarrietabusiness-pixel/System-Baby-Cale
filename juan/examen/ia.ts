@@ -5,8 +5,8 @@
 //   · «real»: el turno que se examina. La petición sale tal cual a la API de Anthropic (la misma que arma el Worker en producción) y se
 //     anota lo que costó, qué modelo contestó y qué herramientas pidió.
 //
-// La clave no vive aquí ni en el repositorio: se lee de la variable de entorno ANTHROPIC_API_KEY de quien corre el examen
-// (el Worker manda una de relleno y aquí se cambia por esa).
+// La clave no vive aquí ni en el repositorio: se lee de la variable de entorno EXAMEN_API_KEY de quien corre el examen
+// (el Worker manda una de relleno y aquí se cambia por esa). Nunca se escribe en la salida ni en un registro.
 
 import { vi } from "vitest";
 import { dormir, fetchReal } from "../test/integracion/ayuda";
@@ -154,7 +154,7 @@ export function ponerLaIa() {
 
   async function real(direccion: string, init: RequestInit | undefined): Promise<Response> {
     const cuerpo = JSON.parse(String(init?.body ?? "{}"));
-    const clave = process.env.ANTHROPIC_API_KEY;
+    const clave = process.env.EXAMEN_API_KEY;
     if (clave) {
       const cabeceras = new Headers(init?.headers);
       cabeceras.set("x-api-key", clave);

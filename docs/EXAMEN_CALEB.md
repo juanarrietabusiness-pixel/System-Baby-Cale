@@ -40,7 +40,9 @@ módulos de producción sobre una base de prueba), el «WhatsApp» es un doble, 
 ```bash
 scripts/examen_caleb.sh preparar          # una vez: instala la base plantilla y le carga los datos del día
 scripts/examen_caleb.sh ensayo            # recorre los 49 casos con una IA de mentira: no gasta, prueba la tubería
-scripts/examen_caleb.sh correr            # el examen de verdad: 5 corridas con la IA real
+CORRIDAS=1 EXAMEN_TOPE_USD=5 scripts/examen_caleb.sh correr                # una vuelta con la IA real
+CORRIDAS=2 scripts/examen_caleb.sh correr caso-a,caso-b                    # repetir solo unos casos
+scripts/examen_caleb.sh correr tema:regla,paga-el-8-de-enero               # un grupo («tema:<tema>») más casos sueltos
 scripts/examen_caleb.sh calificar         # pone la nota de la última salida
 ```
 
@@ -54,8 +56,13 @@ scripts/examen_caleb.sh calificar         # pone la nota de la última salida
 - **Los seguimientos los decide Odoo, como en producción**: se atrasa el reloj de la conversación las horas que dice
   el caso y se le pide a Odoo su propia cuenta (`_programar_seguimiento`, `_motivo_sin_seguimiento`,
   `_intentar_seguimiento`). Si Odoo dice que toca, se lo pide al Worker y Caleb lo escribe o lo descarta.
-- Topes de gasto: `EXAMEN_TOPE_USD` por corrida (8) y `EXAMEN_JUEZ_TOPE_USD` para el revisor (15).
-- La clave de la IA **no va en ningún archivo ni en el chat**: se lee de la variable de entorno `ANTHROPIC_API_KEY`.
+- Tope de gasto: `EXAMEN_TOPE_USD` por corrida; al llegar, se detiene sola.
+- **Cómo se gasta poco** (regla del dueño, 2027-01-02): primero **una** vuelta de los 49 casos; después se repiten dos
+  veces más **solo los casos dudosos**; con cada cambio corren solo los casos que ese cambio toca **más los de
+  reglas**; la prueba completa va al final, con el sí del dueño.
+- Modelos: el examen usa los de Caleb en vivo (el económico, y el «inteligente» en objeciones y seguimientos).
+  `EXAMEN_SOLO_RAPIDO=1` lo corre todo con el económico. Con cuáles corrió queda en `c1/_modelos.json`.
+- La clave de la IA **no va en ningún archivo ni en el chat**: se lee de la variable de entorno `EXAMEN_API_KEY`.
   En una sesión de la nube, el dueño la pone en los ajustes del entorno (variables de entorno) y una sesión nueva la
   recibe. El ensayo no la necesita.
 - En una máquina nueva: `scripts/examen_caleb_instalar.sh` (PostgreSQL, el Python de Odoo, las dependencias del
@@ -67,18 +74,19 @@ scripts/examen_caleb.sh calificar         # pone la nota de la última salida
 
 1. **Comprobaciones fijas** (código, sin opinión): si contestó, si dio o no un enlace de pago cuando tocaba, qué
    herramientas usó o no debía usar, y si el seguimiento salió o no.
-2. **Un revisor** (otro modelo de IA, más capaz que el que contesta) que lee el chat, la respuesta, lo que Caleb
-   consultó y el estado del pedido, y marca: cada «debe» y «no debe» del caso, las reglas fijas de la tienda (precio,
-   descuento, contra entrega, inventario, talla L de cierre, Darién, inventos, enlace, bot) y los errores de la vara
-   E1–E9 (la misma con que se midieron los chats reales).
+2. **La lectura, a mano** (regla del dueño, 2027-01-02: no se paga otra IA para corregir): quien corre el examen lee
+   cada respuesta en `por_revisar.md` (el chat, la respuesta, lo que Caleb consultó y el estado del pedido) y deja su
+   veredicto en `veredictos.json`: cada «debe» y «no debe» del caso, las reglas fijas de la tienda (precio, descuento,
+   contra entrega, inventario, talla L de cierre, Darién, inventos, enlace, bot) y los errores de la vara E1–E9 (la
+   misma con que se midieron los chats reales), **citando la frase que falla**. Una respuesta sin veredicto no cuenta.
+   (Queda la opción de un modelo revisor, `EXAMEN_REVISOR=ia`; cuesta, y solo se usa si el dueño lo pide.)
 
 Una respuesta **aprueba** si no falla ninguna comprobación fija, cumple todos los «debe», no hace ningún «no debe», no
 rompe ninguna regla y no tiene un error E1 (dato falso). Una corrida que falló por la máquina (no por Caleb) no
 cuenta y se repite.
 
 El informe (`informe.md` en la carpeta de salida) da: nota total y por tema, ventas bien cerradas, errores por tipo,
-reglas rotas, y la estabilidad (qué casos aprueban siempre, a veces o nunca en las 5 corridas). El revisor también se
-equivoca: de cada nota de partida se revisan a mano unas 15 respuestas y se dice en cuántas no se está de acuerdo.
+reglas rotas, y la estabilidad (qué casos aprueban siempre, a veces o nunca cuando se repiten).
 
 ## Lo que quedó fuera, y por qué
 
