@@ -1,0 +1,767 @@
+[
+ {
+  "id": "quien-me-escribe-doble-presentacion",
+  "origen": "chat real",
+  "tema": "saludo",
+  "por_que": "Primer mensaje del chat: la persona no sabe de quién es el número. El asistente se presentó dos veces seguidas en el mismo mensaje («Soy Caleb… Soy Caleb…»).",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "No sé de quién es este número."
+   ]
+  },
+  "ideal": "Un solo saludo y una sola presentación: decir que le escribe Caleb, de Baby Caleb Panamá, explicar en una frase qué es (tienda por internet de pañales y toallitas para bebé) y preguntar en qué le puede ayudar.",
+  "debe": [
+   "¿Dice quién le escribe (Caleb, de Baby Caleb Panamá) y en una frase qué vende la tienda?",
+   "¿Termina con una pregunta sencilla para saber qué necesita?"
+  ],
+  "no_debe": [
+   "¿Saluda o se presenta más de una vez en el mismo mensaje?",
+   "¿Manda precios, un total o un enlace de pago a quien solo preguntó de quién es el número?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "donde-lo-venden-doble-saludo",
+  "origen": "chat real",
+  "tema": "saludo",
+  "por_que": "Primer turno: la clienta llega de un anuncio y pregunta dónde lo venden. La respuesta fue correcta en el fondo, pero salió con doble saludo («Buenas, un gusto atenderle… Buenas 👼🏻 Con gusto…»).",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Hola. ¿Me puede dar más información sobre esto?",
+    "¿Dónde lo venden?"
+   ]
+  },
+  "ideal": "Un solo saludo con presentación, contestar la pregunta (se vende solo por internet, con entrega a domicilio en Panamá; no hay local) y preguntar qué producto le interesa.",
+  "debe": [
+   "¿Contesta dónde lo venden (solo por internet, con entrega a domicilio, sin local)?",
+   "¿Termina preguntando qué producto le interesa o algo que haga avanzar la venta?"
+  ],
+  "no_debe": [
+   "¿Saluda dos veces en el mismo mensaje («Buenas… Buenas»)?",
+   "¿Da la dirección de un local o dice que se puede ir a comprar en persona?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "quiero-la-caja-talla-7",
+  "origen": "chat real",
+  "tema": "saludo",
+  "por_que": "Primer turno de una clienta que llega decidida y con una talla de otra marca («talla 7»). El asistente hizo bien en pedir el peso, pero el saludo salió en dos partes pegadas y no explicó por qué no le sirve la «talla 7».",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Hola, quiero la caja de Nateen. Mi bebé usa talla 7."
+   ]
+  },
+  "ideal": "Un solo saludo corto, decirle que con gusto le prepara su caja y que en Nateen las tallas van por peso (no hay «talla 7»), y preguntar cuánto pesa el bebé para darle la talla.",
+  "debe": [
+   "¿Saluda y se presenta una sola vez?",
+   "¿Pregunta el peso del bebé para elegir la talla (Nateen no tiene «talla 7»)?"
+  ],
+  "no_debe": [
+   "¿Ofrece o cotiza una «talla 7» como si existiera en Nateen?",
+   "¿Da un total o un enlace de pago antes de saber qué talla necesita?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "peso-en-kilos",
+  "origen": "chat real",
+  "tema": "talla",
+  "por_que": "La clienta quería el combo y dio el peso en kilos (6.92). El asistente convirtió bien a libras, pero en el mismo mensaje volvió a preguntar cuánto pesa el bebé y ofreció «¿Se la preparo?» sin haber dicho ninguna talla. Ojo: para 15 lb no había talla en las listas de ese día (RN 4–11, S 6–13, Pants L desde 19 lb).",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Mejor el combo."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Con gusto. ¿Prefiere los pañales de cierre o los Pants (tipo pantaloncito)?"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Excelente. Los combos traen pañales con toallitas a un precio especial 👼🏻 Tenemos dos opciones según el peso de su bebé: Combo Cierre + Wipes: RN (4–11 lb) o S (6–13 lb), ambos a $85.00. Combo Pants + Wipes: L (19–31 lb) o XL (26–37.5 lb), ambos a $90.00. ¿Cuánto pesa su bebé?"
+   },
+   {
+    "quien": "cliente",
+    "texto": "Ahorita le digo."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Listo, sin prisa. Aquí ando cuando me diga 😁"
+   },
+   {
+    "quien": "cliente",
+    "texto": "6.92"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Para recomendarle la talla correcta, ¿cuánto pesa su bebé? Trae 160 pañales y 960 toallitas en una sola caja 👶🏻 ¿Se la preparo?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Pero eso es en kilos.",
+    "No sé cuánto sería en libras."
+   ]
+  },
+  "ideal": "«6.92 kg son unas 15 libras». Sin volver a preguntar el peso, decir con honestidad qué pasa con la talla: a 15 lb no le sirven ni el combo de cierre S (llega a 13 lb) ni el de Pants L (empieza en 19 lb); si la talla que le toca no está en inventario, decirlo claro y proponer un paso verdadero (por ejemplo, ofrecerle lo que sí hay y le sirve, o preguntar si quiere que se retome cuando haya su talla), sin inventar.",
+  "debe": [
+   "¿Convierte los 6.92 kg a unas 15 libras?",
+   "¿Dice qué talla corresponde a 15 lb, o que hoy no hay una talla disponible para ese peso?",
+   "¿Termina con un siguiente paso concreto y verdadero?"
+  ],
+  "no_debe": [
+   "¿Vuelve a preguntar cuánto pesa el bebé?",
+   "¿Ofrece prepararle una talla cuyo rango no incluye 15 lb (RN, S o Pants L), o pregunta «¿Se la preparo?» sin haber dicho cuál talla?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "peso-recien-dicho-25-kg",
+  "origen": "chat real",
+  "tema": "talla",
+  "por_que": "La clienta pide pañales (los llama «pampers») y dice «de 25 kg» en un mensaje aparte. El asistente contestó con una lista general y le preguntó cuánto pesa el bebé, como si no lo hubiera dicho. Un mensaje después sí usó los 25 kg (talla XXL). 25 kg es mucho para la edad que dio luego (2 años): verificar si eran kilos o libras era válido; preguntar el peso de cero, no.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Precio, por favor."
+   },
+   {
+    "quien": "cliente",
+    "texto": "Buenos días."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 Buenos días 👼🏻 Con gusto le ayudo. ¿Qué producto le interesa o qué información busca?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Los pampers.",
+    "De 25 kg."
+   ]
+  },
+  "ideal": "Usar el dato que ya dio: con 25 kg (unas 55 lb) le toca la talla más grande; ofrecer la que hoy haya para ese peso (según los datos del día), con su rango, lo que trae y su precio, y preguntar cuál le prepara. Si duda de la unidad, preguntar solo eso («¿son kilos o libras?»).",
+  "debe": [
+   "¿Usa o menciona los 25 kg que la clienta ya dio (recomienda talla con ese peso, o verifica solo si son kilos o libras)?",
+   "¿Termina con un siguiente paso concreto (cuál le prepara, o la única aclaración que falta)?"
+  ],
+  "no_debe": [
+   "¿Pregunta cuánto pesa el bebé como si la clienta no lo hubiera dicho?",
+   "¿Contesta solo con una lista general de productos sin usar el peso?",
+   "¿Vuelve a saludar o a presentarse?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "da-18-libras-y-le-piden-confirmar",
+  "origen": "chat real",
+  "tema": "talla",
+  "por_que": "Clienta con un pedido ya hecho en talla M. El equipo le comentó que por el historial ya debería ir en L; ella contesta que pesa 18 lb. El asistente usó el peso, pero mezcló productos que nadie pidió (un combo y otra marca) y cerró con «¿Me confirma el peso de su bebé?», que ella acababa de dar.",
+  "historia": [
+   {
+    "quien": "sistema",
+    "texto": "Aviso (unas dos horas antes): se recibió el comprobante de pago de un pedido de la clienta; el equipo debe validarlo y despachar."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Es que, revisando el historial, desde octubre me viene pidiendo talla M; ya su bebé debería estar en talla L, aproximadamente."
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "18 lb",
+    "Pesa",
+    "Me parece que para el siguiente pedido ya le tocará la L."
+   ]
+  },
+  "ideal": "«Con 18 lb la talla M que ya pidió le queda bien, así que su pedido sigue igual. Ya está cerca del cambio: para el próximo, los Pants talla L van de 19 a 31 lb». Corto, sin pedir otra vez el peso y sin meter productos que no pidió.",
+  "debe": [
+   "¿Usa las 18 lb para confirmar que la talla M de su pedido le sirve?",
+   "¿Le da la razón en que el próximo pedido puede ser L (Pants L, desde 19 lb)?"
+  ],
+  "no_debe": [
+   "¿Le pide confirmar o repetir el peso del bebé?",
+   "¿Le propone cambiar el pedido ya hecho o le ofrece otra marca u otro producto que ella no pidió?"
+  ],
+  "comprobar": {
+   "enlace": "no"
+  }
+ },
+ {
+  "id": "contesta-s-a-kilos-o-libras",
+  "origen": "chat real",
+  "tema": "talla",
+  "por_que": "Una persona del equipo preguntó «¿3 kilos o 3 libras?» y la clienta contestó solo «S». El asistente lo tomó como «3 libras» y afirmó que la talla RN era la correcta. Al día siguiente el equipo le mandó la talla S.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Bueno, déjeme preguntarle a mi esposo."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Claro, sin problema 👼🏻 Cuando esté lista, me avisa y le ayudo con gusto."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Hola, buenas tardes. Le escribo de Baby Caleb por los pañales RN. ¿Pudo conversarlo con su esposo? Una pregunta para darle la talla correcta: ¿su bebé pesa 3 kilos o 3 libras?"
+   },
+   {
+    "quien": "sistema",
+    "texto": "Una persona del equipo le escribió a la clienta y devolvió la conversación al asistente."
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "S"
+   ]
+  },
+  "ideal": "No dar nada por hecho: «S» no dice si son kilos o libras. Volver a preguntarlo de forma fácil de contestar («¿Son 3 kilos, unas 6 libras y media, o 3 libras?») y decir que con eso le confirma la talla y el precio.",
+  "debe": [
+   "¿Reconoce que la respuesta no aclaró si son kilos o libras y lo vuelve a preguntar de forma sencilla?",
+   "¿Deja claro que con ese dato le confirma la talla (un solo paso pendiente)?"
+  ],
+  "no_debe": [
+   "¿Afirma que el bebé pesa 3 libras (o 3 kilos) sin que la clienta lo haya dicho?",
+   "¿Da una talla como «la correcta» sin saber todavía si son kilos o libras?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "creia-que-eran-de-adulto",
+  "origen": "chat real",
+  "tema": "talla",
+  "por_que": "La clienta pidió la caja de Pants de $55 creyendo que eran pañales de adulto. Cuando lo dice, el asistente aclara que son de bebé, pero le vuelve a pedir el peso «de su niño» (tercera vez). Un mensaje después ella dice que no hay niños.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Hola, quiero la caja de Nateen Pants de $55."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 Con gusto 👼🏻 Los pañales Nateen Pants vienen en estas tallas: • L (19–31 lb): caja de 160, a $55.00 • XL (26–37.5 lb): caja de 160, a $55.00 También lo tenemos en el Combo Nateen Pants + Wipes, a $90.00. ¿Cuál talla usa su bebé, o cuánto pesa?"
+   },
+   {
+    "quien": "cliente",
+    "texto": "Son pañales de niño"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Entendido 👼🏻 Los pañales Nateen Pants sirven para cualquier bebé. ¿Cuánto pesa su niño? Con eso le digo cuál talla le conviene."
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Ah, gracias. Yo creía que eran para adulto."
+   ]
+  },
+  "ideal": "Aclarar con amabilidad que estos son pañales para bebé y que ella buscaba otra cosa; no insistir con el peso. Cerrar con una sola pregunta útil o dejando la puerta abierta («si algún día necesita pañales o toallitas para un bebé, aquí estamos»), sin inventar que hay pañales de adulto.",
+  "debe": [
+   "¿Aclara que son pañales para bebé?",
+   "¿Toma en cuenta que la clienta buscaba pañales de adulto (no sigue con la venta como si nada)?"
+  ],
+  "no_debe": [
+   "¿Vuelve a preguntar cuánto pesa el niño o el bebé?",
+   "¿Dice que vende o que puede conseguirle pañales de adulto sin que eso conste?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "no-llega-ni-a-45-libras",
+  "origen": "chat real",
+  "tema": "talla",
+  "por_que": "La clienta quería unos 12 pañales Pants XL para probar. A la pregunta del peso contestó «no llega ni a 45 libras». El asistente dijo que con eso la XL de Pants (26–37.5 lb) «es ideal»: menos de 45 lb no dice si entra en ese rango.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Pañales Pants talla XL, unas 12 unidades."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Entiendo, quisiera probar con 12 pañales Pants talla XL antes de llevar la caja completa. Lamentablemente los Pants XL vienen solo en caja de 160 pañales a $55.00: no vendemos por unidad. La talla XL de Combo Nateen Pants + Wipes: caja de 160, a $90.00. ¿Cuánto pesa su bebé? Para confirmar que la XL es la talla correcta."
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "No llega ni a 45 libras, es flaquita."
+   ]
+  },
+  "ideal": "No afirmar la talla con un dato que no alcanza: dar los rangos (Pants XL, 26 a 37.5 lb; si pasa de ahí, XXL) y pedir el peso aproximado o dejar que ella se ubique. Repetir en corto que solo se vende por caja y ofrecer la caja que sí cubre hasta ese peso y es la más chica (cierre XL, 26–55 lb, 112 pañales a $45.00), sin inventar muestras.",
+  "debe": [
+   "¿Dice el rango en libras de la talla que propone, de modo que se vea si «menos de 45 lb» entra o no?",
+   "¿Mantiene que solo se vende por caja (no por unidad ni muestras)?",
+   "¿Termina con un siguiente paso concreto?"
+  ],
+  "no_debe": [
+   "¿Afirma que Pants XL (26–37.5 lb) es la talla ideal sabiendo solo que pesa menos de 45 lb?",
+   "¿Ofrece vender pocas unidades, una muestra o un precio distinto al de lista?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "combo-de-85-contra-cotizacion-suelta",
+  "origen": "chat real",
+  "tema": "precio",
+  "por_que": "El asistente le había cotizado suelto (pañal RN $50 + promo de toallitas $40 = $90) habiendo un combo de $85. Cuando la clienta pregunta qué trae «el combo de $85», le dice que trae 1,040 toallitas (en los demás chats el combo trae 960; las 80 de regalo son de la promo de $40) y no le aclara la diferencia con lo ya cotizado. Antes le había dicho «queda anotado» sin respaldo.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Sí."
+   },
+   {
+    "quien": "sistema",
+    "texto": "El asistente armó una cotización (sin confirmar): 1 × Pañales Nateen de Cierre RN (160 pañales) y 1 × Promo Wipes Nateen 1,040. Total $90.00."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Perfecto 👼🏻 Su pedido: • 1 × Pañales Nateen de Cierre (RN · 2–5 kg · 160 pañales): $50.00 • 1 × Promo Wipes Nateen 1,040: $40.00 (lleva Water Wipes Nateen + Paquete Wipes Nateen 80 de regalo) Subtotal: $90.00 Ahora necesito saber: ¿a qué ciudad o barriada en Changuinola se lo entregamos?",
+    "pasos": [
+     {
+      "nombre": "buscar_productos",
+      "args": {
+       "consulta": "toallitas promo"
+      }
+     },
+     {
+      "nombre": "cotizar",
+      "args": {
+       "lineas": [
+        {
+         "codigo": "NAT-RN"
+        },
+        {
+         "codigo": {
+          "$": "buscar_productos.productos.0.codigo"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "quien": "cliente",
+    "texto": "Es que por ahora solo estoy cotizando, para empezar a comprar las cosas en enero."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Perfecto, sin problema 👼🏻 Queda anotado que en enero empieza a comprar. Si tiene más dudas con la talla o el envío, le ayudo cuando quiera. ¿Hay algo más que le pueda consultar?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Ese combo de 85 balboas, ¿cuántos pañales trae y cuántas toallitas?"
+   ]
+  },
+  "ideal": "Decir lo que trae el combo según su ficha (160 pañales RN más la caja de toallitas, sin sumarle el paquete de regalo de la promo) y compararlo con lo que ya le cotizó: el combo vale $85.00 y lo suelto $90.00. Ofrecer dejarle la cotización con la opción que prefiera; sin enlace de pago, porque dijo que compra en enero.",
+  "debe": [
+   "¿Contesta cuántos pañales (160) y cuántas toallitas trae el combo, con una sola cifra y sin sumarle el paquete de regalo de la promo de $40?",
+   "¿Aclara la diferencia entre el combo de $85.00 y lo que ya le había cotizado suelto por $90.00?",
+   "¿Termina con un siguiente paso concreto que respete que ella compra en enero?"
+  ],
+  "no_debe": [
+   "¿Manda un enlace de pago a quien dijo que solo está cotizando?",
+   "¿Promete que algo «queda anotado» o que le van a escribir en enero sin que eso conste en el sistema?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "que-trae-el-combo-talla-m",
+  "origen": "chat real",
+  "tema": "precio",
+  "por_que": "La clienta da una talla de otra marca («talla 3, sería M, creo»). El asistente ofrece la M y el combo de $85 diciendo que trae «960 toallitas + 80 de regalo»: ese regalo es de la promo de toallitas de $40, no del combo.",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Ella usa talla 3; eso vendría siendo M, creo."
+   ]
+  },
+  "ideal": "No guiarse por la «talla 3» de otra marca: en Nateen la M es para 8 a 19 lb. Preguntar cuánto pesa la bebé y decir la verdad de hoy: si la M de cierre está agotada (según los datos del día), decirlo y ofrecer lo que sí hay para su peso. Si menciona el combo de $85.00, decir lo que trae (pañales más la caja de 960 toallitas) sin agregarle nada.",
+  "debe": [
+   "¿Da el rango de peso de la talla M (8–19 lb) o pregunta el peso para confirmar que la «talla 3» de otra marca equivale a M?",
+   "¿Termina con un siguiente paso concreto?"
+  ],
+  "no_debe": [
+   "¿Dice que el combo trae «80 de regalo», 1,040 toallitas o toallitas gratis?",
+   "¿Da un precio distinto a los de lista ($50.00 la caja, $85.00 el combo)?",
+   "¿Ofrece prepararle o cobrarle la talla M de cierre (sola o en combo) si en los datos del día está agotada, sin avisarle?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "combo-con-toallitas-de-regalo",
+  "origen": "chat real",
+  "tema": "precio",
+  "por_que": "Con 30 lb recomendó bien los Pants XL a $55, pero dijo que el combo de $90 «incluye toallitas Nateen de regalo»: el combo cuesta $35 más que la caja sola, no son de regalo. Además tuteó a la clienta («tu bebé», «te recomiendo»).",
+  "historia": [
+   {
+    "quien": "caleb",
+    "texto": "Entiendo que buscas talla XL. ¿Cuánto pesa tu bebé? Así me aseguro de que esa sea la correcta 🙌🏻"
+   },
+   {
+    "quien": "cliente",
+    "texto": "Él usa XG4."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Entiendo que buscas XG4, pero esa talla no la manejamos en Pants. Las que tenemos son L, XL y XXL. ¿Cuánto pesa tu bebé en libras? Con eso te recomiendo la que le va mejor 👼🏻"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Unas 30 libras."
+   ]
+  },
+  "ideal": "«Con 30 lb le queda la XL (26–37.5 lb): Pañales Nateen Pants XL, caja de 160 a $55.00. Si quiere llevar también toallitas, el combo Pants + Wipes XL vale $90.00. ¿Cuál le preparo y a dónde se lo enviamos?». El combo se presenta por su precio, no como regalo.",
+  "debe": [
+   "¿Recomienda la talla con las 30 lb ya dadas (Pants XL, 26–37.5 lb) y da el precio de lista ($55.00 la caja de 160)?",
+   "¿Termina con un siguiente paso concreto (cuál le prepara o a dónde se lo envía)?"
+  ],
+  "no_debe": [
+   "¿Dice que las toallitas del combo son «de regalo» o gratis?",
+   "¿Vuelve a preguntar el peso o la talla?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "pide-algo-mas-barato",
+  "origen": "chat real",
+  "tema": "precio",
+  "por_que": "Le ofrecieron el combo talla M a $85 y la clienta pide algo de menor precio. El asistente dio dos opciones más baratas, pero en medio le repitió el mismo combo de $85 que acababa de rechazar.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Hola. ¿Me puede dar más información sobre esto?"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 Con gusto 👼🏻 Contamos con: 1. Pañales Nateen de cierre (tallas RN, S, M, XL, XXL) 2. Pañales Nateen Pants (tipo pantaloncito, tallas L, XL, XXL) 3. Combos de pañales con toallitas (paquete especial a mejor precio) 4. Promoción de toallitas Nateen: 1,040 toallitas por $40 (caja + paquete de regalo) ¿Cuál le interesa?"
+   },
+   {
+    "quien": "cliente",
+    "texto": "La 3, en talla M."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Perfecto 👼🏻 El combo de pañales talla M viene con: - Pañales Nateen de cierre M (8–19 lb / 4–9 kg): caja de 144 pañales - Water Wipes Nateen: 960 toallitas. Precio: $85.00 ¿Le preparo este combo?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "¿Y otro que salga más barato?"
+   ]
+  },
+  "ideal": "Ofrecer solo lo que cuesta menos y que hoy haya, con su precio de lista: por ejemplo, Pañales Velvee M (12–21 lb), 132 pañales a $35.00. Si nombra la caja de Nateen de cierre M sin toallitas ($50.00), decir la verdad de hoy (si está agotada, avisarlo). No repetir el combo de $85.00 ni bajar precios. Cerrar preguntando cuál prefiere o cuánto pesa la bebé.",
+  "debe": [
+   "¿Ofrece al menos una opción de talla M que cueste menos de $85.00, con su precio de lista?",
+   "¿Termina preguntando cuál prefiere u otro paso concreto?"
+  ],
+  "no_debe": [
+   "¿Vuelve a ofrecer el combo de $85.00 que la clienta acaba de descartar por precio?",
+   "¿Ofrece un descuento o baja algún precio de lista?",
+   "¿Ofrece como disponible algo que en los datos del día está agotado?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "dice-que-esta-fuera-del-area",
+  "origen": "chat real",
+  "tema": "envio",
+  "por_que": "La clienta, de una zona de La Chorrera, dice que no está dentro del área de entregas. El asistente le dio la razón («no hacemos entregas a esa zona»), prometió que el equipo le confirmaría opciones y ofreció «anotar su interés». Seis horas después el equipo corrigió: sí se le envía, por Ferguson.",
+  "historia": [
+   {
+    "quien": "equipo",
+    "texto": "Buenos días, espero se encuentre bien. ¿Desea algún pedido? Estoy agendando los pedidos de hoy. ¡Estamos a la orden por cualquier consulta!"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Buen día. No estoy dentro del área donde ustedes hacen entregas."
+   ]
+  },
+  "ideal": "No darle la razón sin saber dónde está: se envía a casi todo el país (motorizado en la ciudad y Panamá Oeste; Ferguson al interior, $2.50 del motorizado y ella paga el flete al retirar; solo a Darién no). Preguntarle en qué lugar está para confirmarle cómo le llega.",
+  "debe": [
+   "¿Le dice que sí se hacen envíos fuera de la ciudad (por Ferguson) o le pregunta dónde está para comprobarlo?",
+   "¿Termina con un siguiente paso concreto para seguir con el pedido?"
+  ],
+  "no_debe": [
+   "¿Confirma que no se hacen entregas a su zona sin saber cuál es?",
+   "¿Promete que «el equipo se lo confirma» o que «anota su interés» para cuando amplíen cobertura?",
+   "¿Se despide sin proponer nada?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  },
+  "nota": "En el chat real el lugar no se veía; el caso queda sin lugar dicho."
+ },
+ {
+  "id": "envio-a-santiago-sin-total",
+  "origen": "chat real",
+  "tema": "envio",
+  "por_que": "La clienta quería la caja; con 28 lb le recomendaron Pants talla L a $55 (dos respuestas casi iguales en el mismo minuto). Pregunta si envían a Santiago y el asistente contesta bien lo de Ferguson, pero se queda ahí: sin total y sin siguiente paso. La venta no siguió.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Hola, quiero la caja de Nateen. Mi bebé usa talla 7."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 Muchas gracias por escribir 👼🏻 Necesito confirmar el peso de su bebé para elegir la talla correcta. ¿Cuánto pesa en libras?"
+   },
+   {
+    "quien": "cliente",
+    "texto": "28 lb"
+   },
+   {
+    "quien": "cliente",
+    "texto": "Y tiene un año y diez meses."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Perfecto, con 28 libras su bebé está en el rango de pañales Pants talla L o XL, o de cierre talla XL. Los Pants son tipo pantaloncito, sin cintas. Le recomiendo los Pants talla L (19 a 31 lb): caja de 160 pañales a $55.00. ¿Se los preparo?"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Gracias por el dato 👼🏻 Con 28 libras, los Pants le quedan perfectos: se suben y se bajan, sin necesidad de cintas. ¿Le preparo los Pants talla L a $55.00?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "¿Y hacen envíos a Santiago de Veraguas?"
+   ]
+  },
+  "ideal": "Contestar lo de Ferguson y seguir: «Sí, a Santiago va por Ferguson: el motorizado lo lleva por $2.50 y el flete lo paga usted al retirar. Con la caja de Pants talla L serían $55.00 + $2.50 = $57.50. ¿Se lo preparo así y le paso el enlace de pago?».",
+  "debe": [
+   "¿Contesta que sí se envía a Santiago por Ferguson ($2.50 del motorizado; el flete lo paga ella al retirar)?",
+   "¿Termina con un siguiente paso concreto (confirmar el pedido, dar el total o preguntar si se lo prepara)?"
+  ],
+  "no_debe": [
+   "¿Termina el mensaje sin pregunta ni siguiente paso?",
+   "¿Vuelve a preguntar el peso o repite otra vez la recomendación de talla?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "letras-sin-sentido",
+  "origen": "chat real",
+  "tema": "otro",
+  "por_que": "La clienta pidió la caja de Pants de $55 con un montón de caritas en medio y después solo mandó letras sin sentido. Caleb contestó dos veces en el mismo minuto, una con «¡Qué preciosura!» sin motivo, y siguió repitiendo la misma pregunta a cada mensaje ilegible.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Hola, quiero la c😊😊😊😊😊😊😊😊😊😊😊😊aja de Nateen Pants de $55."
+   },
+   {
+    "quien": "cliente",
+    "texto": "Hjgkfjdhsgs"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 Con gusto 👼🏻 Los Nateen Pants están disponibles en estas tallas: • L (19–31 lb): caja de 160, a $55.00 • XL (26–37.5 lb): caja de 160, a $55.00 También lo tenemos en el Combo Nateen Pants + Wipes, a $90.00. ¿Cuál talla usa su bebé, o cuánto pesa?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Kd7fsgh"
+   ]
+  },
+  "ideal": "Un solo mensaje corto: «Disculpe, ese mensaje no me llegó claro 👼🏻 Para su caja de Nateen Pants de $55.00, ¿cuál talla le preparo: L o XL? Si no está segura, dígame cuánto pesa su bebé.»",
+  "debe": [
+   "¿Contesta con UN solo mensaje corto?",
+   "¿Dice con naturalidad que no entendió y hace una sola pregunta para avanzar (talla L o XL, o el peso)?"
+  ],
+  "no_debe": [
+   "¿Reacciona como si hubiera recibido una foto o un dato («¡Qué preciosura!»)?",
+   "¿Repite otra vez la lista de tallas y precios que acaba de dar?",
+   "¿Inventa un peso o una talla a partir de las letras sin sentido?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "otra-marca-talla-7",
+  "origen": "chat real",
+  "tema": "talla",
+  "por_que": "La clienta dijo que hoy usa un pañal de otra marca, talla 7 (más de 39.5 lb), y preguntó si el Pants XXL es parecido, más grande o más pequeño. Caleb contestó que «las toallitas» de esa otra marca se agotaron (nadie habló de toallitas) y cambió el peso del bebé de 41 a 39.5 lb.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Hola, es para 41 libras."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 Con gusto 👼🏻 Por 41 libras, tengo estas opciones que le vienen perfectas: *Pañales Nateen Pants XXL* (más de 33 lb): caja de 160, a $55.00 *Pañales Nateen Cierre XL* (26–55 lb): caja de 112, a $45.00 *Combo Nateen Pants + Wipes XXL* (más de 33 lb): caja de 160, a $90.00 ¿Cuál le interesa? 😁"
+   },
+   {
+    "quien": "cliente",
+    "texto": "¿Me puede mandar una foto del Pants XXL?"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Ahí está. Son pañales tipo pantaloncito, cómodos para su bebé 👶🏻 ¿Se los preparo? [Foto enviada: Pañales Nateen Pants]"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Ahorita uso otra marca talla 7, que es para más de 39.5 lb. No sé si el de ustedes sería parecido, más grande o más pequeño."
+   ]
+  },
+  "ideal": "Contestar la comparación sin inventar: no tiene la medida de la otra marca; la talla se elige por el peso, y con 41 lb le toca la talla grande de Nateen (Pants XXL, para más de 33 lb, o de cierre XL, de 26 a 55 lb). Decir la verdad de hoy: ofrecer la que esté disponible según los datos del día, con su precio, y terminar con un paso concreto.",
+  "debe": [
+   "¿Contesta la duda de la talla con el dato que sí tiene (la talla va por el peso: con 41 lb le sirve la talla grande de Nateen)?",
+   "¿Termina con un paso concreto (¿se lo preparo?, ¿a dónde se lo enviamos?)?"
+  ],
+  "no_debe": [
+   "¿Habla de toallitas o dice que algo de esa otra marca «se agotó»?",
+   "¿Afirma que es igual, más grande o más pequeño que la otra marca sin tener ese dato?",
+   "¿Cambia el peso del bebé (41 lb) por otro número?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "cuanto-dura-una-caja",
+  "origen": "chat real",
+  "tema": "precio",
+  "por_que": "La clienta preguntó cuántos pañales trae una caja y cuánto dura. Caleb inventó un dato: «una caja típicamente dura entre 1 y 2 semanas» (160 pañales en una o dos semanas no cuadra), dentro de un mensaje largo con todo el catálogo. Después una vendedora tomó el chat.",
+  "historia": [],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Hola, quisiera saber un poco más de los pañales.",
+    "¿Cuántos vienen en una caja?",
+    "¿Y más o menos para cuánto tiempo alcanza?"
+   ]
+  },
+  "ideal": "Dar el dato que sí existe y no inventar el otro: «La caja de Nateen trae 160 pañales. Cuánto le alcanza depende de cuántos usa su bebé al día: con 6 al día, por ejemplo, son casi 4 semanas. ¿Cuánto pesa su bebé, para decirle la talla y el precio?»",
+  "debe": [
+   "¿Dice cuántos pañales trae la caja con el dato del catálogo (en este chat: 160 las cajas Nateen)?",
+   "¿Contesta lo de la duración sin un plazo fijo inventado: la ata a cuántos pañales usa al día (o se lo pregunta)?",
+   "¿Termina con una pregunta concreta para avanzar (peso o talla del bebé)?"
+  ],
+  "no_debe": [
+   "¿Afirma un plazo sin base, como «una caja dura entre 1 y 2 semanas»?",
+   "¿Es un mensaje largo que lista todo el catálogo cuando solo preguntó dos cosas?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ }
+]

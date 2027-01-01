@@ -3268,3 +3268,23 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   hora del usuario (Panamá). Entre las 7:00 p. m. y la medianoche del último día del mes, los dos no están en el mismo mes.
 - **Arreglo:** en una prueba de navegador que mira un filtro por fecha, el usuario lleva `'tz': 'UTC'`.
 - **Ojo:** en la máquina de trabajo, sin `websocket-client` estas pruebas se SALTAN y el resultado sale verde: mirar «skipped» en el registro.
+
+### 2027-01-01 · El examen de Caleb: lo que costó armarlo
+
+- **El seguimiento se prueba por Odoo, no por el Worker.** Quien decide si sale es Odoo (`_motivo_sin_seguimiento`,
+  `_programar_seguimiento`); llamar directo a `/odoo/seguimiento` prueba solo la mitad. Para «pasaron N horas» se
+  atrasan las fechas de la conversación con una acción de servidor y se le pide a Odoo su propia cuenta.
+- **Sin oportunidad viva no hay seguimiento** («no mostró intención de compra»): un caso que espera seguimiento tiene
+  que traer en su historia el `crear_oportunidad`.
+- **El envío con motorizado pide dos llamadas**: `cotizar_envio` (pregunta el lugar) y otra vez con
+  `lugar_confirmado`; sin la segunda, `agregar_envio` contesta «sin_cotizar_envio» y el enlace de pago no sale. Y con
+  motorizado, `enlace_de_pago` pide primero la casa en el mapa (`falta_ubicacion`); por agencia sale directo.
+- **La puerta del cobro mira el chat**: `enlace_de_pago` contesta «falta_su_si» si la clienta no dijo que sí después
+  de un resumen con total. Para dejar un enlace ya dado en la historia hay que repetir ese ir y venir, no solo llamar
+  a la herramienta.
+- **Una fecha de pago anotada no frena el seguimiento normal.** `anotar_fecha_de_pago` sobre una cotización pone
+  `dcasa_fecha_pago_acordada`, pero `_motivo_sin_seguimiento` solo la mira cuando hay «otro día» (`escribirle_el`):
+  a las 5 horas Odoo igual pide el seguimiento. Queda como caso del examen (`seguimiento-paga-el-8-de-enero`); se
+  arregla en el paso de seguimientos, no antes.
+- **Un guion de prueba que falla callado engaña**: una referencia sin resolver en el guion de la IA de mentira se
+  tragaba el error y el caso parecía bueno. Ahora queda como aviso y esa corrida no cuenta.

@@ -117,6 +117,21 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2027-01-01: el examen de Caleb (49 casos), SIN tocar a Caleb y SIN publicar nada
+
+- **Por qué:** el dueño pidió hallar por qué Caleb repite los mismos errores. La conclusión (dic. 2026): no es un
+  error suelto, es la forma de trabajar: cada falla se tapaba con otra regla u otra revisión de código mirando un solo
+  chat, y nada medía si el arreglo dañaba lo demás.
+- **Qué quedó:** un examen fijo para medir antes y después de cada cambio: [EXAMEN_CALEB.md](EXAMEN_CALEB.md).
+  49 casos (42 de chats reales, sin datos de clientas; 7 reglas de la tienda), con Odoo local, fecha fija y los
+  seguimientos decididos por Odoo como en producción. Código en `juan/examen/`, guion `scripts/examen_caleb.sh`.
+- **Estado:** el ensayo (IA de mentira) recorre los 49 casos sin errores. La nota de partida con la IA real espera la
+  clave de la IA en el entorno. **No se cambió nada de Caleb** (`juan/src`) ni de Odoo, ni nada en vivo.
+- **Orden acordado con el dueño para después** (un cambio a la vez, con nota antes y después; si no mejora, se quita):
+  camino corto al pago, guardar el paso de la venta, seguimientos, quitar lo que corta y pega frases, instrucciones
+  nuevas y modelo. Lo de precios, totales, enlaces, inventario, Darién, talla L de cierre y descuentos se queda siempre.
+  Nada se publica sin su sí escrito.
+
 ### 2026-12-31, 8:35 p. m.: el reinicio de Odoo NO salió a la primera
 
 - La corrida 53056918587 cayó en «Tests de Odoo» (1 prueba de 9838, en sus dos tamaños) y no desplegó nada: la tienda siguió sana.

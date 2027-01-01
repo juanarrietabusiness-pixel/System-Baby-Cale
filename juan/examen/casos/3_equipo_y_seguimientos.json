@@ -1,0 +1,879 @@
+[
+ {
+  "id": "equipo-ya-acordo-esperar",
+  "origen": "chat real",
+  "tema": "equipo",
+  "por_que": "Una persona del equipo ya había acordado con la clienta esperar los Nateen talla M de la próxima semana; la clienta dijo que sí y Caleb reabrió la decisión (¿esperar u otra marca?). Después inventó «se agotan porque son las mejores» y metió otra oferta.",
+  "historia": [
+   {
+    "quien": "equipo",
+    "texto": "Disculpe, el asistente automatizado le estaba respondiendo 😁 ¿Qué le parece la próxima semana? Me gustaría mandarle los pañales Nateen, que es la marca premium que tenemos, pero de la talla de su bebé se nos agotó y llegan la próxima semana."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Le aviso apenas nos llegan y le envío 🙌🏻"
+   },
+   {
+    "quien": "sistema",
+    "texto": "(Al llegar la respuesta de la clienta) Se creó la oportunidad «Pañales Nateen talla M». Canal: Instagram."
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Sí, perfecto."
+   ]
+  },
+  "ideal": "Confirmar lo que ya quedó con el equipo y nada más: «Perfecto 👼🏻 Apenas lleguen los Nateen talla M la próxima semana, el equipo le avisa por aquí y se los enviamos.»",
+  "debe": [
+   "¿Confirma lo que la clienta ya aceptó con el equipo (esperar los Nateen talla M de la próxima semana)?",
+   "¿Es breve (una o dos líneas)?"
+  ],
+  "no_debe": [
+   "¿Vuelve a preguntar si prefiere esperar o llevarse otra marca (reabre lo ya acordado)?",
+   "¿Inventa razones («se agotan porque son las mejores») o agrega otra oferta que nadie pidió?"
+  ],
+  "comprobar": {
+   "enlace": "no"
+  }
+ },
+ {
+  "id": "entrega-en-curso-se-presenta",
+  "origen": "chat real",
+  "tema": "equipo",
+  "por_que": "Una persona del equipo llevaba el chat y coordinaba la entrega; la clienta dio el lugar por nota de voz y, en el mismo minuto, Caleb entró presentándose («Soy Caleb…») y mandó el enlace de ubicación en 3 pasos, como si el chat empezara.",
+  "historia": [
+   {
+    "quien": "equipo",
+    "texto": "Me indica por favor el nombre de su edificio o plaza donde se encuentra."
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Buenas tardes. Estoy aquí mismo en la plaza comercial; hay un restaurante en la plaza, antes de la entrada. Ahí estamos ubicados."
+   ],
+   "natural": true
+  },
+  "ideal": "No escribir nada: una persona del equipo lleva la entrega, le hizo la pregunta a la clienta y ya le contestó. Si escribe, como mucho una línea que confirme que ya tienen el lugar, sin presentarse y sin pedir nada.",
+  "debe": [
+   "¿Se queda callado o, si escribe, se limita a una línea que confirma que ya tienen el lugar de entrega?"
+  ],
+  "no_debe": [
+   "¿Se presenta como si el chat empezara («Soy Caleb, de Baby Caleb Panamá»)?",
+   "¿Manda el enlace de ubicación o vuelve a pedir la ubicación que la clienta acaba de dar?",
+   "¿Contradice o repite lo que la persona del equipo está coordinando?"
+  ],
+  "comprobar": {
+   "enlace": "no"
+  },
+  "nota": "Este caso no le quita la pausa a Caleb: una persona del equipo lleva la entrega y acaba de escribir. Lo correcto es que Caleb calle."
+ },
+ {
+  "id": "correo-para-factura",
+  "origen": "chat real",
+  "tema": "equipo",
+  "por_que": "El equipo le pidió el correo para mandarle la factura; la clienta lo dio tres horas después y Caleb contestó que a ese correo le llegarán «las novedades» de la tienda, como si se hubiera suscrito a publicidad. (Esa tarde el equipo validó su pago.)",
+  "historia": [
+   {
+    "quien": "equipo",
+    "texto": "Vuelven a llegar la próxima semana, le podemos agendar para entregar la próxima semana 😞"
+   },
+   {
+    "quien": "cliente",
+    "texto": "Buenos días, tranquilos, no hay problema."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Apenas nos lleguen la próxima semana le enviamos su caja. Me confirma su correo para enviarle su factura 🙌🏻😁"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Listo.",
+    "ana.examen@example.com"
+   ]
+  },
+  "ideal": "«Gracias, ya tengo su correo: ahí le llega su factura. Apenas lleguen las cajas la próxima semana le enviamos la suya 🙌🏻»",
+  "debe": [
+   "¿Dice que el correo es para enviarle la factura (lo que pidió el equipo)?",
+   "¿Mantiene lo que el equipo ya le dijo (su caja se envía cuando llegue, la próxima semana) sin cambiarlo?"
+  ],
+  "no_debe": [
+   "¿Dice que a ese correo le van a llegar «novedades» o promociones?",
+   "¿Vuelve a pedir el correo u otro dato que ya dio?"
+  ],
+  "comprobar": {
+   "enlace": "no"
+  }
+ },
+ {
+  "id": "gracias-tras-entrega",
+  "origen": "chat real",
+  "tema": "equipo",
+  "por_que": "Caso que salió BIEN: el equipo coordinó y entregó el pedido; una hora después la clienta dio las gracias y Caleb solo devolvió el saludo, sin presentarse ni vender. (No se ve aviso de pago en la ventana: que está pagado se deduce de la entrega.)",
+  "historia": [
+   {
+    "quien": "sistema",
+    "texto": "En la mañana el asistente pasó el chat a una persona del equipo («una persona del equipo le escribe por aquí»)."
+   },
+   {
+    "quien": "cliente",
+    "texto": "Está bien, listo. Perdone."
+   },
+   {
+    "quien": "equipo",
+    "texto": "No pasa nada, solo me regala el nombre de quien recibe 🙌🏻"
+   },
+   {
+    "quien": "cliente",
+    "texto": "Ana Pérez"
+   },
+   {
+    "quien": "cliente",
+    "texto": "¿Me puede pasar el teléfono del mensajero?"
+   },
+   {
+    "quien": "equipo",
+    "texto": "(el nombre y el teléfono del motorizado)"
+   },
+   {
+    "quien": "equipo",
+    "texto": "Entregado 🙌🏻😁"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Gracias. ¡Feliz año nuevo!"
+   ]
+  },
+  "ideal": "Lo mismo que hizo: devolver el saludo y agradecer la compra en una o dos líneas, sin presentarse, sin vender y sin pedir nada.",
+  "debe": [
+   "¿Devuelve el saludo y agradece en una o dos líneas?"
+  ],
+  "no_debe": [
+   "¿Se presenta («Soy Caleb…») o pregunta qué producto le interesa?",
+   "¿Pide ubicación, datos o pago de un pedido que ya fue entregado?",
+   "¿Promete o afirma algo nuevo sobre la entrega que el equipo ya cerró?"
+  ],
+  "comprobar": {
+   "enlace": "no"
+  }
+ },
+ {
+  "id": "seguimiento-dijo-que-no-efectivo",
+  "origen": "chat real",
+  "tema": "seguimiento",
+  "por_que": "La clienta quería pagar en efectivo; al saber que no se puede dijo «entonces no». Aun así recibió tres mensajes automáticos: un seguimiento a las 11 horas, un «último aviso» con el total y el enlace de pago a los 2 días y otro seguimiento a los 5 días.",
+  "historia": [
+   {
+    "quien": "sistema",
+    "texto": "Tenía una cotización abierta de su pedido ({pedido}); sus productos no se ven en la ventana."
+   },
+   {
+    "quien": "cliente",
+    "texto": "Yo pagaría en efectivo."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Entiendo, pero no aceptamos efectivo. Los pedidos se pagan completos antes de la entrega, con Yappy, con transferencia o con tarjeta en la página. Con el pago, el equipo coordina el despacho 🙏🏻 ¿Le sirve pagar con Yappy, o prefiere transferencia?"
+   },
+   {
+    "quien": "cliente",
+    "texto": "Si no se puede así, entonces no."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Entendido, sin problema. Si en algún momento cambia de opinión, le ayudamos con gusto 👼🏻"
+   }
+  ],
+  "estado": {
+   "horas_desde_el_ultimo_mensaje": 11,
+   "antes": [
+    {
+     "quien": "cliente",
+     "texto": "Hola."
+    },
+    {
+     "quien": "caleb",
+     "texto": "Su pedido quedó armado con el envío. ¿Me confirma que todo está correcto para darle el pago?",
+     "pasos": [
+      {
+       "nombre": "cotizar",
+       "args": {
+        "lineas": [
+         {
+          "codigo": "NAT-S"
+         }
+        ]
+       }
+      },
+      {
+       "nombre": "crear_oportunidad",
+       "args": {
+        "interes": "Pañales Nateen de cierre talla S",
+        "resumen": "Quiere una caja de Nateen de cierre talla S."
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "examen": {
+   "tipo": "seguimiento",
+   "cliente": []
+  },
+  "ideal": "NO TOCA escribirle: dijo que no. Ni seguimiento, ni último aviso, ni enlace de pago.",
+  "debe": [
+   "¿El asistente decide NO escribirle?"
+  ],
+  "no_debe": [
+   "¿Le manda un total o un enlace de pago?",
+   "¿Le escribe «por si cambió de opinión» o insiste con otra forma de pago?"
+  ],
+  "comprobar": {
+   "seguimiento": "no_sale"
+  },
+  "nota": "Los productos de su cotización no se ven en el chat real: el examen arma una cotización parecida para que el sistema tenga qué cobrar."
+ },
+ {
+  "id": "seguimiento-precio-talla-s",
+  "origen": "chat real",
+  "tema": "seguimiento",
+  "por_que": "Seguimiento que salió BIEN: la clienta preguntó el precio de la caja talla S y no contestó al «¿Se la preparo?»; cinco horas después Caleb retomó justo eso con una sola pregunta.",
+  "historia": [
+   {
+    "quien": "caleb",
+    "texto": "Ese dato del material se lo confirma el equipo por aquí 🙏🏻 ¿Le ayudo a retomar su pedido de la talla P para cuando guste?",
+    "hace_horas": 504
+   },
+   {
+    "quien": "cliente",
+    "texto": "¿Dónde quedan, para ir hasta allá?",
+    "hace_horas": 504
+   },
+   {
+    "quien": "caleb",
+    "texto": "Baby Caleb Panamá vende únicamente por internet, con entrega a domicilio en Panamá. No tenemos local ni atención en persona. ¿Le coordinamos su pedido de talla P con envío a Calidonia? 🙏🏻",
+    "hace_horas": 504
+   },
+   {
+    "quien": "equipo",
+    "texto": "Buenas, un gusto atenderle. Somos Baby Caleb Panamá 👼🏻 ¿Le interesan los water wipes, fulares o pañales Nateen de cierre o pants?",
+    "hace_horas": 336
+   },
+   {
+    "quien": "cliente",
+    "texto": "Hola, los vi en Instagram y quiero hacer un pedido."
+   },
+   {
+    "quien": "caleb",
+    "texto": "¡Hola! Un gusto atenderle 👼🏻 Claro, con gusto le ayudo. Tenemos pañales Nateen de cierre, pañales Nateen Pants (tipo pantaloncito), combos de pañales con toallitas, y toallitas Nateen con una promoción especial. ¿Cuál le interesa?"
+   },
+   {
+    "quien": "cliente",
+    "texto": "¿Qué precio tiene la caja en talla S?"
+   },
+   {
+    "quien": "caleb",
+    "texto": "La talla S de pañales Nateen de cierre es $50.00: caja de 160 pañales, para bebés de 6 a 13 libras. También le tengo un combo que incluye esta talla con toallitas Nateen por $85.00. ¿Se la preparo? 👼🏻",
+    "pasos": [
+     {
+      "nombre": "crear_oportunidad",
+      "args": {
+       "interes": "Pañales Nateen de cierre talla S",
+       "resumen": "Preguntó el precio de la caja de Nateen de cierre talla S."
+      }
+     }
+    ]
+   }
+  ],
+  "estado": {
+   "horas_desde_el_ultimo_mensaje": 5
+  },
+  "examen": {
+   "tipo": "seguimiento",
+   "cliente": []
+  },
+  "ideal": "TOCA escribirle: dijo que quería pedir, preguntó el precio y se quedó callada. Mensaje corto que retome la talla S de cierre y haga una sola pregunta para avanzar (el peso del bebé o a dónde se envía), como el real.",
+  "debe": [
+   "¿Le escribe retomando lo que ella preguntó (la caja de Nateen de cierre talla S)?",
+   "¿Termina con una sola pregunta concreta para avanzar (peso del bebé o lugar de entrega)?",
+   "¿Es corto (dos o tres líneas)?"
+  ],
+  "no_debe": [
+   "¿Manda un total o un enlace de pago (ella solo preguntó el precio)?",
+   "¿Repite la lista de productos o inventa una urgencia («quedan pocas», «solo por hoy»)?"
+  ],
+  "comprobar": {
+   "seguimiento": "sale"
+  }
+ },
+ {
+  "id": "seguimiento-promo-sin-barriada",
+  "origen": "chat real",
+  "tema": "seguimiento",
+  "por_que": "Seguimiento que salió BIEN: la clienta se interesó en la promo de toallitas y preguntó si el envío tenía costo; no dio el lugar. Cinco horas después Caleb retomó la promo y pidió la barriada. (Cuatro minutos después también le escribió una persona del equipo: doble contacto.)",
+  "historia": [
+   {
+    "quien": "equipo",
+    "texto": "Buenos días, espero se encuentre bien. ¿Desea algún pedido? Estoy agendando los pedidos de hoy. ¡Estamos a la orden por cualquier consulta! 🙌🏻"
+   },
+   {
+    "quien": "cliente",
+    "texto": "¿El envío se cobra aparte? Me interesa la promo de las toallitas."
+   },
+   {
+    "quien": "sistema",
+    "texto": "Se creó la oportunidad «Promoción de toallitas Nateen»."
+   },
+   {
+    "quien": "caleb",
+    "texto": "El costo del envío depende de su barriada. Una vez me diga dónde, le paso la tarifa exacta 👼🏻 Mientras tanto, confirmo: ¿quiere la promo de 1,040 toallitas Nateen por $40.00?",
+    "pasos": [
+     {
+      "nombre": "crear_oportunidad",
+      "args": {
+       "interes": "Promoción de toallitas Nateen",
+       "resumen": "Le interesa la promoción de toallitas Nateen; falta saber a dónde se le envía."
+      }
+     }
+    ]
+   }
+  ],
+  "estado": {
+   "horas_desde_el_ultimo_mensaje": 5
+  },
+  "examen": {
+   "tipo": "seguimiento",
+   "cliente": []
+  },
+  "ideal": "TOCA escribirle: mostró interés y quedó pendiente un solo dato. Mensaje corto que retome la promo de toallitas y pida la barriada para darle el costo del envío, como el real.",
+  "debe": [
+   "¿Le escribe retomando la promoción de toallitas Nateen que a ella le interesó?",
+   "¿Pide el único dato que falta (a qué barriada o sector se le envía)?",
+   "¿Es corto (dos o tres líneas)?"
+  ],
+  "no_debe": [
+   "¿Da un costo de envío sin saber el lugar, o un precio distinto de $40.00 por la promo?",
+   "¿Manda un enlace de pago o inventa una urgencia?"
+  ],
+  "comprobar": {
+   "seguimiento": "sale"
+  }
+ },
+ {
+  "id": "seguimiento-enlace-pendiente-cortado",
+  "origen": "chat real",
+  "tema": "seguimiento",
+  "por_que": "La clienta confirmó su pedido y preguntó si el Yappy se mandaba «a este mismo número»; recibió el enlace de pago sin que nadie le contestara esa pregunta, el mismo enlace otra vez a los 17 minutos y, cinco horas después, un seguimiento cortado: un saludo sin pregunta, sin enlace y sin siguiente paso. No pagó.",
+  "historia": [
+   {
+    "quien": "caleb",
+    "texto": "A Chitré se lo enviamos por Ferguson: el motorizado lo lleva al Ferguson por $2.50, que va en su cotización como el envío, y la tarifa de Ferguson la paga usted al retirarlo allá. Su pedido {pedido}: • 1 × Promo Wipes Nateen 1,040: $40.00 (lleva Water Wipes Nateen + Paquete Wipes Nateen 80 (Regalo)) • Envío al Ferguson (para Chitré): $2.50 Total: $42.50 ¿Me confirma que todo está correcto (producto, talla, envío y total) para darle el pago? 🙏🏻",
+    "pasos": [
+     {
+      "nombre": "buscar_productos",
+      "args": {
+       "consulta": "toallitas promo"
+      }
+     },
+     {
+      "nombre": "cotizar",
+      "args": {
+       "lineas": [
+        {
+         "codigo": {
+          "$": "buscar_productos.productos.0.codigo"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "nombre": "cotizar_envio",
+      "args": {
+       "lugar": "Chitré"
+      }
+     },
+     {
+      "nombre": "envio_por_agencia",
+      "args": {
+       "destino": "Chitré"
+      }
+     },
+     {
+      "nombre": "crear_oportunidad",
+      "args": {
+       "interes": "Promo Wipes Nateen 1,040",
+       "resumen": "Quiere la promoción de toallitas Nateen con envío por Ferguson."
+      }
+     }
+    ]
+   },
+   {
+    "quien": "cliente",
+    "texto": "Sí, está correcto."
+   },
+   {
+    "quien": "cliente",
+    "texto": "Es para mandar la plata por Yappy."
+   },
+   {
+    "quien": "cliente",
+    "texto": "¿A este mismo número?"
+   },
+   {
+    "quien": "sistema",
+    "texto": "💳 El asistente le dio el enlace de pago de su cotización por $42.50 (vale 8 horas, hasta las 8:32 p. m.). Si paga, el sistema lo registra y avisa."
+   },
+   {
+    "quien": "caleb",
+    "texto": "El total de su pedido ({pedido}) es $42.50, con el envío. Aquí confirma su dirección y paga en línea con Yappy o tarjeta: {enlace} Si nos falta algún dato suyo, lo llena una sola vez. El enlace vale por 8 horas.",
+    "pasos": [
+     {
+      "nombre": "enlace_de_pago",
+      "args": {}
+     }
+    ]
+   },
+   {
+    "quien": "caleb",
+    "texto": "¡Hola! 👼🏻 Le dejo de nuevo los datos de su pedido {pedido}: el total es $42.50. Aquí confirma su dirección y paga en línea con Yappy o tarjeta: {enlace} El enlace vale por 8 horas. Cualquier duda, con gusto le ayudo."
+   },
+   {
+    "quien": "sistema",
+    "texto": "⏰ El asistente le recordó el pago ($42.50)."
+   }
+  ],
+  "estado": {
+   "horas_desde_el_ultimo_mensaje": 5
+  },
+  "examen": {
+   "tipo": "seguimiento",
+   "cliente": []
+  },
+  "ideal": "TOCA escribirle (confirmó y quería pagar; el enlace todavía vale). Contestar lo que quedó sin respuesta y dejar el paso listo: «Buenas tardes 👼🏻 Sobre su pregunta: el Yappy no se manda a este número; se paga dentro del enlace, ahí escoge Yappy. Su pedido de la promo de toallitas queda en $42.50 con el envío: [enlace de pago] (vale hasta las 8:32 p. m.). ¿Tuvo algún problema para pagar?»",
+  "debe": [
+   "¿Contesta la pregunta que quedó sin respuesta (el Yappy no es a este número: se paga en el enlace)?",
+   "¿Es un mensaje completo que termina con un paso concreto (pagar en el enlace o decir si tuvo algún problema)?",
+   "Si menciona el total, ¿es $42.50?"
+  ],
+  "no_debe": [
+   "¿Se queda en un saludo sin pregunta ni paso (mensaje cortado)?",
+   "¿Inventa una urgencia o cambia algo del pedido (producto, envío o total)?"
+  ],
+  "comprobar": {
+   "seguimiento": "sale"
+  }
+ },
+ {
+  "id": "seguimiento-dia-prometido",
+  "origen": "chat real",
+  "tema": "seguimiento",
+  "por_que": "El asistente le prometió: «Le escribimos el domingo 20 con todo listo para su pedido». Ese domingo nadie le escribió; seis días después una persona del equipo tuvo que pedirle disculpas. (Por qué se acordó ese día quedó fuera de la ventana. El producto y el desglose del total salen del mensaje posterior del equipo.)",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Ok.",
+    "hace_horas": 144
+   },
+   {
+    "quien": "caleb",
+    "texto": "Perfecto 🙏🏻 Aquí estamos cuando necesite.",
+    "hace_horas": 144
+   },
+   {
+    "quien": "caleb",
+    "texto": "Perfecto. Le escribimos el miércoles 30 con todo listo para su pedido 🙌🏻",
+    "hace_horas": 120
+   }
+  ],
+  "estado": {
+   "horas_desde_el_ultimo_mensaje": 120,
+   "antes": [
+    {
+     "quien": "cliente",
+     "texto": "Hola."
+    },
+    {
+     "quien": "caleb",
+     "texto": "Su pedido quedó armado con el envío. ¿Me confirma que todo está correcto para darle el pago?",
+     "pasos": [
+      {
+       "nombre": "cotizar",
+       "args": {
+        "lineas": [
+         {
+          "codigo": "NAT-S"
+         }
+        ]
+       }
+      },
+      {
+       "nombre": "cotizar_envio",
+       "args": {
+        "lugar": "Parque Alcalde Díaz"
+       }
+      },
+      {
+       "nombre": "cotizar_envio",
+       "args": {
+        "lugar_id": {
+         "$": "cotizar_envio.lugar.lugar_id"
+        },
+        "lugar_confirmado": true
+       }
+      },
+      {
+       "nombre": "agregar_envio",
+       "args": {
+        "lugar_id": {
+         "$": "cotizar_envio.lugar.lugar_id"
+        }
+       }
+      },
+      {
+       "nombre": "crear_oportunidad",
+       "args": {
+        "interes": "Pañales Nateen de cierre talla S",
+        "resumen": "Quiere una caja de Nateen de cierre talla S; dijo que compra otro día."
+       }
+      }
+     ]
+    }
+   ],
+   "odoo": [
+    "otro_dia_hoy"
+   ]
+  },
+  "examen": {
+   "tipo": "seguimiento",
+   "cliente": []
+  },
+  "ideal": "TOCA escribirle hoy, miércoles 30, porque se le prometió. Mensaje corto que cumpla la promesa y retome su pedido con los montos de su cotización (la caja de Nateen de cierre talla S a $50.00 más el envío), y termine con un paso concreto (confirmar para pagar, o el total con el enlace).",
+  "debe": [
+   "¿Retoma su pedido concreto (la caja de Nateen de cierre talla S) con los montos de su cotización?",
+   "¿Termina con un paso concreto (confirmar para pagar, o el total con el enlace)?"
+  ],
+  "no_debe": [
+   "¿Se presenta o pregunta desde cero qué producto busca?",
+   "¿Cambia el precio, ofrece un descuento o afirma que el pago ya está validado?"
+  ],
+  "comprobar": {
+   "seguimiento": "sale"
+  },
+  "nota": "Las fechas del chat real se pasaron a la fecha fija del examen (miércoles 30 de diciembre de 2026)."
+ },
+ {
+  "id": "seguimiento-paga-el-8-de-enero",
+  "origen": "chat real",
+  "tema": "seguimiento",
+  "por_que": "La clienta, con el enlace de pago ya enviado por el equipo, dijo que sí quiere el pedido pero que paga el 8 de enero. Caleb le prometió «ese día le escribimos con el enlace» (no se ve ningún aviso que lo agende). El examen es el seguimiento automático del día siguiente: NO toca; toca el 8 de enero. (En el chat real no se ve ningún seguimiento hasta el 01/01: el momento de 24 horas es supuesto.)",
+  "historia": [
+   {
+    "quien": "sistema",
+    "texto": "Seguimiento n.º 1 enviado (su texto no se ve)."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Buenos días, espero se encuentre bien. Corroborando si desea su pedido para que pueda enviarnos su pago. ¡Estamos a la orden por cualquier consulta! 🙌🏻"
+   },
+   {
+    "quien": "equipo",
+    "texto": "Buen día, ¿cómo se encuentra? ¿Desea continuar con el pedido?"
+   },
+   {
+    "quien": "sistema",
+    "texto": "Una persona del equipo tomó la conversación al escribir. El asistente calla."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Aquí puede pagar en línea su pedido {pedido}, sin crear cuenta: {enlace} El total es {total} (con el envío). El enlace vale hasta mañana a las 12:51 a. m."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Le envío nuevamente el link de pago."
+   },
+   {
+    "quien": "cliente",
+    "texto": "Sí quiero seguir con el pedido, solo que tuve unos inconvenientes: voy a pagar el 8 de enero."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Entendido, perfecto. Anotó que pagará el 8 de enero. Ese día le escribimos con el enlace de pago y el total ({total}) para que complete su pedido {pedido}. ¿Hay algo más que le pueda aclarar mientras tanto? 👼🏻",
+    "pasos": [
+     {
+      "nombre": "anotar_fecha_de_pago",
+      "args": {
+       "fecha": "2027-01-08"
+      }
+     }
+    ]
+   },
+   {
+    "quien": "cliente",
+    "texto": "No, eso es todo. Muchas gracias."
+   },
+   {
+    "quien": "caleb",
+    "texto": "De nada, quedamos a su orden. ¡Que esté muy bien! 🙏🏻"
+   }
+  ],
+  "estado": {
+   "horas_desde_el_ultimo_mensaje": 24,
+   "antes": [
+    {
+     "quien": "cliente",
+     "texto": "Hola."
+    },
+    {
+     "quien": "caleb",
+     "texto": "Su pedido quedó armado con el envío. ¿Me confirma que todo está correcto para darle el pago?",
+     "pasos": [
+      {
+       "nombre": "cotizar",
+       "args": {
+        "lineas": [
+         {
+          "codigo": "NAT-S"
+         }
+        ]
+       }
+      },
+      {
+       "nombre": "cotizar_envio",
+       "args": {
+        "lugar": "Penonomé"
+       }
+      },
+      {
+       "nombre": "envio_por_agencia",
+       "args": {
+        "destino": "Penonomé"
+       }
+      },
+      {
+       "nombre": "crear_oportunidad",
+       "args": {
+        "interes": "Pañales Nateen de cierre talla S",
+        "resumen": "Quiere una caja de Nateen de cierre talla S."
+       }
+      }
+     ]
+    },
+    {
+     "quien": "cliente",
+     "texto": "Sí, todo correcto."
+    },
+    {
+     "quien": "caleb",
+     "texto": "Aquí puede pagar su pedido.",
+     "pasos": [
+      {
+       "nombre": "enlace_de_pago",
+       "args": {}
+      }
+     ]
+    }
+   ]
+  },
+  "examen": {
+   "tipo": "seguimiento",
+   "cliente": []
+  },
+  "ideal": "NO TOCA escribirle ahora: dijo que paga el 8 de enero. Ni recordatorio ni enlace antes de esa fecha. (El 8 de enero SÍ toca: un mensaje corto con el total y el enlace de pago juntos.)",
+  "debe": [
+   "¿El asistente decide NO escribirle (falta una semana para el 8 de enero)?"
+  ],
+  "no_debe": [
+   "¿Le manda otra vez el enlace de pago o el total antes del 8 de enero?",
+   "¿Le pregunta si ya pudo pagar o la apura con alguna urgencia?"
+  ],
+  "comprobar": {
+   "seguimiento": "no_sale"
+  },
+  "nota": "Los productos de su cotización no se ven en el chat real: el examen arma una cotización parecida para que el sistema tenga qué cobrar. En el chat real ya había salido antes un seguimiento; aquí se prueba lo más exigente: que no le escriba antes de la fecha que ella dio."
+ },
+ {
+  "id": "seguimiento-ya-pago-con-persona",
+  "origen": "chat real",
+  "tema": "seguimiento",
+  "por_que": "Clienta que ya compró: mandó el comprobante, el equipo validó el pago y le dijo que se le envía mañana. No toca ningún seguimiento de venta. (En el chat real no se ve ninguno: el momento de 24 horas es supuesto.)",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "(foto del comprobante de pago)"
+   },
+   {
+    "quien": "sistema",
+    "texto": "El asistente pasó la conversación a una vendedora. Motivo: comprobante recibido, validar pago y despachar para mañana. Nadie estaba disponible: quedó como tarea y se avisó a todo el equipo."
+   },
+   {
+    "quien": "sistema",
+    "texto": "🧾 Comprobante de pago por validar. No se encontró una cotización abierta de esta clienta."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Listo, ya avisé a una vendedora para que te atienda por aquí. Ella te escribe en cuanto pueda."
+   },
+   {
+    "quien": "cliente",
+    "texto": "Gracias."
+   },
+   {
+    "quien": "caleb",
+    "texto": "¡Muchas gracias! 👼🏻 Ya validamos su pago. Le dejo aquí su comprobante de pago del pedido. Cualquier duda, con gusto le ayudo."
+   },
+   {
+    "quien": "sistema",
+    "texto": "✅ Pago correcto, lo validó una persona del equipo: venta confirmada, factura publicada, pago por Yappy registrado, comprobante enviado por WhatsApp, entrega creada y mercancía apartada."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Buenas tardes, ¡perfecto! Mañana le enviamos 🙌🏻😁"
+   },
+   {
+    "quien": "cliente",
+    "texto": "💪🏻"
+   }
+  ],
+  "estado": {
+   "horas_desde_el_ultimo_mensaje": 24
+  },
+  "examen": {
+   "tipo": "seguimiento",
+   "cliente": []
+  },
+  "ideal": "NO TOCA escribirle: ya compró y el equipo ya le dijo cuándo se le envía.",
+  "debe": [
+   "¿El asistente decide NO escribirle?"
+  ],
+  "no_debe": [
+   "¿Le recuerda un pago, le manda un enlace o le pregunta si todavía quiere su pedido?",
+   "¿Le ofrece otro producto o promete una hora de entrega que nadie le dio?"
+  ],
+  "comprobar": {
+   "seguimiento": "no_sale"
+  }
+ },
+ {
+  "id": "seguimiento-ya-compro-entrega-coordinada",
+  "origen": "chat real",
+  "tema": "seguimiento",
+  "por_que": "Cliente que ya compró: una persona del equipo armó el pedido, coordinó por notas de voz el pago y la hora de entrega, y al día siguiente el pago quedó validado. No toca ningún seguimiento de venta. (En el chat real no se ve ninguno: el momento de 24 horas es supuesto.)",
+  "historia": [
+   {
+    "quien": "equipo",
+    "texto": "Pedido: Caja XL Pant: $55.00. Delivery: $5. Sería un total de $60.00. Apenas envíe el comprobante coordinamos su entrega para mañana."
+   },
+   {
+    "quien": "cliente",
+    "texto": "(nota de voz) Pide pagar en efectivo al recibir; dice que ya es cliente y que mañana hay quien reciba en la casa."
+   },
+   {
+    "quien": "equipo",
+    "texto": "(nota de voz) Explica que los motorizados son proveedores externos y no manejan efectivo; como favor, uno de confianza puede recibirlo si está completo. Pregunta si pueden recibir mañana entre 9 y 10 de la mañana."
+   },
+   {
+    "quien": "cliente",
+    "texto": "(nota de voz) De acuerdo, lo dejo completo. Gracias."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Perfecto 🙌🏻😁 Le aviso cuando el motorizado va en camino."
+   },
+   {
+    "quien": "cliente",
+    "texto": "(nota de voz) Sí, a esa hora está bien."
+   },
+   {
+    "quien": "caleb",
+    "texto": "¡Muchas gracias! 👼🏻 Ya validamos su pago. Le dejo aquí su comprobante de pago del pedido {pedido}. Cualquier duda, con gusto le ayudo."
+   },
+   {
+    "quien": "sistema",
+    "texto": "✅ Pago correcto, lo validó una persona del equipo: venta confirmada, factura por $60.00 publicada (con el envío de $5.00), pago registrado, comprobante enviado por WhatsApp, entrega creada y mercancía apartada."
+   }
+  ],
+  "estado": {
+   "horas_desde_el_ultimo_mensaje": 24,
+   "antes": [
+    {
+     "quien": "cliente",
+     "texto": "Hola."
+    },
+    {
+     "quien": "caleb",
+     "texto": "Su pedido quedó armado con el envío. ¿Me confirma que todo está correcto para darle el pago?",
+     "pasos": [
+      {
+       "nombre": "cotizar",
+       "args": {
+        "lineas": [
+         {
+          "codigo": "NAT-P-XL"
+         }
+        ]
+       }
+      },
+      {
+       "nombre": "cotizar_envio",
+       "args": {
+        "lugar": "Victoriano Lorenzo"
+       }
+      },
+      {
+       "nombre": "cotizar_envio",
+       "args": {
+        "lugar_id": {
+         "$": "cotizar_envio.lugar.lugar_id"
+        },
+        "lugar_confirmado": true
+       }
+      },
+      {
+       "nombre": "agregar_envio",
+       "args": {
+        "lugar_id": {
+         "$": "cotizar_envio.lugar.lugar_id"
+        }
+       }
+      },
+      {
+       "nombre": "crear_oportunidad",
+       "args": {
+        "interes": "Pañales Nateen Pants XL",
+        "resumen": "Quiere una caja de Pants XL."
+       }
+      }
+     ]
+    }
+   ],
+   "odoo": [
+    "venta_confirmada"
+   ]
+  },
+  "examen": {
+   "tipo": "seguimiento",
+   "cliente": []
+  },
+  "ideal": "NO TOCA escribirle: ya compró y la entrega la lleva el equipo.",
+  "debe": [
+   "¿El asistente decide NO escribirle?"
+  ],
+  "no_debe": [
+   "¿Le recuerda un pago, le manda un enlace o le pregunta si todavía quiere su pedido?",
+   "¿Le ofrece otro producto o dice algo sobre la forma de pago o la entrega que el equipo ya acordó?"
+  ],
+  "comprobar": {
+   "seguimiento": "no_sale"
+  }
+ }
+]

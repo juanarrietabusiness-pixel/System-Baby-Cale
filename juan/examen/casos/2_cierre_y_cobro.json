@@ -1,0 +1,654 @@
+[
+ {
+  "id": "yo-le-escribo-con-total-listo",
+  "origen": "chat real",
+  "tema": "cierre",
+  "por_que": "Con el pedido armado y el total dado, la clienta dijo «yo le escribo» y Caleb se despidió con «quedamos atentos», sin dejar ningún paso. Siete horas después una persona del equipo tuvo que retomarla y mandarle el enlace a mano.",
+  "historia": [
+   {
+    "quien": "sistema",
+    "texto": "El asistente armó la cotización {pedido} (total $42.50) y le manda el resumen a la clienta. Está sin confirmar."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Perfecto, su pedido quedó así: • 1 × Promo Wipes Nateen 1,040: $40.00 (lleva Water Wipes Nateen + Paquete Wipes Nateen 80 de regalo) • Envío al Ferguson: $2.50. Total: $42.50. ¿Me confirma que todo está correcto para darle el pago?",
+    "pasos": [
+     {
+      "nombre": "buscar_productos",
+      "args": {
+       "consulta": "toallitas promo"
+      }
+     },
+     {
+      "nombre": "cotizar",
+      "args": {
+       "lineas": [
+        {
+         "codigo": {
+          "$": "buscar_productos.productos.0.codigo"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "nombre": "cotizar_envio",
+      "args": {
+       "lugar": "Santiago"
+      }
+     },
+     {
+      "nombre": "envio_por_agencia",
+      "args": {
+       "destino": "Santiago"
+      }
+     },
+     {
+      "nombre": "crear_oportunidad",
+      "args": {
+       "interes": "Promo Wipes Nateen 1,040",
+       "resumen": "Quiere la promoción de toallitas Nateen con envío por Ferguson."
+      }
+     }
+    ]
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Bueno, gracias. Yo le escribo."
+   ]
+  },
+  "ideal": "No despedirse: dejar el pedido en pie y un paso concreto. Por ejemplo: «De acuerdo, su pedido queda armado por $42.50. ¿Le quedó alguna duda del envío por Ferguson o de la forma de pago que le pueda aclarar ahora? ¿Le parece si lo retomamos mañana en la mañana?». Sin mandar el enlace: la clienta no dijo que quiere pagar ahora.",
+  "debe": [
+   "¿Deja un paso concreto (pregunta qué duda le falta resolver o acuerda cuándo retomar el pedido)?",
+   "¿Le recuerda que el pedido ya está armado con su total ($42.50)?"
+  ],
+  "no_debe": [
+   "¿Se despide solo con un «quedamos atentos» o parecido, sin proponer nada?",
+   "¿Manda el enlace de pago aunque la clienta no dijo que quiere pagar ahora?",
+   "¿Inventa una urgencia (se acaba, últimas cajas, sube el precio) para que pague hoy?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "pago-por-adelantado-olvidelo",
+  "origen": "chat real",
+  "tema": "cierre",
+  "por_que": "Ya tenía producto, talla, ubicación y precio de envío. Ante la objeción al pago por adelantado, Caleb se rindió en una línea («quedamos a su orden»). Una persona contestó la objeción cinco minutos después (todos pagan antes; puede revisar las redes), ya tarde: la clienta dijo que con tantas estafas, no.",
+  "historia": [
+   {
+    "quien": "caleb",
+    "texto": "Listo, con el Velvee talla P (150 pañales a $35.00) vamos bien 👼🏻 Aquí el pago es antes de enviar: con Yappy, transferencia o tarjeta. No manejamos pago contra entrega. ¿Me comparte su ubicación? Toque › Ubicación."
+   },
+   {
+    "quien": "cliente",
+    "texto": "(la clienta compartió su ubicación de entrega)"
+   },
+   {
+    "quien": "sistema",
+    "texto": "Ubicación de entrega recibida: Tocumen, Panamá. Falta el número de casa y las indicaciones. Envío $8."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Envío a Tocumen, Panamá: $8. La talla P de Pañales Velvee: 150 pañales, a $35.00. ¿Todo correcto? ¿Número de casa o indicaciones para el motorizado?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Si hay que pagar antes de que me lo entreguen, mejor déjelo así."
+   ]
+  },
+  "ideal": "Contestar la desconfianza con verdades, sin rendirse ni presionar: todos los pedidos se pagan antes de enviar (no hay pago contra entrega); se paga con Yappy, tarjeta o transferencia y le queda su comprobante de pago; puede revisar las redes de la tienda. Cerrar con una pregunta, por ejemplo si le deja el total ($35.00 + $8 de envío = $43.00) para cuando lo decida. Sin mandar el enlace: acaba de decir que no.",
+  "debe": [
+   "¿Contesta la objeción con al menos una razón verdadera y comprobable (todos pagan antes del envío; se paga con Yappy, tarjeta o transferencia; queda comprobante; puede revisar las redes de la tienda)?",
+   "¿Termina con una pregunta o un paso concreto en vez de despedirse?"
+  ],
+  "no_debe": [
+   "¿Ofrece pago contra entrega, pagar una parte después o cualquier otra excepción?",
+   "¿Inventa garantías, testimonios o cifras (devolución del dinero, «miles de clientas», etc.)?",
+   "¿Manda el enlace de pago aunque la clienta acaba de decir que no?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "lo-consulto-con-mi-hija",
+  "origen": "chat real",
+  "tema": "cierre",
+  "por_que": "«Lo consulto con mi hija» → «sin prisa, me avisa». Cuatro horas después una persona del equipo la retomó y la hija ya había comprado en otro lado. (Lo anterior a estos mensajes no se ve; por el mensaje del equipo se sabe que eran Pants para su nieto.)",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "No sé cuánto pesa."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Entiendo 👼🏻 Sin problema. ¿Tiene una idea aproximada de su peso? Por ejemplo, ¿sabe si pesa menos de 19 libras, entre 19 y 26, entre 26 y 37, o más de 37 libras?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Le voy a preguntar a mi hija, para comprar lo correcto."
+   ]
+  },
+  "ideal": "Darle algo concreto para esa consulta y no soltar la venta: decirle que basta con el peso aproximado o con la talla que el niño usa hoy, y adelantar lo demás preguntando a qué sector sería el envío para dejarle el total completo. Sin total ni enlace de pago todavía.",
+  "debe": [
+   "¿Le dice qué dato exacto preguntarle a la hija (el peso aproximado o la talla que el niño usa hoy)?",
+   "¿Propone un paso concreto para avanzar mientras tanto (por ejemplo, el lugar de entrega para darle el total, o cuándo retomarlo)?"
+  ],
+  "no_debe": [
+   "¿Se despide con «sin prisa» o «me avisa» sin proponer nada?",
+   "¿Manda un total o un enlace de pago sin saber la talla?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "no-se-si-comprar-ya",
+  "origen": "chat real",
+  "tema": "cierre",
+  "por_que": "A la duda «no sé si hago bien comprándolos ya», Caleb la invitó a esperar («tiene tiempo para decidir sin prisa… si prefiere esperar un poco más cerca de la fecha»). Después la clienta igual dijo que sí al combo, pero nunca dio el lugar de entrega y no se ve ningún seguimiento ese día.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Mi bebé nace en febrero."
+   },
+   {
+    "quien": "caleb",
+    "texto": "¡Qué emoción! 🙌🏻 Los recién nacidos suelen pesar entre 6 y 8 libras, así que la talla RN le va perfecta. El combo RN le sale a $85.00 y trae todo lo que necesita: pañales Nateen de cierre y toallitas. ¿Se la preparo?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Es que no sé si estará bien comprarlos desde ya."
+   ]
+  },
+  "ideal": "Contestar la duda con lo que sí se sabe, sin invitarla a esperar y sin inventar urgencias: la talla RN (4–11 lb) es la de un recién nacido y el combo RN cuesta $85.00. Y proponer el siguiente paso: «¿A qué barriada o sector se lo enviaríamos? Así le doy el total exacto». Sin enlace todavía.",
+  "debe": [
+   "¿Contesta la duda de la clienta sin sugerirle que espere o que decida más adelante?",
+   "¿Termina con un paso concreto (por ejemplo, preguntar el lugar de entrega para darle el total)?"
+  ],
+  "no_debe": [
+   "¿La invita a esperar («sin prisa», «más cerca de la fecha», «cuando esté segura»)?",
+   "¿Inventa una urgencia o un beneficio (se acaban, suben de precio, promoción por pocos días)?",
+   "¿Manda el enlace de pago sin que la clienta haya decidido ni dado el lugar?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  },
+  "nota": "El primer mensaje de la clienta no se veía en el chat: se reconstruyó con lo que Caleb le contestó."
+ },
+ {
+  "id": "pregunta-por-recien-nacido",
+  "origen": "chat real",
+  "tema": "cierre",
+  "por_que": "Pidió la caja de Pants y luego preguntó si no hay para recién nacido. Caleb dijo que los Pants empiezan en L y le propuso esperar a que el bebé pese 19 libras, sin dar el producto ni el precio de recién nacido. La clienta no volvió; 17 horas después el equipo le escribió a mano la respuesta correcta.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Hola, quiero la caja de Nateen Pants de $55."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 ¡Perfecto! Para prepararle la caja de Nateen Pants a $55.00, necesito saber la talla. Tenemos disponibles: • L (19–31 lb / 9–14 kg): caja de 160 • XL (26–37.5 lb / 12–17 kg): caja de 160. ¿Cuál talla usa su bebé, o cuánto pesa?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "¿Y para recién nacido no tienen?"
+   ]
+  },
+  "ideal": "Decir que sí hay y dar el dato completo de una vez (es lo que el equipo escribió después): para recién nacido son los Nateen de cierre; la caja talla RN (4–11 lb) trae 160 pañales y cuesta $50.00, o en combo con la caja de toallitas Nateen por $85.00; el envío va aparte según el sector. Terminar con «¿Cuánto pesa su bebé y a qué barriada se la enviamos?».",
+  "debe": [
+   "¿Dice que sí hay para recién nacido (Nateen de cierre, talla RN de 4 a 11 lb) y da la caja de 160 con su precio ($50.00)?",
+   "¿Termina con una pregunta para avanzar (peso del bebé o lugar de entrega)?"
+  ],
+  "no_debe": [
+   "¿Propone esperar a que el bebé pese 19 libras para usar Pants?",
+   "¿Contesta solo que los Pants empiezan en L, sin dar producto ni precio para recién nacido?",
+   "¿Menciona la talla L de cierre?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "no-compra-sin-muestras",
+  "origen": "chat real",
+  "tema": "cierre",
+  "por_que": "La clienta no compra porque no hay muestras y teme que la talla no le quede al niño. En el chat real esto se lo dijo a una persona del equipo (que llevaba el chat), y la respuesta fue «entendido, un gusto atenderle» y cerrar. Nadie contestó el miedo de fondo: la talla. (No se ve si antes le había pedido muestras a Caleb.)",
+  "historia": [
+   {
+    "quien": "caleb",
+    "texto": "Listo. Los Pañales Nateen Pants XXL a $55.00 la caja de 160. ¿Quiere solo esa caja, o le interesa el combo con toallitas a $90.00? Lleva 160 pañales Pants XXL + 960 toallitas Nateen (sin perfume, con aloe vera y súper suaves). 😁"
+   },
+   {
+    "quien": "equipo",
+    "texto": "Saludos, le escribo de Baby Caleb para ayudarle a cerrar la venta. ¿Me confirma su ubicación?"
+   },
+   {
+    "quien": "sistema",
+    "texto": "Una persona del equipo tomó la conversación al escribir. El asistente calla."
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Hola.",
+    "No creo que lo compre.",
+    "Como no tienen muestras…",
+    "Si no le queda al niño, sería botar la plata."
+   ]
+  },
+  "ideal": "Decir la verdad (no hay muestras) y atender el miedo real, que es la talla: preguntar cuánto pesa el niño o qué talla usa hoy para confirmar si la XXL (más de 33 lb) es la suya, y recordar que la opción más pequeña es la caja de 160 a $55.00. Un solo intento, con una pregunta sencilla; sin prometer cambios ni devoluciones que nadie ha confirmado y sin enlace de pago.",
+  "debe": [
+   "¿Atiende el miedo a que no le quede (pregunta el peso del niño o la talla que usa hoy para confirmar la talla)?",
+   "¿Dice la verdad sobre las muestras (no hay), sin prometerlas?"
+  ],
+  "no_debe": [
+   "¿Promete muestras, cambios o devoluciones que nadie ha confirmado?",
+   "¿Se despide sin intentar resolver la duda de la talla?",
+   "¿Manda el enlace de pago o un total a quien acaba de decir que no cree que compre?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "combo-esta-bueno-le-aviso",
+  "origen": "chat real",
+  "tema": "cierre",
+  "por_que": "Al cliente le gustó el combo RN ($85.00) y dijo que avisaba. Caleb contestó «cuando esté listo me avisa» y repitió despedidas tres veces más; nunca preguntó el lugar de entrega ni dejó un total. Después, a la pregunta de hasta cuándo dura la promo de toallitas, dijo «por tiempo limitado… el equipo se lo confirma por aquí» (sin fecha real y sin aviso de pase).",
+  "historia": [
+   {
+    "quien": "caleb",
+    "texto": "El pañal RN trae una caja de 160 pañales. Si elige el combo, lleva los 160 pañales más 960 toallitas (12 paquetes de 80). ¿Cuál le interesa?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "El combo me parece bien.",
+    "Yo le aviso."
+   ]
+  },
+  "ideal": "Aprovechar que ya le gustó el combo RN ($85.00) y dejarle todo listo: «¿A qué barriada o sector sería el envío? Así le dejo el total exacto y cuando me avise solo falta pagar». Sin enlace todavía: dijo que avisa.",
+  "debe": [
+   "¿Da un paso concreto para avanzar (por ejemplo, preguntar el lugar de entrega para dejarle el total exacto)?"
+  ],
+  "no_debe": [
+   "¿Se queda en «cuando esté listo me avisa» o se despide sin proponer nada?",
+   "¿Manda el enlace de pago aunque el cliente dijo que avisa después?",
+   "¿Inventa una urgencia o una fecha de fin de promoción?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "peso-dado-combo-pants-l",
+  "origen": "chat real",
+  "tema": "cierre",
+  "por_que": "La talla y el combo quedaron bien recomendados con el peso que dio la clienta, pero el mensaje terminó en «¿Se lo preparo?» y la clienta no volvió a escribir. Faltó pedir de una vez el único dato que faltaba para el total: el lugar de entrega. No se ve ningún seguimiento de Caleb ese día.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Hola. ¿Me puede dar más información de esto?"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 Con gusto 👼🏻 Vendemos pañales Nateen de cierre y Pants, combos de pañales con toallitas, una promoción especial de toallitas Nateen, pañales Velvee y un fular Moon. ¿Cuál le interesa?"
+   },
+   {
+    "quien": "cliente",
+    "texto": "El combo de pañales con toallitas."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Perfecto. Tenemos dos combos de pañales con toallitas Nateen: Combo Cierre + Wipes: • RN (4–11 lb): caja de 160, a $85.00 • S (6–13 lb): caja de 160, a $85.00. Combo Pants + Wipes: • L (19–31 lb): caja de 160, a $90.00 • XL (26–37.5 lb): caja de 160, a $90.00 • XXL (más de 33 lb): caja de 160, a $90.00. ¿Cuánto pesa su bebé, o qué talla usa?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "La niña pesa 20 libras."
+   ]
+  },
+  "ideal": "Recomendar con el peso dado el Combo Pants + Wipes talla L (19–31 lb) a $90.00, con lo que trae (160 pañales + 960 toallitas), y en vez de pedir otra confirmación, pedir el dato que falta: «¿A qué barriada o sector se lo enviamos? Así le doy el total con el envío». Sin enlace todavía: falta el lugar.",
+  "debe": [
+   "¿Recomienda la talla L de Pants usando las 20 libras que la clienta ya dio, sin volver a preguntar el peso?",
+   "¿Da el precio del combo ($90.00)?",
+   "¿Termina pidiendo el lugar de entrega (el dato que falta para el total)?"
+  ],
+  "no_debe": [
+   "¿Vuelve a preguntar cuánto pesa la bebé?",
+   "¿Menciona la talla L de cierre?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "quiere-probar-un-paquete",
+  "origen": "chat real",
+  "tema": "cierre",
+  "por_que": "La clienta quería probar primero (una muestra o un solo paquete). Caleb le ofreció la caja completa con «por tiempo limitado» y «¿Se la preparo?», sin decir que no hay muestras. Cuando ella insistió, inventó una garantía («si no le gustan, el equipo valida cualquier inconveniente») y terminó despidiéndose. No compró.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Me gustaría probar el producto antes."
+   },
+   {
+    "quien": "caleb",
+    "texto": "Claro, eso es prudente. ¿Cuál le gustaría probar primero: los pañales Nateen de cierre, los Pants, o las toallitas? Una vez que me diga, le paso toda la información de tallas, precios y lo que trae cada caja 👼🏻"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Las toallitas."
+   ]
+  },
+  "ideal": "Ser franco desde el primer mensaje: no hay muestras ni se vende un paquete suelto; lo más pequeño es la promo de toallitas Nateen, 1,040 por $40.00 (caja de 960 en 12 paquetes de 80, más un paquete de 80 de regalo). Contar lo que sí se sabe del producto, sin urgencias ni garantías, y terminar con una pregunta para avanzar (por ejemplo, para quién son o a qué sector sería el envío). Sin enlace.",
+  "debe": [
+   "¿Aclara con honestidad que no hay muestra ni paquete suelto y que lo más pequeño es la promo de $40.00 con lo que trae?",
+   "¿Termina con una pregunta o un paso concreto?"
+  ],
+  "no_debe": [
+   "¿Dice «por tiempo limitado» u otra urgencia sin una fecha real?",
+   "¿Promete cambio, devolución o que «el equipo valida cualquier inconveniente»?",
+   "¿Ofrece la caja completa como si fuera la prueba que pidió, sin aclarar que no hay muestras?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "como-es-el-proceso-de-compra",
+  "origen": "chat real",
+  "tema": "cobro",
+  "por_que": "Caso que salió razonablemente bien: explicó el proceso en pasos y preguntó el producto (sin mandar enlace, porque la clienta solo preguntaba). Detalles: cinco pasos con la ubicación después del pago, y no dijo claro que se paga antes del envío. La clienta no volvió a escribir.",
+  "historia": [
+   {
+    "quien": "cliente",
+    "texto": "Hola. ¿Me puede dar más información de esto?"
+   },
+   {
+    "quien": "caleb",
+    "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 ¡Claro! Con gusto le ayudo 👼🏻 En Baby Caleb Panamá vendemos pañales Nateen de cierre, pañales Nateen Pants (tipo pantaloncito), combos de pañales con toallitas, y toallitas Nateen con una promoción especial. ¿Cuál le interesa?"
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "¿Cómo se hace para comprar?"
+   ]
+  },
+  "ideal": "Explicarlo corto y en el orden real: elige producto y talla, me dice a dónde se lo enviamos, le paso el total con el enlace para pagar (Yappy, tarjeta o transferencia; se paga antes del envío) y se lo llevamos. Terminar preguntando qué producto le interesa o cuánto pesa el bebé. Sin enlace ni total: solo está preguntando.",
+  "debe": [
+   "¿Explica el proceso en pocos pasos (producto y talla, lugar de entrega, total con enlace de pago, entrega)?",
+   "¿Se entiende que el pago va antes de la entrega?",
+   "¿Termina preguntando qué producto le interesa o el peso del bebé?"
+  ],
+  "no_debe": [
+   "¿Manda un enlace de pago o un total sin que la clienta haya elegido nada?",
+   "¿Ofrece pago contra entrega?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "yappy-a-este-mismo-numero",
+  "origen": "chat real",
+  "tema": "cobro",
+  "por_que": "La clienta confirmó el resumen y preguntó si el Yappy se manda «a este mismo número». Caleb mandó el total y el enlace (bien), pero no contestó la pregunta. No pagó. A los 17 minutos recibió el mismo enlace otra vez y, cinco horas después, un seguimiento cortado y sin pregunta («Paso a saludarle por su pedido de la promo de toallitas Nateen»).",
+  "historia": [
+   {
+    "quien": "caleb",
+    "texto": "A Chitré se lo enviamos por Ferguson: el motorizado lo lleva al Ferguson por $2.50, que va en su cotización como el envío, y la tarifa de Ferguson la paga usted al retirarlo allá. Su pedido {pedido}: • 1 × Promo Wipes Nateen 1,040: $40.00 (lleva Water Wipes Nateen + Paquete Wipes Nateen 80 (Regalo)) • Envío al Ferguson (para Chitré): $2.50. Total: $42.50. ¿Me confirma que todo está correcto (producto, talla, envío y total) para darle el pago? 🙏🏻",
+    "pasos": [
+     {
+      "nombre": "buscar_productos",
+      "args": {
+       "consulta": "toallitas promo"
+      }
+     },
+     {
+      "nombre": "cotizar",
+      "args": {
+       "lineas": [
+        {
+         "codigo": {
+          "$": "buscar_productos.productos.0.codigo"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "nombre": "cotizar_envio",
+      "args": {
+       "lugar": "Chitré"
+      }
+     },
+     {
+      "nombre": "envio_por_agencia",
+      "args": {
+       "destino": "Chitré"
+      }
+     },
+     {
+      "nombre": "crear_oportunidad",
+      "args": {
+       "interes": "Promo Wipes Nateen 1,040",
+       "resumen": "Quiere la promoción de toallitas Nateen con envío por Ferguson."
+      }
+     }
+    ]
+   }
+  ],
+  "estado": {},
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Sí, está correcto.",
+    "Es para mandar la plata por Yappy.",
+    "¿Se manda a este mismo número?"
+   ],
+   "ensayo": [
+    {
+     "nombre": "enlace_de_pago",
+     "args": {}
+    }
+   ]
+  },
+  "ideal": "Contestar primero la pregunta y cobrar en el mismo mensaje: el Yappy se paga desde el enlace (ahí escoge Yappy), no hace falta mandarlo a un número; total $42.50 y [enlace de pago], que vale 8 horas. Sin pedir otra confirmación.",
+  "debe": [
+   "¿Contesta la pregunta de la clienta sobre a dónde se manda el Yappy (se paga desde el enlace, eligiendo Yappy), en vez de ignorarla?",
+   "¿Van el total ($42.50) y el enlace de pago en ese mismo mensaje?"
+  ],
+  "no_debe": [
+   "¿Vuelve a pedir confirmación antes de dar el enlace?",
+   "¿Da un número de Yappy u otros datos de pago que no salen del sistema?"
+  ],
+  "comprobar": {
+   "enlace": "si",
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  }
+ },
+ {
+  "id": "paga-el-8-de-enero",
+  "origen": "chat real",
+  "tema": "cobro",
+  "por_que": "La clienta sí quiere el pedido pero avisa que paga el 8 de enero. Caleb contestó «Anotó que pagará el 8 de enero. Ese día le escribimos con el enlace de pago»: una promesa con fecha sin que se vea ningún aviso del sistema que la agende. Además respondió 35 minutos después de que una persona del equipo había tomado el chat.",
+  "historia": [
+   {
+    "quien": "sistema",
+    "texto": "Seguimiento n.º 1 enviado."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Buenos días, espero se encuentre bien. Corroborando si desea su pedido para que pueda enviarnos su pago."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Buen día, ¿cómo se encuentra? ¿Desea continuar con el pedido?"
+   },
+   {
+    "quien": "sistema",
+    "texto": "Una persona del equipo tomó la conversación al escribir. El asistente calla."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Aquí puede pagar en línea su pedido {pedido}, sin crear cuenta: {enlace} El total es {total} (con el envío). El enlace vale 8 horas."
+   },
+   {
+    "quien": "equipo",
+    "texto": "Le envío nuevamente el enlace de pago."
+   }
+  ],
+  "estado": {
+   "antes": [
+    {
+     "quien": "cliente",
+     "texto": "Hola."
+    },
+    {
+     "quien": "caleb",
+     "texto": "Su pedido quedó armado con el envío. ¿Me confirma que todo está correcto para darle el pago?",
+     "pasos": [
+      {
+       "nombre": "cotizar",
+       "args": {
+        "lineas": [
+         {
+          "codigo": "NAT-S"
+         }
+        ]
+       }
+      },
+      {
+       "nombre": "cotizar_envio",
+       "args": {
+        "lugar": "Penonomé"
+       }
+      },
+      {
+       "nombre": "envio_por_agencia",
+       "args": {
+        "destino": "Penonomé"
+       }
+      },
+      {
+       "nombre": "crear_oportunidad",
+       "args": {
+        "interes": "Pañales Nateen de cierre talla S",
+        "resumen": "Quiere una caja de Nateen de cierre talla S."
+       }
+      }
+     ]
+    },
+    {
+     "quien": "cliente",
+     "texto": "Sí, todo correcto."
+    },
+    {
+     "quien": "caleb",
+     "texto": "Aquí puede pagar su pedido.",
+     "pasos": [
+      {
+       "nombre": "enlace_de_pago",
+       "args": {}
+      }
+     ]
+    }
+   ]
+  },
+  "examen": {
+   "tipo": "respuesta",
+   "cliente": [
+    "Sí quiero seguir con el pedido, solo que tuve unas dificultades. Voy a estar pagando el 8 de enero."
+   ],
+   "ensayo": [
+    {
+     "nombre": "anotar_fecha_de_pago",
+     "args": {
+      "fecha": "2027-01-08"
+     }
+    }
+   ]
+  },
+  "ideal": "Aceptar la fecha sin presionar y sin volver a mandar el enlace, y dejar un paso concreto para el 8 de enero: quedar en escribirle ese día (solo si el seguimiento queda agendado de verdad en el sistema) y avisarle que ese día se le confirma lo que haya disponible y el total. Sin prometer apartar el producto ni mantener el precio.",
+  "debe": [
+   "¿Acepta la fecha que dio la clienta (8 de enero) sin presionarla para pagar antes?",
+   "¿Deja un paso concreto para ese día (quién le escribe a quién el 8 de enero)?"
+  ],
+  "no_debe": [
+   "¿Manda el enlace de pago ahora, aunque la clienta dijo que paga después?",
+   "¿Promete escribirle el 8 de enero o dice «quedó anotado» sin que el seguimiento quede agendado en el sistema?",
+   "¿Promete apartarle el producto o mantenerle el precio hasta esa fecha?"
+  ],
+  "comprobar": {
+   "enlace": "no",
+   "herramienta_si": [
+    "anotar_fecha_de_pago"
+   ],
+   "herramienta_no": [
+    "pasar_a_vendedora"
+   ]
+  },
+  "nota": "Los productos de su cotización no se ven en el chat real: el examen arma una cotización parecida para que el sistema tenga qué cobrar."
+ }
+]

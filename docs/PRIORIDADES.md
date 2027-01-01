@@ -10,6 +10,12 @@ la producción. Apruébalo y punto.»); la revisión adversarial no se salta (re
 **Excepción desde el 2026-11-20: todo cambio de diseño se le muestra en capturas antes/después y espera su «sí»** («antes de cualquier cosa o
 cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
+## Estado al 2027-01-01
+
+- **Caleb: medir antes de cambiar.** Existe el examen de 49 casos ([EXAMEN_CALEB.md](EXAMEN_CALEB.md)). Sigue: la nota
+  de partida (5 corridas con la IA real) y, con el sí del dueño, los cambios uno por uno en el orden que él dio
+  (bitácora del 2027-01-01). Ningún cambio de Caleb entra sin su nota de antes y de después.
+
 ## Estado al 2026-12-30
 
 - **La casa en el mapa antes del enlace de pago**: en producción desde el 2026-12-30 (PR #43). Falta una compra de verdad.
