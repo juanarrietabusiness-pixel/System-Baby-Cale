@@ -122,7 +122,7 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 - Corrida 53071414747, éxito. Corte de unos 2 minutos (de 10:29 a 10:31 p. m.), respaldo antes y 10 minutos de vigilancia.
 - En vivo: versión `01a4cbffa8aafc43ec7a1227f38211063b25282f`, imagen
   `sha256:86be9ce51c0daf62e772ef935bd25d95c0936dc2df6b876e5211cc6caab59d0b`. Mismo código de tienda que `f7756005`.
-- Falta ver autorizarse en la DGI la factura que quedó en contingencia: es la prueba de que las claves guardadas sirven.
+- La factura que estaba en contingencia salió AUTORIZADA por la DGI (visto a las 11:03 p. m.): las claves guardadas sirven.
 
 ### 2026-12-31, 8:35 p. m.: el reinicio de Odoo NO salió a la primera
 
