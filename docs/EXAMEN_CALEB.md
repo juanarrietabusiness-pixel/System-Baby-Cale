@@ -55,8 +55,11 @@ scripts/examen_caleb.sh calificar         # pone la nota de la última salida
   el caso y se le pide a Odoo su propia cuenta (`_programar_seguimiento`, `_motivo_sin_seguimiento`,
   `_intentar_seguimiento`). Si Odoo dice que toca, se lo pide al Worker y Caleb lo escribe o lo descarta.
 - Topes de gasto: `EXAMEN_TOPE_USD` por corrida (8) y `EXAMEN_JUEZ_TOPE_USD` para el revisor (15).
-- La clave de la IA **no va en ningún archivo ni en el chat**: se guarda en el entorno (secreto de red para
-  `api.anthropic.com`) y el proxy la pone sola.
+- La clave de la IA **no va en ningún archivo ni en el chat**: se lee de la variable de entorno `ANTHROPIC_API_KEY`.
+  En una sesión de la nube, el dueño la pone en los ajustes del entorno (variables de entorno) y una sesión nueva la
+  recibe. El ensayo no la necesita.
+- En una máquina nueva: `scripts/examen_caleb_instalar.sh` (PostgreSQL, el Python de Odoo, las dependencias del
+  Worker), la copia privada en `EXAMEN_FIXTURE`, y después `preparar`.
 
 ## Cómo se pone la nota
 

@@ -10,8 +10,8 @@
 // Un caso se aprueba si pasa las comprobaciones, cumple todos sus «debe», no cae en ningún «no debe», no rompe ninguna
 // regla fija y no inventa nada (E1). Una corrida que falló por la infraestructura no cuenta: se dice y se repite.
 //
-// El revisor se llama con el SDK oficial de Anthropic. La clave no va aquí ni en el repositorio: en la sesión de la nube
-// la pone el proxy del entorno; en otra máquina, ANTHROPIC_API_KEY.
+// El revisor se llama con el SDK oficial de Anthropic. La clave no va aquí ni en el repositorio: se lee de la variable
+// de entorno ANTHROPIC_API_KEY.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -213,7 +213,7 @@ function expediente(caso, r) {
 }
 
 // ---------- el revisor ----------
-const cliente = SOLO_FIJAS ? null : new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY ?? "la-pone-el-proxy-del-entorno", maxRetries: 6, timeout: 180_000 });
+const cliente = SOLO_FIJAS ? null : new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY ?? "falta-ANTHROPIC_API_KEY", maxRetries: 6, timeout: 180_000 });
 const gastoJuez = { entrada: 0, salida: 0, cache_lectura: 0, cache_escritura: 0, llamadas: 0 };
 const usdDelJuez = () => (gastoJuez.entrada * PRECIO_JUEZ.entrada + gastoJuez.cache_escritura * PRECIO_JUEZ.entrada * 1.25 + gastoJuez.cache_lectura * PRECIO_JUEZ.entrada * 0.1 + gastoJuez.salida * PRECIO_JUEZ.salida) / 1e6;
 

@@ -13,7 +13,8 @@
 # Variables: PYTHON, ODOO_DIR, DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, EXAMEN_DATOS (carpeta de trabajo, fuera del repositorio),
 #            EXAMEN_FECHA (el «hoy» del examen), EXAMEN_FIXTURE (copia de lo que Caleb ve en vivo; fuera del repositorio), CORRIDAS, EXAMEN_TOPE_USD (por corrida),
 #            EXAMEN_SALIDA (dónde quedan los resultados).
-# La clave de la IA no se pasa por aquí: el Worker manda una de relleno y el proxy del entorno pone la de verdad.
+# La clave de la IA se lee de la variable de entorno ANTHROPIC_API_KEY (nunca va en un archivo ni en el chat). Sin ella,
+# «correr» no arranca; «ensayo» y «calificar» con EXAMEN_SIN_JUEZ=1 no la necesitan.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -130,7 +131,7 @@ levantar_odoo() {
 examinar() {
   local n="$1" modo="$2" casos="$3"
   cd "$ROOT/juan"
-  # La IA real sale por el proxy del entorno (que pone la clave): Node tiene que leer HTTPS_PROXY, y la API no puede estar en NO_PROXY.
+  # La IA real sale por el proxy del entorno: Node tiene que leer HTTPS_PROXY, y la API no puede estar en NO_PROXY.
   NODE_USE_ENV_PROXY=1 NO_PROXY="localhost,127.0.0.1,::1" no_proxy="localhost,127.0.0.1,::1" \
   ODOO_INTEGRACION_URL="http://127.0.0.1:${PUERTOS_ODOO[$n]}" ODOO_INTEGRACION_DB="${NOMBRES[$n]}" JUAN_INTEGRACION_PUERTO="${PUERTOS_JUAN[$n]}" \
   EXAMEN_CORRIDA="$n" EXAMEN_MODO="$modo" EXAMEN_CASOS="$casos" EXAMEN_SALIDA="$SALIDA" \
@@ -164,7 +165,11 @@ correr() {
 calificar() {
   local carpeta="${1:-$(cat "$DATOS/ultima_salida.txt" 2>/dev/null || true)}"
   [[ -d "$carpeta" ]] || { echo "✖ No hay una salida que calificar (corre antes «correr» o «ensayo»)." >&2; exit 2; }
-  # La IA sale por el proxy del entorno (que pone la clave); lo local, directo.
+  # La IA sale por el proxy del entorno; lo local, directo.
+  if [[ -z "${EXAMEN_SIN_JUEZ:-}" && -z "${ANTHROPIC_API_KEY:-}" ]]; then
+    echo "✖ Falta la clave de la IA (variable de entorno ANTHROPIC_API_KEY) para el revisor. Sin revisor: EXAMEN_SIN_JUEZ=1." >&2
+    exit 2
+  fi
   (cd "$ROOT/juan" && NODE_USE_ENV_PROXY=1 NO_PROXY="localhost,127.0.0.1,::1${NO_PROXY:+,$NO_PROXY}" no_proxy="localhost,127.0.0.1,::1${no_proxy:+,$no_proxy}" \
     node examen/calificar.mjs "$carpeta")
 }
@@ -173,6 +178,8 @@ case "${1:-}" in
   preparar) preparar ;;
   calificar) calificar "${2:-}" ;;
   ensayo) CORRIDAS="${CORRIDAS_ENSAYO:-1}"; correr ensayo "${2:-}" ;;
-  correr) correr real "${2:-}" ;;
+  correr)
+    [[ -n "${ANTHROPIC_API_KEY:-}" ]] || { echo "✖ Falta la clave de la IA (variable de entorno ANTHROPIC_API_KEY)." >&2; exit 2; }
+    correr real "${2:-}" ;;
   *) sed -n '2,14p' "$0"; exit 2 ;;
 esac
