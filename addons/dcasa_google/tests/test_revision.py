@@ -38,6 +38,46 @@ class TestRevisionGoogle(GoogleHttp, HttpCase):
         self.assertFalse(ficha.with_context(active_test=False).user_ids)
         self.assertFalse(ficha._dcasa_correo_esta_verificado())
 
+    def registrada_con_su_pin(self, correo=VICTIMA, celular=CELULAR_AJENO):
+        """Se registra con su celular y su PIN, y se queda con la sesión abierta (nadie comprobó su correo)."""
+        self.post('/socios/registro', nombre='Socia', apellido='De Siempre', celular=celular, correo=correo,
+                  pin='482915', pin2='482915', acepta='on')
+        ficha = self.env['res.partner'].search([('email_normalized', '=', correo)])
+        self.assertTrue(ficha.dcasa_reclamada)
+        self.assertFalse(ficha._dcasa_correo_esta_verificado())
+        return ficha
+
+    def test_con_su_pin_puesto_liga_su_google_a_su_propia_ficha(self):
+        """Entró con SU PIN y toca «Ligar mi Google»: probó las dos cosas. No se le manda a una cuenta vacía (lo halló
+        D'CASA, tema 42 de Chatman)."""
+        ficha = self.registrada_con_su_pin()
+        respuesta = self.vuelta(self.parametros(self.a_google()), correo=VICTIMA)
+        self.assertEqual(self.ruta(respuesta), '/mi-cuenta', respuesta.text[:300])
+        self.assertEqual(self.google._usuario_por_sub(SUB).partner_id, ficha)
+        self.assertTrue(ficha._dcasa_correo_esta_verificado())
+
+    def test_el_pin_de_otra_ficha_no_abre_la_que_tiene_ese_correo(self):
+        ocupada = self.ocupada()
+        suya = self.registrada_con_su_pin('la.suya@example.com', '6100-5104')
+        self.llegar_a_vincular(correo=VICTIMA)
+        self.assertFalse((ocupada | suya).with_context(active_test=False).user_ids)
+        self.assertFalse(ocupada._dcasa_correo_esta_verificado())
+
+    def test_el_equipo_siempre_ve_que_la_ficha_ya_tiene_pin(self):
+        """Quien ocupó un celular ajeno puede comprobar SU propio correo: el aviso no depende de eso."""
+        self.ana._dcasa_guardar_pin('482915')
+        self.assertTrue(self.ana._dcasa_correo_esta_verificado())
+        self.assertIn('ya tiene un PIN', self.ana.action_dcasa_google_codigo()['params']['message'])
+
+    def test_la_cuenta_aparte_no_promete_un_correo_que_no_sale(self):
+        self.ocupada()
+        self.llegar_a_vincular(correo=VICTIMA)
+        self.assertIn('Mandarme el código', self.url_open(f'{RUTA}/vincular').text, 'El camino normal no cambia')
+        aviso = self.post(f'{RUTA}/crear').text
+        self.assertNotIn('te mandamos un código', aviso)
+        self.assertNotIn('Mandarme el código', aviso)
+        self.assertIn('una vendedora te vincula', aviso)
+
     def test_con_el_correo_ya_comprobado_el_pin_no_estorba(self):
         self.ana._dcasa_guardar_pin('482915')
         self.assertEqual(self.google._ficha_del_correo_verificado(self.identidad(correo=self.ana.email)), self.ana)

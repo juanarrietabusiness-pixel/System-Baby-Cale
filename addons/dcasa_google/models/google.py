@@ -181,13 +181,14 @@ class DcasaGoogle(models.AbstractModel):
         return fichas if len(fichas) == 1 else Partner.browse()
 
     @api.model
-    def _ficha_del_correo_verificado(self, identidad):
+    def _ficha_del_correo_verificado(self, identidad, socio=None):
         """La ficha cuyo correo es el que Google acaba de verificar, para ligarla SIN código (Google ya probó que ese
         buzón es de quien entra), o vacío. Solo si es UNA: ninguna otra persona (ficha o cuenta de la tienda) tiene ese
         correo, la ficha no tiene ningún usuario (ni del equipo ni de la tienda) y se puede ligar (``_elegible``: una
         persona activa, no una empresa ni la empresa propia). Con el PIN de alguien y el correo sin comprobar, tampoco
-        (``_reclamada_sin_probar_el_correo``). Nunca se adivina: con dos, con un usuario o con un
-        empleado con ese correo, vacío (la persona sigue por «¿Ya compraste antes?» con su celular y el código)."""
+        (``_reclamada_sin_probar_el_correo``), salvo que ``socio`` (la ficha que entró con su PIN en esta sesión) sea
+        ESA misma ficha: el de otra no abre nada. Nunca se adivina: con dos, con un usuario o con un empleado
+        con ese correo, vacío (la persona sigue por «¿Ya compraste antes?» con su celular y el código)."""
         Partner = self.env['res.partner'].sudo().with_context(active_test=False)
         correo = email_normalize((identidad or {}).get('correo') or '')
         if not correo:
@@ -198,7 +199,7 @@ class DcasaGoogle(models.AbstractModel):
         ficha = Partner.search([('id', '=', personas.id)] + Partner._dcasa_dominio_fichas())
         if not ficha or not ficha.active or self._usuarios_de(ficha) or not self._elegible(ficha):
             return Partner.browse()
-        if self._reclamada_sin_probar_el_correo(ficha):
+        if self._reclamada_sin_probar_el_correo(ficha) and (not socio or socio.id != ficha.id):
             return Partner.browse()
         return ficha
 

@@ -24,7 +24,7 @@ import time
 from odoo import http
 from odoo.addons.auth_oauth.controllers.main import OAuthController, OAuthLogin
 from odoo.addons.dcasa_mi_cuenta.controllers.main import DATOS, INICIO, _redirect_seguro
-from odoo.addons.dcasa_socios.controllers.main import SESSION_AVISO, SESSION_SOCIO
+from odoo.addons.dcasa_socios.controllers.main import SESSION_AVISO, SESSION_SOCIO, socio_por_pin
 from odoo.exceptions import AccessDenied, UserError
 from odoo.http import request
 
@@ -178,7 +178,8 @@ class MiCuentaGoogle(http.Controller):
             return self._abrir_sesion(usuario, viaje['volver'], '¡Listo! Entraste con tu cuenta de Google.')
         # Sin código cuando el correo que Google verificó es el de UNA ficha sin cuenta (el de siempre: Juan o la tienda
         # ya lo tenían). Si algo no cuadra, sigue el camino de siempre (celular y código).
-        ficha = self._google()._ficha_del_correo_verificado(identidad)
+        # Con su PIN puesto en esta sesión también vale aunque nadie haya comprobado el correo: probó las dos cosas.
+        ficha = self._google()._ficha_del_correo_verificado(identidad, socio=socio_por_pin())
         if ficha:
             try:
                 usuario = self._google()._ligar(ficha, identidad, 'google', _ip(), _agente())

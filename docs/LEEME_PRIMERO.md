@@ -117,6 +117,14 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2027-01-01: «Entrar con Google», tres detalles que halló D'CASA (`dcasa_google`). EN LA RAMA, SIN PUBLICAR
+
+- Un socio que entró con su PIN y tocaba «Ligar mi Google» quedaba en una cuenta vacía si nadie había comprobado su correo.
+  Ahora se liga a su ficha, solo si el PIN de la sesión es de ESA ficha. El aviso «ya tiene un PIN» sale siempre que haya
+  PIN, y la pantalla de «cuenta aparte» ya no promete un código por correo que no sale.
+- Pruebas: 3 de las 4 nuevas fallaban sin el arreglo; con él, 173 de `dcasa_google` en verde en local. Falta la corrida
+  completa y staging. No urge: Google sigue apagado en Baby Caleb. Tiene que salir ANTES de encenderlo.
+
 ### 2026-12-31, 10:31 p. m.: reinicio de Odoo HECHO (claves de Factura Fácil cargadas)
 
 - Corrida 53071414747, éxito. Corte de unos 2 minutos (de 10:29 a 10:31 p. m.), respaldo antes y 10 minutos de vigilancia.
