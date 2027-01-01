@@ -117,6 +117,13 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2026-12-31, 10:31 p. m.: reinicio de Odoo HECHO (claves de Factura Fácil cargadas)
+
+- Corrida 53071414747, éxito. Corte de unos 2 minutos (de 10:29 a 10:31 p. m.), respaldo antes y 10 minutos de vigilancia.
+- En vivo: versión `01a4cbffa8aafc43ec7a1227f38211063b25282f`, imagen
+  `sha256:86be9ce51c0daf62e772ef935bd25d95c0936dc2df6b876e5211cc6caab59d0b`. Mismo código de tienda que `f7756005`.
+- Falta ver autorizarse en la DGI la factura que quedó en contingencia: es la prueba de que las claves guardadas sirven.
+
 ### 2026-12-31, 8:35 p. m.: el reinicio de Odoo NO salió a la primera
 
 - La corrida 53056918587 cayó en «Tests de Odoo» (1 prueba de 9838, en sus dos tamaños) y no desplegó nada: la tienda siguió sana.
