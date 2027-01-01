@@ -342,6 +342,31 @@ const costoCaleb = resultados.reduce((s, r) => s + (r.costo_usd ?? 0), 0);
 const modelos = {};
 for (const r of resultados) for (const l of r.llamadas ?? []) modelos[l.modelo] = (modelos[l.modelo] ?? 0) + 1;
 const conRespuesta = validos.filter((v) => v.burbujas.length);
+// Por modelo: cuánto costó cada uno y cómo les fue a las respuestas en que trabajó (el nombre fechado se acorta).
+const corto = (m) => String(m).replace(/-\d{8}$/, "");
+const PRECIO_DE = { "claude-haiku-4-5": [1, 5], "claude-haiku-5-5": [0.1, 0.5], "claude-sonnet-5-5": [2, 10], "claude-sonnet-5-6": [2, 10], "claude-opus-5-5": [4, 20], "claude-opus-5-6": [4, 20] };
+const usdDe = (l) => {
+  const [e, sa] = PRECIO_DE[corto(l.modelo)] ?? [4, 20];
+  return ((l.entrada ?? 0) * e + (l.cache_lectura ?? 0) * e * 0.1 + (l.cache_escritura ?? 0) * e * 1.25 + (l.salida ?? 0) * sa) / 1e6;
+};
+const porModelo = {};
+for (const r of resultados) {
+  for (const l of r.llamadas ?? []) {
+    const m = (porModelo[corto(l.modelo)] ??= { llamadas: 0, usd: 0, respuestas: 0, aprobadas: 0, sin_revisar: 0 });
+    m.llamadas++;
+    m.usd += usdDe(l);
+  }
+}
+for (const v of veredictos) {
+  for (const m of new Set((v.modelos ?? []).map(corto))) {
+    if (!porModelo[m]) continue;
+    if (v.invalida) porModelo[m].sin_revisar++;
+    else {
+      porModelo[m].respuestas++;
+      if (v.aprobado) porModelo[m].aprobadas++;
+    }
+  }
+}
 const siempre = porCaso.filter((c) => c.n && c.ok === c.n);
 const nunca = porCaso.filter((c) => c.n && c.ok === 0);
 const aVeces = porCaso.filter((c) => c.n && c.ok > 0 && c.ok < c.n);
@@ -370,6 +395,14 @@ const informe = [
   `- Reglas fijas rotas: ${Object.entries(cuentaReglas).sort().map(([k, n]) => `${k}: ${n}`).join(" · ") || "ninguna"}.`,
   `- Estabilidad: ${siempre.length} casos aprueban siempre, ${aVeces.length} a veces y ${nunca.length} nunca.`,
   `- Costo: Caleb $${costoCaleb.toFixed(2)} · revisor $${usdDelJuez().toFixed(2)} (${gastoJuez.llamadas} revisiones).`,
+  ``,
+  `## Por modelo`,
+  ``,
+  `| Modelo | Llamadas | Costo | Respuestas en que trabajó | Aprobadas | Nota |`,
+  `|---|---|---|---|---|---|`,
+  ...Object.entries(porModelo).map(([m, x]) => `| ${m} | ${x.llamadas} | $${x.usd.toFixed(2)} | ${x.respuestas}${x.sin_revisar ? ` (+${x.sin_revisar} sin contar)` : ""} | ${x.aprobadas} | ${pct(x.aprobadas, x.respuestas)} |`),
+  ``,
+  `(Una respuesta puede usar los dos modelos: cuenta en las dos filas.)`,
   ``,
   `## Caso por caso`,
   ``,

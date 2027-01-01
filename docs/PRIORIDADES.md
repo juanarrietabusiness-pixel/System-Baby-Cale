@@ -12,9 +12,11 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
 ## Estado al 2027-01-01
 
-- **Caleb: medir antes de cambiar.** Existe el examen de 49 casos ([EXAMEN_CALEB.md](EXAMEN_CALEB.md)). Sigue: la nota
-  de partida (5 corridas con la IA real) y, con el sí del dueño, los cambios uno por uno en el orden que él dio
-  (bitácora del 2027-01-01). Ningún cambio de Caleb entra sin su nota de antes y de después.
+- **Caleb: medir antes de cambiar.** Existe el examen de 49 casos ([EXAMEN_CALEB.md](EXAMEN_CALEB.md)) y ya tiene
+  nota de partida: 22 de 48 (46 %). Sigue, con el sí del dueño, los cambios uno por uno en el orden que él dio
+  (bitácora del 2027-01-01): en cada uno se corren solo los casos que toca más los de reglas; la prueba completa, al
+  final. Ningún cambio de Caleb entra sin su nota de antes y de después. Pendiente del examen: corregir el caso
+  `equipo-ya-acordo-esperar` y guardar las salidas en el repositorio privado (falta darle acceso a Claude).
 
 ## Estado al 2026-12-30
 

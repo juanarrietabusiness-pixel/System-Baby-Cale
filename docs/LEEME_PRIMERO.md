@@ -131,6 +131,9 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
   camino corto al pago, guardar el paso de la venta, seguimientos, quitar lo que corta y pega frases, instrucciones
   nuevas y modelo. Lo de precios, totales, enlaces, inventario, Darién, talla L de cierre y descuentos se queda siempre.
   Nada se publica sin su sí escrito.
+- **Nota de partida (misma fecha, más tarde):** una vuelta igual que en vivo, corregida a mano: **22 de 48 (46 %)**,
+  $0.68. Detalle, por modelo y lo que se vio, en [EXAMEN_CALEB.md](EXAMEN_CALEB.md) («Nota de partida»). Todo el
+  gasto de IA del día: $1.21. Sigue esperando el sí del dueño para el primer cambio. **Nada de Caleb cambió.**
 
 ### 2026-12-31, 8:35 p. m.: el reinicio de Odoo NO salió a la primera
 

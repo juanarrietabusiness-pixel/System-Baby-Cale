@@ -3288,3 +3288,22 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   arregla en el paso de seguimientos, no antes.
 - **Un guion de prueba que falla callado engaña**: una referencia sin resolver en el guion de la IA de mentira se
   tragaba el error y el caso parecía bueno. Ahora queda como aviso y esa corrida no cuenta.
+
+### 2027-01-01 · El examen de Caleb con la IA real: lo que salió al correrlo
+
+- **La API devuelve el modelo con fecha** («claude-haiku-4-5-20251001»): una tabla de precios por nombre corto no lo
+  encuentra y cobra de más en la cuenta. Se busca también sin la fecha (`juan/examen/ia.ts`).
+- **Rehacer una respuesta de Sonnet da 400.** Si el código le pide al modelo «inteligente» corregir su respuesta, la
+  API rechaza el pedido («Invalid signature in thinking block… bound to a different conversation»): el historial se
+  cambió y el bloque de razonamiento ya no corresponde. El Worker cae a Haiku y sigue, así que no se nota salvo en el
+  gasto y en que lo que sale ya no es de Sonnet. Falta comprobarlo en vivo y arreglarlo (no reenviar ese bloque, o
+  agregar en vez de cambiar el historial).
+- **Un seguimiento que el código descarta no sale y nadie se entera.** Con Haiku, tres borradores ya escritos no
+  salieron. El examen todavía no guarda el motivo del descarte (va a Odoo en `seguimientoHecho`): hay que sumarlo a la
+  salida. Al comparar modelos hay que mirar lo que salió, no lo que el modelo escribió.
+- **El saludo automático depende de la marca «bienvenida»**, no del historial: un caso armado solo con mensajes del
+  equipo recibe el «Soy Caleb». Si en el chat real Caleb ya había hablado, el caso tiene que traer ese mensaje.
+- **Sonnet con la memoria fría cuesta diez veces más.** Una respuesta de Sonnet que tiene que volver a guardar las
+  instrucciones sale a unos $0.11; con la memoria caliente, a $0.02 a $0.04. Haiku, a $0.005 a $0.012.
+- **La clave del examen** llega por la variable `EXAMEN_API_KEY` del entorno. No sirve guardarla como secreto de red
+  (los servidores de la IA no lo admiten) ni con el nombre habitual, que queda bloqueado para los comandos.

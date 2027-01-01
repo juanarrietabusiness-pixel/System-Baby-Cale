@@ -88,6 +88,34 @@ cuenta y se repite.
 El informe (`informe.md` en la carpeta de salida) da: nota total y por tema, ventas bien cerradas, errores por tipo,
 reglas rotas, y la estabilidad (qué casos aprueban siempre, a veces o nunca cuando se repiten).
 
+## Nota de partida (2027-01-01)
+
+Una vuelta de los 49 casos, igual que en vivo (Haiku 4.5 y, en objeciones y seguimientos, Sonnet 5.5), corregida a
+mano. Costo de la vuelta: $0.68 de IA.
+
+- **Nota: 22 de 48 (46 %)**. Un caso no cuenta: la API rechazó una llamada a medio camino (ver abajo).
+- Por tema: talla 1 de 7 · cierre 2 de 9 · precio 2 de 5 · saludo 1 de 2 · envío 1 de 2 · cobro 2 de 4 ·
+  equipo 2 de 4 · seguimiento 6 de 8 · reglas 4 de 6 · otro 1 de 1.
+- Por modelo (no contestaron los mismos casos): Haiku 14 de 37, $0.33; Sonnet 6 de 9, $0.35.
+- Los mismos 10 casos de Sonnet, contestados solo con Haiku: 3 de 10, $0.09 (igual que en vivo: 7 de 10, $0.35).
+  Con Haiku no salió ninguno de los 4 seguimientos que tocaban: tres borradores los descartó el código después de
+  escritos (el examen aún no guarda el motivo) y en uno el modelo decidió no escribir.
+- Nueve casos dudosos se repitieron dos veces más: solo uno aprueba siempre, dos a veces y seis nunca.
+
+Lo que se vio y hay que tener presente al cambiar a Caleb:
+
+- **Deja ir la venta.** Ante «yo le escribo», «lo consulto», «le aviso» o «mejor déjelo así» contesta con una
+  despedida. Cinco casos de cinco, todos de Haiku: el reparto de modelos no los tomó por objeción.
+- **Frases pegadas por el código.** «¿Se la preparo?» sin talla, la misma recomendación dos veces en un mensaje, una
+  respuesta entera cambiada por «Eso no se lo puedo compartir».
+- **No manda el enlace** a quien ya dio producto, lugar y preguntó cómo pagar: pide otro «sí».
+- **Ofrece una talla agotada** si ya la había recomendado antes (no vuelve a mirar el inventario).
+- **Una corrección pedida a Sonnet falla siempre.** Cuando el código le pide a Sonnet rehacer su respuesta, la API
+  contesta 400 (el bloque de razonamiento ya no corresponde a la conversación) y termina escribiendo Haiku. Visto una
+  vez de una en el examen; en vivo no se ha comprobado.
+- **El saludo automático sale en chats que empezó el equipo.** En el caso `equipo-ya-acordo-esperar` sale por cómo está
+  armado el caso (falta un mensaje anterior de Caleb): corregir el caso antes de la próxima vuelta.
+
 ## Lo que quedó fuera, y por qué
 
 - El comprobante después de pagar en línea: aquí no se puede simular un pago ni una foto.

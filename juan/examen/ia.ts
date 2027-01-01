@@ -46,7 +46,8 @@ export const PRECIOS: Record<string, { entrada: number; salida: number }> = {
 };
 
 export function costoDe(l: Pick<LlamadaReal, "modelo" | "entrada" | "salida" | "cache_lectura" | "cache_escritura">): number {
-  const p = PRECIOS[l.modelo] ?? { entrada: 4, salida: 20 };
+  // La API contesta con el nombre fechado del modelo («claude-haiku-4-5-20251001»): el precio es el de su nombre corto.
+  const p = PRECIOS[l.modelo] ?? PRECIOS[l.modelo.replace(/-\d{8}$/, "")] ?? { entrada: 4, salida: 20 };
   return (l.entrada * p.entrada + l.cache_lectura * p.entrada * 0.1 + l.cache_escritura * p.entrada * 1.25 + l.salida * p.salida) / 1e6;
 }
 
