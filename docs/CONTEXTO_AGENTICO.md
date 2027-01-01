@@ -3260,3 +3260,11 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   nueva que dé un total se suma a esa lista, o su frase no sale.
 - **De paso:** «12:00 m. d.» partía la oración y salía media frase. `oraciones()` y `oracionesConPosicion()` cortaban distinto, aunque
   tienen que dar lo mismo: ahora comparten `ENTRE_ORACIONES`.
+
+### Prueba de navegador que falla solo el último día del mes, de noche (2026-12-31)
+
+- **Falla:** «Bodega: no apareció «ROPERO DE PRUEBA PANTALLA»» en `dcasa_existencias`, con la lista vacía y sin cambios en el código.
+- **Causa:** `context_today()` de un filtro usa la hora del navegador (UTC en las pruebas) y el servidor convierte la fecha con la
+  hora del usuario (Panamá). Entre las 7:00 p. m. y la medianoche del último día del mes, los dos no están en el mismo mes.
+- **Arreglo:** en una prueba de navegador que mira un filtro por fecha, el usuario lleva `'tz': 'UTC'`.
+- **Ojo:** en la máquina de trabajo, sin `websocket-client` estas pruebas se SALTAN y el resultado sale verde: mirar «skipped» en el registro.
