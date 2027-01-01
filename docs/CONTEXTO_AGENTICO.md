@@ -3261,6 +3261,12 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **De paso:** «12:00 m. d.» partía la oración y salía media frase. `oraciones()` y `oracionesConPosicion()` cortaban distinto, aunque
   tienen que dar lo mismo: ahora comparten `ENTRE_ORACIONES`.
 
+### Prueba que falla al cambiar de año: la factura sale numerada con el año de hoy (2027-01-01, la halló D'CASA)
+
+- **Falla:** `dcasa_migracion` `test_la_numeracion_nueva_sigue_desde_la_ultima`: `'INV/2027/00001' != 'INV/2026/90005'`.
+- **Causa:** la factura no llevaba fecha, tomaba la de hoy, y Odoo numera por año. El programa está bien.
+- **Arreglo:** `invoice_date` fija en la prueba. Una prueba que compara un número con año lleva su fecha puesta.
+
 ### Prueba de navegador que falla solo el último día del mes, de noche (2026-12-31)
 
 - **Falla:** «Bodega: no apareció «ROPERO DE PRUEBA PANTALLA»» en `dcasa_existencias`, con la lista vacía y sin cambios en el código.
