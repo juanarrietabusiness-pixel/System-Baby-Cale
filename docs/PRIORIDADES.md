@@ -12,7 +12,9 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
 ## Estado al 2027-01-02
 
-- **Caleb, ronda 3: 42 y 43 de 49**, contra 36 y 38 de la ronda 2 y 22 de 48 de partida. Sin publicar. Espera el «sí»
+- **Caleb, ronda 3: 42 y 43 de 49, y 43 de 49 en la vuelta con el código final**, contra 36 y 38 de la ronda 2 y 22 de 48
+  de partida. Sin publicar. Lo primero que sigue: el seguimiento del día prometido que la revisión descarta por «para su
+  bebé» (arreglo propuesto en EXAMEN_CALEB.md, sin hacer). Espera el «sí»
   del dueño para publicar; con el sí, antes hay que poner en vivo las notas de la tienda propuestas y desplegar Odoo
   (el correo de la factura ya no suscribe). Lo que sigue fallando y lo que no se midió con dos vueltas completas está en
   [EXAMEN_CALEB.md](EXAMEN_CALEB.md), «Ronda 3». Pendiente de decidir: Haiku o Sonnet.

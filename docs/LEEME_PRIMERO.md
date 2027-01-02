@@ -133,6 +133,9 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 - **Después de las dos vueltas** se arreglaron siete cosas que ellas mostraron y se midieron solo en sus casos (tabla en
   EXAMEN_CALEB.md): la doble presentación, «la XL le sirve» sin peso, Santiago sin los $2.50, «paga cuando reciba»,
   «son 1,120 en total» y dos seguimientos que se descartaban. **No se corrieron otras dos vueltas con esos arreglos.**
+- **Vuelta con el código final (pedida después): 43 de 49**, $0.68; gasto de la ronda $3.90. El código no se tocó
+  después. Falló un seguimiento bueno que la revisión descartó por «para su bebé» (causa probada, arreglo propuesto y sin
+  hacer), «no sé si comprar ya», un «gracias» tras la entrega, las 18 lb, «no llega a 45 lb» y un doble saludo.
 - **Sigue fallando:** confirmar la M con las 18 lb en un chat del equipo (2 de 4), quedarse esperando tras un «S» (1 de
   4), un dato pegado con dos preguntas en «talla 7» (1 de 2) y frases del modelo económico que no suenan a la tienda.
 - **Para publicar hace falta el «sí» del dueño**, y además: poner en vivo las notas de la tienda propuestas (objeciones y

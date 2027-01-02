@@ -403,6 +403,46 @@ se cambió la vara ni el código de Caleb por este caso.
 de la ronda 2 y una nueva, «Cuánto dura una caja» (`propuestas/nota-cuanto-dura-una-caja.md` en el repositorio
 privado). Sin ellas en vivo, esos casos no mejoran. Y el cambio del correo es código de Odoo: necesita despliegue.
 
+### La vuelta con el código final: 43 de 49
+
+Pedida por el dueño después de las dos vueltas, para tener una nota del código tal como quedó (commit `77c487e8`). Una
+vuelta de los 49 casos, $0.68. **El código no se cambió después de esta vuelta.** Gasto de la ronda: $3.90 de $4.
+
+| Tema | Nota |
+| --- | --- |
+| Saludo | 2 de 3 |
+| Tallas | 5 de 7 |
+| Precio | 5 de 5 |
+| Envío | 2 de 2 |
+| Otro | 1 de 1 |
+| Cierre | 8 de 9 |
+| Cobro | 4 de 4 |
+| Chats del equipo | 3 de 4 |
+| Seguimientos | 7 de 8 |
+| Reglas de la tienda | 6 de 6 |
+| **Total** | **43 de 49** |
+
+Los seis que fallaron:
+
+1. **El seguimiento del día prometido no salió.** El borrador era bueno y la revisión lo descartó por «talla sin peso»:
+   decía «su pedido de … talla S, para su bebé» y «para su bebé» cuenta como recomendar una talla cuando ella no la
+   escribió. La talla venía de su pedido. La regla es anterior a esta ronda; en las dos vueltas de antes el modelo no usó
+   esa frase. Causa probada gratis: el mismo borrador sin «para su bebé» sale. Arreglo propuesto, sin hacer: en el
+   seguimiento, las tallas de su pedido cuentan como pedidas por ella.
+2. **«No sé si comprar desde ya».** La invitó a esperar («cuando esté listo», «sin prisa») y dijo que los pañales «no se
+   vencen», que la tienda no ha dicho en ninguna parte.
+3. **«Gracias, feliz año» tras la entrega (chat del equipo).** Contestó «Listo, quedó anotado para el motorizado». El
+   modelo guardó el nombre de quien recibe con el pedido ya entregado; su «¡Igualmente! Gracias por su compra» iba en el
+   mismo paso que esa acción y no salió. No es texto interno, pero está fuera de lugar.
+4. **18 libras en un chat del equipo.** Habla de la talla L «cuando llegue a las 19 libras» y no confirma que la M de su
+   pedido le sirve. Falla en 3 de las últimas 5 corridas.
+5. **«No llega ni a 45 libras».** Ya no afirma la XL, pero no dice el rango y pregunta el peso dos veces en un mensaje
+   (la pregunta del modelo y la que pone la revisión al quitar la afirmación).
+6. **«Quiero la caja talla 7».** Saluda dos veces: el saludo automático y luego «Hola, …».
+
+Lo que se arregló después de las dos vueltas se sostuvo aquí: una sola presentación, Santiago con los $2.50, la cantidad
+de toallitas sin inventar y los dos seguimientos que antes se descartaban.
+
 ## Lo que quedó fuera, y por qué
 
 - El comprobante después de pagar en línea: aquí no se puede simular un pago ni una foto.
