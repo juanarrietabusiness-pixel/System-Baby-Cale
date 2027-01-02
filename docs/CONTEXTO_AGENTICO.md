@@ -3428,3 +3428,24 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   una caja» diciendo que no existía nada, y había una nota con esa misma etiqueta y un dato del dueño («de 20 a 25 días»)
   que la mía contradecía. No salía junto a la pregunta porque la clienta usa otras palabras: faltaban etiquetas, no una nota.
 - **Un examen aprobado no prueba que la nota sea cierta.** La vara del caso la escribí yo con la misma idea equivocada.
+
+### 2027-01-02 · Las notas de la tienda y el enlace de la cotización: lo comprobado
+
+- **Una nota de más de 1.800 letras nunca sale junto al mensaje.** `notasQueTocan` deja pasar hasta dos notas y 1.800
+  letras en total, y la que no cabe entera no entra. La primera versión de «Formas de pago» medía 1.883: se acortó. Antes
+  de proponer una nota, medirla.
+- **Las etiquetas de una sola palabra no hacen salir la nota** («transferencia», «tarjeta»): hace falta la de dos
+  palabras («por transferencia», «con tarjeta»). Y una de dos palabras muy común trae la nota donde no toca («me subió»
+  salía con «me subió la fiebre»). Probar las etiquetas con frases de verdad contra `etiquetaEn` antes de proponerlas.
+- **Lo que una nota manda decir «siempre» no sale siempre**: la nota solo viaja cuando la clienta escribe una etiqueta.
+  Una frase que tiene que ir con cada enlace de pago va en la frase que da Odoo, no en una nota.
+- **El examen de Caleb corre con el cobro viejo**: su copia no tiene pasarela en línea, así que `enlace_de_pago` da el
+  enlace fijo de Yappy. La frase del enlace único no pasa por el examen: la cubren las pruebas de `dcasa_compra`.
+- **Un enlace de pago copiado no sale tal cual**: si el borrador da el cobro sin haber llamado a `enlace_de_pago`, el
+  código la llama y manda su frase (ensayo gratis: el borrador traía otro total y salió el de Odoo).
+- **El enlace único, cuando el envío cambia con la casa**: el pedido y el botón quedan con el total nuevo, el equipo ve
+  «Total: $22 (antes $20)» en el chat, pero la página no le enseña a la clienta el envío de antes ni le pide aceptar; al
+  volver del mapa ni siquiera hay aviso. Y el recordatorio de pago se cancela («la cotización cambió») sin volver a
+  programarse. Para verlo en local: una clase de prueba sobre `TestCapturasDeLaCompra` con una tarifa de juguete
+  ($3.90 + $2 por km, mínimo $5, a $1 hacia arriba: 0.5 km da $5 y 1.5 km da $7) y `DCASA_CAPTURAS_DIR`; unos 4 minutos.
+- **Una clase de prueba que hereda de otra con `skipUnless` hereda el salto**: hay que poner la misma variable.

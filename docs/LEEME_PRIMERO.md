@@ -143,6 +143,12 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
   4), un dato pegado con dos preguntas en «talla 7» (1 de 2) y frases del modelo económico que no suenan a la tienda.
 - **Para publicar hace falta el «sí» del dueño**, y además: poner en vivo las notas de la tienda propuestas (objeciones y
   «Cuánto dura una caja»; están en el repositorio privado) y desplegar Odoo por el cambio del correo.
+- **El mismo día, más tarde (sin publicar y sin cambiar código):** el dueño aprobó las notas de pago por adelantado y
+  muestras, y pidió cambios en descuentos, formas de pago, cuánto dura una caja y factura: el texto final quedó en el
+  repositorio privado. Se comprobó gratis el enlace de la cotización con un envío que pasa de $5 a $7: el total queda
+  bien y el botón cobra el nuevo, pero la página no enseña el envío de antes ni pide aceptar; el recordatorio de pago no
+  manda el total viejo, pero tampoco sale con el nuevo; el enlace fijo de Yappy solo lo da Odoo cuando el pedido no tiene
+  cobro en línea. Lo que falta (medio día de Odoo) espera la decisión del dueño.
 - **Lo aprendido** quedó en [CONTEXTO_AGENTICO.md](CONTEXTO_AGENTICO.md) («Ronda 3 de Caleb»).
 
 ### 2027-01-02 (noche): ronda 2 de Caleb: usar lo que la clienta ya dijo. 36 y 38 de 49. SIN publicar
