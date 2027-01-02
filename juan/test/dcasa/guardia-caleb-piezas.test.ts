@@ -190,7 +190,7 @@ describe("el peso del bebé (dcasa/peso.ts)", () => {
     expect(tallasParaElPeso(8, CATALOGO).map((s) => s.talla.opcion)).toEqual(["RN", "S"]);
     expect(tallasParaElPeso(30, CATALOGO)).toEqual([]); // la XL está agotada
     const nota = notaDelPeso([{ lb: 16, kg: 7.26, unidad: "lb" }], CATALOGO);
-    expect(nota).toContain("Peso del bebé que dio la clienta: 16 lb (7.3 kg).");
+    expect(nota).toContain("Peso del bebé que dio la clienta: 16 lb (7.3 kg) (ya lo tienes: no se lo vuelvas a preguntar).");
     expect(nota).toContain("Pañales Nube de Prueba talla M (12–22 lb / 5.5–10 kg)");
     expect(nota).toMatch(/Recomienda la talla SOLO por ese peso/);
     // Una sola talla (conversación 429): solo las de su peso, y si pidió otra, se le dice una vez.

@@ -25,7 +25,7 @@ import { claveDeEnlace, conElTotalDelResumen, confirmaElResumen, enlacesEn, enla
 import { oraciones, recortar, terminaEntero } from "../dcasa/texto";
 import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
-import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTallasAgotadas, pesoLegible, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
+import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTallasAgotadas, pesoLegible, pesoAclarado, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
 import { clavesNombradas, productosNombrados, ultimoPedido, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
 import { conElSaludoDeLaHora, conversacionDelSeguimiento, productosAgotadosNombrados, prometeFechaOEntrega, repiteUnMensajeDelBot, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
@@ -3021,7 +3021,12 @@ export class MotorConversacion {
     for (const f of pend) {
       if (f.rol !== "cliente") continue;
       const anterior = filas.filter((x) => x.id < f.id && x.rol !== "cliente").at(-1);
-      const pesos = pesosDelTexto(f.texto, !!anterior && preguntaElPeso(anterior.texto));
+      let pesos = pesosDelTexto(f.texto, !!anterior && preguntaElPeso(anterior.texto));
+      // «6.92» … «pero eso es en kilos»: el número lo dijo en su mensaje de antes y aquí solo aclara la unidad.
+      if (pesos.length === 0) {
+        const suyoDeAntes = [...filas, ...pend].filter((x) => x.id < f.id && x.rol === "cliente").at(-1);
+        if (suyoDeAntes) pesos = pesoAclarado(suyoDeAntes.texto, f.texto);
+      }
       if (pesos.length) nuevos = pesos;
       edad = edadDelTexto(f.texto) ?? edad;
     }

@@ -75,6 +75,10 @@ const SOLO_EL_NUMERO = new RegExp(
 // «pesa 16», «está pesando 16 y medio» dentro de una frase más larga.
 const PESA_NUMERO = new RegExp(String.raw`\bpesa(?:ba|ndo)?\s+(?:como\s+|unas?\s+|unos\s+|casi\s+|mas\s+o\s+menos\s+|aprox\w*\s+)?${NUM}(${MEDIA})?`, "gu");
 
+// «No llega ni a 45 libras», «menos de 30 lb», «no pasa de 20»: es un tope, no lo que pesa. Leído como su peso, la guardia le cambiaba la
+// talla (examen de Caleb, caso no-llega-ni-a-45-libras, 2027-01-01).
+const ES_UN_TOPE = /(?:\bno (?:llega|pasa|alcanza|sube)(?: ni| todavia| aun)*(?: a| de| los| las)*|\bmenos de|\bpor debajo de|\bni a)(?: l[oa]s| un[oa]s)?\s*$/;
+
 function pesoValido(p: Peso): boolean {
   return p.lb >= LB_MIN && p.lb <= LB_MAX;
 }
@@ -92,6 +96,7 @@ export function pesosDelTexto(texto: string, contestaAlPeso = false): Peso[] {
   };
   for (const m of t.matchAll(PAR_CON_UNIDAD)) agregar(/^(?:kg|kh|kilo)/.test(m[2]) ? conKilos(numeroDe(m[1])) : conLibras(numeroDe(m[1])));
   for (const m of t.matchAll(PESO_CON_UNIDAD)) {
+    if (ES_UN_TOPE.test(t.slice(0, m.index!))) continue;
     const base = numeroDe(m[1]) + (m[2] || m[4] ? 0.5 : 0);
     agregar(/^(?:kg|kh|kilo)/.test(m[3]) ? conKilos(base) : conLibras(base));
   }
@@ -106,6 +111,25 @@ export function pesosDelTexto(texto: string, contestaAlPeso = false): Peso[] {
     if (m) agregar(conLibras(numeroDe(m[1]) + (m[2] ? 0.5 : 0)));
   }
   return salida.slice(0, 3);
+}
+
+// «Eso es en kilos», «son libras», «en kg»: aclara la unidad de un número que dijo antes.
+const ACLARA_LA_UNIDAD = new RegExp(String.raw`(?:^|\s)(?:es|son|era|eran|en|digo|decir)\s+(${LIBRAS}|${KILOS})(?![\p{L}])`, "u");
+
+/**
+ * La clienta dio un número solo («6.92») y en otro mensaje aclaró la unidad («pero eso es en kilos»): ese es el peso. Sin esto la guardia
+ * creía que no había peso y pegaba «¿cuánto pesa su bebé?» justo después de que lo dijo (examen de Caleb, caso peso-en-kilos, 2027-01-01).
+ * Una pregunta («¿cuánto sería en libras?») no aclara nada.
+ */
+export function pesoAclarado(numeroDeAntes: string, aclaracion: string): Peso[] {
+  const a = sinAcentos(aclaracion).toLowerCase().replace(/\s+/g, " ").trim();
+  if (/\?|\bcuanto|\bno se\b/.test(a)) return [];
+  const unidad = ACLARA_LA_UNIDAD.exec(a);
+  const m = SOLO_EL_NUMERO.exec(sinAcentos(numeroDeAntes).toLowerCase().replace(/\s+/g, " ").trim());
+  if (!unidad || !m) return [];
+  const base = numeroDe(m[1]) + (m[2] ? 0.5 : 0);
+  const peso = /^(?:kg|kh|kilo)/.test(unidad[1]) ? conKilos(base) : conLibras(base);
+  return pesoValido(peso) ? [peso] : [];
 }
 
 /** ¿El mensaje del asistente le preguntó el peso del bebé? Entonces un número solo en la respuesta es el peso. */
@@ -256,7 +280,7 @@ export function notaDelPeso(pesos: readonly Peso[], catalogo: CatalogoDelTurno |
       .map((s) => `${s.producto.nombre} talla ${s.talla.opcion} (${rangoLegible(s.rango)})`)
       .join("; ");
     return (
-      `Peso del bebé que dio la clienta: ${pesoLegible(p)}.` +
+      `Peso del bebé que dio la clienta: ${pesoLegible(p)} (ya lo tienes: no se lo vuelvas a preguntar).` +
       (lista ? ` Por el rango de peso de la ficha, le sirven SOLO: ${lista}; ninguna otra talla.` : "") +
       (deOtra ? ` De otra marca también cubre ese peso: ${deOtra}; no la ofrezcas por tu cuenta: solo si la clienta la pide por su nombre o en el caso que diga el conocimiento de la tienda.` : "") +
       (agotadas ? ` Para ese peso, AGOTADAS hoy: ${agotadas}: no las ofrezcas; si la clienta pregunta por una, dile que se agotó.` : "") +

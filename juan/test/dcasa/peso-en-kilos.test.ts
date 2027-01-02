@@ -3,7 +3,7 @@
  * solo en libras, le quitaba la M de cierre aunque su ficha dice «8–19 lbs / 4–9 kg». Las notas dicen las dos unidades.
  */
 import { describe, expect, it } from "vitest";
-import { ladoDelRango, notaDelPeso, pesoLegible, pesosDelTexto, rangoDePeso, rangoLegible, tallasParaElPeso } from "../../src/dcasa/peso";
+import { ladoDelRango, notaDelPeso, pesoLegible, pesoAclarado, pesosDelTexto, rangoDePeso, rangoLegible, tallasParaElPeso } from "../../src/dcasa/peso";
 import { analizar, type ContextoRevision } from "../../src/dcasa/salvaguardas";
 import type { CatalogoDelTurno, ProductoDelCatalogo } from "../../src/dcasa/tallas";
 
@@ -35,7 +35,7 @@ describe("el peso en kilos", () => {
 
   it("la nota del turno dice las dos unidades del peso y del rango", () => {
     const nota = notaDelPeso(pesosDelTexto("pesa 9 kilos"), CATALOGO);
-    expect(nota).toContain("Peso del bebé que dio la clienta: 9 kg (19.8 lb).");
+    expect(nota).toContain("Peso del bebé que dio la clienta: 9 kg (19.8 lb) (ya lo tienes: no se lo vuelvas a preguntar).");
     expect(nota).toContain("Pañales Cierre de Prueba talla M (8–19 lb / 4–9 kg)");
     expect(nota).toContain("Pañales Pants de Prueba talla L (19–31 lb / 9–14 kg)");
     expect(pesoLegible({ lb: 76.6, kg: 34.75, unidad: "lb" })).toBe("76.6 lb (34.7 kg)");
@@ -55,5 +55,26 @@ describe("el peso en kilos", () => {
     // Con 9 lb sí sería de otro peso para la XL.
     const ctxLb: ContextoRevision = { ...ctx, tallaPorPeso: { pesos: [9], delCliente: [] } };
     expect(analizar("Para su bebé le recomiendo la talla XL de Pañales Cierre de Prueba.", ctxLb).graves.map((x) => x.tipo)).toContain("talla_de_otro_peso");
+  });
+
+  it.each(["No llega ni a 45 libras", "pesa menos de 30 lb", "todavía no pasa de 20 libras", "no alcanza las 18 libras"])("«%s» es un tope, no su peso", (frase) => {
+    expect(pesosDelTexto(frase)).toEqual([]);
+  });
+
+  it("el peso dicho de verdad se sigue leyendo, también junto a un tope", () => {
+    expect(pesosDelTexto("pesa 41 libras, no llega ni a 45 libras").map((p) => p.lb)).toEqual([41]);
+    expect(pesosDelTexto("mi bebé pesa 22 libras").map((p) => p.lb)).toEqual([22]);
+  });
+
+  it("«6.92» y, en otro mensaje, «pero eso es en kilos»: ese es el peso", () => {
+    expect(pesoAclarado("6.92", "Pero eso es en kilos.").map((p) => p.kg)).toEqual([6.92]);
+    expect(pesoAclarado("como 16", "son libras").map((p) => p.lb)).toEqual([16]);
+  });
+
+  it("una pregunta no aclara la unidad, y sin un número solo antes no hay peso", () => {
+    expect(pesoAclarado("6.92", "No sé cuánto sería en libras.")).toEqual([]);
+    expect(pesoAclarado("6.92", "¿eso es en kilos?")).toEqual([]);
+    expect(pesoAclarado("quiero dos cajas", "eso es en kilos")).toEqual([]);
+    expect(pesoAclarado("2", "en la tarde, es en Chitré")).toEqual([]);
   });
 });
