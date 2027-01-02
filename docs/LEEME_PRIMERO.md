@@ -128,7 +128,9 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
   en que dijo que paga (`06b013a9`).
 - **Medido:** seis casos del examen pasaron de fallar a aprobar las dos corridas. En 14 casos nuevos, nunca usados para
   arreglar: de 12 de 28 corridas aprobadas a 16 de 28. Ninguna regla de la tienda rota. Gasto: $4.25.
-- **Pruebas:** Worker 3073 aprobadas; Odoo, las clases de seguimientos, fecha de pago y cobro con su enlace.
+- **Pruebas:** Worker 3073 aprobadas. Odoo, `dcasa_conversaciones` y `dcasa_enlace_pago` enteros: 2321 pruebas; diez
+  fallaron solo porque esa corrida no instaló Yappy ni Bodega, y repetidas con `dcasa_pago_yappy` y `dcasa_barras`
+  pasan (26 de 26).
 - **Qué sigue** (con el sí del dueño): la vuelta completa de los 49 para la nota nueva; después, lo que sigue fallando
   (no contesta con lo que ya sabe, frases pegadas en las tallas, la corrección de Sonnet que da 400) y decidir Haiku o
   Sonnet. El repositorio privado del examen sigue sin verse desde la sesión: las salidas están solo en la carpeta local.

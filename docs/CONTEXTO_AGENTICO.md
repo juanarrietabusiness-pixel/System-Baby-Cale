@@ -3337,3 +3337,6 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   Sigue sin arreglar.
 - **`scripts/test.sh` pide `PYTHON`** con el Python que tiene Odoo instalado (aquí, `venv-odoo`); con el del sistema
   muere al importar `babel`. Y `DB_NAME` propio si hay otra corrida en marcha.
+- **Las pruebas de `dcasa_enlace_pago` piden más módulos de los que declara:** sin `dcasa_pago_yappy` fallan nueve
+  («provider_id» vacío) y sin `dcasa_barras` una del menú de Telegram («El panel de Bodega no está instalado»). Correr
+  `scripts/test.sh dcasa_conversaciones,dcasa_enlace_pago,dcasa_pago_yappy,dcasa_barras`.
