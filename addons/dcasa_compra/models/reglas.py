@@ -7,6 +7,7 @@ from odoo.addons.dcasa_enlace_pago.models.sale_order import COTIZACION, dia_y_ho
 from odoo.addons.dcasa_envios.motor.texto import dinero
 
 from .compra_enlace import PAGINA_DEL_PEDIDO, RUTA
+from .sale_order import DOMICILIO
 
 
 class DcasaEnlacePagoCompra(models.AbstractModel):
@@ -60,6 +61,18 @@ class DcasaEnlacePagoCompra(models.AbstractModel):
             'casa': self.env._('su casa en el mapa')}
         partes = [nombres[codigo] for codigo in orden.sudo()._dcasa_compra_faltan() if codigo in nombres]
         return self.env._(' y ').join(p for p in (', '.join(partes[:-1]), partes[-1]) if p) if partes else ''
+
+    @api.private
+    @api.model
+    def _envio_se_ajusta(self, orden):
+        """¿El envío de esta cotización puede cambiar cuando la clienta diga en la página a dónde va? Solo el que
+        lleva el motorizado y sale de la tabla: no el de una agencia (es fijo), ni el que puso una persona, ni el de
+        la casa que ya confirmó, ni con un pago en curso."""
+        orden = orden.sudo()
+        return bool(orden._dcasa_compra_como() == DOMICILIO and not orden._dcasa_ubic_no_recalcular()
+                    and not orden._dcasa_compra_sin_costo()
+                    and not (orden._dcasa_compra_confirmada()
+                             and orden._dcasa_compra_destino()._dcasa_ubic_confiable()))
 
     @api.private
     @api.model

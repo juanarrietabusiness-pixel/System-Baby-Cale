@@ -32,7 +32,7 @@ import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTall
 import { clavesNombradas, productosNombrados, ultimoPedido, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
 import { conElSaludoDeLaHora, conversacionDelSeguimiento, productosAgotadosNombrados, prometeFechaOEntrega, repiteUnMensajeDelBot, saludoDeLaHora, tallasSinRespaldo } from "../dcasa/seguimiento";
 import { pinesEscritos, taparPines, textoParaElModelo } from "../dcasa/sensibles";
-import { prometeQueLeConfirman, prometeQueLeEscriben, sinElAvisoDeVendedora, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
+import { prometeQueLeConfirman, prometeQueLeEscriben, sinElAvisoDeVendedora, sinRepetirElAvisoDelEnvio, sinRepetirElAvisoDeVendedora, TEXTO_FALLO_TECNICO, TEXTO_TOPE_DIARIO, textoPasoAVendedora } from "../dcasa/textos";
 import { aMilisegundosOdoo, OdooError, type AdjuntoOdoo, type CuerpoComentario, type CuerpoMensaje, type DefHerramienta, type EstadoOdoo, type MotivoSinLeer, type OdooApi, type ParteOdoo, type RespuestaMensaje, type ResultadoUbicacion } from "../odoo/cliente";
 import type { Env } from "../env";
 import { Bandeja, Cola, Comentarios, crearEsquema, Fotos, Kv, Medios, Mensajes, Recibidos, type CitaLocal, type ContextoLocal, type FilaBandeja, type FilaComentario, type FilaMensaje, type Rol, type UbicacionLocal } from "./almacen";
@@ -3021,7 +3021,7 @@ export class MotorConversacion {
       texto = sinElAvisoDeVendedora(texto) || TEXTO_SIN_DATO;
       if (texto === TEXTO_SIN_DATO) red.r.anotarParaElEquipo(RESUMEN_SIN_DATO);
     }
-    texto = this.sinRepetirElAviso(texto);
+    texto = sinRepetirElAvisoDelEnvio(this.sinRepetirElAviso(texto));
     const ahora = this.deps.ahora();
     // Promete que una persona le escribe sin haberla pasado (conversación 493: «Una vendedora le escribirá aquí»): la promesa se cumple
     // pasándola de verdad cuando la respuesta sale. Recién devuelta por una persona no se vuelve a pasar: se le anota al equipo.

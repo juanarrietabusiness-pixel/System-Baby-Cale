@@ -29,7 +29,7 @@ from odoo.http import request
 
 PLANTILLA = 'dcasa_compra.compra_pagina'
 ACCIONES = {'datos': '_guardar_datos', 'entrega': '_poner_entrega', 'confirmar': '_confirmar_direccion',
-            'mal': '_esta_mal', 'pagar': '_pagar'}
+            'aceptar': '_aceptar_total', 'mal': '_esta_mal', 'pagar': '_pagar'}
 
 
 def _limite():

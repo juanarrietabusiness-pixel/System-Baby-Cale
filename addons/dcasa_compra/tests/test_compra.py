@@ -78,12 +78,14 @@ class TestCompletaYPaga(CompraCase):
         self.assertTrue(compra._pagar({'huella': r['estado']['huella']})['ok'])
 
     def test_confirmar_pone_el_envio_de_esa_casa_y_dice_el_total_nuevo(self):
-        """La cotización llevaba el envío de otro lugar que dijo por el chat."""
+        """La cotización llevaba el envío de otro lugar que dijo por el chat. El total nuevo lo dice el recuadro del
+        envío, con el de antes y el de ahora (``test_recuadro_envio.py``), y ya no un aviso suelto."""
         self.llenar()
         antes = self.orden.amount_total
         r = self.confirmar(self.compra())
         self.assertNotEqual(self.orden.amount_total, antes)
-        self.assertIn(r['estado']['pedido']['total'], r['aviso'])
+        self.assertEqual(r['estado']['cambio']['total'], r['estado']['pedido']['total'])
+        self.assertNotIn('aviso', r)
 
     def test_si_cambia_la_direccion_se_confirma_otra_vez(self):
         self.llenar()

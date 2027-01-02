@@ -3449,3 +3449,28 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   programarse. Para verlo en local: una clase de prueba sobre `TestCapturasDeLaCompra` con una tarifa de juguete
   ($3.90 + $2 por km, mínimo $5, a $1 hacia arriba: 0.5 km da $5 y 1.5 km da $7) y `DCASA_CAPTURAS_DIR`; unos 4 minutos.
 - **Una clase de prueba que hereda de otra con `skipUnless` hereda el salto**: hay que poner la misma variable.
+
+### 2027-01-02 · El recuadro del envío, el recordatorio y el aviso del enlace: lo aprendido
+
+- **Dónde vive «el envío que se le dijo»**: en la venta (`dcasa_compra_envio_dicho`, con su marca
+  `dcasa_compra_con_envio_dicho`), no en el enlace, porque la puerta del pago pregunta a la venta
+  (`_dcasa_compra_faltan`). Lo anota el asistente cuando da la frase con el total (`_j_cobro_en_linea`). **No se anota en
+  `Reglas._url` ni en `_para`**: por ahí pasan también los recordatorios, y recordarle el total no es que lo haya
+  aceptado. Si nadie lo anotó (el enlace lo mandó una persona), se anota justo antes de que ella cambie su entrega.
+- **Con la ubicación de la clienta ya guardada, el asistente pone ese envío ANTES de dar el enlace** (`_j_envio_a_su_casa`)
+  y le pide confirmar el total: ahí no hay cambio en la página. El cambio en la página pasa cuando marca su casa dentro
+  del enlace o cuando el enlace lo mandó una persona.
+- **Una constante que usan `asistente.py` y `reglas.py` va en `compra_enlace.py`**: importar `reglas` desde `asistente`
+  adelanta la clase que hereda `dcasa.enlace.pago` y cambia el orden en que se apilan las herencias del módulo.
+- **El aviso suelto «Con el envío a esa dirección, el total es…» ya no sale** cuando sale el recuadro (dice lo mismo, con
+  el envío de antes y el de ahora).
+- **Pruebas de `dcasa_compra` en local**: `scripts/test.sh dcasa_compra,dcasa_pago_yappy` (sin `dcasa_pago_yappy` no
+  existe la pasarela y `self.pagar` falla con «provider_id»). En `CompraCase`, `self.villa` es «Villa Prueba» ($15 de
+  juguete), el de gerencia es `self.gerencia` y, si el pedido cambió desde el último «sí», `enlace_de_pago` contesta
+  `falta_confirmar` hasta `self.dice()`. Para que el envío SUBA con la tarifa de juguete: cotizar a `self.villa` y marcar
+  `COSTA` (de `dcasa_ubicacion/tests/test_vetados.py`).
+- **Capturas del recuadro**: `TestCapturasDelRecuadroDelEnvio` (con `DCASA_CAPTURAS_DIR`): tarifa de $3.90 + $2 por km,
+  mínimo $5, a $1 hacia arriba y «cotizar aparte desde 28 km»: «Barrio Prueba» $5, «Villa Prueba II» $7 y «Costa
+  Inventada» (35 km) queda fuera de la calculadora.
+- **Quitar una oración repetida de un texto con enlaces**: partir por `[^.!?]` se come un pedazo del enlace (tiene
+  puntos). `sinRepetirElAvisoDelEnvio` parte por palabras, deja cada enlace en su propio trozo y nunca lo quita.

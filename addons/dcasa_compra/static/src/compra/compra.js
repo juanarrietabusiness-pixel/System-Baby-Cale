@@ -147,6 +147,7 @@
   function pintarPago() {
     var d = estado.datos, e = estado.entrega, p = estado.pedido, f = estado.faltan, edita = estado.edita, b = el("o_r_datos");
     var pregunta = f.indexOf("confirmar") >= 0 && !estado.pago_en_camino, soloSi = pregunta && f.length === 1;
+    var c = estado.pago_en_camino ? null : estado.cambio, soloAcepta = !!c && c.por_aceptar && f.length === 1;
     b.textContent = "";
     b.appendChild(nodo("h2", "", "Sus datos"));
     b.appendChild(fila("Nombre", valorDe("nombre"), "", edita ? (d.nombre.edita ? corrige("nombre") : estaMal("nombre", "El nombre")) : null));
@@ -162,6 +163,22 @@
     el("o_p_casa").textContent = e.casa ? " · " + e.casa : "";
     el("o_no").hidden = !edita;
 
+    // El recuadro del envío: el de antes, el de ahora y el total nuevo. Si subió, lo acepta; si bajó, solo se entera.
+    b = el("o_cambio"); b.hidden = !c;
+    if (c) {
+      b.className = c.por_aceptar ? "pregunta cambio" : "bloque cambio";
+      el("o_cambio_titulo").textContent = c.por_aceptar ? "El envío a su dirección cambió el total"
+        : c.sube ? "El envío a su dirección cambió" : "Su envío bajó";
+      el("o_cambio_texto").textContent = c.por_aceptar ? "El envío depende de dónde queda su casa. El precio de sus productos es el mismo."
+        : c.sube ? "Usted ya aceptó este total." : "Con su dirección el envío sale más barato. No tiene que hacer nada más.";
+      var ls = el("o_cambio_lineas"); ls.textContent = "";
+      ls.appendChild(linea("Envío antes", c.antes, "antes"));
+      ls.appendChild(linea("Envío ahora", c.ahora, "ahora"));
+      ls.appendChild(linea("Total nuevo" + (p.itbms ? " con ITBMS" : ""), c.total, "total"));
+      el("o_aceptar").hidden = !c.por_aceptar;
+      el("o_aceptar").textContent = "Acepto el total de " + c.total;
+    }
+
     b = el("o_r_entrega"); b.textContent = "";
     b.hidden = pregunta || !!e.vetado || e.como === "nada";
     b.appendChild(nodo("h2", "", "Su entrega"));
@@ -173,7 +190,9 @@
     b.appendChild(nodo("h2", "", "Pedido " + p.numero));
     p.lineas.forEach(function (l) { b.appendChild(linea(l.cantidad + " x " + l.nombre, l.total)); });
     if (e.precio) b.appendChild(linea("Envío", e.precio));
-    b.appendChild(linea("Total" + (p.itbms ? " con ITBMS" : ""), p.total, "total"));
+    // Sin tarifa para su casa no hay total todavía: se le enseña lo de sus productos y que el envío falta.
+    if (e.sin_envio) b.appendChild(linea("Total sin el envío", e.sin_envio, "total"));
+    else b.appendChild(linea("Total" + (p.itbms ? " con ITBMS" : ""), p.total, "total"));
 
     el("o_salida").hidden = !estado.aviso_de_salida || !!e.vetado || estado.pago_en_camino || estado.situacion === "caja";
     el("o_salida_texto").textContent = estado.aviso_de_salida;
@@ -184,8 +203,10 @@
           : f.indexOf("envio") >= 0 ? "Todavía nos falta el costo de su envío. Le escribimos por el chat y, con este mismo enlace, paga." : "";
     no.hidden = !no.textContent;
     el("o_falta_si").hidden = !soloSi;
-    // Sin el «Sí» el botón se ve apagado, para que sepa qué sigue; quien de verdad no deja pagar es el servidor.
-    pagar.hidden = !estado.puede_pagar && !soloSi;
+    el("o_falta_aceptar").hidden = !soloAcepta;
+    // Sin el «Sí» (o sin aceptar el total nuevo) el botón se ve apagado, para que sepa qué sigue; quien de verdad no
+    // deja pagar es el servidor.
+    pagar.hidden = !estado.puede_pagar && !soloSi && !soloAcepta;
     pagar.disabled = !estado.puede_pagar;
     pagar.classList.toggle("contorno", !estado.puede_pagar);
     pagar.textContent = estado.situacion === "pago" && !estado.aviso_de_pago ? "Seguir con el pago" : "Pagar " + p.total;
@@ -316,6 +337,14 @@
   el("o_vetado_otra").addEventListener("click", function () { aOtra(el("o_vetado_otra")); });
   el("o_si").addEventListener("click", function () {
     hacer("confirmar", { casa: estado.entrega.huella }, el("o_si"), "Un momento…").then(function (r) {
+      if (!r || !r.estado) return;
+      ir(loQueSigue());
+      if (r.aviso) avisar(r.aviso);
+      else if (r.ok && estado.puede_pagar) el("o_pagar").scrollIntoView({ block: "nearest" });
+    });
+  });
+  el("o_aceptar").addEventListener("click", function () {
+    hacer("aceptar", { huella: estado.huella }, el("o_aceptar"), "Un momento…").then(function (r) {
       if (!r || !r.estado) return;
       ir(loQueSigue());
       if (r.aviso) avisar(r.aviso);

@@ -117,6 +117,32 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2027-01-02 (mediodía): el enlace de la cotización: recuadro del envío, recordatorio y aviso. SIN publicar
+
+- **Qué pidió el dueño:** tres arreglos del enlace en la rama, sin publicar, y después staging; publicar solo con su sí,
+  ese día después de las 6 p. m., con respaldo. El enlace fijo de Yappy NO se vacía todavía (queda de respaldo).
+- **El recuadro del envío** (`dcasa_compra`): cuando la clienta dice en la página a dónde va y el envío ya no es el que
+  se le dijo, ve «Envío antes», «Envío ahora» y «Total nuevo». Si **sube**, no paga hasta tocar «Acepto el total de $…»
+  (lo exige el servidor: `aceptar` entra en `_dcasa_compra_faltan`, así que ni la página, ni la del pedido, ni un pago
+  que nazca por fuera pasan). Si **baja**, solo se le avisa. Si no cambia, no sale nada. El envío «que se le dijo» es el
+  que tenía el pedido cuando el asistente le dio el total con su enlace (`_dcasa_compra_decir_envio`); si el enlace lo
+  mandó una persona, el que tenía justo antes de que ella cambiara su entrega. El equipo ve en el chat «La clienta
+  aceptó el total nuevo…».
+- **El recordatorio de pago**: con el enlace único sale igual aunque el total haya cambiado, con el total de hoy. Con el
+  enlace fijo de Yappy sigue sin salir (ahí la clienta escribe el monto a mano).
+- **El aviso** «Si su casa queda más lejos o más cerca, el envío se ajusta ahí mismo y usted ve el total final antes de
+  pagar» va dentro de la frase que arma Odoo con el enlace, solo si el envío puede cambiar: no por agencia, ni con el
+  precio que puso una persona, ni con la casa ya confirmada. Caleb (`juan/`) lo deja una sola vez si el modelo además lo
+  dice con sus palabras.
+- **De paso:** con una casa sin tarifa (fuera de la calculadora) la página ya no enseña como suyo el envío de otro lugar:
+  dice «Envío: Por confirmar» y «Total sin el envío».
+- **Comprobado con pruebas gratis** (`test_recuadro_envio.py` y el navegador de verdad): fuera de la tabla, sin tarifa o
+  en un lugar vetado no se puede pagar; con el pago empezado o hecho, ni la página ni el mapa cambian la ubicación ni el
+  total. Las capturas del celular quedaron en el repositorio privado.
+- **Las notas de la tienda** no se tocaron en vivo: su texto final está en el repositorio privado y se ponen al publicar
+  (además: apagar la n.º 38 y cambiar solo el final de la n.º 24).
+- **Qué sigue:** staging con el CI/CD de la rama; con el sí del dueño, producción (Odoo y Caleb juntos) y las notas.
+
 ### 2027-01-02 (madrugada siguiente): ronda 3 de Caleb: tallas, precio, Yappy, correo y trato. 42 y 43 de 49. SIN publicar
 
 - **Qué pidió el dueño:** una ronda corta, con tope de $4, en este orden: tallas (nada de «es ideal» sin el peso ni de

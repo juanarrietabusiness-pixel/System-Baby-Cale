@@ -49,6 +49,10 @@
             .linea span:last-child { flex-shrink: 0; font-variant-numeric: tabular-nums; }
             .linea.total { margin-top: 4px; padding: 12px 0; border-top: 2px solid var(--navy); font-size: 1.25rem;
                            font-weight: 700; }
+            .cambio .linea.antes span:last-child { color: var(--gris); text-decoration: line-through; }
+            .cambio .linea.ahora { font-weight: 700; }
+            .cambio .boton { margin-top: 8px; }
+            .cambio.bloque { padding-bottom: 8px; }
             .elige { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; margin: 12px 0 0;
                      padding: 12px 16px; border: 2px solid var(--linea); border-radius: 18px; background: #fff;
                      color: var(--navy); font: inherit; text-align: left; cursor: pointer; }
@@ -175,12 +179,21 @@
                         <button type="button" class="boton" id="o_si">Sí, a esta dirección</button>
                         <button type="button" class="boton contorno" id="o_no">No, a otra</button>
                     </div>
+                    <!-- El recuadro del envío: sale solo si paga por el envío algo distinto de lo que se le dijo. Si
+                         subió, lo acepta antes de pagar; si bajó, solo se le avisa. -->
+                    <div class="pregunta cambio" id="o_cambio" role="status" hidden="hidden">
+                        <h2 id="o_cambio_titulo"/>
+                        <p class="ayuda" id="o_cambio_texto"/>
+                        <div id="o_cambio_lineas"/>
+                        <button type="button" class="boton" id="o_aceptar">Acepto el total</button>
+                    </div>
                     <div class="bloque" id="o_r_entrega"/>
                     <div class="bloque" id="o_r_pedido"/>
                     <p class="nota salida" id="o_salida" role="note" hidden="hidden">
                         <t t-call="dcasa_ubicacion.icono"><t t-set="icono" t-value="'camion'"/></t><span id="o_salida_texto"/></p>
                     <p class="nota" id="o_no_paga" hidden="hidden"/>
                     <p class="falta" id="o_falta_si" hidden="hidden">Para pagar, primero díganos si va para esa dirección.</p>
+                    <p class="falta" id="o_falta_aceptar" hidden="hidden">Para pagar, primero acepte el total nuevo.</p>
                     <button type="button" class="boton" id="o_pagar">Pagar</button>
                     <p class="ayuda mini" id="o_hasta" hidden="hidden"/>
                     <div class="bloque" id="o_r_datos"/>

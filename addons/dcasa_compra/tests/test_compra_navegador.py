@@ -15,6 +15,8 @@ import requests
 
 from odoo import fields
 from odoo.addons.dcasa_conversaciones.tests.test_panel_interfaz import ACCION, ESPERAR
+from odoo.addons.dcasa_ubicacion.tests.common import CERCA
+from odoo.addons.dcasa_ubicacion.tests.test_vetados import COSTA
 from odoo.addons.dcasa_zona_ataque.models.reglas import COTIZACION
 from odoo.tests import tagged
 
@@ -122,6 +124,7 @@ class TestLaPaginaEnElNavegador(CompraNavegadorCase):
                          ('Rosa María Prueba', '8-765-1234', 'rosa@gmail.com'))
 
     def test_con_todo_completo_confirma_la_direccion_y_sale_pagar(self):
+        self.un_lunes_por_la_manana()
         self.llenar()
         self.env.flush_all()
         self.browser_js(self.ruta, '(async () => {' + AYUDAS_JS + """
@@ -138,6 +141,71 @@ class TestLaPaginaEnElNavegador(CompraNavegadorCase):
 })().catch((e) => console.error(e.message || e));""", login=None)
         self.env.invalidate_all()
         self.assertFalse(self.orden._dcasa_compra_por_que_no_paga())
+
+    def test_si_el_envio_sube_lo_acepta_y_entonces_sale_pagar(self):
+        """El recuadro del envío (2027-01-02): cotizó a «Villa Prueba» ($15) y su casa guardada queda en «Costa
+        Inventada» ($45). Ve el de antes, el de ahora y el total nuevo, y no paga hasta aceptarlo."""
+        self.sumar(self.villa)
+        self.dice()
+        self.llenar(punto=False)
+        self.cliente._dcasa_poner_ubicacion(*COSTA, 'enlace', confirmada=True)
+        self.env.flush_all()
+        self.browser_js(self.ruta, '(async () => {' + AYUDAS_JS + """
+    await esperar(() => visto("#o_pregunta"), "la pregunta de la dirección");
+    if (visto("#o_cambio")) { throw new Error("el recuadro sale después de decir a dónde va"); }
+    q("#o_si").click();
+    await esperar(() => visto("#o_cambio"), "el recuadro del envío");
+    const caja = texto("#o_cambio");
+    for (const dato of ["Envío antes", "$15", "Envío ahora", "$45", "Total nuevo", "$60"]) {
+        if (!caja.includes(dato)) { throw new Error("falta «" + dato + "» en el recuadro: " + caja); }
+    }
+    const aceptar = visto("#o_aceptar");
+    if (!aceptar || !/Acepto el total de \\$60/.test(aceptar.textContent)) { throw new Error("falta el botón de aceptar"); }
+    if (aceptar.getBoundingClientRect().height < 44) { throw new Error("botón chico"); }
+    if (!visto("#o_pagar") || !q("#o_pagar").disabled) { throw new Error("sin aceptar no se paga"); }
+    if (!visto("#o_falta_aceptar")) { throw new Error("falta decirle qué sigue"); }
+    if (visto("#o_compra_aviso")) { throw new Error("el aviso suelto ya no sale: " + texto("#o_compra_aviso")); }
+    aceptar.click();
+    await esperar(() => { const b = visto("#o_pagar"); return b && !b.disabled ? b : null; }, "el botón de pagar");
+    if (visto("#o_aceptar") || visto("#o_falta_aceptar")) { throw new Error("ya aceptó: el botón se va"); }
+    if (!visto("#o_cambio") || !/ya aceptó/i.test(texto("#o_cambio"))) { throw new Error("el recuadro se queda, sin botón"); }
+    if (q("#o_pagar").textContent !== "Pagar $60") { throw new Error(q("#o_pagar").textContent); }
+    console.log("test successful");
+})().catch((e) => console.error(e.message || e));""", login=None)
+        self.env.invalidate_all()
+        self.assertFalse(self.orden._dcasa_compra_por_que_no_paga())
+        self.assertEqual(self.orden.dcasa_compra_envio_aceptado, 45.0)
+
+    def test_si_el_envio_baja_solo_se_le_avisa(self):
+        """De fábrica cotizó a «Costa Inventada» ($45) y su casa queda en «Villa Prueba II» ($15)."""
+        self.llenar()
+        self.env.flush_all()
+        self.browser_js(self.ruta, '(async () => {' + AYUDAS_JS + """
+    await esperar(() => visto("#o_pregunta"), "la pregunta de la dirección");
+    q("#o_si").click();
+    await esperar(() => visto("#o_cambio"), "el recuadro del envío");
+    const caja = texto("#o_cambio");
+    for (const dato of ["Su envío bajó", "$45", "$15", "Total nuevo", "$30"]) {
+        if (!caja.includes(dato)) { throw new Error("falta «" + dato + "» en el recuadro: " + caja); }
+    }
+    if (visto("#o_aceptar") || visto("#o_falta_aceptar")) { throw new Error("si baja no hay un paso más"); }
+    const pagar = await esperar(() => { const b = visto("#o_pagar"); return b && !b.disabled ? b : null; }, "el botón de pagar");
+    if (pagar.textContent !== "Pagar $30") { throw new Error(pagar.textContent); }
+    console.log("test successful");
+})().catch((e) => console.error(e.message || e));""", login=None)
+
+    def test_si_el_envio_no_cambia_no_sale_el_recuadro(self):
+        self.sumar(self.villa)
+        self.dice()
+        self.llenar()
+        self.env.flush_all()
+        self.browser_js(self.ruta, '(async () => {' + AYUDAS_JS + """
+    await esperar(() => visto("#o_pregunta"), "la pregunta de la dirección");
+    q("#o_si").click();
+    await esperar(() => { const b = visto("#o_pagar"); return b && !b.disabled ? b : null; }, "el botón de pagar");
+    if (visto("#o_cambio") || visto("#o_aceptar")) { throw new Error("no cambió: no sale nada"); }
+    console.log("test successful");
+})().catch((e) => console.error(e.message || e));""", login=None)
 
     def test_con_un_pago_a_medio_abrir_completa_lo_que_falta(self):
         self.llenar()
@@ -236,3 +304,79 @@ class TestCapturasDeLaCompra(CompraNavegadorCase):
                             ['ver', '.o_dcj_herramienta_pago:not([disabled])'],
                             ['foto', '11_conversaciones_boton', 'pantalla'], ['tocar', '.o_dcj_herramienta_pago'],
                             ['ver', '.o_dcj_enlace_unico'], ['foto', '12_conversaciones_enlace', 'pantalla']], sesion)
+
+
+# Junto a «Barrio Prueba» del fixture (a 0.5 km de la tienda de prueba).
+BARRIO = (8.9000, -79.8000)
+
+
+@tagged('post_install', '-at_install')
+@unittest.skipUnless(os.environ.get('DCASA_CAPTURAS_DIR'), 'solo para sacar capturas a mano')
+class TestCapturasDelRecuadroDelEnvio(CompraNavegadorCase):
+    """El recuadro del envío en el celular (pedido del dueño, 2027-01-02), con una tarifa de juguete que da $5 en
+    «Barrio Prueba» y $7 en «Villa Prueba II», y cotiza aparte lo que pasa de 28 km («Costa Inventada», a 35)."""
+
+    fotos = TestCapturasDeLaCompra.fotos
+
+    def setUp(self):
+        super().setUp()
+        tarifa = self.tarifa.with_user(self.gerencia)
+        tarifa.write({'minimo': 5, 'ancla_a_km': 10, 'ancla_a_precio': 23.9, 'ancla_b_km': 100,
+                      'ancla_b_precio': 203.9, 'paso': '1', 'modo': 'arriba', 'max_km': 28})
+        if not self.tarifa.aprobada:
+            tarifa.action_aprobar()
+        self.barrio = self.env['dcasa.envio.lugar'].search([('name', '=', 'Barrio Prueba')], limit=1)
+        self.villa_ii = self.env['dcasa.envio.lugar'].search([('name', '=', 'Villa Prueba II')], limit=1)
+
+    def cotizo_a(self, lugar, precio):
+        self.sumar(lugar)
+        self.dice()
+        self.assertEqual(self.envio_de(self.orden), precio)
+
+    def su_casa(self, punto):
+        self.llenar(punto=False)
+        self.cliente._dcasa_poner_ubicacion(*punto, 'enlace', confirmada=True)
+        self.cliente.dcasa_referencia = 'Casa 24, portón negro'
+
+    def test_1_sube_de_5_a_7_y_lo_acepta(self):
+        self.cotizo_a(self.barrio, 5.0)
+        self.su_casa(CERCA)
+        self.fotos(self.ruta, [
+            ['ver', '#o_pregunta'], ['foto', '13_antes_de_confirmar_total_20'], ['tocar', '#o_si'],
+            ['ver', '#o_aceptar'], ['foto', '14_el_envio_subio_de_5_a_7_falta_aceptar'],
+            ['foto', '14b_el_recuadro_en_pantalla', 'pantalla'],
+            ['tocar', '#o_aceptar'], ['ver', '#o_pagar:not([disabled])'], ['foto', '15_aceptado_ya_puede_pagar']])
+        self.assertEqual((self.envio_de(self.orden), self.orden.amount_total), (7.0, 22.0))
+        self.assertEqual(self.orden.dcasa_compra_envio_aceptado, 7.0)
+
+    def test_2_baja_de_7_a_5_solo_se_le_avisa(self):
+        self.cotizo_a(self.villa_ii, 7.0)
+        self.su_casa(BARRIO)
+        self.fotos(self.ruta, [['ver', '#o_pregunta'], ['tocar', '#o_si'], ['ver', '#o_cambio'],
+                               ['ver', '#o_pagar:not([disabled])'], ['foto', '16_el_envio_bajo_de_7_a_5_sin_paso_de_mas']])
+        self.assertEqual(self.envio_de(self.orden), 5.0)
+
+    def test_3_no_cambia_no_sale_nada(self):
+        self.cotizo_a(self.villa_ii, 7.0)
+        self.su_casa(CERCA)
+        self.fotos(self.ruta, [['ver', '#o_pregunta'], ['tocar', '#o_si'], ['ver', '#o_pagar:not([disabled])'],
+                               ['foto', '17_no_cambio_no_sale_nada']])
+
+    def test_4_fuera_de_la_calculadora_no_paga(self):
+        """Su casa queda a 35 km y la tarifa cotiza aparte desde 28: no puede pagar con el envío de $5."""
+        self.cotizo_a(self.barrio, 5.0)
+        self.su_casa(COSTA)
+        self.fotos(self.ruta, [['ver', '#o_pregunta'], ['tocar', '#o_si'], ['ver', '#o_no_paga'],
+                               ['foto', '18_fuera_de_la_calculadora_no_puede_pagar']])
+        estado = self.registro._como_lo_ve()
+        self.assertEqual(estado['entrega']['precio'], 'Por confirmar')
+        self.assertIn('envio', estado['faltan'])
+        self.assertFalse(estado['puede_pagar'])
+        self.assertEqual(len(self.tareas('Poner el precio del envío')), 1)
+
+    def test_5_ya_pagado_no_cambia_nada(self):
+        self.cotizo_a(self.villa_ii, 7.0)
+        self.su_casa(CERCA)
+        self.confirmar(self.registro)
+        self.pagar(self.orden)
+        self.fotos(self.ruta, [['ver', '#o_compra_fin'], ['foto', '19_ya_pagado_no_se_cambia']])

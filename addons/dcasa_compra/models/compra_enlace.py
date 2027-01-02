@@ -42,13 +42,16 @@ from odoo.tools import consteq
 from odoo.tools.misc import hmac
 
 from . import identificacion as I
-from .sale_order import AGENCIA, DOMICILIO, RETIRO
+from .sale_order import AGENCIA, DOMICILIO, ENTREGA_POR_DECIR, RETIRO
 
 _logger = logging.getLogger(__name__)
 
 RUTA = '/mi-compra/'
 # La página de la compra pide la del pedido (donde de verdad se paga), no otra vez la suya (``reglas.py``).
 PAGINA_DEL_PEDIDO = 'dcasa_compra_pagina_del_pedido'
+# Lo que el asistente le avisa con el enlace cuando el envío puede cambiar con su casa (texto del dueño, 2027-01-02).
+AVISO_DEL_ENVIO = ('Si su casa queda más lejos o más cerca, el envío se ajusta ahí mismo y usted ve el total final '
+                   'antes de pagar.')
 DIAS_QUE_SE_GUARDA = 180
 MAX_NOMBRE = 80
 MAX_CORREO = 120
@@ -233,14 +236,31 @@ class CompraEnlace(models.Model):
         if como != AGENCIA and cliente._dcasa_ubic_confiable() and not (como == DOMICILIO and destino == cliente):
             guardada = cliente._dcasa_ubic_donde() or self.env._('la casa que ya nos dio')
         monto = orden._dcasa_ubic_monto_envio()
+        # Sin tarifa para su casa, el envío que traía es de otro lugar: no se le enseña como si fuera el suyo.
+        por_confirmar = 'envio' in faltan
         return {
             'como': como, 'donde': donde, 'casa': casa, 'guardada': guardada,
-            'precio': dinero(monto) if monto > 0 else self.env._('Sin costo') if como == RETIRO else '',
+            'precio': self.env._('Por confirmar') if por_confirmar
+            else dinero(monto) if monto > 0 else self.env._('Sin costo') if como == RETIRO else '',
+            'sin_envio': dinero(orden.amount_total - monto) if por_confirmar else '',
             'retiro': bool(self._metodo_de_retiro()) and como != AGENCIA,
             'vetado': orden._dcasa_lugar_vetado() if 'vetado' in faltan else '',
             # Con lo que se confirma: si la dirección cambia mientras mira, lo que vio ya no vale.
             'huella': orden._dcasa_compra_huella_de_la_casa(),
         }
+
+    @api.private
+    def _cambio_de_envio(self, faltan):
+        """El recuadro del envío: ``None`` si paga por el envío lo que se le dijo (o si primero tiene que decir a dónde
+        va); si no, el de antes, el de ahora y el total nuevo, y si lo tiene que aceptar (solo cuando sube)."""
+        orden = self.sudo().orden_id
+        cambio = None if ENTREGA_POR_DECIR & set(faltan) else orden._dcasa_compra_cambio_de_envio()
+        if not cambio:
+            return None
+        return {'sube': cambio['sube'], 'por_aceptar': 'aceptar' in faltan,
+                'antes': dinero(cambio['antes']) if cambio['antes'] > 0 else self.env._('Sin costo'),
+                'ahora': dinero(cambio['ahora']) if cambio['ahora'] > 0 else self.env._('Sin costo'),
+                'total': dinero(cambio['total'])}
 
     @api.private
     def _como_lo_ve(self):
@@ -282,6 +302,7 @@ class CompraEnlace(models.Model):
                 'celular': {'valor': telefono_tapado(cliente.phone)},
             },
             'entrega': enlace._entrega(faltan),
+            'cambio': enlace._cambio_de_envio(faltan),
             'vence': dia_y_hora(enlace.vence),
             'pedido': {
                 'numero': orden.name, 'total': dinero(orden.amount_total), 'itbms': bool(orden.amount_tax),
@@ -583,6 +604,7 @@ class CompraEnlace(models.Model):
         if opcion == 'mapa':
             return {'ok': True, 'errores': {}, 'ir': enlace._enlace_del_mapa(otra=cuerpo.get('otra') is True)}
         antes = orden.amount_total
+        orden._dcasa_compra_envio_dicho_si_falta()
         if opcion == 'guardada' and enlace.partner_id._dcasa_ubic_confiable():
             enlace._llevar_a(enlace.partner_id)
             enlace._envio_al_dia()
@@ -695,6 +717,7 @@ class CompraEnlace(models.Model):
                 'La dirección cambió mientras la revisaba. Mírela y díganos si es ahí.')}
         antes = orden.amount_total
         if estado['situacion'] == 'abierto':
+            orden._dcasa_compra_envio_dicho_si_falta()
             enlace._envio_al_dia()
         orden._dcasa_compra_confirmar_casa()
         enlace.version += 1
@@ -707,9 +730,32 @@ class CompraEnlace(models.Model):
             tarea = self.env._('Poner el precio del envío')
         enlace._avisar(texto, chat=texto, tarea=tarea)
         respuesta = {'ok': True, 'errores': {}, 'estado': enlace._como_lo_ve()}
-        if orden.currency_id.compare_amounts(antes, orden.amount_total):
+        if orden.currency_id.compare_amounts(antes, orden.amount_total) and not respuesta['estado'].get('cambio'):
             respuesta['aviso'] = self.env._('Con el envío a esa dirección, el total es %s.', dinero(orden.amount_total))
         return respuesta
+
+    @api.private
+    def _aceptar_total(self, cuerpo):
+        """«Acepto el total de $…»: el envío subió con su casa y, hasta que lo acepte, no paga. Vale solo para el
+        pedido que está viendo (``huella``): si cambió mientras lo miraba, lo ve otra vez."""
+        enlace = self._bajo_candado()
+        orden, estado = enlace.orden_id, enlace._como_lo_ve()
+        if estado['situacion'] not in ('abierto', 'pago') or estado['pago_en_camino']:
+            return {'ok': False, 'errores': {}, 'cerrado': True, 'estado': estado}
+        if 'aceptar' not in estado['faltan']:
+            return {'ok': True, 'errores': {}, 'estado': estado}
+        if cuerpo.get('huella') != estado['huella']:
+            return {'ok': False, 'errores': {}, 'estado': estado, 'aviso': self.env._(
+                'Su pedido cambió mientras lo revisaba: el total ahora es %s. Mírelo y acéptelo.',
+                estado['pedido']['total'])}
+        cambio = estado['cambio']
+        orden._dcasa_compra_aceptar_envio()
+        enlace.version += 1
+        texto = self.env._('La clienta aceptó el total nuevo de su pedido %(n)s: %(total)s (envío: antes %(antes)s, '
+                           'ahora %(ahora)s).', n=orden.name, total=cambio['total'], antes=cambio['antes'],
+                           ahora=cambio['ahora'])
+        enlace._avisar(texto, chat=texto)
+        return {'ok': True, 'errores': {}, 'estado': enlace._como_lo_ve()}
 
     # ------------------------------------------------------------------
     # «Está mal» y pagar

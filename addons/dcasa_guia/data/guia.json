@@ -3113,7 +3113,7 @@
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_juan_ajustes"
    },
-   "nota": "En Ajustes de Juan: «Un solo enlace para completar los datos y pagar» lo enciende o lo apaga (apagado, todo vuelve a como era antes), y ahí mismo está el aviso de la hora de corte: «Si paga después de la 1:00 p. m., lo más probable es que su pedido salga al día siguiente». Los sábados usa su propia hora, y en «Días sin envíos» anotas los feriados, uno por renglón (01/01/2027). Sin su casa en el mapa y sin confirmar la dirección, la página no la deja pagar. Lo guardado sale tapado: su nombre y su documento no los puede cambiar, solo avisarte que están mal. Si su casa no tiene tarifa de envío, la venta te lo dice: ponle el envío o toca «Cobrar sin envío».",
+   "nota": "En Ajustes de Juan: «Un solo enlace para completar los datos y pagar» lo enciende o lo apaga (apagado, todo vuelve a como era antes), y ahí mismo está el aviso de la hora de corte: «Si paga después de la 1:00 p. m., lo más probable es que su pedido salga al día siguiente». Los sábados usa su propia hora, y en «Días sin envíos» anotas los feriados, uno por renglón (01/01/2027). Sin su casa en el mapa y sin confirmar la dirección, la página no la deja pagar. Lo guardado sale tapado: su nombre y su documento no los puede cambiar, solo avisarte que están mal. Si su casa no tiene tarifa de envío, la venta te lo dice: ponle el envío o toca «Cobrar sin envío». Si al decir a dónde va el envío cambia, la página le enseña el envío de antes, el de ahora y el total nuevo: si sube, no paga hasta tocar «Acepto el total» (en su chat te sale «La clienta aceptó el total nuevo»); si baja, solo se le avisa.",
    "brian": "Dame el enlace de pago de la S00042",
    "palabras": [
     "un solo enlace",
@@ -3122,7 +3122,9 @@
     "confirmar dirección",
     "hora de corte",
     "sale al día siguiente",
-    "zona de ataque"
+    "zona de ataque",
+    "subió el envío",
+    "acepto el total"
    ]
   },
   {

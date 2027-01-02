@@ -16,6 +16,8 @@ from odoo.http import request
 from . import identificacion as I
 
 DOMICILIO, AGENCIA, RETIRO, SIN_ENTREGA = 'domicilio', 'agencia', 'retiro', 'nada'
+# Lo de la entrega que se resuelve antes de aceptar un total nuevo.
+ENTREGA_POR_DECIR = frozenset({'entrega', 'vetado', 'casa', 'envio', 'confirmar'})
 # Yappy cierra su orden a los 5 minutos si la clienta no la aprueba, y no siempre avisa: la transacción se queda en
 # «pendiente» para siempre. Los 2 de más son para lo aprobado en el último segundo, que avisa un poco después.
 VIDA_DE_UNA_ORDEN_DE_YAPPY = timedelta(minutes=5 + 2)
@@ -66,6 +68,16 @@ class SaleOrderCompra(models.Model):
         'Falta el costo del envío', readonly=True, copy=False,
         help='La clienta marcó su casa y la tabla no tiene precio para ese lugar: no puede pagar hasta que se ponga el '
              'envío o se toque «Cobrar sin envío».')
+    # El recuadro del envío (pedido del dueño, 2027-01-02): lo que pagaba por el envío cuando se le dijo su total y el
+    # que ya aceptó. Si su casa lo sube, no paga hasta aceptarlo.
+    dcasa_compra_con_envio_dicho = fields.Boolean('Se le dijo un envío', readonly=True, copy=False)
+    dcasa_compra_envio_dicho = fields.Float(
+        'Envío que se le dijo', readonly=True, copy=False, digits=(10, 2),
+        help='Lo que pagaba por el envío cuando se le dio el total con su enlace. Si al marcar su casa cambia, la '
+             'página le enseña el de antes, el de ahora y el total nuevo.')
+    dcasa_compra_envio_aceptado = fields.Float(
+        'Envío que aceptó', readonly=True, copy=False, digits=(10, 2),
+        help='El envío más caro que la clienta ya aceptó en la página. Si vuelve a subir, lo acepta otra vez.')
 
     # ------------------------------------------------------------------
     # La entrega y la dirección
@@ -133,7 +145,8 @@ class SaleOrderCompra(models.Model):
     def _dcasa_compra_faltan(self):
         """Los códigos de lo que falta para pagar, en el orden de la página: ``nombre``, ``cedula``, ``correo``,
         ``entrega`` (cómo se entrega), ``vetado`` (no enviamos ahí), ``casa`` (el punto en el mapa), ``envio`` (sin
-        costo todavía) y ``confirmar`` (que diga que va para esa dirección)."""
+        costo todavía), ``confirmar`` (que diga que va para esa dirección) y ``aceptar`` (el envío subió con su casa:
+        que acepte el total nuevo)."""
         self.ensure_one()
         orden = self.sudo()
         cliente, ficha = orden.partner_id, orden._dcasa_compra_ficha_del_documento()
@@ -158,7 +171,57 @@ class SaleOrderCompra(models.Model):
                 faltan.append('envio')
             elif not orden._dcasa_compra_confirmada():
                 faltan.append('confirmar')
+        # Una cosa a la vez: primero dice a dónde va; después, si el envío subió, acepta el total nuevo.
+        if not ENTREGA_POR_DECIR & set(faltan) and (orden._dcasa_compra_cambio_de_envio() or {}).get('por_aceptar'):
+            faltan.append('aceptar')
         return faltan
+
+    # ------------------------------------------------------------------
+    # El envío que se le dijo y el de ahora
+    # ------------------------------------------------------------------
+
+    @api.private
+    def _dcasa_compra_decir_envio(self):
+        """Se le acaba de decir el total (con su enlace): el envío de ahora es «el que se le dijo» y no hay nada por
+        aceptar."""
+        self.ensure_one()
+        orden = self.sudo()
+        valores = {'dcasa_compra_con_envio_dicho': True, 'dcasa_compra_envio_dicho': orden._dcasa_ubic_monto_envio(),
+                   'dcasa_compra_envio_aceptado': 0}
+        if any(orden[campo] != valor for campo, valor in valores.items()):
+            orden.write(valores)
+
+    @api.private
+    def _dcasa_compra_envio_dicho_si_falta(self):
+        """Antes de que la clienta cambie su entrega en la página: si nadie anotó el envío que se le dijo (el enlace
+        se lo mandó una persona, o es de antes de este recuadro), es el que tiene el pedido ahora."""
+        self.ensure_one()
+        if not self.sudo().dcasa_compra_con_envio_dicho:
+            self._dcasa_compra_decir_envio()
+
+    @api.private
+    def _dcasa_compra_cambio_de_envio(self):
+        """``None`` si paga por el envío lo mismo que se le dijo; si no, ``{sube, antes, ahora, total, por_aceptar}``
+        con los montos en número. Solo mira el envío: si el equipo cambió los productos, eso lo frena la huella del
+        pedido al pagar."""
+        self.ensure_one()
+        orden = self.sudo()
+        if not orden.dcasa_compra_con_envio_dicho or orden._dcasa_compra_sin_costo():
+            return None
+        moneda = orden.currency_id or orden.company_id.currency_id
+        antes, ahora = orden.dcasa_compra_envio_dicho, orden._dcasa_ubic_monto_envio()
+        sentido = moneda.compare_amounts(ahora, antes)
+        if not sentido:
+            return None
+        return {'sube': sentido > 0, 'antes': antes, 'ahora': ahora, 'total': orden.amount_total,
+                'por_aceptar': sentido > 0 and bool(moneda.compare_amounts(ahora, orden.dcasa_compra_envio_aceptado))}
+
+    @api.private
+    def _dcasa_compra_aceptar_envio(self):
+        """La clienta aceptó el total con el envío de ahora."""
+        self.ensure_one()
+        orden = self.sudo()
+        orden.dcasa_compra_envio_aceptado = orden._dcasa_ubic_monto_envio()
 
     @api.private
     def _dcasa_compra_sin_costo(self):
@@ -208,6 +271,9 @@ class SaleOrderCompra(models.Model):
         if faltan == ['envio']:
             return self.env._('Todavía nos falta confirmarle el costo de su envío. Le escribimos por el chat. No se le '
                               'cobró nada.')
+        if faltan == ['aceptar']:
+            return self.env._('El total de su pedido cambió con el envío a su dirección. Abra el enlace que le '
+                              'mandamos, revíselo y acéptelo para pagar. No se le cobró nada.')
         return self.env._('Antes de pagar, abra el enlace que le mandamos, complete sus datos y confirme a dónde va su '
                           'pedido. No se le cobró nada.')
 

@@ -37,6 +37,7 @@ class UbicacionEnlaceDeLaCompra(models.Model):
         try:
             with self.env.cr.savepoint():
                 antes = compra.orden_id.amount_total
+                compra.orden_id._dcasa_compra_envio_dicho_si_falta()
                 compra._llevar_a(self.sudo().partner_id)
                 zona = super()._confirmar(lat, lon, origen, **opciones)
                 compra._casa_marcada(antes)

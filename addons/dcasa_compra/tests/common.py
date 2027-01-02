@@ -1,10 +1,13 @@
 """Lo común de las pruebas del enlace único: una clienta con su chat y su cotización por pagar. Datos inventados."""
 import json
+from datetime import datetime
+from unittest.mock import patch
 
 from odoo.addons.dcasa_enlace_pago.tests.test_cobro_asistente import CobroAsistenteCase
 from odoo.addons.dcasa_ubicacion.tests.common import CERCA
 
 VETADO = 'odoo.addons.dcasa_envios.models.venta_veto.SaleOrder._dcasa_lugar_vetado'
+AHORA_EN_PANAMA = 'odoo.addons.dcasa_compra.models.sale_order.en_panama'
 
 
 class CompraCase(CobroAsistenteCase):
@@ -17,6 +20,11 @@ class CompraCase(CobroAsistenteCase):
         self.cliente = self.conv.partner_id
         self.orden = self.pedido()
         self.vaciar()
+
+    def un_lunes_por_la_manana(self):
+        """El aviso de la hora de corte cambia los sábados (otra hora) y los domingos (no hay envíos): una prueba que
+        mira su texto en la página no puede depender del día en que corre (el sábado 2027-01-02 fallaron dos)."""
+        self.startPatcher(patch(AHORA_EN_PANAMA, return_value=datetime(2026, 12, 21, 10, 0)))
 
     def vaciar(self, **extra):
         self.cliente.write({'name': 'Rosa', 'vat': False, 'email': False, 'dcasa_referencia': False, **extra})

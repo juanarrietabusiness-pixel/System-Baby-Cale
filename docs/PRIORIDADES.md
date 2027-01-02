@@ -19,12 +19,12 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
   del dueño para publicar; con el sí, antes hay que poner en vivo las notas de la tienda propuestas y desplegar Odoo
   (el correo de la factura ya no suscribe). Lo que sigue fallando y lo que no se midió con dos vueltas completas está en
   [EXAMEN_CALEB.md](EXAMEN_CALEB.md), «Ronda 3». Pendiente de decidir: Haiku o Sonnet.
-- **El enlace de la cotización, lo que le falta** (comprobado el 2027-01-02, sin cambiar nada; espera al dueño): 1) la
-  página no enseña el envío de antes ni pide aceptar cuando el envío cambia con la casa; 2) el recordatorio de pago no
-  se vuelve a programar con el total nuevo; 3) el aviso «el envío se ajusta ahí mismo» tiene que ir en la frase de Odoo
-  para salir siempre; 4) el enlace fijo de Yappy sigue en Ajustes y sale cuando un pedido no tiene cobro en línea. Las
-  notas de la tienda ya tienen su texto final (repositorio privado) y la n.º 38 «Pedir la ubicación antes del pago»
-  choca con el enlace.
+- **El enlace de la cotización** (2027-01-02, en `claude/funny-tesla-yfvilw`, SIN publicar): hechos y probados el
+  recuadro del envío (el de antes, el de ahora y el total nuevo; si sube, lo acepta antes de pagar), el recordatorio de
+  pago con el total de hoy y el aviso «el envío se ajusta ahí mismo» dentro de la frase de Odoo. Falta publicarlos con
+  el sí del dueño, junto con Caleb y las notas de la tienda (texto final en el repositorio privado; al publicar se apaga
+  la n.º 38 «Pedir la ubicación antes del pago» y se cambia solo el final de la n.º 24). **El enlace fijo de Yappy se
+  queda en Ajustes, de respaldo, hasta ver ventas reales con el nuevo: no vaciarlo sin que el dueño lo diga.**
 - **Caleb, nota nueva: 30 de 48 (62 %)** contra 22 de 48. Sin publicar: el dueño decide después de verla. La próxima
   ronda empieza por «usar lo que la clienta ya dijo» (ver «Lo que sigue fallando» en [EXAMEN_CALEB.md](EXAMEN_CALEB.md)).
 - **Caleb: cuatro cambios hechos y medidos, sin publicar** (rama `claude/funny-tesla-yfvilw`; bitácora del 2027-01-02 y

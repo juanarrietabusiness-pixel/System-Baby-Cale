@@ -4,8 +4,9 @@ cumple el servidor). ``datos_de_transferencia`` SIGUE pidiéndola antes. El asis
 dato de la clienta."""
 from odoo import api, models
 from odoo.addons.dcasa_conversaciones.models.herramientas_juan_envios import A_VENDEDORA
+from odoo.addons.dcasa_envios.motor.texto import dinero
 
-from .compra_enlace import RUTA
+from .compra_enlace import AVISO_DEL_ENVIO, RUTA
 from .sale_order import DOMICILIO
 
 CON_EL_PIN_DENTRO = ('enlace_de_pago', 'pagar_con_tarjeta')
@@ -37,6 +38,18 @@ class DcasaConversacionCompra(models.Model):
         """Tampoco se le recuerda pagar lo que ya pagó y está en revisión."""
         orden = self.sudo().pago_enlace_orden_id
         return bool(orden and orden._dcasa_compra_pago_en_revision()) or super()._pago_enlace_no_sirve(ajustes)
+
+    def _intentar_recordatorio_pago(self, ahora, ajustes):
+        """Con el enlace único el total que vale es el de hoy: la página lo enseña y por ese cobra. Si cambió desde que
+        se le dio (marcó su casa y el envío se ajustó), el recordatorio sale igual, con el total nuevo (pedido del
+        dueño, 2027-01-02). Con el enlace fijo de Yappy sigue sin salir: ahí ella escribiría un monto que ya no es."""
+        conv = self.sudo()
+        orden = conv.pago_enlace_orden_id
+        if orden and RUTA in (conv.pago_enlace_url or '') and orden._dcasa_compra_unica():
+            total = dinero(orden.amount_total)
+            if total != conv.pago_enlace_total:
+                conv.pago_enlace_total = total
+        return super()._intentar_recordatorio_pago(ahora, ajustes)
 
 
 class BrianHerramientasCompra(models.AbstractModel):
@@ -119,16 +132,24 @@ class BrianHerramientasCompra(models.AbstractModel):
         horas = self.env['dcasa.juan.ajustes'].obtener().enlace_linea_horas
         una_vez = ' Si nos falta algún dato suyo, lo llena una sola vez.' \
             if Reglas._lo_que_va_a_completar(orden) else ''
+        # El aviso va dentro de la frase (pedido del dueño, 2027-01-02) y solo si el envío de verdad puede cambiar.
+        se_ajusta = Reglas._envio_se_ajusta(orden)
+        aviso = f' {AVISO_DEL_ENVIO}' if se_ajusta else ''
+        # Este es el total que se le dice: contra el envío de ahora compara la página si su casa lo cambia.
+        orden.sudo()._dcasa_compra_decir_envio()
         return {
             **cobro,
             'frase': (f'El total de su pedido ({orden.name}) es {self._j_total_texto(orden)}, con el envío. Aquí '
-                      f'confirma su dirección y paga en línea{Reglas._como_paga(orden)}: {enlace}{una_vez} El enlace '
-                      f'vale por {horas} {"hora" if horas == 1 else "horas"}.'),
+                      f'confirma su dirección y paga en línea{Reglas._como_paga(orden)}: {enlace}{aviso}{una_vez} El '
+                      f'enlace vale por {horas} {"hora" if horas == 1 else "horas"}.'),
             'instruccion': ('Dale la frase con el enlace tal cual: no lo cambies, no lo acortes y no escribas otro. En '
                             'ese mismo enlace ella marca su casa en el mapa, completa lo que falte y paga: no le pidas '
-                            'tú su cédula ni su correo, ni le mandes además el enlace de ubicación. El sistema '
-                            'registra el pago solo: no le pidas escribir el monto ni mandar la captura. Si dice que ya '
-                            'pagó, que el enlace venció o que no le abre, vuelve a llamar a enlace_de_pago y sigue lo '
-                            'que diga. Solo si no puede pagar en línea o pide transferencia, llama a '
-                            'datos_de_transferencia. Nunca digas que está pagado si la herramienta no lo dice.'),
+                            'tú su cédula ni su correo, ni le mandes además el enlace de ubicación. '
+                            + ('La frase ya le avisa que el envío se ajusta con su ubicación: no lo repitas con tus '
+                               'palabras. ' if se_ajusta else '')
+                            + 'El sistema registra el pago solo: no le pidas escribir el monto ni mandar la captura. '
+                            'Si dice que ya pagó, que el enlace venció o que no le abre, vuelve a llamar a '
+                            'enlace_de_pago y sigue lo que diga. Solo si no puede pagar en línea o pide '
+                            'transferencia, llama a datos_de_transferencia. Nunca digas que está pagado si la '
+                            'herramienta no lo dice.'),
         }

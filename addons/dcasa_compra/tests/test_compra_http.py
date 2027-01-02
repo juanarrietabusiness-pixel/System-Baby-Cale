@@ -71,6 +71,7 @@ class TestCompraPorHttp(CompraHttpCase):
         self.assertIn('Un momento', self.url_open(self.ruta).text)
 
     def test_de_punta_a_punta_con_el_mapa_y_sin_sus_datos_en_la_pagina_de_pago(self):
+        self.un_lunes_por_la_manana()
         r = self.post('datos', {'version': self.estado()['version'], 'nombre': 'Rosa María Prueba',
                                 'cedula': '8-765-1234', 'correo': 'rosa.nueva@gmail.com'}).json()
         self.assertTrue(r['ok'], r)

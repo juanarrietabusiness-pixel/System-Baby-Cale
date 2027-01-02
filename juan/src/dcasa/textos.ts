@@ -58,6 +58,49 @@ export function sinRepetirElAvisoDeVendedora(texto: string, recientes: readonly 
   return `${texto.slice(0, m.index)}${otra}${texto.slice(m.index + m[0].length)}`.replace(/[ \t]{2,}/g, " ").trim();
 }
 
+// ── El aviso de que el envío se ajusta, una sola vez (pedido del dueño, 2027-01-02) ─────────────────────────────────────────────────
+// Odoo ya lo pone dentro de la frase del enlace de pago («Si su casa queda más lejos o más cerca, el envío se ajusta ahí mismo y usted ve
+// el total final antes de pagar.»). Si el modelo además lo dice con sus palabras (la nota de la tienda también lo nombra), la clienta lo
+// leería dos veces: queda el de Odoo (o, si no está, el primero) y los demás se quitan. Un enlace nunca se toca.
+const DICE_QUE_EL_ENVIO_SE_AJUSTA = /\benvio\s+se\s+ajusta\b/;
+const EL_AVISO_DE_ODOO = /envio se ajusta ahi mismo y usted ve el total final/;
+const ES_ENLACE = /:\/\/|^www\./i;
+
+export function sinRepetirElAvisoDelEnvio(texto: string): string {
+  if ((comparable(texto).match(/envio\s+se\s+ajusta/g) ?? []).length < 2) return texto;
+  // Oraciones hechas de palabras y sus espacios. Un enlace y un salto de línea van solos en la suya, y un emoji suelto después
+  // del punto se queda con la oración de antes.
+  const oraciones: string[][] = [[]];
+  let cerrada = false;
+  for (const trozo of texto.split(/(\s+)/)) {
+    if (!trozo) continue;
+    const espacio = /^\s+$/.test(trozo);
+    if (espacio ? trozo.includes("\n") : ES_ENLACE.test(trozo)) {
+      oraciones.push([trozo], []);
+      cerrada = false;
+      continue;
+    }
+    if (cerrada && !espacio && /[\p{L}\p{N}]/u.test(trozo)) {
+      oraciones.push([]);
+      cerrada = false;
+    }
+    oraciones[oraciones.length - 1].push(trozo);
+    if (!espacio && /[.!?…]["»”)]*$/.test(trozo)) cerrada = true;
+  }
+  const dicen = oraciones.map((o) => DICE_QUE_EL_ENVIO_SE_AJUSTA.test(comparable(o.join(""))));
+  const cuales = dicen.flatMap((si, i) => (si ? [i] : []));
+  if (cuales.length < 2) return texto;
+  const queda = cuales.find((i) => EL_AVISO_DE_ODOO.test(comparable(oraciones[i].join("")))) ?? cuales[0];
+  return oraciones
+    .filter((_o, i) => !dicen[i] || i === queda)
+    .map((o) => o.join(""))
+    .join("")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]*\n[ \t]*/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** El texto sin el aviso de «ya avisé a una vendedora» (cuando NO se avisó: `pasar_a_vendedora` no se hizo en ese turno). */
 export function sinElAvisoDeVendedora(texto: string): string {
   return texto.replace(AVISO_DE_VENDEDORA, "").replace(/[ \t]{2,}/g, " ").trim();
