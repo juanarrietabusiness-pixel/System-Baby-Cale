@@ -21,7 +21,7 @@ from odoo.addons.dcasa_envios.motor.texto import dinero
 from odoo.exceptions import ValidationError
 
 from .ajustes import MAX_DIAS_TRAS_FECHA_PAGO
-from .cierre_cotizacion import MAX_DIAS_FECHA_DE_PAGO, fecha_legible, leer_fecha, proxima_quincena
+from .cierre_cotizacion import MAX_DIAS_FECHA_DE_PAGO, fecha_legible, leer_fecha, proxima_quincena, proxima_vez
 from .conversacion import CANALES_CON_VENTANA
 from .herramientas_juan import GRUPOS, PREFIJO
 from .herramientas_juan_envios import MAX_COTIZACIONES
@@ -63,6 +63,7 @@ class BrianHerramientasCierre(models.AbstractModel):
         dia = proxima_quincena(hoy) if 'quincena' in str(fecha or '').lower() else leer_fecha(fecha)
         if not dia:
             raise BrianError('«fecha» es el día que dijo el cliente, como AAAA-MM-DD (p. ej. 2026-12-15).')
+        dia = proxima_vez(dia, hoy, MAX_DIAS_FECHA_DE_PAGO)
         if dia <= hoy:
             return {'estado': 'no_es_futura', 'instruccion': 'Esa fecha es hoy o ya pasó: no anoté nada. Si quiere '
                                                              'pagar hoy, llama a enlace_de_pago.'}

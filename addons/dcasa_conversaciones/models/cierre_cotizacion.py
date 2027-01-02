@@ -72,6 +72,22 @@ def leer_fecha(valor):
     return None
 
 
+def proxima_vez(dia, hoy, tope):
+    """La clienta dice «el 8 de enero», sin el año, y el asistente a veces pone uno que ya pasó (examen de Caleb,
+    2027-01: el 30 de diciembre anotó «2025-01-08» y le contestó que «el 8 de enero ya pasó»). Una fecha de pago que ya
+    pasó es la próxima vez que cae ese día y mes, si queda dentro de ``tope`` días; si no, se deja como llegó."""
+    if dia >= hoy:
+        return dia
+    for anio in (hoy.year, hoy.year + 1):
+        try:
+            otra = dia.replace(year=anio)
+        except ValueError:   # 29 de febrero en un año que no lo tiene
+            continue
+        if hoy < otra <= hoy + timedelta(days=tope):
+            return otra
+    return dia
+
+
 def proxima_quincena(hoy):
     """El próximo día de quincena después de ``hoy``: el 15 y el 30 (o el último del mes si no tiene 30)."""
     ultimo = calendar.monthrange(hoy.year, hoy.month)[1]

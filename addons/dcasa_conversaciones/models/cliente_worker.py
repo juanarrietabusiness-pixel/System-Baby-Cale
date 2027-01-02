@@ -117,11 +117,19 @@ class JuanCliente(models.AbstractModel):
     @api.private
     @api.model
     def pedir_seguimiento(self, conversacion_id, canal, id_externo, numero, interes=None, ultimo_mensaje_ts=None,
-                          otro_dia=False):
+                          otro_dia=False, pedido=None):
+        """``pedido``: ``{'texto', 'codigos'}``, el resumen de su cotización abierta tal cual lo dice Odoo y los códigos
+        de sus productos, para que el seguimiento retome SU pedido y no pregunte desde cero
+        (``conversacion_otro_dia.py``)."""
+        pedido = pedido or {}
+        contexto = {'interes': interes or '', 'ultimo_mensaje_ts': ultimo_mensaje_ts}
+        if otro_dia:
+            contexto['otro_dia'] = True
+        if pedido.get('texto'):
+            contexto.update(pedido=pedido['texto'], pedido_codigos=pedido.get('codigos') or [])
         return self._llamar('POST', '/odoo/seguimiento', {
             'conversacion_id': conversacion_id, 'canal': canal, 'id_externo': id_externo, 'numero': numero,
-            'contexto': {'interes': interes or '', 'ultimo_mensaje_ts': ultimo_mensaje_ts,
-                         **({'otro_dia': True} if otro_dia else {})},
+            'contexto': contexto,
         })
 
     @api.private

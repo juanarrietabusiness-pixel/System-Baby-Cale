@@ -71,6 +71,22 @@ class TestOtroDia(SeguimientoCase):
                                        'dcasa_fecha_pago_acordada': date(2026, 10, 15)})
         self.assertIn('fecha de pago', self.conv._motivo_sin_seguimiento(panama(2026, 10, 15, 9)))
 
+    def test_con_fecha_de_pago_no_sale_el_seguimiento_de_siempre(self):
+        """«Pago el 8» (examen de Caleb, 2027-01): la fecha quedó en su cotización, sin «escribirle el». El seguimiento
+        de las 5 horas salía igual; ahora no sale hasta ese día (ese día le escribe la cotización con el total)."""
+        a_las_5_horas = panama(2026, 10, 9, 14, 10)
+        self.assertIsNone(self.conv._motivo_sin_seguimiento(a_las_5_horas))
+        self.env['sale.order'].create({'partner_id': self.conv.partner_id.id,
+                                       'dcasa_fecha_pago_acordada': date(2026, 10, 15)})
+        with freeze_time(a_las_5_horas):
+            self.assertIn('qué día paga', self.conv._motivo_sin_seguimiento(a_las_5_horas))
+        self.assertFalse(self.cron(a_las_5_horas).called)
+        self.assertFalse(self.conv.seguimiento_proximo)
+        with freeze_time(panama(2026, 10, 15, 8)):
+            self.assertIn('qué día paga', self.conv._motivo_por_fecha_de_pago(), 'ese día le escribe la cotización')
+        with freeze_time(panama(2026, 10, 16, 10)):
+            self.assertIsNone(self.conv._motivo_por_fecha_de_pago(), 'pasado el día, las reglas de siempre')
+
     def test_no_me_escriban_manda_y_escribir_ese_dia_lo_cierra(self):
         self.anotar(date(2026, 10, 15))
         self.registrar('¿Hay de tres plazas?', ts=panama(2026, 10, 12, 10))

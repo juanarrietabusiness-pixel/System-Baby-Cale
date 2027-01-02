@@ -8,7 +8,7 @@
 
 El enlace es inventado (el de la tienda lo pone Gerencia en producción); los nombres, también."""
 import base64
-from datetime import timedelta
+from datetime import date, timedelta
 from unittest.mock import patch
 
 from odoo import fields
@@ -19,7 +19,7 @@ from odoo.tests import tagged
 from ..models import adjuntos as A
 from ..models import horario as H
 from ..models.ajustes import COTIZACION_DIAS_ABIERTA, COTIZACION_DIAS_TRAS_FECHA_PAGO
-from ..models.cierre_cotizacion import MAX_DIAS_FECHA_DE_PAGO
+from ..models.cierre_cotizacion import MAX_DIAS_FECHA_DE_PAGO, proxima_vez
 from ..models.sale_origen import hoy_en_panama
 from .test_envios_juan import EnviosJuanCase
 from .test_pago_yappy import ENLACE
@@ -316,6 +316,56 @@ class TestUltimoAvisoYCancelacion(CierreCase):
 
 
 @tagged('post_install', '-at_install')
+class TestElSeguimientoLlevaSuPedido(CierreCase):
+    """Examen de Caleb (2027-01): el seguimiento llegaba sin su pedido («¿quiere que le preparemos su pedido?» a quien
+    ya lo tenía armado). Ahora Odoo le manda al Worker el resumen de su cotización abierta, con sus propias cifras."""
+
+    def test_sin_cotizacion_no_hay_pedido(self):
+        self.assertEqual(self.conv._pedido_para_el_seguimiento(), {})
+
+    def test_sin_el_envio_van_los_productos_sin_total(self):
+        self.cotizar({'codigo': 'ZZ-SOFA'})
+        (orden,) = self.ordenes()
+        datos = self.conv._pedido_para_el_seguimiento()
+        pedido = datos['texto']
+        codigo = orden.order_line.product_id.product_tmpl_id.dcasa_codigo_publico
+        self.assertTrue(codigo)
+        self.assertEqual(datos['codigos'], [codigo], 'los códigos de sus productos: el Worker mira qué hay hoy')
+        self.assertIn(orden.name, pedido)
+        self.assertIn('1 × ', pedido)
+        self.assertIn('todavía no hay total', pedido)
+        self.assertNotIn('$', pedido, 'sin el envío no es el total: ninguna cifra')
+
+    def test_con_el_envio_va_el_resumen_con_su_total(self):
+        self.cotizar({'codigo': 'ZZ-SOFA'})
+        self.sumar(self.costa)
+        (orden,) = self.ordenes()
+        pedido = self.conv._pedido_para_el_seguimiento()['texto']
+        self.assertIn(f'Total: {dinero(orden.amount_total)}', pedido)
+        self.assertIn('Todavía no se le ha dado con qué pagar', pedido)
+        self.pedir_pago()
+        self.assertIn('Ya se le dio con qué pagar', self.conv._pedido_para_el_seguimiento()['texto'])
+
+    def test_la_de_una_persona_no_va(self):
+        self.cotizar({'codigo': 'ZZ-SOFA'})
+        (orden,) = self.ordenes()
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE sale_order SET dcasa_origen = 'vendedora' WHERE id = %s", [orden.id])
+        orden.invalidate_recordset(['dcasa_origen'])
+        self.assertEqual(self.conv._pedido_para_el_seguimiento(), {})
+
+    def test_el_pedido_viaja_al_worker(self):
+        with patch.object(type(self.env['dcasa.juan.cliente']), '_llamar', return_value={'ok': True}) as llamada:
+            self.env['dcasa.juan.cliente'].pedir_seguimiento(
+                1, 'whatsapp_qr', '1', 1, pedido={'texto': 'Su pedido S1:\nTotal: $1.00', 'codigos': ['ZZ-SOFA']})
+            contexto = llamada.call_args.args[2]['contexto']
+            self.assertEqual((contexto['pedido'], contexto['pedido_codigos']),
+                             ('Su pedido S1:\nTotal: $1.00', ['ZZ-SOFA']))
+            self.env['dcasa.juan.cliente'].pedir_seguimiento(1, 'whatsapp_qr', '1', 1)
+            self.assertNotIn('pedido', llamada.call_args.args[2]['contexto'])
+
+
+@tagged('post_install', '-at_install')
 class TestPedidoParaLaQuincena(CierreCase):
     """3.6: anotar la fecha, escribirle ese día y no cancelar antes."""
 
@@ -382,6 +432,29 @@ class TestPedidoParaLaQuincena(CierreCase):
         self.assertFalse(orden.dcasa_fecha_pago_acordada)
         self.assertEqual(self.anotar(fecha=(hoy_en_panama() + timedelta(days=5)).strftime('%d/%m/%Y'))['estado'],
                          'anotada', 'también DD/MM/AAAA')
+
+    def test_el_dia_con_el_anio_mal_es_la_proxima_vez_que_cae(self):
+        """Examen de Caleb (2027-01): «pago el 8 de enero» y el asistente anotó el 8 de enero de un año que ya pasó; la
+        herramienta le contestaba «ya pasó» y él se lo repetía a la clienta. Ahora es la próxima vez que cae ese día."""
+        orden = self.pedido_completo()
+        dia = hoy_en_panama() + timedelta(days=9)
+        try:
+            el_anio_pasado = dia.replace(year=dia.year - 2)
+        except ValueError:   # 29 de febrero
+            el_anio_pasado = dia.replace(year=dia.year - 2, day=28)
+            dia = dia.replace(day=28)
+        datos = self.anotar(fecha=el_anio_pasado.isoformat())
+        self.assertEqual((datos['estado'], datos['fecha']), ('anotada', dia.isoformat()))
+        self.assertEqual(orden.dcasa_fecha_pago_acordada, dia)
+
+    def test_proxima_vez(self):
+        hoy, tope = date(2026, 12, 30), 31
+        self.assertEqual(proxima_vez(date(2025, 1, 8), hoy, tope), date(2027, 1, 8), 'el año mal: el próximo 8')
+        self.assertEqual(proxima_vez(date(2026, 1, 8), hoy, tope), date(2027, 1, 8))
+        self.assertEqual(proxima_vez(date(2027, 1, 8), hoy, tope), date(2027, 1, 8), 'una fecha futura no se toca')
+        self.assertEqual(proxima_vez(hoy, hoy, tope), hoy, 'hoy es hoy')
+        self.assertEqual(proxima_vez(date(2026, 6, 15), hoy, tope), date(2026, 6, 15), 'muy lejos: se deja como llegó')
+        self.assertEqual(proxima_vez(date(2024, 2, 29), date(2027, 2, 20), tope), date(2024, 2, 29))
 
     def test_sin_cotizacion_o_de_una_vendedora(self):
         self.assertEqual(self.anotar(dias=5)['estado'], 'anotada_sin_cotizacion')

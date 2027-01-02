@@ -379,6 +379,10 @@ async function odoo(ruta: string, req: Request, env: Env, d: DepsRutas): Promise
           interes: typeof ctx.interes === "string" ? ctx.interes : undefined,
           ultimo_mensaje_ts: typeof ctx.ultimo_mensaje_ts === "string" || typeof ctx.ultimo_mensaje_ts === "number" ? ctx.ultimo_mensaje_ts : undefined,
           ...(ctx.otro_dia === true ? { otro_dia: true } : {}),
+          ...(typeof ctx.pedido === "string" && ctx.pedido.trim() && ctx.pedido.length <= 1000 ? { pedido: ctx.pedido } : {}),
+          ...(Array.isArray(ctx.pedido_codigos)
+            ? { pedido_codigos: ctx.pedido_codigos.filter((c: unknown): c is string => typeof c === "string" && /^[\w.\-]{1,40}$/.test(c)).slice(0, 4) }
+            : {}),
         },
       });
       return json(r, r.ok ? 200 : 502);

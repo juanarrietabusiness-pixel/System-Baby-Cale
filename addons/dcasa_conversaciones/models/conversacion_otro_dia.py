@@ -17,8 +17,11 @@ from odoo import fields, models
 from . import horario as H
 from .cierre_cotizacion import COTIZACION_ABIERTA, fecha_legible, leer_fecha
 from .crm_lead import FACTURA_PAGADA
+from .sale_origen import hoy_en_panama
 
 MAX_DIAS_OTRO_DIA = 60
+MAX_LETRAS_DEL_PEDIDO = 700
+MAX_CODIGOS_DEL_PEDIDO = 4
 
 
 class DcasaConversacionOtroDia(models.Model):
@@ -83,3 +86,44 @@ class DcasaConversacionOtroDia(models.Model):
                 limit=1):
             return 'ya mandó el pago'
         return 'el equipo ya cerró su pedido' if self._equipo_cerro_el_pedido(desde) else None
+
+    def _motivo_por_fecha_de_pago(self):
+        """Dijo qué día paga y quedó anotado en su cotización abierta: hasta ese día no sale ningún seguimiento (ese día
+        le escribe la cotización, con el total: ``cierre_cotizacion.py``). Pasado el día, vuelven las reglas de
+        siempre."""
+        self.ensure_one()
+        cliente = self.partner_id.sudo().commercial_partner_id
+        if cliente and self.env['sale.order'].sudo().search_count([
+                ('partner_id', 'child_of', cliente.id), ('state', 'in', COTIZACION_ABIERTA),
+                ('dcasa_fecha_pago_acordada', '>=', hoy_en_panama())], limit=1):
+            return 'dijo qué día paga: ese día se le escribe con el total, no antes'
+        return None
+
+    def _pedido_para_el_seguimiento(self):
+        """Su pedido, para que el seguimiento lo retome en vez de preguntar desde cero: el resumen de la cotización
+        abierta que el asistente le armó en ESTA conversación, tal cual lo dice Odoo (ninguna cifra la calcula la IA).
+        Sin el envío todavía no hay total: van solo los productos. Vacío si no hay cotización del asistente.
+
+        Devuelve ``{'texto': …, 'codigos': […]}``: los códigos son los de sus productos, para que el Worker mire qué hay
+        HOY de ellos antes de nombrarlos (una talla agotada no se ofrece)."""
+        self.ensure_one()
+        herramientas = self.env['brian.herramientas'].sudo()
+        orden = herramientas._j_cotizacion_de_la_conversacion(self).sudo()
+        if not orden or orden.dcasa_origen != 'chatbot':
+            return {}
+        datos = herramientas._j_cotizacion_como_dict(orden)
+        if not datos['lineas']:
+            return {}
+        if datos.get('envio'):
+            filas = [herramientas._j_resumen_de_cotizacion(datos)]
+            dado = bool(self.pago_enlace_dado_el) and self.pago_enlace_orden_id == orden
+            filas.append('Ya se le dio con qué pagar este pedido.' if dado
+                         else 'Todavía no se le ha dado con qué pagar.')
+        else:
+            filas = [f'Su pedido {datos["numero"]} (falta a dónde va la entrega: todavía no hay total):']
+            filas += [f'• {linea["cantidad"]} × {linea["producto"]}' for linea in datos['lineas']]
+        texto = '\n'.join(filas)
+        if len(texto) > MAX_LETRAS_DEL_PEDIDO:
+            return {}
+        codigos = list(dict.fromkeys(linea['codigo'] for linea in datos['lineas'] if linea.get('codigo')))
+        return {'texto': texto, 'codigos': codigos[:MAX_CODIGOS_DEL_PEDIDO]}

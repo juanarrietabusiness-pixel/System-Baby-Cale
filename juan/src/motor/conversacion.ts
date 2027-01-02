@@ -20,10 +20,10 @@ import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar"
 import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
 import { conLaListaDelPrimerMensaje, esSaludoGeneral, notaDelPrimerMensaje, productosDelPrimerMensaje, renglonesDelPrimerMensaje } from "../dcasa/primer-mensaje";
 import { dudaOPospone, noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
-import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
+import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, pedidoDelSeguimiento, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { claveDeEnlace, conElTotalDelResumen, confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, nombraUnEnlace, permisoDeCobro, totalesDichos, yaDijoQueSi, type PermisoDeCobro } from "../dcasa/enlaces";
 import { oraciones, recortar, terminaEntero } from "../dcasa/texto";
-import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
+import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, extraerMontos, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTallasAgotadas, pesoLegible, pesoAclarado, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
 import { clavesNombradas, productosNombrados, ultimoPedido, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
@@ -499,7 +499,8 @@ export interface SolicitudEnviar {
 export interface SolicitudSeguimiento {
   conversacion_id: number;
   numero: number;
-  contexto?: { interes?: string; ultimo_mensaje_ts?: string | number; otro_dia?: boolean };
+  /** `pedido`: el resumen de su cotización abierta, tal cual lo dice Odoo (`_pedido_para_el_seguimiento`); `pedido_codigos`: los de sus productos. */
+  contexto?: { interes?: string; ultimo_mensaje_ts?: string | number; otro_dia?: boolean; pedido?: string; pedido_codigos?: string[] };
 }
 
 export type ResultadoSeguimiento =
@@ -3482,7 +3483,7 @@ export class MotorConversacion {
    * (aunque tenga días: el n.º 2 sale a los 5) y a Odoo se le vuelve a preguntar cada uno. Lo que Odoo ya no da (archivado, sin publicar o
    * sin respuesta) queda con todas sus tallas agotadas: el seguimiento no lo ofrece. Lo fresco se guarda en la memoria (es de Odoo, de hoy).
    */
-  private async inventarioDelSeguimiento(ahora: number): Promise<CatalogoDelTurno> {
+  private async inventarioDelSeguimiento(ahora: number, codigosDelPedido: readonly string[] = []): Promise<CatalogoDelTurno> {
     const recordados = leerMemoriaDelCatalogo(this.kv.texto("catalogo_visto"), ahora, MEMORIA_PARA_EL_SEGUIMIENTO_MS)
       .productos.filter((x) => x.p.codigo)
       .sort((x, y) => y.t - x.t)
@@ -3497,6 +3498,20 @@ export class MotorConversacion {
       const fresco = visto.vista().productos.find((x) => claveDelProducto(x) === claveDelProducto(p));
       if (fresco) frescos.push(fresco);
       productos.push(fresco ?? { ...p, agotado: true, tallas: p.tallas.map((t) => ({ ...t, disponibilidad: "agotado" as const })) });
+    }
+    // Los productos de SU pedido (los manda Odoo con el seguimiento): aunque la conversación ya no los recuerde, el seguimiento los puede
+    // nombrar, con lo que hay HOY de cada uno. Sin esto, «retomo su pedido de … talla S» se descartaba por «talla sin respaldo».
+    const yaEstan = new Set(productos.map((p) => p.codigo));
+    for (const codigo of codigosDelPedido.filter((c) => !yaEstan.has(c)).slice(0, MAX_PRODUCTOS_DEL_SEGUIMIENTO)) {
+      const r = await this.deps.odoo.herramienta("ver_producto", { codigo }, this.conversacionId()).catch(() => null);
+      if (!r?.ok) continue;
+      const visto = new CatalogoVisto();
+      visto.anotar("ver_producto", r.resultado);
+      for (const p of visto.vista().productos) {
+        if (productos.some((x) => claveDelProducto(x) === claveDelProducto(p))) continue;
+        productos.push(p);
+        frescos.push(p);
+      }
     }
     if (frescos.length) this.guardarMemoriaDelCatalogo(this.memoriaDelCatalogo(ahora), { productos: frescos, kits: [], cuentas: [] }, ahora);
     return { productos, kits: [], cuentas: [] };
@@ -3591,9 +3606,11 @@ export class MotorConversacion {
     const filasDelSeguimiento = this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).filter((f) => !f.pendiente).slice(-FILAS_DEL_SEGUIMIENTO);
     // Lo que ya se sabe de la conversación (conversación 154): el peso del bebé, la talla que ya se le recomendó y lo que hay HOY de lo que
     // se habló (se le vuelve a pedir a Odoo: conversaciones 158 y 180, la Pants L agotada). Sin herramientas: no inventa una caja ni una talla.
-    const catalogoDelSeguimiento = await this.inventarioDelSeguimiento(ahora);
+    const catalogoDelSeguimiento = await this.inventarioDelSeguimiento(ahora, s.contexto?.pedido_codigos ?? []);
     const pesosDelSeguimiento = this.pesoDeLaConversacion([]).pesos;
     const saludo = saludoDeLaHora(cfg.horario.zona, ahora);
+    // Su pedido, como está hoy en Odoo (examen de Caleb, 2027-01): el seguimiento lo retoma en vez de preguntar desde cero.
+    const pedidoDeElla = pedidoDelSeguimiento(s.contexto?.pedido);
     let r: { salida: SalidaDelTurno; usado: SeleccionDeModelo };
     const pedirle = (aviso = "") =>
       this.correrConRespaldo(plan, {
@@ -3605,6 +3622,7 @@ export class MotorConversacion {
           catalogoVisto: catalogoEnTexto(catalogoDelSeguimiento),
           peso: pesosDelSeguimiento.map((p) => pesoLegible(p)).join(" y "),
           delDia,
+          pedido: pedidoDeElla,
         }),
         sistemaDinamico: `Redacta el mensaje de seguimiento ahora.${aviso}`,
         mensajes: [{ role: "user", content: conversacionDelSeguimiento(filasDelSeguimiento, cfg.horario.zona, ahora, numero) }],
@@ -3635,18 +3653,19 @@ export class MotorConversacion {
 
     if (aMedias(r.salida.texto)) return cierra("descartado", "el mensaje quedó a medias");
 
-    // Un seguimiento no lleva cifras de dinero: cualquiera es una invención. Lo que trae una caja, solo del catálogo visto; la talla, la del
-    // peso y la ya recomendada; ninguna marca que la tienda no venda (2026-12-17).
+    // Un seguimiento no lleva cifras de dinero, salvo las de SU pedido, que manda Odoo: cualquier otra es una invención. Lo que trae una
+    // caja, solo del catálogo visto; la talla, la del peso y la ya recomendada; ninguna marca que la tienda no venda (2026-12-17).
     const textosDelCliente = this.mensajes.textosDelCliente(12);
     const textoDeLaTienda = [
       cfg.nombre_publico,
       cfg.nombre_asistente,
       textoDelConocimiento(cfg.conocimiento_fijo ?? []),
+      pedidoDeElla,
       ...catalogoDelSeguimiento.productos.flatMap((p) => [p.nombre, p.presentacion ?? "", ...p.tallas.map((t) => t.presentacion ?? "")]),
     ].join("\n");
     const ctx: ContextoRevision = {
       preciosProducto: new Set(),
-      cifrasConocidas: new Set(),
+      cifrasConocidas: new Set(extraerMontos(pedidoDeElla).map((x) => x.valor)),
       palabrasProhibidas: cfg.palabras_prohibidas,
       textoDelPrompt: promptParaFugas(cfg),
       marca: marcaDe(cfg.nombre_publico),

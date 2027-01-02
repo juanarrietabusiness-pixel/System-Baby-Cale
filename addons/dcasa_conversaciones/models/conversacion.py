@@ -661,7 +661,10 @@ class DcasaConversacion(models.Model):
         por_persona = self._motivo_por_persona(ajustes)
         if por_persona:
             return por_persona
-        por_compra = self._motivo_del_otro_dia() if otro_dia else self._motivo_por_compra()
+        # «Pago el 8»: con el día anotado en su cotización no sale ningún seguimiento antes (ni ese día: le escribe la
+        # cotización con el total). Antes solo se miraba cuando había un «escribirle el» (examen de Caleb, 2027-01).
+        por_compra = self._motivo_del_otro_dia() if otro_dia else (
+            self._motivo_por_compra() or self._motivo_por_fecha_de_pago())
         if por_compra:
             return por_compra
         if not otro_dia and not self._con_intencion_de_compra():
@@ -825,7 +828,7 @@ class DcasaConversacion(models.Model):
         transaccion.confirmar(self.env)
         respuesta = self.env['dcasa.juan.cliente'].pedir_seguimiento(
             self.id, self.canal, self.id_externo, numero, interes=interes, ultimo_mensaje_ts=ultimo_mensaje,
-            otro_dia=bool(self.escribirle_el))
+            otro_dia=bool(self.escribirle_el), pedido=self._pedido_para_el_seguimiento())
         # Mientras esperaba, esta transacción volvió a abrirse (al leer la dirección del Worker) con una «foto» ANTERIOR
         # a lo que el Worker confirmó: se cierra y se lee todo de nuevo, o se vería (y se pisaría) el estado viejo.
         transaccion.confirmar(self.env)
