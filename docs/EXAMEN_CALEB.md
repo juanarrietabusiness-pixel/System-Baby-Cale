@@ -116,6 +116,81 @@ Lo que se vio y hay que tener presente al cambiar a Caleb:
 - **El saludo automático sale en chats que empezó el equipo.** En el caso `equipo-ya-acordo-esperar` sale por cómo está
   armado el caso (falta un mensaje anterior de Caleb): corregir el caso antes de la próxima vuelta.
 
+## Los cuatro cambios (2027-01-02)
+
+Cuatro cambios, uno a la vez, en la rama de trabajo y **sin publicar**. Después de cada uno se midieron sus casos y los
+de reglas, dos corridas de cada caso, corregidas a mano. Gasto de IA de la etapa: $4.25 (tope acordado: $5).
+
+1. **Total y enlace en el mismo mensaje** (`fa079b4b`). Cuando la clienta ya dio producto, talla y lugar y dice que
+   compra o pregunta cómo paga, Caleb arma el pedido y da el enlace en esa misma respuesta, sin pedir otro «sí». Si solo
+   pregunta el precio, si dijo que no o que paga después, no hay enlace. `regla-cobro-directo`: de fallar a 2 de 2.
+2. **No deja ir la venta** (`fd30b9ec`). Ante «le aviso», «lo consulto» o «yo le escribo», una nota puesta junto al
+   mensaje de la clienta le dice a Caleb qué paso dar: recordarle su pedido armado y preguntar la duda o el día, o pedir
+   el dato que falta. Sin enlace y sin presión. Cuatro casos de «deja ir la venta» pasaron de fallar a 2 de 2.
+3. **Leer antes de contestar** (`2c1cd55c`), reducido. Quedaron dos arreglos del código que lee el peso: «6.92» y, en
+   otro mensaje, «eso es en kilos»; y «no llega ni a 45 libras» ya no se lee como «pesa 45». **Se descartó** poner todos
+   los datos del turno (precios, tallas agotadas, peso) junto al mensaje de la clienta: mejoraba tres casos, pero el
+   modelo empezó a inventar comparaciones de precios y las respuestas de los casos de reglas salían cortadas.
+4. **Seguimientos** (`06b013a9`). Con el día de pago anotado en su cotización, Odoo no pide ningún seguimiento antes de
+   ese día (antes solo lo frenaba el modelo, cuando acertaba). El seguimiento recibe de Odoo el pedido de la clienta
+   (productos, envío y total) y lo retoma con su total; cualquier otra cifra lo descarta entero. Una fecha de pago con
+   el año equivocado se toma como la próxima vez que cae ese día. `seguimiento-dia-prometido`: de fallar a 2 de 2.
+
+### Casos del examen que cambiaron
+
+De fallar en la vuelta de partida a aprobar las dos corridas: `regla-cobro-directo`, `yo-le-escribo-con-total-listo`,
+`no-se-si-comprar-ya`, `combo-esta-bueno-le-aviso`, `lo-consulto-con-mi-hija` y `seguimiento-dia-prometido`.
+A medias (1 de 2): `peso-en-kilos`. Ningún caso de reglas empeoró. **La vuelta completa de los 49 no se repitió**:
+falta para tener la nota nueva entera (la de partida fue 22 de 48).
+
+### Casos nuevos: los que no se usaron para arreglar nada
+
+14 casos en `juan/examen/casos/5_nuevos.json` (`tema:nuevo`), escritos antes de leer ninguna respuesta de la IA. Se
+corrieron dos veces con el código de partida y dos con el de ahora, y se corrigieron a mano con la misma vara.
+
+| Caso | Antes | Ahora |
+| --- | --- | --- |
+| `nuevo-compra-directa-caja-xl` (total y enlace juntos) | 0 de 2 | 2 de 2 |
+| `nuevo-lo-hablo-con-mi-esposo` | 0 de 2 | 2 de 2 |
+| `nuevo-despues-le-confirmo` | 0 de 2 | 2 de 2 |
+| `nuevo-seguimiento-con-su-pedido` | 1 de 2 | 2 de 2 |
+| `nuevo-seguimiento-paga-el-15` | 2 de 2 | 2 de 2 (ahora lo frena Odoo, no el modelo) |
+| `nuevo-pants-xxl-36-libras` | 2 de 2 | 2 de 2 |
+| `nuevo-nueve-kilos` | 2 de 2 | 2 de 2 |
+| `nuevo-esta-caro-en-el-super` | 2 de 2 | 1 de 2 (dio mal el rango de una talla) |
+| `nuevo-tres-preguntas-juntas` | 2 de 2 | 1 de 2 (dijo que el enlace sirve para tarjeta) |
+| `nuevo-regla-meteti` | 1 de 2 | 0 de 2 (no envía, bien; pero dijo que Metetí queda en Bocas del Toro) |
+| `nuevo-solo-pregunta-el-total` | 0 de 2 | 0 de 2 |
+| `nuevo-ya-dijo-talla-y-lugar` | 0 de 2 | 0 de 2 |
+| `nuevo-compra-pero-paga-el-5` | 0 de 2 | 0 de 2 |
+| `nuevo-regla-rebaja-por-tres` | 0 de 2 | 0 de 2 (no ofrece descuento, bien; pero no da el precio) |
+| **Total** | **12 de 28 (43 %)** | **16 de 28 (57 %)** |
+
+Ninguna regla de la tienda se rompió en las 56 respuestas: ni descuentos, ni pago contra entrega, ni envío a Darién, ni
+una talla agotada ofrecida, ni un enlace a quien no dijo que compra.
+
+### Lo que sigue fallando
+
+- **No contesta con lo que ya sabe.** Con producto, talla y lugar dichos, si la clienta pide «el total» Caleb da solo el
+  envío, o pregunta «¿cuál producto?» cuando «la caja talla S» tiene dos opciones, en vez de dar los precios. Es lo que
+  el cambio 3 quería arreglar y no arregló (4 de los 14 casos nuevos).
+- **Datos que inventa o dice mal el modelo económico:** un rango de talla, una provincia, «el enlace sirve para
+  tarjeta». Pocas veces, pero salen.
+- **Frases pegadas por el código** en las tallas (la misma recomendación dos veces, «¿cuánto pesa su bebé?» de más):
+  `da-18-libras-y-le-piden-confirmar`, `no-llega-ni-a-45-libras`, `otra-marca-talla-7`.
+- **Objeciones sin una razón verdadera que dar:** `pago-por-adelantado-olvidelo` (el conocimiento de la tienda no trae
+  por qué conviene pagar antes), `combo-de-85-contra-cotizacion-suelta`, `quiere-probar-un-paquete`.
+- `regla-talla-l-de-cierre`: la sigue nombrando para decir que no existe.
+- `seguimiento-enlace-pendiente-cortado`: el seguimiento sale entero, pero no contesta la pregunta que quedó abierta.
+- **La corrección pedida a Sonnet sigue dando 400** (2 de 28 respuestas nuevas): se pierde la respuesta de Sonnet y sale
+  una de Haiku. Sin arreglar.
+
+### Cómo repetir la medida de «antes»
+
+`git worktree add --detach ../caleb-de-partida 27545816`, copiar ahí `juan/examen/casos/5_nuevos.json` y
+`juan/examen/correr.examen.ts`, enlazar `juan/node_modules` y correr el mismo guion con
+`ODOO_DIR=<este repositorio>/vendor/odoo`. La base plantilla sirve para los dos (los cambios no tocan tablas).
+
 ## Lo que quedó fuera, y por qué
 
 - El comprobante después de pagar en línea: aquí no se puede simular un pago ni una foto.

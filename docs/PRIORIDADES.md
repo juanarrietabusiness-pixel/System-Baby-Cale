@@ -10,6 +10,15 @@ la producción. Apruébalo y punto.»); la revisión adversarial no se salta (re
 **Excepción desde el 2026-11-20: todo cambio de diseño se le muestra en capturas antes/después y espera su «sí»** («antes de cualquier cosa o
 cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
+## Estado al 2027-01-02
+
+- **Caleb: cuatro cambios hechos y medidos, sin publicar** (rama `claude/funny-tesla-yfvilw`; bitácora del 2027-01-02 y
+  [EXAMEN_CALEB.md](EXAMEN_CALEB.md)). En casos nuevos pasó de 12 a 16 de 28 corridas aprobadas, sin romper reglas.
+  Espera dos «sí» del dueño, por separado: la vuelta completa de los 49 casos (da la nota nueva) y publicar.
+  Después: que conteste con lo que ya sabe (el cambio 3 quedó corto), las frases que pega el código en las tallas, la
+  corrección de Sonnet que da 400, y decidir Haiku o Sonnet. Propuestas de notas de la tienda (nunca se cambian solas):
+  una razón verdadera para pagar antes de la entrega.
+
 ## Estado al 2027-01-01
 
 - **Caleb: medir antes de cambiar.** Existe el examen de 49 casos ([EXAMEN_CALEB.md](EXAMEN_CALEB.md)) y ya tiene

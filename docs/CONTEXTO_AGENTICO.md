@@ -3307,3 +3307,33 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   instrucciones sale a unos $0.11; con la memoria caliente, a $0.02 a $0.04. Haiku, a $0.005 a $0.012.
 - **La clave del examen** llega por la variable `EXAMEN_API_KEY` del entorno. No sirve guardarla como secreto de red
   (los servidores de la IA no lo admiten) ni con el nombre habitual, que queda bloqueado para los comandos.
+
+### 2027-01-02 · Los cuatro cambios de Caleb: lo aprendido al medir
+
+- **El modelo económico no sigue lo que va enterrado en las instrucciones** (son unos 27 mil tokens): una nota nueva al
+  final del bloque del sistema no cambió nada. La misma nota, corta y pegada al último mensaje de la clienta
+  (`[Sistema: paso de la venta en este turno…]`), sí la sigue.
+- **Pero no todo puede ir junto al mensaje.** Con los precios del día ahí, el modelo empezó a compararlos («en lugar de
+  $95.00», cifra que no existe), la guardia quitó el párrafo y salió solo «¿Le interesa?». Se descartó. Junto al mensaje
+  va una instrucción de qué paso dar, no una tabla de datos.
+- **La guardia corta por oración, y un emoji en lugar del punto une dos oraciones:** una cifra inventada se lleva el
+  párrafo entero. Al leer una respuesta cortada, mirar primero el borrador del modelo.
+- **El seguimiento solo puede nombrar lo que la conversación recuerda** (`catalogo_visto`), y `cotizar` no alimenta esa
+  memoria: «retomo su pedido de … talla S» se descartaba por «talla sin respaldo». Ahora Odoo manda con el seguimiento
+  el resumen del pedido y los códigos de sus productos, y el Worker mira qué hay hoy de cada uno.
+- **El modelo se equivoca de año.** «Pago el 8 de enero», dicho el 30 de diciembre, llegó a la herramienta como
+  «2025-01-08»; Odoo contestó «ya pasó» y Caleb se lo repitió a la clienta. Una fecha de pago pasada es la próxima vez
+  que cae ese día y mes, si queda dentro del tope (`proxima_vez`).
+- **«Pago el 8» lo frenaba solo el modelo.** Con la fecha anotada en la cotización, Odoo seguía programando el
+  seguimiento de las 5 horas; que no saliera dependía de que el modelo contestara `OTRO_DIA`. Ahora lo frena Odoo
+  (`_motivo_por_fecha_de_pago`).
+- **Una corrida no dice nada.** La misma pregunta sale distinta cada vez: medir con `CORRIDAS=2` y contar como
+  arreglado solo lo que aprueba las dos. Los casos escogidos porque fallaron aprueban a veces por pura suerte.
+- **Medir «antes» de verdad:** un `git worktree` del commit de partida con los casos nuevos copiados, `ODOO_DIR`
+  apuntando al Odoo de este repositorio y `juan/node_modules` enlazado. Los casos nuevos se escriben antes de leer
+  ninguna respuesta de la IA.
+- **La corrección pedida a Sonnet sigue dando 400** («Invalid signature in thinking block… bound to a different
+  conversation»): 2 de 28 respuestas en la última medida. La respuesta de Sonnet se pierde y sale una de Haiku, peor.
+  Sigue sin arreglar.
+- **`scripts/test.sh` pide `PYTHON`** con el Python que tiene Odoo instalado (aquí, `venv-odoo`); con el del sistema
+  muere al importar `babel`. Y `DB_NAME` propio si hay otra corrida en marcha.

@@ -117,6 +117,22 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2027-01-02: los cuatro cambios de Caleb, medidos con el examen. En `claude/funny-tesla-yfvilw`, SIN publicar
+
+- **Qué pidió el dueño:** cuatro cambios en su orden, uno a la vez, midiendo después de cada uno; si no mejora o daña
+  otra cosa, se descarta. Tope de $5 de IA. Nada se publica sin su sí escrito.
+- **Qué quedó** (detalle y tablas en [EXAMEN_CALEB.md](EXAMEN_CALEB.md)): 1) total y enlace en el mismo mensaje cuando
+  ya dio producto, talla y lugar y quiere comprar (`fa079b4b`); 2) ante «le aviso» o «lo consulto», un paso concreto sin
+  presión (`fd30b9ec`); 3) solo dos arreglos de cómo el código lee el peso (`2c1cd55c`): lo demás del cambio 3 se
+  descartó porque dañaba los casos de reglas; 4) el seguimiento llega con el pedido de la clienta y nunca antes del día
+  en que dijo que paga (`06b013a9`).
+- **Medido:** seis casos del examen pasaron de fallar a aprobar las dos corridas. En 14 casos nuevos, nunca usados para
+  arreglar: de 12 de 28 corridas aprobadas a 16 de 28. Ninguna regla de la tienda rota. Gasto: $4.25.
+- **Pruebas:** Worker 3073 aprobadas; Odoo, las clases de seguimientos, fecha de pago y cobro con su enlace.
+- **Qué sigue** (con el sí del dueño): la vuelta completa de los 49 para la nota nueva; después, lo que sigue fallando
+  (no contesta con lo que ya sabe, frases pegadas en las tallas, la corrección de Sonnet que da 400) y decidir Haiku o
+  Sonnet. El repositorio privado del examen sigue sin verse desde la sesión: las salidas están solo en la carpeta local.
+
 ### 2027-01-01: el examen de Caleb (49 casos), SIN tocar a Caleb y SIN publicar nada
 
 - **Por qué:** el dueño pidió hallar por qué Caleb repite los mismos errores. La conclusión (dic. 2026): no es un
