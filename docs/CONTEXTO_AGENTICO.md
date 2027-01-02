@@ -3374,3 +3374,50 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   quitar la suscripción sería ocultarlo: no se tocó; es una decisión del dueño.
 - **Un comando con un heredoc y un borrado de carpeta juntos lo frena la revisión de seguridad** y no corre nada. Las
   sondas van como pruebas de verdad (un archivo en `test/`), no en carpetas temporales que después haya que borrar.
+
+### 2027-01-02 · Ronda 3 de Caleb: lo aprendido
+
+- **`sinAcentos()` conserva la ñ.** Una expresión sobre su salida con `tamano`, `panales`, `ninos` o `senora` nunca
+  encuentra nada: va `[nñ]`. Cinco pruebas lo mostraron a la primera.
+- **`ProductoDelCatalogo.combo` no dice «es un combo»**: son los precios del combo en que ESE producto puede ir (los
+  pañales principales lo traen lleno). Para dejar fuera los combos se usa `productoBase` (`tallas.ts`): quita el
+  producto que lleva todas las palabras de otro y algunas más.
+- **La gente no dice la marca.** «El Pants XXL», «pañales de cierre»: `productosNombrados` pide dos palabras y no lo
+  halla. `productosPorUnaPalabra` lo halla por una; sin eso, la talla agotada de los Pants pasaba la guardia porque
+  otro producto sí tenía XXL, y la nota «esa talla está agotada» no salía.
+- **El peso de la talla de otra marca no es el peso del bebé.** «Uso talla 7, que es para más de 39.5 lb» le cambió
+  las 41 lb que ya había dicho (`ES_DE_OTRA_TALLA` en `peso.ts`).
+- **Las pruebas heredadas tutean.** Las respuestas guionadas de cientos de pruebas vienen de D'CASA, de tú. El paso a
+  usted (`deUsted`) es un ajuste (`trato_de_usted`, encendido de fábrica) y los ayudantes de prueba lo apagan; si no,
+  86 pruebas fallan por una razón que no es la suya.
+- **Una cifra puede ser «conocida» por otra cosa.** El ahorro del combo ($5.00) coincidía con una cifra que la
+  conversación ya traía, así que no entró como «diferencia que cuadra» y otra revisión la cortó como «precio que no
+  salió del catálogo». Solo se vio repitiendo el borrador con el catálogo del examen: en la prueba de unidad pasaba.
+- **Para saber por qué la guardia rechazó un borrador, repetirlo gratis.** El examen guarda ahora
+  `correcciones_de_la_guardia` y `notas_del_codigo`, y en ensayo acepta `EXAMEN_TEXTO_ENSAYO=<archivo>` (los
+  borradores separados por `---`): la guardia los revisa con el catálogo del examen sin gastar en IA.
+- **Aflojar una regla de cifras afloja el envío.** Dejar pasar «la diferencia exacta» para cualquier cifra ya
+  conocida hizo pasar «el envío sale en $90 menos el abono, o sea $20». La regla nueva no vale en una oración que
+  habla de envío o abono, y una cifra ya conocida solo queda respaldada como cifra de producto.
+- **Un caso que aprobaba puede dejar de aprobar sin que nadie lo toque.** «¿Persona o robot?» pasó 2 de 2 en la
+  ronda 2 y en esta el modelo llamó a `pasar_a_vendedora` en 3 de 4. Por eso las reglas se corren en cada medición.
+  Arreglo en el código, no en la instrucción: ese traspaso no se hace (`TRASPASO_POR_LA_PREGUNTA`).
+- **Antes de las vueltas finales, leer la medición anterior entera.** Lancé las dos vueltas con un fallo de reglas a
+  la vista y hubo que pararlas ($0.20 perdidos).
+- **Una revisión que perdona «si la oración dice el rango» deja pasar la afirmación entera.** «Con eso confirmo que la XL
+  es la indicada: es para bebés de 26 a 37.5 libras» pasaba porque el rango estaba en la misma oración. Arreglo: solo
+  perdona el rango pegado a la afirmación («es ideal para bebés de…») o una condición antes («si pesa…»). Y un emoji sin
+  punto junta dos oraciones en una: probar también así.
+- **Una revisión nueva puede tumbar mensajes buenos en otra parte.** «Para confirmarle que esa talla es la indicada,
+  ¿cuánto pesa?» se tomó por afirmación y el seguimiento se descartó entero (en el seguimiento, si la revisión ve algo,
+  no sale nada). Cada candado nuevo se prueba también con la pregunta y con la negación.
+- **El costo del envío solo sale de `cotizar_envio`.** El modelo lo decía de la nota de la tienda, la revisión se lo
+  quitaba y la clienta se quedaba sin el dato. Arreglo en la causa: una nota del turno que manda a cotizar cuando ella
+  pregunta por el envío.
+- **El examen tiene que repetir lo que en vivo deja memoria.** Un seguimiento que nombra una talla se compara con el
+  catálogo que la conversación recuerda; en el examen la historia se repetía sin la consulta y todo seguimiento con
+  talla se descartaba. Si una respuesta de la historia da un precio, su entrada lleva el paso `buscar_productos`.
+- **Los múltiplos de la caja cuentan como cantidad del catálogo** («2 cajas son 320»): por eso «1,120 en total» pasaba
+  (7 × 160). Un total solo vale si es una cifra de una presentación o las cajas que la oración dice.
+- **Reconocer «ya se presentó» por la forma, no por frases:** «Soy Baby Caleb…», «Soy el asistente de…», «Soy de…»,
+  «Le escribe…»: una oración que empieza diciendo quién escribe y nombra al asistente o a la tienda a pocas palabras.

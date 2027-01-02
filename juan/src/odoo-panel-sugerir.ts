@@ -197,6 +197,11 @@ export const QUE_SE_QUITO: Record<TipoProblema, string> = {
   marca_ajena: "una marca que la tienda no vende",
   narra_su_trabajo: "una frase donde el asistente contaba sus pasos en vez de contestar",
   total_sin_envio: "un total que no lleva el envío o que no salió de una cotización",
+  compara_otra_marca: "una comparación con la talla de otra marca, sin ese dato",
+  pago_al_numero_del_chat: "decir que el pago se manda al número del chat",
+  ofrece_transferencia: "una oferta de transferencia que el cliente no pidió",
+  urgencia_sin_fecha: "una urgencia sin fecha («por tiempo limitado», «solo por hoy»)",
+  pago_al_recibir: "decir que se paga al recibir el pedido (se cobra por adelantado)",
 };
 
 /** Lo que dice la revisión de un borrador. */

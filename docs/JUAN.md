@@ -790,8 +790,9 @@ Entrada: `env.DCASA.fetch("https://dcasa/dcasa/juan/v1/…")` por **service bind
   siempre. Detalle: [CAMILA.md](CAMILA.md) §3.9.
 - `permiso_correo` (2026-11-06, `dcasa_camila`, etapa 1b, decisión de la dueña: las novedades se activan solas al
   agregar el correo): «activo» (le llegan: si dice que no, claro o con dudas, Juan llama a `no_quiere_novedades`),
-  «sin_correo» (si da su correo, Juan lo guarda con `guardar_correo` y le dice que le llegarán las novedades y que
-  puede decir que no cuando quiera) o «sin_permiso» (tiene correo pero no le llegan: no se las ofrece y un «no» igual
+  «sin_correo» (si da su correo, Juan lo guarda con `guardar_correo`; **en Baby Caleb, desde el 2027-01-02, es solo
+  para su factura, comprobante o cotización: no la suscribe ni le habla de novedades, salvo que ella las pida con sus
+  palabras**; en el origen le decía que le llegarían las novedades) o «sin_permiso» (tiene correo pero no le llegan: no se las ofrece y un «no» igual
   se anota). Si no viene, nada. Juan nunca las activa por su cuenta ni pregunta si las quiere.
   Las dos herramientas las publica Odoo solo con Camila instalada; `guardar_correo` solo guarda un correo que el
   cliente escribió en el chat, si la ficha no tiene uno. Detalle: [CAMILA.md](CAMILA.md) §3.11.

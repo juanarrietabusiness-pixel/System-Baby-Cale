@@ -107,6 +107,12 @@ export interface Config {
    */
   datos_transferencia: string;
   /**
+   * El asistente trata de usted, siempre (Baby Caleb; el dueño, 2026-11-24 y ronda 3 del examen, 2027-01-02): si al modelo se le escapa
+   * un «te aviso» o un «tu bebé», el código lo pasa a usted antes de enviarlo (`deUsted`). Encendido de fábrica; Odoo no lo manda hoy,
+   * pero el contrato lo acepta: solo `false` lo apaga (una tienda que tutea).
+   */
+  trato_de_usted: boolean;
+  /**
    * Negocio sin tienda física (el interruptor de la web `website_dcasa.sin_tienda_fisica`; Baby Caleb, 2026-12-04): la frase oficial
    * («… vende únicamente por internet, con entrega a domicilio en Panamá. No tenemos local ni atención en persona.»), que el asistente dice
    * tal cual. Vacía = hay tienda (D'CASA). Con ella, la guardia de salida no deja ofrecer un local, una visita ni «cómo llegar».
@@ -268,6 +274,7 @@ export const CONFIG_POR_DEFECTO: Config = {
   mensaje_bienvenida: "",
   enlace_pago_yappy: "",
   datos_transferencia: "",
+  trato_de_usted: true,
   venta_solo_en_linea: "",
   texto_privacidad_corto: "",
   palabras_prohibidas: [],
@@ -577,6 +584,7 @@ export function normalizarConfig(crudo: unknown): Config {
     mensaje_bienvenida: typeof c.mensaje_bienvenida === "string" ? c.mensaje_bienvenida.trim() : "",
     enlace_pago_yappy: enlaceDeYappy(c.enlace_pago_yappy),
     datos_transferencia: datosDeTransferencia(c.datos_transferencia),
+    trato_de_usted: c.trato_de_usted !== false,
     venta_solo_en_linea: typeof c.venta_solo_en_linea === "string" ? c.venta_solo_en_linea.replace(/\s+/g, " ").trim().slice(0, 400) : "",
     texto_privacidad_corto: typeof c.texto_privacidad_corto === "string" ? c.texto_privacidad_corto.trim() : "",
     palabras_prohibidas: Array.isArray(c.palabras_prohibidas)

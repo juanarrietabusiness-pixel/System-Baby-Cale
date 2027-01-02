@@ -315,7 +315,13 @@ action = {'type': 'ir.actions.act_window_close', 'infos': infos}
         r.odoo_antes = await comoQuedoOdoo(celular, 0);
         const enviosAntes = e.w.puente.envios.length;
 
+        ia.estado.notasVistas = []; // solo las del turno que se examina
+        ia.estado.correccionesVistas = [];
+        // EXAMEN_TEXTO_ENSAYO: un archivo con lo que «contesta» el modelo en el ensayo (los borradores, separados por una línea «---»).
+        // Sirve para pasarle a la guardia, gratis y con el catálogo del examen, un borrador que rechazó en una corrida de verdad.
+        const textoDeEnsayo = MODO !== "real" && process.env.EXAMEN_TEXTO_ENSAYO ? readFileSync(process.env.EXAMEN_TEXTO_ENSAYO, "utf8").split(/\n---\n/).map((t) => t.trim()).filter(Boolean) : [];
         if (MODO === "real") ia.deVerdad();
+        else if (textoDeEnsayo.length) ia.guionar(textoDeEnsayo.map((texto) => ({ texto })));
         else if (caso.examen.ensayo?.length) ia.guionar([...caso.examen.ensayo.map((p) => ({ llamadas: [p] })), { texto: "El total de su pedido es el de la cotización. Aquí puede pagar." }]);
         else ia.guionar([{ texto: caso.examen.tipo === "seguimiento" ? "Hola, ¿pudo revisar lo que le comenté? Quedo atento por aquí." : "Con gusto le ayudo. ¿Qué talla necesita?" }]);
 
@@ -342,6 +348,8 @@ action = {'type': 'ir.actions.act_window_close', 'infos': infos}
         r.llamadas = MODO === "real" ? ia.estado.llamadas : [];
         r.fallos_ia = MODO === "real" ? ia.estado.fallos : [];
         r.del_ensayo = MODO === "real" ? [] : ia.estado.delGuion.slice(r.preparacion.length);
+        r.notas_del_codigo = ia.estado.notasVistas;
+        r.correcciones_de_la_guardia = ia.estado.correccionesVistas;
         r.limites = ia.estado.limites;
         r.costo_usd = r.llamadas.reduce((s: number, l: any) => s + costoDe(l), 0);
         gastado += r.costo_usd;

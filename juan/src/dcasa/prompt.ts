@@ -486,7 +486,7 @@ function lineaDelPermiso(permiso: string | undefined, nombre: string): string {
     return `Novedades por correo: hoy no le llegan las novedades de ${nombre} por correo. No se las ofrezcas. ${siDiceQueNo}`;
   }
   if (permiso === "sin_correo") {
-    return `Novedades por correo: su ficha no tiene correo. No se lo pidas solo para eso; si te lo da (por ejemplo para una cotización), guárdalo con guardar_correo tal como lo escribió y dile lo que te indique la herramienta (casi siempre: que le van a llegar las novedades de ${nombre} a ese correo y que puede decir que no cuando quiera). ${siDiceQueNo}`;
+    return `Correo del cliente: su ficha no tiene correo. Si te lo da (para su factura, su comprobante o una cotización), guárdalo con guardar_correo tal como lo escribió y dile que lo guardaste y para qué es. Ese correo es SOLO para eso: no le hables de novedades ni de promociones de ${nombre} por correo, y no se las ofrezcas. Solo si ELLA pide con sus palabras recibirlas por correo, llama a guardar_correo con quiere_novedades en true y dile lo que te indique la herramienta. ${siDiceQueNo}`;
   }
   return "";
 }

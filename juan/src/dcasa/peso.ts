@@ -79,6 +79,10 @@ const PESA_NUMERO = new RegExp(String.raw`\bpesa(?:ba|ndo)?\s+(?:como\s+|unas?\s
 // talla (examen de Caleb, caso no-llega-ni-a-45-libras, 2027-01-01).
 const ES_UN_TOPE = /(?:\bno (?:llega|pasa|alcanza|sube)(?: ni| todavia| aun)*(?: a| de| los| las)*|\bmenos de|\bpor debajo de|\bni a)(?: l[oa]s| un[oa]s)?\s*$/;
 
+// «Uso otra marca talla 7, que es para más de 39.5 lb»: ese peso describe la talla de la otra marca (con número: aquí van con letra), no
+// al bebé. Leído como su peso, el código le cambiaba las 41 lb que ya había dicho (examen de Caleb, caso otra-marca-talla-7, 2027-01-02).
+const ES_DE_OTRA_TALLA = /\b(?:talla|etapa|size|numero)\s*#?\s*\d{1,2}\b[^.;:\n]{0,30}\bpara(?: bebes?| ninos?)?(?: de)?(?: mas de| hasta| desde| entre)?(?: l[oa]s| un[oa]s)?\s*$/i;
+
 function pesoValido(p: Peso): boolean {
   return p.lb >= LB_MIN && p.lb <= LB_MAX;
 }
@@ -96,7 +100,7 @@ export function pesosDelTexto(texto: string, contestaAlPeso = false): Peso[] {
   };
   for (const m of t.matchAll(PAR_CON_UNIDAD)) agregar(/^(?:kg|kh|kilo)/.test(m[2]) ? conKilos(numeroDe(m[1])) : conLibras(numeroDe(m[1])));
   for (const m of t.matchAll(PESO_CON_UNIDAD)) {
-    if (ES_UN_TOPE.test(t.slice(0, m.index!))) continue;
+    if (ES_UN_TOPE.test(t.slice(0, m.index!)) || ES_DE_OTRA_TALLA.test(t.slice(0, m.index!))) continue;
     const base = numeroDe(m[1]) + (m[2] || m[4] ? 0.5 : 0);
     agregar(/^(?:kg|kh|kilo)/.test(m[3]) ? conKilos(base) : conLibras(base));
   }

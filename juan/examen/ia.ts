@@ -33,6 +33,20 @@ export interface LlamadaReal {
   resultados: { nombre: string; resultado: string }[];
   /** Si la petición llevaba herramientas (la pasada de corrección y el seguimiento van sin ellas). */
   con_herramientas: boolean;
+  /** Las notas del código que viajaron en el último mensaje del usuario (`[Sistema: …]`): para ver qué se le dijo al modelo en ese turno. */
+  notas: string[];
+}
+
+/** Las notas `[Sistema: …]` del último mensaje del usuario de la petición (recortadas). */
+function notasDelTurno(cuerpo: any): string[] {
+  const ultimo = [...(cuerpo.messages ?? [])].reverse().find((m: any) => m.role === "user");
+  const texto = typeof ultimo?.content === "string" ? ultimo.content : (ultimo?.content ?? []).filter((b: any) => b?.type === "text").map((b: any) => b.text).join("\n");
+  return [...String(texto ?? "").matchAll(/\[Sistema:[^\]]*\]/g)].map((m) => recortar(m[0], 2500));
+}
+
+/** Las correcciones de la guardia que lleva la petición (van en el bloque de sistema de la segunda pasada). */
+function correccionesDe(cuerpo: any): string[] {
+  return [...JSON.stringify(cuerpo.system ?? "").matchAll(/<correccion>(.*?)<\/correccion>/g)].map((m) => recortar(m[1].replace(/\\n/g, " ").replace(/\\"/g, '"'), 2500));
 }
 
 /** Precios por millón de tokens (USD), de la tabla pública de Anthropic a la fecha del examen. Solo para estimar el costo. */
@@ -111,10 +125,16 @@ export function ponerLaIa() {
     /** El guion pidió un dato que no salió: el estado del caso no quedó armado. */
     fallosDelGuion: [] as string[],
     limites: "" as string,
+    /** Las notas `[Sistema: …]` que el código le mandó al modelo, en orden (también en el ensayo, que no gasta). */
+    notasVistas: [] as string[],
+    /** Lo que la guardia le dijo al modelo al rechazarle un borrador (`<correccion>…</correccion>`), en el orden en que pasó. */
+    correccionesVistas: [] as string[],
   };
   let n = 0;
 
   async function guionada(cuerpo: any): Promise<Response> {
+    for (const nota of notasDelTurno(cuerpo)) if (e.notasVistas.at(-1) !== nota) e.notasVistas.push(nota);
+    for (const c of correccionesDe(cuerpo)) if (!e.correccionesVistas.includes(c)) e.correccionesVistas.push(c);
     const previos = resultadosPrevios(cuerpo);
     for (const [nombre, r] of previos) {
       const texto = recortar(aTexto(r), e.largoDelGuion);
@@ -204,7 +224,10 @@ export function ponerLaIa() {
       herramientas: bloques.filter((b) => b.type === "tool_use").map((b) => ({ nombre: b.name, args: b.input })),
       resultados: [...previos].map(([nombre, r]) => ({ nombre, resultado: recortar(aTexto(r), 1800) })),
       con_herramientas: (cuerpo.tools ?? []).length > 0,
+      notas: notasDelTurno(cuerpo),
     });
+    for (const nota of notasDelTurno(cuerpo)) if (e.notasVistas.at(-1) !== nota) e.notasVistas.push(nota);
+    for (const c of correccionesDe(cuerpo)) if (!e.correccionesVistas.includes(c)) e.correccionesVistas.push(c);
     return new Response(texto, { status: ultimo.status, headers: ultimo.headers });
   }
 

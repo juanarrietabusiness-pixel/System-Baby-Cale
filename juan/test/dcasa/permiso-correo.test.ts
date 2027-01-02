@@ -28,12 +28,14 @@ describe("permiso_correo", () => {
     expect(c).not.toMatch(/guardar_correo/);
   });
 
-  it("con «sin_correo», si da su correo lo guarda y le avisa que le llegarán (y que puede decir que no)", () => {
+  it("con «sin_correo», si da su correo lo guarda solo para lo que se le pidió: sin novedades, salvo que ella las pida", () => {
+    // Decisión del dueño de Baby Caleb (2027-01-02): el correo para la factura no la suscribe ni se le habla de novedades.
     const c = contextoDelChat(CONFIG_POR_DEFECTO, { ...base, permisoDeCorreo: "sin_correo" });
     expect(c).toMatch(/guardar_correo/);
     expect(c).toMatch(/tal como lo escribió/);
-    expect(c).toMatch(/puede decir que no cuando quiera/);
-    expect(c).toMatch(/no se lo pidas solo para eso/i);
+    expect(c).toMatch(/Ese correo es SOLO para eso: no le hables de novedades ni de promociones/);
+    expect(c).not.toMatch(/le van a llegar las novedades/);
+    expect(c).toMatch(/Solo si ELLA pide con sus palabras recibirlas por correo, llama a guardar_correo con quiere_novedades en true/);
     expect(c).toMatch(/no_quiere_novedades/);
   });
 

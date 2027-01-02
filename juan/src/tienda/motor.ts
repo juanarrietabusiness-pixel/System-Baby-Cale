@@ -471,6 +471,11 @@ const QUE_ESTUVO_MAL: Record<TipoProblema, string> = {
   marca_ajena: "una marca que la tienda no vende",
   narra_su_trabajo: "contar tus pasos o lo que piensas en vez de contestarle (escribe solo lo que se le dice al cliente)",
   total_sin_envio: "un total que no lleva el envío o que no salió de una cotización",
+  compara_otra_marca: "comparar la talla con la de otra marca sin tener ese dato",
+  pago_al_numero_del_chat: "decir que el pago se manda al número del chat",
+  ofrece_transferencia: "ofrecer transferencia sin que el cliente la pida",
+  urgencia_sin_fecha: "una urgencia sin fecha («por tiempo limitado», «solo por hoy»)",
+  pago_al_recibir: "decir que se paga al recibir el pedido (se cobra por adelantado)",
 };
 
 function notaDeCorreccion(graves: readonly TipoProblema[]): string {

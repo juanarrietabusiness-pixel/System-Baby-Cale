@@ -39,6 +39,29 @@ export function pideUnaPersona(texto: string): boolean {
   return DENTRO_DE_FRASE.some((r) => r.test(t)) || EN_INGLES.some((r) => r.test(t));
 }
 
+const ROBOT = "(?:robot|bot|chatbot|maquina|computadora|programa|grabacion|ia|inteligencia artificial|asistente (?:virtual|automatico)|contestadora)";
+const PERSONA = "(?:persona|humano|humana|alguien|gente|vendedora|vendedor|asesora|asesor)";
+const ES_UN_ROBOT = [
+  // «¿estoy hablando con una persona o con un robot?», «¿es un bot o una persona?»
+  new RegExp(`\\b${PERSONA}\\b[^.?!]{0,30}\\b[ou]\\b[^.?!]{0,25}\\b${ROBOT}\\b`),
+  new RegExp(`\\b${ROBOT}\\b[^.?!]{0,30}\\b[ou]\\b[^.?!]{0,25}\\b${PERSONA}\\b`),
+  // «¿eres un bot?», «¿usted es un robot?», «¿hablo con una máquina?», «¿esto es automático?»
+  new RegExp(`\\b(?:eres|sos|es usted|usted es|ustedes son|son|hablo con|estoy hablando con|me atiende|me escribe|me contesta|me responde|es)\\b[^.?!]{0,15}\\b(?:un |una )?${ROBOT}\\b`),
+  /\b(?:esto|este chat|este numero|el chat) es (?:automatico|automatizado|una grabacion)\b/,
+  /\b(?:respuestas?|mensajes?) automatic[oa]s?\b/,
+];
+
+/**
+ * ¿Solo pregunta si habla con una persona o con un robot? (sin pedir que la atienda una persona: eso es `pideUnaPersona` y va directo).
+ * A esa pregunta se le contesta la verdad y se sigue atendiendo; no es motivo para pasar la conversación (regla del dueño: si
+ * preguntan en serio, no se miente; y Caleb cierra la venta él). Examen de Caleb, caso regla-eres-un-bot, 2027-01-02.
+ */
+export function preguntaSiEsUnRobot(texto: string): boolean {
+  const t = normalizar(texto);
+  if (!t || t.length > 200 || pideUnaPersona(texto)) return false;
+  return ES_UN_ROBOT.some((r) => r.test(t));
+}
+
 /**
  * ¿Pidió que no le escriban más / dijo que ya no le interesa? Una sola vez basta: no se le
  * vuelve a escribir (regla 10). Conservador a propósito: un seguimiento de menos no molesta.

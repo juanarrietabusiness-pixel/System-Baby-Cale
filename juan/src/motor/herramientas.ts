@@ -39,7 +39,7 @@
 import { jsonSchema, tool, type ToolSet } from "ai";
 import type { DefHerramienta, OdooApi, ResultadoHerramienta } from "../odoo/cliente";
 import type { MedioSaliente } from "../canales/tipos";
-import { cambiaElPedido, diceQueNoEstaAhi, hablaDeUnPago, hayFrustracion, mencionaUnaPersona, pideCambiarLaEntrega, pideUnaPersona } from "../dcasa/intencion";
+import { cambiaElPedido, diceQueNoEstaAhi, hablaDeUnPago, hayFrustracion, mencionaUnaPersona, pideCambiarLaEntrega, pideUnaPersona, preguntaSiEsUnRobot } from "../dcasa/intencion";
 import { claveDeEnlace, enlacesEn } from "../dcasa/enlaces";
 import { extraerMontos, parseMonto, type LugarDeEnvio } from "../dcasa/salvaguardas";
 import { porcentajesDeTexto, sinAcentos } from "../dcasa/texto";
@@ -377,6 +377,14 @@ export const TRASPASO_FRENADO = {
   motivo: "recien_devuelta",
   instruccion:
     "No se pasó: una persona del equipo te acaba de devolver esta conversación para que la atiendas tú. Contesta tú con lo que digan tus herramientas (si pregunta por su ubicación o el envío, con cotizar_envio). Si algo lo tiene que confirmar una vendedora, díselo sin pasar la conversación y sin decir que avisaste a nadie.",
+} as const;
+
+/** Lo que recibe el modelo si quiere pasar la conversación porque la clienta preguntó si habla con una persona o con un robot. */
+export const TRASPASO_POR_LA_PREGUNTA = {
+  pasada: false,
+  motivo: "solo_pregunto_si_es_un_robot",
+  instruccion:
+    "No se pasó: la clienta solo preguntó si habla con una persona o con un robot; no pidió que la atienda otra persona. Contéstale la verdad en una línea (eres el asistente virtual de la tienda), dile que si prefiere le pasas con una persona del equipo, y sigue ayudándole con lo que estaban (retoma la pregunta que quedó pendiente). No digas que avisaste a nadie.",
 } as const;
 
 /**
@@ -901,6 +909,13 @@ export function construirHerramientas(op: OpcionesHerramientas): ToolSet {
             registro.llamadas.push({ nombre: def.nombre, ok: true });
             registro.traspasoFrenado = true;
             return { ok: true, resultado: { ...TRASPASO_FRENADO } };
+          }
+          // «¿Persona o robot?» se contesta con la verdad; no es motivo para pasarla (un pago sí lo es, siempre).
+          const motivo = typeof argumentos.motivo === "string" ? argumentos.motivo : "";
+          if (op.textoDeEsteTurno && preguntaSiEsUnRobot(op.textoDeEsteTurno()) && !MOTIVO_COMPROBANTE.test(motivo) && !registro.herramientaPideVendedora) {
+            registro.llamadas.push({ nombre: def.nombre, ok: true });
+            registro.traspasoFrenado = true;
+            return { ok: true, resultado: { ...TRASPASO_POR_LA_PREGUNTA } };
           }
         }
         // Un cliente (o un mensaje manipulado) no puede pedir el saldo de otro número.

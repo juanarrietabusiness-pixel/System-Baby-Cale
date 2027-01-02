@@ -24,6 +24,8 @@ import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA,
 import { claveDeEnlace, conElTotalDelResumen, confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, nombraUnEnlace, permisoDeCobro, totalesDichos, yaDijoQueSi, type PermisoDeCobro } from "../dcasa/enlaces";
 import { oraciones, recortar, sinAcentos, terminaEntero } from "../dcasa/texto";
 import { notasQueTocan, textoDeLasNotasDeLaTienda, type NotaDeLaTienda } from "../dcasa/nota-de-la-tienda";
+import { notasDeLaTalla } from "../dcasa/nota-de-la-talla";
+import { notaDeSoloLoQuePregunto, notaDelComboYLoCotizado, notaDelEnvioPreguntado, notaDelNumeroDelChat, preguntaAlgoConcreto } from "../dcasa/nota-de-la-pregunta";
 import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, extraerMontos, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallaPedidaQueNoTiene, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTallasAgotadas, pesoLegible, pesoAclarado, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
@@ -653,11 +655,18 @@ function notaDeQuienEscribe(tienda: string, conSaludo: boolean): string {
   return `La clienta pregunta quién le escribe o de quién es este número; no está preguntando por un producto. Contesta en español, en una o dos líneas. ${quien} Dile en una frase qué es ${tienda} (una tienda en línea de pañales y toallitas para bebé, en Panamá) y termina preguntándole en qué le puedes ayudar. Sin precios, sin tallas y sin pedirle el peso ni la barriada.`;
 }
 /** «Soy Caleb, de …», «le escribe Caleb»: el mensaje ya dice quién escribe. Sin nombre configurado, nunca. */
-export function sePresentaSolo(texto: string, nombre: string | undefined): boolean {
+export function sePresentaSolo(texto: string, nombre: string | undefined, tienda?: string): boolean {
   const n = sinAcentos(nombre ?? "").toLowerCase().trim();
   if (!n) return false;
-  const t = sinAcentos(texto).toLowerCase();
-  return new RegExp(`\\b(?:soy|le (?:escribe|habla|saluda)|mi nombre es|me llamo)\\s+${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t);
+  // Sin los asteriscos ni los guiones bajos del formato («Soy de *Baby Caleb Panamá*»).
+  const t = sinAcentos(texto).toLowerCase().replace(/[*_]/g, "");
+  const literal = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tiendaBaja = sinAcentos(tienda ?? "").toLowerCase().trim();
+  const quien = [n, tiendaBaja].filter(Boolean).map(literal).join("|");
+  // Una oración que empieza diciendo quién escribe y nombra al asistente o a la tienda a pocas palabras: «Soy Caleb, de…», «Soy el
+  // asistente de Baby Caleb…», «Soy de Baby Caleb…», «Le escribe Caleb». Con el saludo pegado delante salían dos presentaciones
+  // seguidas (examen de Caleb, caso quien-me-escribe-doble-presentacion, 2027-01-02). No es una lista de frases: es la forma.
+  return new RegExp(`(?:^|[.!?¡¿\\n]\\s*)(?:soy|somos|le (?:escribe|habla|saluda)|mi nombre es|me llamo)\\b[^.!?\\n]{0,40}?\\b(?:${quien})\\b`).test(t);
 }
 
 /**
@@ -2672,7 +2681,14 @@ export class MotorConversacion {
     // En un chat del equipo, la nota termina con lo que ella escribió: con un mensaje de una letra («S») el modelo le contestaba a la
     // nota («Entendido. Estoy listo para continuar…») y eso le llegaba a la clienta (examen de Caleb, 2027-01-02).
     const vuelveAElla = pasoDeLaVenta === LLEVA_EL_EQUIPO && loQueDijo.trim() ? `Lo último que ella escribió, y lo que te toca contestarle a ella: «${loQueDijo.trim().replace(/\s*\n\s*/g, " / ").slice(0, 300)}».` : "";
-    const notaDelTurno = [pasoDeLaVenta, notaDeLaTallaQueNoHay, textoDeLasNotasDeLaTienda(notasDeLaTienda), vuelveAElla].filter(Boolean).join(" ");
+    // Lo que el código ya sabe de la talla (tope en vez de peso, otra marca, agotada, de adulto) y de lo que pregunta (ronda 3).
+    const deLaTalla = op.sinArchivos ? [] : notasDeLaTalla({ loQueDijo, pesos: delPeso.pesos, catalogo: catalogoDeFondo, marca: marcaDe(cfg.nombre_publico), pedido: pedidoPorSuNombre, antes: this.mensajes.textosDelCliente(8) });
+    const sinEmpujar = op.sinArchivos || llevaElEquipo || quiereComprar || yaConTotal;
+    const delCombo = sinEmpujar ? "" : notaDelComboYLoCotizado(loQueDijo, deAntes.filter((f) => f.rol !== "cliente").map((f) => f.texto));
+    const deLaPregunta = sinEmpujar ? [] : [delCombo, !delCombo && deLaTalla.length === 0 && preguntaAlgoConcreto(loQueDijo) ? notaDeSoloLoQuePregunto(delPeso.pesos.length > 0) : ""];
+    const delNumero = op.sinArchivos ? "" : notaDelNumeroDelChat(loQueDijo);
+    const delEnvio = sinEmpujar || op.sinArchivos ? "" : notaDelEnvioPreguntado(loQueDijo);
+    const notaDelTurno = [pasoDeLaVenta, notaDeLaTallaQueNoHay, ...deLaTalla, ...deLaPregunta, delNumero, delEnvio, textoDeLasNotasDeLaTienda(notasDeLaTienda), vuelveAElla].filter(Boolean).join(" ");
     const estable = promptEstable(cfg);
     const dinamicoBase = (extra = "") =>
       contextoDelChat(cfg, {
@@ -2789,6 +2805,10 @@ export class MotorConversacion {
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
       catalogo,
       pedidoDelCliente: ultimoPedido(pedidoReciente, catalogo, marcaDe(cfg.nombre_publico)),
+      // Lo que ella escribió (este turno y el mensaje de antes): si ELLA pidió la transferencia o comparó con otra marca.
+      dijoLaClienta: [...pedidoReciente, loQueDijo].join("\n"),
+      llevaElEquipo,
+      tratoDeUsted: cfg.trato_de_usted,
       // Solo donde todo se entrega: con tienda física, un pedido que se retira no lleva envío.
       ...(cfg.venta_solo_en_linea ? { totales: new Set<number>([...(catalogo.totales ?? []), ...(registro.envio.total !== null ? [registro.envio.total] : []), ...historicasDelEquipo]) } : {}),
       };
@@ -3295,7 +3315,7 @@ export class MotorConversacion {
     // Caleb» en medio de una entrega suena a que el chat empieza) ni si el propio mensaje ya dice quién escribe (salía presentado
     // dos veces). Examen de Caleb, 2027-01-02.
     const yaHabloElEquipo = primera && this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).some((f) => f.rol === "vendedora");
-    const yaSePresenta = primera && sePresentaSolo(texto, cfg.nombre_asistente);
+    const yaSePresenta = primera && sePresentaSolo(texto, cfg.nombre_asistente, cfg.nombre_publico);
     const todas = primera && !yaHabloElEquipo && !yaSePresenta ? [...this.presentacion(cfg), ...burbujas] : burbujas;
     await this.emitir({ burbujas: todas, medios, autor: "bot", registrar: true, modelo, pedirUbicacion });
     if (primera) this.kv.poner("bienvenida", this.deps.ahora());
@@ -3727,6 +3747,9 @@ export class MotorConversacion {
     // Su pedido, como está hoy en Odoo (examen de Caleb, 2027-01): el seguimiento lo retoma en vez de preguntar desde cero.
     const pedidoDeElla = pedidoDelSeguimiento(s.contexto?.pedido);
     let r: { salida: SalidaDelTurno; usado: SeleccionDeModelo };
+    // Quedó abierta su pregunta de si el pago va a este número: el seguimiento la contesta (no), no solo la menciona. Sin esto decía
+    // «con gusto se lo aclaramos» y no aclaraba nada (examen de Caleb, caso seguimiento-enlace-pendiente-cortado, 2027-01-02).
+    const delNumeroEnElSeguimiento = notaDelNumeroDelChat(this.mensajes.textosDelCliente(3).join(" "));
     const pedirle = (aviso = "") =>
       this.correrConRespaldo(plan, {
         sistemaEstable: promptSeguimiento(cfg, {
@@ -3739,7 +3762,7 @@ export class MotorConversacion {
           delDia,
           pedido: pedidoDeElla,
         }),
-        sistemaDinamico: `Redacta el mensaje de seguimiento ahora.${aviso}`,
+        sistemaDinamico: `Redacta el mensaje de seguimiento ahora.${delNumeroEnElSeguimiento ? ` ${delNumeroEnElSeguimiento}` : ""}${aviso}`,
         mensajes: [{ role: "user", content: conversacionDelSeguimiento(filasDelSeguimiento, cfg.horario.zona, ahora, numero) }],
         herramientas: {},
         cachear: false,

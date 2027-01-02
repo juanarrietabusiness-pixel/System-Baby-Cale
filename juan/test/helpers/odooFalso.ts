@@ -346,7 +346,9 @@ export class OdooFalso implements OdooApi {
   async config(): Promise<unknown> {
     this.revisar();
     this.pedidosDeConfig++;
-    return this.rawConfig;
+    // Los borradores guionados de estas pruebas tutean (vienen de la plantilla de origen): el pase a usted va apagado salvo en la
+    // prueba que lo enciende (`config: { trato_de_usted: true }`). En vivo va encendido de fábrica.
+    return { trato_de_usted: false, ...(this.rawConfig as object) };
   }
 
   async herramientas(): Promise<DefHerramienta[]> {

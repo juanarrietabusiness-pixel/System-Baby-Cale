@@ -117,6 +117,28 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2027-01-02 (madrugada siguiente): ronda 3 de Caleb: tallas, precio, Yappy, correo y trato. 42 y 43 de 49. SIN publicar
+
+- **Qué pidió el dueño:** una ronda corta, con tope de $4, en este orden: tallas (nada de «es ideal» sin el peso ni de
+  comparar con otra marca sin dato), precio (contestar solo lo preguntado; combo contra suelto), Yappy (que el código
+  impida decir que el pago va al número del chat), el correo de la factura solo para la factura, y no ofrecer
+  transferencia, no decir «promoción especial hoy» y tratar de usted. Al final, dos vueltas completas. Gasto **$3.22**.
+  Nada publicado y nada tocado en vivo.
+- **Notas** (detalle en [EXAMEN_CALEB.md](EXAMEN_CALEB.md)): **42 y 43 de 49**, contra 36 y 38 de la ronda 2, 30 de 48 y
+  22 de 48 de partida. Reglas de la tienda: 6 de 6 en las dos. Chats del equipo: 4 de 4 en las dos, sin texto interno.
+- **Qué quedó en la rama** (`claude/funny-tesla-yfvilw`): notas del turno para la talla y para la pregunta, candados
+  nuevos en `juan/src/dcasa/candados.ts` (transferencia, urgencia sin fecha, pago al número del chat, pago al recibir,
+  otra marca, trato de usted), «¿persona o robot?» sin pasar a vendedora, y en Odoo el correo que ya no suscribe
+  (`addons/dcasa_camila/models/juan_permiso.py`, con la Guía al día).
+- **Después de las dos vueltas** se arreglaron siete cosas que ellas mostraron y se midieron solo en sus casos (tabla en
+  EXAMEN_CALEB.md): la doble presentación, «la XL le sirve» sin peso, Santiago sin los $2.50, «paga cuando reciba»,
+  «son 1,120 en total» y dos seguimientos que se descartaban. **No se corrieron otras dos vueltas con esos arreglos.**
+- **Sigue fallando:** confirmar la M con las 18 lb en un chat del equipo (2 de 4), quedarse esperando tras un «S» (1 de
+  4), un dato pegado con dos preguntas en «talla 7» (1 de 2) y frases del modelo económico que no suenan a la tienda.
+- **Para publicar hace falta el «sí» del dueño**, y además: poner en vivo las notas de la tienda propuestas (objeciones y
+  «Cuánto dura una caja»; están en el repositorio privado) y desplegar Odoo por el cambio del correo.
+- **Lo aprendido** quedó en [CONTEXTO_AGENTICO.md](CONTEXTO_AGENTICO.md) («Ronda 3 de Caleb»).
+
 ### 2027-01-02 (noche): ronda 2 de Caleb: usar lo que la clienta ya dijo. 36 y 38 de 49. SIN publicar
 
 - **Qué pidió el dueño:** que Caleb use lo que la clienta ya dijo, corregir «No sé de quién es este número», la razón

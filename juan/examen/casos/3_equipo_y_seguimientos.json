@@ -293,6 +293,12 @@
     "texto": "La talla S de pañales Nateen de cierre es $50.00: caja de 160 pañales, para bebés de 6 a 13 libras. También le tengo un combo que incluye esta talla con toallitas Nateen por $85.00. ¿Se la preparo? 👼🏻",
     "pasos": [
      {
+      "nombre": "buscar_productos",
+      "args": {
+       "consulta": "pañales nateen cierre"
+      }
+     },
+     {
       "nombre": "crear_oportunidad",
       "args": {
        "interes": "Pañales Nateen de cierre talla S",

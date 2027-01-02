@@ -143,7 +143,8 @@ export function dcasaFalso() {
       const auth = new Headers(init?.headers).get("authorization");
       peticiones.push({ metodo: init?.method ?? "GET", ruta, cuerpo, auth });
       if (estado.caido) return new Response("Odoo dormido", { status: 503 });
-      if (ruta === "/config") return Response.json(estado.config);
+      // El pase a usted va apagado aquí: los borradores guionados de estas pruebas tutean (en vivo va encendido de fábrica).
+      if (ruta === "/config") return Response.json({ trato_de_usted: false, ...estado.config });
       if (ruta === "/herramientas") return Response.json({ herramientas: estado.herramientas });
       if (ruta === "/mensaje") return Response.json(estado.mensaje);
       if (ruta === "/estado") return Response.json(estado.mensaje);

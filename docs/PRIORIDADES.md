@@ -12,6 +12,10 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
 ## Estado al 2027-01-02
 
+- **Caleb, ronda 3: 42 y 43 de 49**, contra 36 y 38 de la ronda 2 y 22 de 48 de partida. Sin publicar. Espera el «sí»
+  del dueño para publicar; con el sí, antes hay que poner en vivo las notas de la tienda propuestas y desplegar Odoo
+  (el correo de la factura ya no suscribe). Lo que sigue fallando y lo que no se midió con dos vueltas completas está en
+  [EXAMEN_CALEB.md](EXAMEN_CALEB.md), «Ronda 3». Pendiente de decidir: Haiku o Sonnet.
 - **Caleb, nota nueva: 30 de 48 (62 %)** contra 22 de 48. Sin publicar: el dueño decide después de verla. La próxima
   ronda empieza por «usar lo que la clienta ya dijo» (ver «Lo que sigue fallando» en [EXAMEN_CALEB.md](EXAMEN_CALEB.md)).
 - **Caleb: cuatro cambios hechos y medidos, sin publicar** (rama `claude/funny-tesla-yfvilw`; bitácora del 2027-01-02 y

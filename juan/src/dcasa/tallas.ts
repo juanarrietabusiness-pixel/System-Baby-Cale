@@ -157,6 +157,25 @@ export function productosMencionados(texto: string, catalogo: CatalogoDelTurno, 
   return hallar(texto, catalogo, marca).map((h) => h.p);
 }
 
+/**
+ * Los productos con tallas de los que el texto dice UNA palabra distintiva. La gente (y el modelo) casi nunca dice la marca: «el Pants
+ * XXL», «pañales de cierre talla L». Sirve cuando `productosNombrados` no halla ninguno (pide dos palabras). Trae también los combos que
+ * llevan esa palabra: el que llama decide (`productoBase` deja el que no lleva palabras de más).
+ */
+export function productosPorUnaPalabra(texto: string, catalogo: CatalogoDelTurno): ProductoDelCatalogo[] {
+  const dichas = palabras(texto);
+  return catalogo.productos.filter((p) => p.tallas.length > 0 && palabrasDistintivas(p).some((w) => dichas.some((d) => mismaPalabra(d, w))));
+}
+
+/** De varios candidatos, los «base»: los que no llevan todas las palabras de otro y algunas más (el combo lleva las de sus partes). */
+export function productoBase(candidatos: readonly ProductoDelCatalogo[]): ProductoDelCatalogo[] {
+  const deMas = (p: ProductoDelCatalogo, o: ProductoDelCatalogo) => {
+    const [a, b] = [palabrasDistintivas(o), palabrasDistintivas(p)];
+    return a.length < b.length && a.every((x) => b.some((y) => mismaPalabra(x, y)));
+  };
+  return candidatos.filter((p) => !candidatos.some((o) => o !== p && deMas(p, o)));
+}
+
 /** Todos los productos que nombra el texto (los de `productoNombrado`, sin decidir si es uno solo). */
 export function productosNombrados(texto: string, catalogo: CatalogoDelTurno, marca?: string): ProductoDelCatalogo[] {
   const hallados = hallar(texto, catalogo, marca);
@@ -280,6 +299,12 @@ const OTRO_PRODUCTO = /(?<![\p{L}])otr[oa]s?\s+(?:marcas?|modelos?|productos?|op
 /** «otra marca», «otro modelo»…: la oración ya no habla de un producto del catálogo de la conversación. */
 export const hablaDeOtroProducto = (oracion: string): boolean => OTRO_PRODUCTO.test(sinAcentos(oracion));
 
+// «La caja sola de RN es $50.00», «por separado», «comparado con lo que cotizó»: la oración compara con lo que se vende suelto, así que
+// no habla del combo que se nombró antes (examen de Caleb, caso combo-de-85-contra-cotizacion-suelta, 2027-01-02).
+const LO_SUELTO = /(?<![\p{L}])(?:cajas? solas?|por separado|suelt[oa]s?|sin el combo|lo que (?:ya )?(?:le )?(?:cotiz\p{L}*|habia\p{L}* cotizado)|comparad[oa] con|en lugar de comprar)(?![\p{L}])/u;
+/** ¿La oración habla de lo que se vende suelto, en contraste con el combo nombrado antes? (no hereda ese producto) */
+export const hablaDeLoSuelto = (oracion: string): boolean => LO_SUELTO.test(sinAcentos(oracion));
+
 /**
  * Por cada oración de `oraciones(texto)` (en el mismo orden: la guardia quita las que fallan), los tramos que nombran un producto con
  * tallas y alguna de sus tallas. Una oración con «;» se mira por partes («RN, S y M a $50; XL y XXL a $45»).
@@ -310,7 +335,8 @@ export function tramosPorOracion(texto: string, catalogo: CatalogoDelTurno, marc
       producto = encabezado;
     } else {
       encabezado = null;
-      producto = anterior;
+      // Una oración que compara con lo suelto no hereda el combo de antes (lo demás del mensaje sí sigue hablando de él).
+      producto = hablaDeLoSuelto(o) ? null : anterior;
       heredado = true;
     }
     const tramos: Tramo[] = [];
@@ -343,6 +369,7 @@ export function productosPorOracion(texto: string, catalogo: CatalogoDelTurno, m
     const nombrados = productosNombrados(o, catalogo, marca);
     if (nombrados.length > 0) ultimos = nombrados;
     else if (hablaDeOtroProducto(o)) ultimos = [];
+    else if (hablaDeLoSuelto(o)) return [];
     return ultimos;
   });
 }
@@ -391,13 +418,13 @@ export function cantidadesDeUnidades(texto: string): Cantidad[] {
  * varias cajas, los múltiplos de lo que trae UNA caja (la cantidad más grande del texto: 2 cajas = 320 pañales). Nunca los múltiplos de un
  * paquete: 60 = 3 × 20 no es lo que trae la caja.
  */
-export function cifrasDeLaPresentacion(presentacion: string): number[] {
+export function cifrasDeLaPresentacion(presentacion: string, conMultiplos = true): number[] {
   // Las libras y los kilos del rango de peso («26–55 lbs / 12–25 kg») no son lo que trae la caja: «25 pañales» no vale por ese 25.
   const sinPesos = sinAcentos(presentacion).replace(PESO_EN_LA_FICHA, " ");
   // «1,040» con su separador de miles es 1040 (antes quedaba en 1.04).
   const todas = [...sinPesos.matchAll(new RegExp(String.raw`${NUM}(?:[.,]\d+)?`, "g"))].map((m) => (/^\d{1,3}(?:[.,]\d{3})+$/.test(m[0]) ? numeroDe(m[0]) : Number(m[0].replace(",", "."))));
   const porCaja = Math.max(0, ...cantidadesDeUnidades(presentacion).map((c) => c.valor));
-  const multiplos = porCaja > 0 ? Array.from({ length: 9 }, (_, i) => porCaja * (i + 2)) : [];
+  const multiplos = conMultiplos && porCaja > 0 ? Array.from({ length: 9 }, (_, i) => porCaja * (i + 2)) : [];
   return [...new Set([...todas, ...multiplos])];
 }
 

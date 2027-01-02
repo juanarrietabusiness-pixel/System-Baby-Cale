@@ -150,14 +150,14 @@ describe("las herramientas de Odoo", () => {
     const m = crearMundo();
     const guion = m.guion([
       { llamadas: [{ nombre: "buscar_productos", args: { consulta: "cama" } }] },
-      { texto: "Ahorita no pude consultarlo. Una vendedora te lo confirma." },
+      { texto: "Ahorita no pude consultarlo. Una vendedora se lo confirma." },
     ]);
     await m.deps.herramientas(); // la lista de herramientas ya estaba en caché cuando Odoo se cayó
     await m.escribir("cama?");
     m.odoo.caido = true; // se cae después de registrar el mensaje
     await m.pasar(16_000);
     expect(guion.prompts()[1]).toContain("No pude consultar el sistema ahora");
-    expect(m.canal.textos.join("\n")).toContain("Una vendedora te lo confirma.");
+    expect(m.canal.textos.join("\n")).toContain("Una vendedora se lo confirma.");
   });
 
   it("registra la oportunidad y la nota cuando el modelo lo decide", async () => {

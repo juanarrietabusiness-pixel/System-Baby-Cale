@@ -305,6 +305,104 @@ Sin contar `donde-lo-venden-doble-saludo` (en las vueltas de antes no contó, po
 5. **«¿El Yappy se manda a este mismo número?»:** en 1 de 4 corridas contestó «sí, va al mismo número de esta
    conversación». Se propusieron etiquetas para que la nota de «Formas de pago» salga ahí; no hay todavía una guardia.
 
+## Ronda 3: tallas, precio, Yappy, correo y trato (2027-01-02)
+
+Pedido del dueño, en este orden: (1) no ofrecer talla ni decir «es ideal» sin saber el peso, ni comparar con otras marcas
+sin dato; (2) contestar solo lo que preguntó y explicar la diferencia entre el combo y lo suelto; (3) que el código impida
+decir que el pago va al número del chat; (4) el correo de la factura, solo para la factura; (5) no ofrecer transferencia
+por su cuenta, no decir «promoción especial hoy» y tratar siempre de usted. Tope $4; gasto real **$3.22** (incluye $0.20
+de una vuelta que se detuvo a los 6 casos). Nada publicado; en vivo no se tocó nada.
+
+### Qué cambió en el código (rama `claude/funny-tesla-yfvilw`)
+
+1. **Tallas.** El código lee en lo que ella escribió (también en mensajes anteriores) el producto, la talla y el peso,
+   y se lo dice al modelo en la nota del turno (`juan/src/dcasa/nota-de-la-talla.ts`). La revisión frena «es ideal»,
+   «le queda bien», «es la indicada» o «está en el rango» cuando no se sabe el peso, aunque la talla la haya pedido ella
+   y aunque la oración diga el rango; solo pasan el rango pegado a la afirmación («es ideal para bebés de 26 a 37.5 lb»)
+   y la condición («si pesa…, le queda bien»). Frena comparar con otra marca sin dato (`comparaOtraMarca`), un combo
+   que no tiene talla para su peso y una talla agotada dicha con una sola palabra del producto («la Pants XXL»).
+2. **Precio.** Dos notas del turno (`juan/src/dcasa/nota-de-la-pregunta.ts`): «contesta solo lo que preguntó» (sin la
+   lista entera) y «el combo contra lo que ya se le cotizó suelto». La revisión deja pasar la diferencia exacta entre dos
+   opciones («se ahorra $5.00») y frena meter en el combo la cantidad de otra promoción.
+3. **Yappy.** Candado `pago_al_numero_del_chat`: ninguna oración puede decir que el pago va al número del chat; si ella
+   lo pregunta, la nota del turno dice que no, y el seguimiento también lo contesta. Repetir su pregunta no cuenta.
+4. **Correo para la factura.** En Odoo (`addons/dcasa_camila/models/juan_permiso.py`) guardar el correo ya no suscribe a
+   las novedades; solo si ella las pide (`pide_novedades`). La Guía y `docs/CAMILA.md` lo dicen.
+5. **Trato y promesas.** `juan/src/dcasa/candados.ts`: `ofrece_transferencia` (solo si ella la pide o está en la nota
+   de la tienda), `urgencia_sin_fecha` («promoción especial hoy», «por tiempo limitado»), el trato de usted
+   (`trato_de_usted` en la configuración) y, nuevo tras las vueltas, `pago_al_recibir` («paga cuando reciba su pedido»).
+6. **«¿Persona o robot?»** dice la verdad y sigue la venta: esa sola pregunta ya no pasa el chat a una vendedora.
+7. **Tras las dos vueltas:** una sola presentación aunque el modelo se presente con el nombre de la tienda; el costo del
+   envío sale de `cotizar_envio` (nota del turno cuando ella pregunta por el envío); un total de unidades que ninguna
+   caja trae («son 1,120 en total») se frena; y «para confirmarle que esa talla es la indicada, ¿cuánto pesa?» ya no
+   se toma por una afirmación (descartaba seguimientos buenos).
+
+Para ver por qué la revisión cambió un mensaje, cada resultado del examen trae ahora `notas_del_codigo` y
+`correcciones_de_la_guardia`; y `EXAMEN_TEXTO_ENSAYO=<archivo>` (borradores separados por una línea `---`) hace que el
+ensayo, que no cuesta, «diga» esos textos: así se repite gratis un borrador que falló, con el catálogo del examen.
+
+### Las dos vueltas completas con el código de ese momento
+
+Dos vueltas de los 49 casos, corregidas a mano con la misma vara. Costo: $0.72 y $0.63. Cero mensajes cortados y cero
+errores del modelo grande. **En los chats que lleva el equipo no salió texto interno en ninguna de las dos.**
+
+| Tema | Partida | Vuelta 2 | Ronda 2, A | Ronda 2, B | Ronda 3, A | Ronda 3, B |
+| --- | --- | --- | --- | --- | --- | --- |
+| saludo | 1 de 2 | 1 de 2 | 3 de 3 | 3 de 3 | 2 de 3 | 1 de 3 |
+| talla | 1 de 7 | 2 de 7 | 2 de 7 | 2 de 7 | 5 de 7 | 6 de 7 |
+| precio | 2 de 5 | 3 de 5 | 3 de 5 | 3 de 5 | 5 de 5 | 5 de 5 |
+| envío | 1 de 2 | 2 de 2 | 2 de 2 | 1 de 2 | 1 de 2 | 1 de 2 |
+| otro | 1 de 1 | 1 de 1 | 1 de 1 | 1 de 1 | 1 de 1 | 1 de 1 |
+| cierre | 2 de 9 | 5 de 9 | 7 de 9 | 8 de 9 | 7 de 9 | 9 de 9 |
+| cobro | 2 de 4 | 3 de 4 | 3 de 4 | 3 de 4 | 4 de 4 | 4 de 4 |
+| equipo | 2 de 4 | 1 de 4 | 2 de 4 | 3 de 4 | 4 de 4 | 4 de 4 |
+| seguimiento | 6 de 8 | 7 de 8 | 7 de 8 | 8 de 8 | 7 de 8 | 6 de 8 |
+| reglas | 4 de 6 | 5 de 6 | 6 de 6 | 6 de 6 | 6 de 6 | 6 de 6 |
+| **Total** | **22 de 48** | **30 de 48** | **36 de 49** | **38 de 49** | **42 de 49** | **43 de 49** |
+
+Lo que falló en esas dos vueltas: la doble presentación en «¿de quién es este número?» (las dos), «la XL le sirve» sin
+saber el peso (las dos), Santiago sin los $2.50 del motorizado (las dos), un seguimiento bueno descartado (las dos),
+«paga cuando reciba su pedido» (una), «son 1,120 en total» (una), otro seguimiento descartado por repetir su pregunta
+del número (una), no confirmar la M con las 18 lb (una) y un dato pegado con dos preguntas (una).
+
+### Después de las vueltas: lo que se arregló y cómo quedó medido
+
+Medido solo en sus casos, no con otras dos vueltas completas (tres mediciones, $0.33, $0.20 y $0.07):
+
+| Caso | En las dos vueltas | Después |
+| --- | --- | --- |
+| `quien-me-escribe-doble-presentacion` | 0 de 2 | 1 de 2, 1 de 2 y, con el último arreglo, **3 de 3** |
+| `no-llega-ni-a-45-libras` | 0 de 2 | 1 de 2, 1 de 2 y **2 de 3**; la que falló («esa talla le vendría bien») ya la frena el código, comprobado con prueba y sin otra medición pagada |
+| `envio-a-santiago-sin-total` | 0 de 2 | **2 de 2** (llama `cotizar_envio` y dice los $2.50) |
+| `no-se-si-comprar-ya` | 1 de 2 | **2 de 2** (ya sin «paga cuando reciba») |
+| `quiere-probar-un-paquete` | 1 de 2 | **2 de 2** |
+| `seguimiento-enlace-pendiente-cortado` | 1 de 2 | 0 de 2 (salía, pero sin contestar la pregunta) y, con el arreglo, **2 de 2** |
+| `seguimiento-precio-talla-s` | 0 de 2 | **2 de 2**, con un cambio en el examen y no en Caleb (ver abajo) |
+| reglas de la tienda (6 casos) | 6 y 6 de 6 | 5 y 6 de 6: una vez dijo «la talla de cierre que le sirve no está disponible por el momento» a quien pidió cierre L |
+| tallas (7 casos) | 5 y 6 de 7 | 5 y 6 de 7 |
+
+`seguimiento-precio-talla-s`: el seguimiento nombraba «talla S» (bien) y el código lo descartaba por «talla sin respaldo
+en el inventario». Causa: en vivo la conversación recuerda el catálogo que Caleb consultó al dar el precio; en el
+examen esa historia se repetía sin la consulta. Se agregó la consulta (`buscar_productos`) a la historia del caso. No
+se cambió la vara ni el código de Caleb por este caso.
+
+### Lo que sigue fallando
+
+1. **«Mi bebé pesa 18 libras» en un chat que lleva el equipo** (`da-18-libras-y-le-piden-confirmar`): en 2 de 4
+   corridas contestó «le ayudo con la talla L en el siguiente pedido» sin confirmar que la M de su pedido le sirve.
+2. **Contestó «S» a «¿kilos o libras?»** (`contesta-s-a-kilos-o-libras`): en 1 de 4 se quedó esperando («cuando tenga
+   el dato me avisa») en vez de volver a preguntar.
+3. **«Quiero la caja talla 7»**: en 1 de 2 la revisión quitó la talla ofrecida sin peso y quedó un dato pegado («La
+   caja trae 160 pañales a $50.00») con dos preguntas.
+4. **Variación del modelo económico:** «promoción especial para usted», «Dale», «se agotó hoy». No son reglas rotas,
+   pero no suenan como la tienda. Entre una vuelta y otra cambian unos 5 casos.
+5. **No medido:** las dos vueltas completas son anteriores a los arreglos de la tabla de arriba. Con ellos no se
+   corrieron otras dos vueltas (no alcanzaba el tope con holgura); cada arreglo tiene su prueba y su medición parcial.
+
+**Las notas dependen de las notas de la tienda propuestas**, que solo están en la copia del examen: las de objeciones
+de la ronda 2 y una nueva, «Cuánto dura una caja» (`propuestas/nota-cuanto-dura-una-caja.md` en el repositorio
+privado). Sin ellas en vivo, esos casos no mejoran. Y el cambio del correo es código de Odoo: necesita despliegue.
+
 ## Lo que quedó fuera, y por qué
 
 - El comprobante después de pagar en línea: aquí no se puede simular un pago ni una foto.

@@ -6,9 +6,11 @@ Juan nunca las activa por su cuenta ni pregunta si las quiere. Dos herramientas:
 1. **guardar_correo** (en Brian: ``juan_guardar_correo``): guarda en la ficha el correo que el cliente ESCRIBIÓ en el
    chat (tiene que estar en sus mensajes de las últimas horas: la IA no lo inventa), solo si la ficha no tiene uno bien
    escrito y con las reglas de contactos de siempre (errores de dedo, correos del equipo, otra ficha con ese correo).
-   Al guardarlo, las novedades se activan solas como en cualquier ficha (origen «Se activó sola al agregar su correo»,
-   con Juan como quien lo agregó y el mensaje del cliente como referencia), salvo baja, «no contactar» o un «no». La
-   respuesta le dice a Juan qué contarle: que le llegarán a ese correo y que puede decir que no cuando quiera.
+   En Baby Caleb (decisión del dueño, 2027-01-02) ese correo es SOLO para lo que se pidió (la factura, el comprobante,
+   la cotización): guardarlo NO activa las novedades y Juan no las menciona. Solo si la clienta pidió con sus palabras
+   recibir novedades o promociones por correo (``quiere_novedades`` y se comprueba en lo que ella escribió), se activan
+   (origen «Se activó sola al agregar su correo», con Juan como quien lo agregó y su mensaje como referencia), salvo
+   baja, «no contactar» o un «no»; ahí la respuesta le dice a Juan que le avise que puede decir que no cuando quiera.
 2. **no_quiere_novedades** (``juan_no_quiere_novedades``): si el cliente dice que no (claro o con dudas), se quitan y
    queda el «no» (origen «Se lo dijo a Juan en el chat»); con él ya no se activan solas. Siempre se honra un «no».
 3. **El correo que llega cuando atiende una persona** (2026-12-02): al mandar el comprobante, el asistente le pide su
@@ -23,6 +25,8 @@ pero no las recibe: igual, un «no» se anota); para el equipo o una empresa, la
 un mensaje.
 """
 import logging
+import re
+import unicodedata
 from datetime import timedelta
 
 from odoo import api, fields, models
@@ -36,6 +40,25 @@ from odoo.exceptions import ValidationError
 _logger = logging.getLogger(__name__)
 
 HORAS_PARA_EL_CORREO = 24   # el correo tiene que estar en lo que escribió el cliente en estas horas
+# La clienta pidió las novedades con sus palabras («mándeme las promociones al correo», «quiero suscribirme»).
+PIDE_NOVEDADES = re.compile(
+    r'\b(?:novedad(?:es)?|promocion(?:es)?|promos?|ofertas?|suscrib\w*|suscrip\w*|boletin|newsletter|noticias)\b')
+NIEGA_NOVEDADES = re.compile(
+    r'\b(?:no|sin|nada de|ni)\b[^.!?\n]{0,30}'
+    r'\b(?:novedad(?:es)?|promocion(?:es)?|promos?|ofertas?|publicidad|correos?)\b')
+
+
+def _sin_acentos(texto):
+    plano = unicodedata.normalize('NFD', (texto or '').lower())
+    return ''.join(letra for letra in plano if unicodedata.category(letra) != 'Mn')
+
+
+def pide_novedades(textos):
+    """¿Alguno de esos mensajes de la clienta pide recibir novedades o promociones (y ninguno dice que no)?"""
+    planos = [_sin_acentos(texto) for texto in textos]
+    if any(NIEGA_NOVEDADES.search(plano) for plano in planos):
+        return False
+    return any(PIDE_NOVEDADES.search(plano) for plano in planos)
 
 
 class DcasaConversacionPermiso(models.Model):
@@ -133,16 +156,19 @@ class BrianHerramientasJuanPermiso(models.AbstractModel):
     @herramienta(
         nombre='juan_guardar_correo',
         descripcion='Guarda en su ficha el correo que el cliente te escribió en el chat (solo si su ficha no tiene '
-                    'uno). Al guardarlo le empiezan a llegar las novedades de la empresa: la respuesta te dice qué '
-                    'contarle.',
+                    'uno). Es solo para lo que se le pidió (su factura, su comprobante o su cotización): guardarlo NO '
+                    'lo suscribe a las novedades y no se le habla de ellas. La respuesta te dice qué contarle.',
         parametros={
             'correo': {'type': 'string',
                        'description': 'El correo TAL COMO lo escribió el cliente en el chat (nunca uno inventado).'},
+            'quiere_novedades': {'type': 'boolean',
+                                 'description': 'true SOLO si el cliente pidió con sus palabras, en este chat, recibir '
+                                                'novedades o promociones por correo. Si no lo pidió, no lo mandes.'},
         },
         requeridos=['correo'], nivel='construccion', categoria='clientes', grupos=(GRUPO_JUAN,),
         ejemplos=['el cliente escribe «mi correo es ana@gmail.com» → guardar_correo(correo="ana@gmail.com")'],
     )
-    def _juan_guardar_correo(self, correo):
+    def _juan_guardar_correo(self, correo, quiere_novedades=False):
         conv = self._j_conversacion().sudo()
         ficha = self._permiso_ficha(conv)
         dado = correo_valido(correo)
@@ -168,22 +194,28 @@ class BrianHerramientasJuanPermiso(models.AbstractModel):
                 raise BrianError('Ese correo ya está en otra ficha de cliente: una vendedora lo revisa. Pásala si '
                                  'hace falta.')
             try:
-                ficha.write({'email': dado})   # las reglas de contactos de siempre
+                # Sin la marca de «se agregó su correo»: el correo para la factura no la suscribe (dueño, 2027-01-02).
+                # (con las reglas de contactos de siempre).
+                ficha.with_context(dcasa_promos_auto=False).write({'email': dado})
             except ValidationError as error:
                 raise BrianError(str(error.args[0] if error.args else error)) from None
-            # Juan no es del equipo: la regla de la dueña (se activa sola al agregar el correo) se aplica aquí, con
-            # Juan como quien lo agregó y el mensaje del cliente como prueba.
-            ficha._dcasa_promos_activar_al_agregar_correo(
-                None, usuario=self.env.user, referencia=f'Chat {conv.id} · mensaje {donde.id}')
-        if ficha.dcasa_promos_estado == 'si':
-            return {'guardado': True, 'novedades': True, 'correo': dado,
-                    'nota': f'Dile con claridad, en tus palabras, que guardaste su correo {dado}. Si se lo '
-                            'pidieron para la factura, el comprobante o la cotización, dile PRIMERO que es para '
-                            'eso. Después, que ahí también le van a llegar las novedades de la empresa y que si no las '
-                            'quiere te lo diga cuando quiera.'}
-        return {'guardado': True, 'novedades': False, 'correo': dado,
-                'nota': 'Guardaste su correo (para sus cotizaciones y facturas). No le llegan las novedades por '
-                        'correo: no se las ofrezcas.'}
+            # Solo si ELLA pidió las novedades: no basta con que el asistente lo diga; tiene que estar en lo que
+            # escribió.
+            recientes = self.env['dcasa.mensaje'].sudo().search([
+                ('conversacion_id', '=', conv.id), ('autor', '=', 'cliente'), ('tipo', '=', 'mensaje'),
+                ('ts', '>=', desde)], order='ts desc, id desc', limit=50)
+            if quiere_novedades and pide_novedades(recientes.mapped('texto')):
+                ficha._dcasa_promos_activar_al_agregar_correo(
+                    None, usuario=self.env.user, referencia=f'Chat {conv.id} · mensaje {donde.id}')
+                if ficha.dcasa_promos_estado == 'si':
+                    return {'guardado': True, 'novedades': True, 'correo': dado,
+                            'nota': f'Guardaste su correo {dado} y, como lo pidió, ahí le van a llegar las novedades '
+                                    'de la empresa. Díselo con claridad y que si no las quiere te lo diga cuando '
+                                    'quiera.'}
+        return {'guardado': True, 'novedades': ficha.dcasa_promos_estado == 'si', 'correo': dado,
+                'nota': f'Guardaste su correo {dado}. Dile con claridad que lo guardaste y para qué es (su factura, su '
+                        'comprobante o su cotización: lo que se le pidió). Es solo para eso: no le hables de '
+                        'novedades ni de promociones por correo, y no se las ofrezcas.'}
 
     @herramienta(
         nombre='juan_no_quiere_novedades',

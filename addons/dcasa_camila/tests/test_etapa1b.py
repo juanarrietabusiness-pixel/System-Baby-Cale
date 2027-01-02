@@ -22,6 +22,7 @@ from odoo.addons.dcasa_brian.models.registro import BrianError
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import HttpCase, tagged
 
+from ..models import juan_permiso
 from .comun import CamilaComun
 
 # Lo que pone guardar desde la pantalla (la ficha, la venta o la factura): con esto se activa sola.
@@ -392,19 +393,39 @@ class JuanCorreoComun(Etapa1bComun):
 @tagged('post_install', '-at_install')
 class TestJuanYLasNovedades(JuanCorreoComun):
 
-    def test_guarda_el_correo_que_escribio_el_cliente_y_se_activa(self):
+    def test_el_correo_para_la_factura_se_guarda_y_no_la_suscribe(self):
+        """Decisión del dueño (2027-01-02): el correo que da para su factura es solo para eso."""
         self.assertEqual(self.conv._estado_para_worker().get('permiso_correo'), 'sin_correo')
         self.mensaje('cliente', 'Claro, mi correo es Dora.Zzcm@example.com', minutos=2)
         respuesta = self.herramientas()._juan_guardar_correo('dora.zzcm@example.com')
-        self.assertTrue(respuesta['guardado'] and respuesta['novedades'])
-        self.assertIn('si no las quiere te lo diga cuando quiera', respuesta['nota'])
-        self.assertIn('PRIMERO que es para eso', respuesta['nota'], 'la factura antes que las novedades (364)')
+        self.assertEqual((respuesta['guardado'], respuesta['novedades']), (True, False))
+        self.assertIn('Es solo para eso', respuesta['nota'])
+        self.assertIn('no le hables de novedades', respuesta['nota'])
+        self.assertNotIn('le van a llegar', respuesta['nota'])
         self.assertNotIn("D'CASA", respuesta['nota'], 'sin la marca de la plantilla de origen (2026-12-08)')
         self.assertEqual(self.dora.email, 'dora.zzcm@example.com')
+        self.assertEqual(self.estado(self.dora)[0], 'sin', 'Guardar el correo no la suscribe')
+        self.assertEqual(self.conv._estado_para_worker().get('permiso_correo'), 'sin_permiso')
+
+    def test_si_ella_pide_las_novedades_se_activan(self):
+        self.mensaje('cliente', 'Mi correo es dora.zzcm@example.com, y mándeme las promociones ahí', minutos=2)
+        respuesta = self.herramientas()._juan_guardar_correo('dora.zzcm@example.com', quiere_novedades=True)
+        self.assertTrue(respuesta['guardado'] and respuesta['novedades'])
+        self.assertIn('si no las quiere te lo diga cuando quiera', respuesta['nota'])
         self.assertEqual(self.estado(self.dora), ('si', 'al_agregar_correo'))
         self.assertEqual(self.dora.dcasa_promos_usuario_id, self.juan, 'Lo agregó Juan')
         self.assertRegex(self.dora.dcasa_promos_referencia, rf'^Chat {self.conv.id} · mensaje \d+$')
         self.assertEqual(self.conv._estado_para_worker().get('permiso_correo'), 'activo')
+
+    def test_el_asistente_no_las_activa_si_ella_no_las_pidio(self):
+        """`quiere_novedades` sin que esté en lo que ella escribió no activa nada; un «sin promociones», tampoco."""
+        self.mensaje('cliente', 'mi correo es dora.zzcm@example.com', minutos=2)
+        respuesta = self.herramientas()._juan_guardar_correo('dora.zzcm@example.com', quiere_novedades=True)
+        self.assertEqual((respuesta['guardado'], respuesta['novedades']), (True, False))
+        self.assertEqual(self.estado(self.dora)[0], 'sin')
+        self.assertTrue(juan_permiso.pide_novedades(['Quiero suscribirme a sus ofertas']))
+        self.assertFalse(juan_permiso.pide_novedades(['mi correo, pero no me manden promociones']))
+        self.assertFalse(juan_permiso.pide_novedades(['es para la factura']))
 
     def test_un_correo_que_el_cliente_no_escribio_no_se_guarda(self):
         self.mensaje('cliente', 'sí, mándamela', minutos=2)
@@ -538,8 +559,8 @@ class TestJuanPorLaApi(Etapa1bComun, HttpCase):
             self.assertEqual(mensaje('mi correo es dora.zzcm@example.com').get('permiso_correo'), 'sin_correo')
             guardar = post('herramienta', {'nombre': 'guardar_correo', 'conversacion_id': conv.id,
                                            'argumentos': {'correo': 'dora.zzcm@example.com'}})
-            self.assertTrue(guardar['ok'] and guardar['resultado']['novedades'], guardar)
-            self.assertEqual(mensaje('gracias').get('permiso_correo'), 'activo')
+            self.assertTrue(guardar['ok'] and not guardar['resultado']['novedades'], guardar)
+            self.assertEqual(mensaje('gracias').get('permiso_correo'), 'sin_permiso')
             no = post('herramienta', {'nombre': 'no_quiere_novedades', 'conversacion_id': conv.id, 'argumentos': {}})
             self.assertTrue(no['ok'] and no['resultado']['anotado'], no)
         self.assertEqual(self.estado(dora)[0], 'sin')
