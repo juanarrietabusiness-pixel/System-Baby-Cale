@@ -25,6 +25,55 @@ PESO_TITULO = 6
 PESO_ETIQUETA = 6
 PESO_CONTENIDO = 2
 UMBRAL_PARECIDAS = 0.7
+# Una etiqueta entera escrita en el mensaje manda sobre el conteo de palabras (2027-01-02): «le pago cuando lo
+# retire» trae la nota etiquetada «pago cuando retire» aunque el resto del mensaje no se parezca a la nota.
+PESO_ETIQUETA_ENTERA = 1000
+MIN_PALABRAS_DE_ETIQUETA = 2
+MIN_ETIQUETA = 5
+MAX_PALABRAS_EN_MEDIO = 3
+MIN_PARA_EMPEZAR_IGUAL = 4
+
+
+def _palabras(texto):
+    return re.findall(r'[a-z0-9ñ]+', normalizar(texto))
+
+
+def _es_la_palabra(de_la_etiqueta, del_mensaje):
+    """Igual, o como su comienzo si mide cuatro letras o más («pagar» en «pagarle», «muestra» en «muestras»)."""
+    return del_mensaje == de_la_etiqueta or (
+        len(de_la_etiqueta) >= MIN_PARA_EMPEZAR_IGUAL and del_mensaje.startswith(de_la_etiqueta))
+
+
+def _en_orden(buscadas, palabras, desde=0):
+    """¿Están las ``buscadas`` en ``palabras``, en ese orden y con pocas palabras (``MAX_PALABRAS_EN_MEDIO``) entre
+    una y otra?"""
+    if not buscadas:
+        return True
+    primera = desde == 0
+    hasta = len(palabras) if primera else min(len(palabras), desde + MAX_PALABRAS_EN_MEDIO + 1)
+    return any(_es_la_palabra(buscadas[0], palabras[i]) and _en_orden(buscadas[1:], palabras, i + 1)
+               for i in range(0 if primera else desde, hasta))
+
+
+def etiqueta_en(texto, etiquetas):
+    """El largo de la etiqueta más larga que está escrita en el texto; 0 si ninguna.
+
+    Solo cuentan las etiquetas de dos palabras o más, con sus palabras en orden y hasta tres palabras en medio
+    («pago cuando retire» está en «le pago cuando yo lo retire»). Las de una sola palabra («precio», «gracias»)
+    no: traerían una nota en casi todos los mensajes. Sin acentos ni mayúsculas, y una palabra de cuatro letras o
+    más vale también como comienzo («pagar al motorizado» está en «¿puedo pagarle al motorizado?»). El Worker usa
+    la misma regla (``juan/src/dcasa/nota-de-la-tienda.ts``).
+    """
+    palabras = _palabras(texto)
+    mejor = 0
+    for etiqueta in str(etiquetas or '').split(','):
+        buscadas = _palabras(etiqueta)
+        largo = len(' '.join(buscadas))
+        if len(buscadas) < MIN_PALABRAS_DE_ETIQUETA or largo < MIN_ETIQUETA or largo <= mejor:
+            continue
+        if _en_orden(buscadas, palabras):
+            mejor = largo
+    return mejor
 
 
 def tokens(texto):

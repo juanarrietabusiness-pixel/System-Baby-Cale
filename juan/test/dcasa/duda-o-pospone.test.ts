@@ -1,7 +1,7 @@
 // Cambio 2 del examen de Caleb (2027-01-01): ante «le aviso», «lo consulto» o «yo le escribo» el asistente se despedía y la venta se iba.
 // Ahora el código lo lee en lo que ella escribió y se lo dice al modelo en ese turno (la nota del sistema junto a su mensaje).
 import { describe, expect, it } from "vitest";
-import { dudaOPospone } from "../../src/dcasa/intencion";
+import { diceQueDiaPaga, dudaOPospone } from "../../src/dcasa/intencion";
 import { crearMundo } from "../helpers/mundo";
 
 describe("dudaOPospone", () => {
@@ -17,6 +17,7 @@ describe("dudaOPospone", () => {
   it.each([
     "no me interesa", "no, gracias", "ya compré en otro lado", "no me escriban más", "número equivocado", "ya no los quiero", "quiero la caja talla S para Chitré",
     "¿cuánto cuesta la caja?", "sí, todo correcto", "gracias", "ok", "mi bebé pesa 20 libras", "a Chitré por Ferguson", "",
+    "No sé de quién es este número.", "no sé quién me escribe", "¿de dónde me escriben? no sé quiénes son",
   ])("«%s»: no entra", (f) => {
     expect(dudaOPospone(f)).toBe(false);
   });
@@ -54,7 +55,64 @@ describe("la nota del turno", () => {
     expect(g.prompts()[0]).toMatch(/ya tiene su pedido armado con su total \(\$44\.00, con el envío\).*sin volver a pedirle datos que ya dio/s);
   });
 
-  it("un no rotundo, una pregunta o un dato no llevan esa nota", async () => {
-    for (const dice of ["no me interesa, gracias", "¿cuánto cuesta la cama queen?", "es para Ancón"]) expect(await nota(dice)).not.toContain("[Sistema: paso de la venta en este turno (");
+  it("un no rotundo, un saludo o quien pregunta quién le escribe no llevan ninguna nota", async () => {
+    for (const dice of ["no me interesa, gracias", "hola, buenas tardes"]) expect(await nota(dice)).not.toContain("[Sistema: paso de la venta en este turno (");
+  });
+
+  it("quien pregunta quién le escribe lleva su nota: se le dice quién es la tienda, sin tallas ni precios", async () => {
+    for (const dice of ["No sé de quién es este número.", "¿Quién me escribe?"]) {
+      const visto = await nota(dice);
+      expect(visto).toMatch(/pregunta quién le escribe o de quién es este número.*Contesta en español.*no saludes ni te presentes otra vez.*Sin precios, sin tallas/s);
+      expect(visto).not.toContain("está dudando");
+      expect(visto).not.toContain("repasa lo que la clienta YA dijo");
+    }
+  });
+
+  it("quien habla de su compra lleva la nota de usar lo que ya dijo, no la de la duda", async () => {
+    for (const dice of ["¿cuánto cuesta la cama queen?", "¿en cuánto me sale la caja talla S puesta en Santiago por Ferguson?", "La niña pesa 20 libras."]) {
+      const visto = await nota(dice);
+      expect(visto).toMatch(/\[Sistema: paso de la venta en este turno \(no lo escribió la clienta; no lo menciones\)\. Antes de escribir, repasa lo que la clienta YA dijo/);
+      expect(visto).toMatch(/«La caja» de una talla es la caja sola.*Si pregunta si hay un producto o una talla y sí hay.*Termina con UN solo paso.*Sin enlace de pago mientras no diga que compra/s);
+      expect(visto).not.toContain("está dudando");
+    }
+  });
+
+  it("el dato que el asistente acaba de pedir (el lugar) también la lleva; un «gracias» no", async () => {
+    const m = crearMundo();
+    m.guion([{ texto: "La caja talla S vale $50.00. ¿A qué barriada o sector se la entregamos?" }]);
+    await m.conversar("quiero saber de la caja talla S");
+    const g = m.guion([{ texto: "Con gusto." }]);
+    await m.conversar("es para Ancón");
+    expect(g.prompts()[0]).toContain("repasa lo que la clienta YA dijo");
+    const g2 = m.guion([{ texto: "Con gusto." }]);
+    await m.conversar("gracias");
+    expect(g2.prompts()[0]).not.toContain("[Sistema: paso de la venta en este turno (");
+  });
+});
+
+describe("dijo qué día paga (examen de Caleb, ronda 2)", () => {
+  it("reconoce la fecha de pago dicha de varias maneras", () => {
+    for (const t of [
+      "Quiero la caja de recién nacido para Santiago por Ferguson, pero yo le pago el 5 de enero que es cuando cobro.",
+      "le pago el viernes",
+      "Yo le pago la quincena",
+      "cuando cobre le deposito",
+      "El 15 le pago sin falta",
+      "se lo pago mañana temprano",
+      "pago a fin de mes",
+    ]) expect(diceQueDiaPaga(t), t).toBe(true);
+  });
+
+  it("no lo confunde con pagar al recibir, con un no, ni con otra cosa", () => {
+    for (const t of ["Le pago cuando me llegue", "¿Puedo pagarle al motorizado cuando me la entregue?", "¿cómo pago?", "ya pagué", "no me interesa, gracias", "¿el 5 me llega?", "quiero la caja talla S", ""]) expect(diceQueDiaPaga(t), t).toBe(false);
+  });
+
+  it("ese turno lleva la nota corta: armar el pedido, anotar el día, decir el total; hoy sin enlace", async () => {
+    const m = crearMundo();
+    const g = m.guion([{ texto: "Con gusto." }]);
+    await m.conversar("Quiero la cama queen para Ancón, pero yo le pago el 5 de enero que es cuando cobro.");
+    const visto = String(g.prompts()[0]);
+    expect(visto).toMatch(/\[Sistema: paso de la venta en este turno.*La clienta dijo qué día paga: acéptalo con gusto.*anotar_fecha_de_pago.*Hoy no va ningún enlace de pago\./s);
+    expect(visto).not.toContain("Antes de escribir, repasa lo que la clienta YA dijo");
   });
 });

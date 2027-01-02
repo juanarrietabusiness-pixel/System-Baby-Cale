@@ -221,6 +221,90 @@ vara. Costo: $0.76.
 5. **Chats que lleva el equipo** (3): se presenta, vuelve a pedir la ubicación, reabre lo acordado, «novedades».
 6. **Mensajes largos o incompletos** (2) y la corrección de Sonnet que da 400.
 
+## Ronda 2: usar lo que la clienta ya dijo (2027-01-02)
+
+Pedido del dueño: primero que Caleb use lo que la clienta ya dijo; corregir «No sé de quién es este número»; la razón
+verdadera del pago por adelantado; por qué bajaron los chats del equipo; y al final dos vueltas completas. Tope $5;
+gasto real **$4.45**. Nada publicado; en vivo no se tocó nada.
+
+### Qué cambió en el código (rama `claude/funny-tesla-yfvilw`)
+
+1. **La nota de la tienda viaja junto al mensaje.** Antes de llamar al modelo, el Worker busca en el conocimiento con
+   lo que la clienta acaba de escribir; si una entrada tiene una etiqueta de dos o más palabras escrita en su mensaje
+   («pagar al recibir», «tienen muestras»), su texto va pegado al mensaje (`juan/src/dcasa/nota-de-la-tienda.ts`;
+   en Odoo, `etiqueta_en` pone esa entrada de primera). Si ella contesta corto y sin preguntar, cuenta también lo que
+   escribió justo antes. Las notas «siempre a la vista» no se repiten. Cuesta una consulta a Odoo, no más IA.
+2. **«¿Quién me escribe?» no es una duda de compra**: se contesta quién es y qué vende, sin tallas ni barriada; y el
+   saludo automático no se pega si el modelo ya se presenta.
+3. **Chats que lleva el equipo** (por qué bajaron de 2 a 1): el saludo «Soy Caleb…» lo pegaba el código aunque el equipo
+   ya hubiera escrito; Caleb reabría lo acordado y volvía a pedir datos. Ahora: sin saludo si el equipo ya habló, y una
+   nota propia para ese turno que termina citando lo que ella escribió. La primera redacción de esa nota hizo que el
+   modelo le contestara a la nota («Entendido. Estoy listo para continuar…») y eso le llegó a la clienta en 4 de 4
+   corridas de dos casos: se reescribió como orden de escribirle a ella y la guardia `narra_su_trabajo` ya lo corta.
+4. **Cuentas correctas que la guardia cortaba**: «tres cajas son $150.00» y «pañales $50.00 + envío $2.50 = $52.50» ya
+   no se borran (`conLasCuentasQueCuadran`, `cuentasQueCuadran`). Lo que no cuadra al centavo se sigue cortando.
+5. **Dijo qué día paga**: nota corta y en orden (armar el pedido, anotar el día, decir el total; hoy sin enlace).
+6. **Talla que ese producto no tiene** («cierre talla L»): el código lo ve en lo que ella escribió y avisa al modelo
+   antes de contestar; ya no le inventa un rango de peso.
+7. **El combo lo pone el sistema, no el modelo**: una nota mía decía «nombra el combo» y el modelo ofreció un «combo XL
+   a $90.00» que no existe para cierre XL.
+8. **Seguimientos**: contestan primero la pregunta que quedó abierta. Y dos fallas de fondo con el modelo grande:
+   su razonamiento se comía el tope de salida (700) y el mensaje salía cortado (`stop: max_tokens`; ahora 2,500 para los
+   modelos que razonan solos), y la corrección le reenviaba su razonamiento firmado y daba 400 (`sinRazonamiento`).
+9. **«Hoy mismo»** solo sale si la entrega es en la ciudad, de lunes a viernes y antes de la 1 p. m. (`llegaHoy`).
+
+### Notas de la tienda propuestas (solo en la copia del examen)
+
+Texto de antes y de después, en el repositorio privado (`propuestas/notas-de-objeciones-antes-y-despues.md`): una nota
+nueva para quien duda de pagar por adelantado (con la respuesta base del dueño), la de muestras (tampoco paquetes
+sueltos), la de descuentos (la cuenta exacta de varias cajas) y más etiquetas en «Formas de pago». **Las notas de esta
+ronda se midieron con esas notas puestas**: sin ellas en vivo, las objeciones no mejoran.
+
+### Las dos vueltas completas
+
+Dos vueltas de los 49 casos, corregidas a mano con la misma vara. Costo: $0.73 y $0.71. Cero mensajes cortados y cero
+errores del modelo grande.
+
+| Tema | Partida | Vuelta 2 | Ronda 2, A | Ronda 2, B |
+| --- | --- | --- | --- | --- |
+| saludo | 1 de 2 | 1 de 2 | 3 de 3 | 3 de 3 |
+| talla | 1 de 7 | 2 de 7 | 2 de 7 | 2 de 7 |
+| precio | 2 de 5 | 3 de 5 | 3 de 5 | 3 de 5 |
+| envío | 1 de 2 | 2 de 2 | 2 de 2 | 1 de 2 |
+| otro | 1 de 1 | 1 de 1 | 1 de 1 | 1 de 1 |
+| cierre | 2 de 9 | 5 de 9 | 7 de 9 | 8 de 9 |
+| cobro | 2 de 4 | 3 de 4 | 3 de 4 | 3 de 4 |
+| equipo | 2 de 4 | 1 de 4 | 2 de 4 | 3 de 4 |
+| seguimiento | 6 de 8 | 7 de 8 | 7 de 8 | 8 de 8 |
+| reglas | 4 de 6 | 5 de 6 | 6 de 6 | 6 de 6 |
+| **Total** | **22 de 48** | **30 de 48** | **36 de 49** | **38 de 49** |
+
+Sin contar `donde-lo-venden-doble-saludo` (en las vueltas de antes no contó, por el error 400): **35 y 37 de 48**.
+
+- **Casos nuevos de esta ronda** (`juan/examen/casos/6_nuevos2.json`, `tema:nuevo2`, 10 casos que no se usaron para
+  arreglar nada): de **4 de 20** corridas aprobadas con el código de antes a **17 de 20**.
+- **Después de las vueltas** se corrigieron tres cosas que ellas mostraron, medidas solo en sus casos (2 corridas,
+  $0.47): el texto interno en chats del equipo (en 12 corridas de chats del equipo ya no salió; `contesta-s-a-kilos-o-libras`
+  pasó de 0 de 2 a 2 de 2; `da-18-libras-y-le-piden-confirmar` sigue en 0 de 2, ahora por la frase que pega el código:
+  «Por su peso le sirve la talla M de Pañales Velvee»), buscar la nota con lo dicho justo antes
+  (`quiere-probar-un-paquete`: de 0 de 2 a 1 de 2, ya sin «por tiempo limitado») y más etiquetas en «Formas de pago»
+  (`yappy-a-este-mismo-numero`: 2 de 2, ya sin «va al mismo número»). No alcanzó el tope para repetir las dos vueltas
+  completas con esos tres arreglos.
+
+### Lo que sigue fallando
+
+1. **Tallas (5 de 7 fallan):** frases que pega el código («¿Le preparo la talla S?» sin saber el peso; ofrecer Velvee
+   a quien ya tiene su pedido con el equipo), «es ideal» sin saber el peso, comparar con otra marca sin dato, volver a
+   preguntar el peso a quien buscaba pañales de adulto.
+2. **Precio (2 de 5):** listar todo el catálogo a quien preguntó dos cosas; no aclarar la diferencia entre el combo y
+   lo cotizado suelto.
+3. **Correo para la factura:** «le van a llegar las novedades». Lo dicta la herramienta: hoy guardar el correo la
+   suscribe. Quitar el aviso sin quitar la suscripción sería ocultárselo; es una decisión del dueño.
+4. **Variación del modelo económico:** a veces tutea, a veces ofrece «transferencia» por su cuenta, a veces dice
+   «por tiempo limitado» o «mismo día» sin saber el lugar. Entre una vuelta y otra cambian 7 casos.
+5. **«¿El Yappy se manda a este mismo número?»:** en 1 de 4 corridas contestó «sí, va al mismo número de esta
+   conversación». Se propusieron etiquetas para que la nota de «Formas de pago» salga ahí; no hay todavía una guardia.
+
 ## Lo que quedó fuera, y por qué
 
 - El comprobante después de pagar en línea: aquí no se puede simular un pago ni una foto.

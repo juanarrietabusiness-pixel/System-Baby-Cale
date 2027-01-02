@@ -96,7 +96,8 @@ describe("para políticas, garantía, pagos y cómo comprar, PRIMERO la base de 
     const m = crearMundo();
     const g = m.guion([buscarGarantia, { texto: "Los cambios se aceptan dentro de 8 días con la factura y el producto sin uso." }]);
     await m.conversar("¿puedo cambiar un mueble si no me gusta?");
-    expect(m.odoo.de("buscar_conocimiento")).toHaveLength(1);
+    // Dos búsquedas: la del código, con lo que escribió el cliente (la nota de la tienda junto a su mensaje, 2027-01-02), y la del modelo.
+    expect(m.odoo.de("buscar_conocimiento")).toHaveLength(2);
     expect(g.prompts()[1]).toContain("Los cambios se aceptan dentro de 8 días");
     expect(m.canal.textos.join("\n")).toContain("8 días");
     expect(m.odoo.preguntasSinRespuesta).toHaveLength(0);

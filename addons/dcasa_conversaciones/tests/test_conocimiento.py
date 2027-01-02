@@ -41,6 +41,29 @@ class TestTextoDelConocimiento(BaseCase):
         self.assertEqual(C.puntuar('helicóptero', 'Garantía', 'cambios', 'texto'), 0)
         self.assertEqual(C.puntuar('', 'Garantía', '', ''), 0)
 
+    def test_etiqueta_entera_en_el_mensaje(self):
+        # 2027-01-02: la misma regla que usa el Worker (juan/src/dcasa/nota-de-la-tienda.ts).
+        self.assertEqual(C.etiqueta_en('Mejor le pago cuando yo lo retire', 'pago cuando retire'),
+                         len('pago cuando retire'))
+        self.assertGreater(C.etiqueta_en('¿Cómo sé que sí me lo mandan?', 'cómo sé que mandan'), 0)
+        self.assertEqual(C.etiqueta_en('cuando retire el pago', 'pago cuando retire'), 0)
+        self.assertEqual(C.etiqueta_en('pago hoy y cuando pueda mi esposo mañana lo retire', 'pago cuando retire'), 0)
+        self.assertEqual(C.etiqueta_en('¿tienen alguna MUESTRA?', 'tienen muestra'), len('tienen muestra'))
+        # Una etiqueta de una sola palabra no cuenta, ni media palabra.
+        self.assertEqual(C.etiqueta_en('¿tienen alguna muestra?', 'muestra, tienen'), 0)
+        self.assertEqual(C.etiqueta_en('vi el mostrario de la tienda', 'muestra tienda'), 0)
+        # Una palabra de cuatro letras o más vale como comienzo; una más corta, solo entera.
+        self.assertGreater(C.etiqueta_en('¿Puedo pagarle al motorizado cuando me la entregue?',
+                                         'pagar al motorizado'), 0)
+        self.assertGreater(C.etiqueta_en('como no tienen muestras…', 'tienen muestra'), 0)
+        self.assertEqual(C.etiqueta_en('¿es seguro?', 'el seguro'), 0)
+        self.assertEqual(C.etiqueta_en('alto seguro', 'al seguro'), 0)
+        self.assertEqual(C.etiqueta_en('¿llega hoy el pago?', 'hoy, pago'), 0)
+        self.assertEqual(C.etiqueta_en('contra entrega, por favor', 'muestra, contra entrega, entrega'),
+                         len('contra entrega'))
+        self.assertEqual(C.etiqueta_en('', 'una muestra'), 0)
+        self.assertEqual(C.etiqueta_en('una muestra', ''), 0)
+
     def test_agrupa_preguntas_iguales_o_muy_parecidas(self):
         self.assertTrue(C.son_parecidas('¿Tienen garantía en los colchones?', 'garantia de colchones'))
         self.assertTrue(C.son_parecidas('¿Hacen instalación?', 'hacen instalacion'))
@@ -121,6 +144,22 @@ class TestBaseDeConocimiento(JuanCase):
         with patch.object(R, 'cargar_reglas', return_value=cambiadas):
             entrada.invalidate_recordset()
             self.assertIn('777 puntos', entrada.contenido_vigente)
+
+    def test_una_etiqueta_entera_en_el_mensaje_pone_la_entrada_de_primera(self):
+        """2027-01-02: un mensaje largo de la clienta no comparte la mitad de sus palabras con la nota, pero trae
+        escrita una de sus etiquetas: esa nota sale, y de primera."""
+        Conocimiento = self.env['dcasa.conocimiento']
+        nota = Conocimiento.create({'titulo': 'Cuando duda de pagar por adelantado',
+                                    'contenido': 'Se le entiende y se le explica.',
+                                    'etiquetas': 'pago cuando retire, contra entrega'})
+        Conocimiento.create({'titulo': 'Mejor momento para escribir',
+                             'contenido': 'Si hay dudas mejor escribir temprano.', 'etiquetas': 'mejor, dudas'})
+        mensaje = 'Si hay que esperar tanto entonces mejor le pago cuando yo lo retire, así quedo tranquila'
+        self.assertEqual(C.puntuar(mensaje, nota.titulo, nota.etiquetas, nota.contenido), 0,
+                         'por palabras sola no saldría')
+        (mejor, puntos), *_ = Conocimiento._buscar(mensaje, 3)
+        self.assertEqual(mejor, nota)
+        self.assertGreater(puntos, C.PESO_ETIQUETA_ENTERA)
 
     def test_buscar_devuelve_las_3_mejores_y_solo_activas(self):
         for i in range(5):

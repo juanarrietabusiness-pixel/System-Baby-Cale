@@ -193,6 +193,11 @@ class DcasaConocimiento(models.Model):
         puntuadas = []
         for entrada in entradas:
             puntos = C.puntuar(consulta, entrada.titulo, entrada.etiquetas or '', entrada.contenido_vigente or '')
+            # Una etiqueta entera escrita en la consulta pone la entrada de primera, aunque lo demás no se
+            # parezca (2027-01-02).
+            entera = C.etiqueta_en(consulta, entrada.etiquetas or '')
+            if entera:
+                puntos += C.PESO_ETIQUETA_ENTERA + entera
             if puntos:
                 puntuadas.append((-puntos, entrada.titulo, entrada.id, entrada, puntos))
         puntuadas.sort(key=lambda t: t[:3])

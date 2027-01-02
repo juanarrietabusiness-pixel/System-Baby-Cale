@@ -19,11 +19,12 @@ import { EnvioDudosoError, EnvioParcialError, enlaceDeMedio, partirPorLargo, sin
 import { crudoDe, entranteDeCrudo, prepararEntrante } from "../canales/preparar";
 import { conElComboDeLaTalla } from "../dcasa/combo-sugerido";
 import { conLaListaDelPrimerMensaje, esSaludoGeneral, notaDelPrimerMensaje, productosDelPrimerMensaje, renglonesDelPrimerMensaje } from "../dcasa/primer-mensaje";
-import { dudaOPospone, noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
+import { dudaOPospone, diceQueDiaPaga, hablaDeLaCompra, preguntaQuienEscribe, noQuiereSeguimiento, pareceIngles, pideQueNoLeEscriban, pideUnaPersona, soloCortesia, vuelveConInteres } from "../dcasa/intencion";
 import { contextoDelChat, historialParaElModelo, marcaDe, NO_ESCRIBIR, OTRO_DIA, promptEstable, promptParaFugas, pedidoDelSeguimiento, promptSeguimiento, presentacionPorDefecto } from "../dcasa/prompt";
 import { claveDeEnlace, conElTotalDelResumen, confirmaElResumen, enlacesEn, enlacesOficiales, hablaDelCobro, nombraUnEnlace, permisoDeCobro, totalesDichos, yaDijoQueSi, type PermisoDeCobro } from "../dcasa/enlaces";
-import { oraciones, recortar, terminaEntero } from "../dcasa/texto";
-import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, extraerMontos, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
+import { oraciones, recortar, sinAcentos, terminaEntero } from "../dcasa/texto";
+import { notasQueTocan, textoDeLasNotasDeLaTienda, type NotaDeLaTienda } from "../dcasa/nota-de-la-tienda";
+import { analizar, daElEnlaceSinPedirlo, detectarSerHumano, extraerMontos, marcasQueNoVendemos, notaDeCorreccion, quitarGraves, repararConElCatalogo, tallaPedidaQueNoTiene, tallasRecomendadas, tallasYaAvisadas, TEXTO_FUGA, TEXTO_SIN_DATO, limpiarForma, type ContextoRevision } from "../dcasa/salvaguardas";
 import { cifrasDelConocimiento, textoDelConocimiento } from "../dcasa/conocimiento-fijo";
 import { edadDelTexto, notaDeLaEdad, notaDelPeso, notaDePreciosDeHoy, notaDeTallasAgotadas, pesoLegible, pesoAclarado, pesosDelTexto, preguntaElPeso, type Peso } from "../dcasa/peso";
 import { clavesNombradas, productosNombrados, ultimoPedido, type CatalogoDelTurno, type ProductoDelCatalogo } from "../dcasa/tallas";
@@ -625,7 +626,68 @@ function notaDeLaDuda(total: number | undefined): string {
     "aquí se gana o se pierde la venta. No te despidas con un «quedo atento» o «me avisa», ni la invites a esperar. En un mensaje corto, de usted: (1) si puso una objeción o una duda (pagar antes de recibir, el precio, si le conviene), antes de contestar llama a buscar_conocimiento con esa objeción y contéstala con lo que devuelva, dicho con tus palabras y sin agregarle nada; «así funciona» o «es seguro» no son una razón, y nunca descuentos, urgencias, garantías ni testimonios inventados;";
   if (total !== undefined)
     return `La clienta está dudando o dejando la compra para después, y ya tiene su pedido armado con su total ($${total.toFixed(2)}, con el envío): ${comun} (2) dile en una línea que su pedido queda armado por $${total.toFixed(2)}, con el mismo producto (no lo cambies ni le pongas otro nombre) y sin volver a pedirle datos que ya dio; (3) termina con UNA sola pregunta: qué duda le queda por aclarar o qué día le viene bien retomarlo (si dice un día, anótalo con anotar_fecha_de_pago). Sin enlace de pago y sin presión.`;
-  return `La clienta está dudando o dejando la compra para después, y todavía no se le ha dado su total: ${comun} (2) nómbrale el producto que ya le interesó (el mismo, sin cambiarlo ni ofrecerle otros); (3) termina con UNA sola pregunta, la PRIMERA de esta lista que todavía no esté contestada en la conversación (lee todo antes; no preguntes nada ya dicho): a) si aún no hay talla, dile el dato exacto que necesita averiguar (basta el peso aproximado del bebé o la talla que usa hoy) y, para ir adelantando, pregúntale a qué barriada o sector sería el envío; b) si ya hay producto y talla, a qué barriada o sector sería el envío, para dejarle el total exacto y que cuando decida solo le falte pagar; c) si ya dio también el lugar, dale el total (producto más envío, con las cifras de las herramientas) y pregúntale qué duda le queda. Sin enlace de pago y sin presión.`;
+  return `La clienta está dudando o dejando la compra para después, y todavía no se le ha dado su total: ${comun} Si dijo qué día paga y ya se sabe el producto, la talla y a dónde va: arma su pedido ahora (cotizar y su envío), anota ese día con anotar_fecha_de_pago, dile el total y que ese día se le escribe; hoy no va ningún enlace. Si no es eso: (2) nómbrale el producto que ya le interesó (el mismo, sin cambiarlo ni ofrecerle otros); (3) termina con UNA sola pregunta, la PRIMERA de esta lista que todavía no esté contestada en la conversación (lee todo antes; no preguntes nada ya dicho): a) si aún no hay talla, dile el dato exacto que necesita averiguar (basta el peso aproximado del bebé o la talla que usa hoy) y, para ir adelantando, pregúntale a qué barriada o sector sería el envío; b) si ya hay producto y talla, a qué barriada o sector sería el envío, para dejarle el total exacto y que cuando decida solo le falte pagar; c) si ya dio también el lugar, dale el total (producto más envío, con las cifras de las herramientas) y pregúntale qué duda le queda. Sin enlace de pago y sin presión.`;
+}
+/**
+ * La nota del turno cuando la clienta habla de su compra y no toca ninguna de las otras: que use lo que ella ya dijo. Sin esto, con el
+ * producto, la talla y el lugar dichos devolvía una pregunta («¿cuál producto?»), volvía a pedir el peso o daba solo el envío (examen
+ * del 2027-01-02). Va pegada al mensaje de la clienta, con el peso y el total que el código ya tiene; no lleva tablas de precios.
+ */
+function notaDeLoQueYaDijo(peso: string, total: number | undefined): string {
+  const tiene = [peso, total !== undefined ? `Ya se le dio su total: $${total.toFixed(2)}, con el envío; no lo cambies ni vuelvas a cotizar si no pidió un cambio.` : ""].filter(Boolean).join(" ");
+  return (
+    "Antes de escribir, repasa lo que la clienta YA dijo en toda la conversación (producto, talla o peso, a dónde se le entrega, cuándo o cómo paga) y no le preguntes nada de eso otra vez." +
+    (tiene ? ` Lo que el sistema ya tiene: ${tiene}` : "") +
+    " (1) Contesta primero lo que preguntó o lo que objetó, en tu mensaje final: lo que escribas antes de llamar una herramienta no le llega. Si pidió un precio o un total, la cifra va en este mensaje, sacada de las herramientas y no de memoria. «La caja» de una talla es la caja sola de pañales de esa talla, no el combo: no le preguntes cuál de los dos ni de qué tipo; dale ese precio (si son varias cajas, la cuenta: tantas por su precio). No ofrezcas tú un combo ni le pongas precio: el sistema agrega solo el de esa talla cuando lo hay. Si pregunta si hay un producto o una talla y sí hay, dile que sí con lo que trae la caja y su precio." +
+    " (2) Termina con UN solo paso, el primero que falte: a) si no se sabe la talla ni el peso, pregúntale el peso del bebé; b) si ya hay producto y talla y no se sabe a dónde va, pregúntale a qué barriada o sector se le entrega (no le preguntes «¿se lo preparo?» todavía: sin el lugar no hay total); c) si ya dijo también el lugar, arma su pedido ahora (cotizar y su envío), dale el total y pregúntale si se lo dejas listo para pagar. Sin enlace de pago mientras no diga que compra."
+  );
+}
+/**
+ * Pregunta quién le escribe o de quién es el número: no es una duda de compra. Se le dice en claro y corto. Sin esta nota contestó con
+ * tallas y barriada, y una vez en inglés (examen del 2027-01-02).
+ */
+function notaDeQuienEscribe(tienda: string, conSaludo: boolean): string {
+  const quien = conSaludo
+    ? "El saludo con tu nombre ya sale solo antes de tu mensaje: no saludes ni te presentes otra vez."
+    : `Dile que le escribe el asistente de ${tienda}.`;
+  return `La clienta pregunta quién le escribe o de quién es este número; no está preguntando por un producto. Contesta en español, en una o dos líneas. ${quien} Dile en una frase qué es ${tienda} (una tienda en línea de pañales y toallitas para bebé, en Panamá) y termina preguntándole en qué le puedes ayudar. Sin precios, sin tallas y sin pedirle el peso ni la barriada.`;
+}
+/** «Soy Caleb, de …», «le escribe Caleb»: el mensaje ya dice quién escribe. Sin nombre configurado, nunca. */
+export function sePresentaSolo(texto: string, nombre: string | undefined): boolean {
+  const n = sinAcentos(nombre ?? "").toLowerCase().trim();
+  if (!n) return false;
+  const t = sinAcentos(texto).toLowerCase();
+  return new RegExp(`\\b(?:soy|le (?:escribe|habla|saluda)|mi nombre es|me llamo)\\s+${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t);
+}
+
+/**
+ * El chat lo viene llevando una persona del equipo: el asistente no lo toma como si empezara. Sin esta nota se presentaba, reabría lo
+ * que el equipo ya había acordado («¿le interesa otra talla o prefiere esperar?») y pedía la ubicación otra vez (examen, 2027-01-02).
+ */
+const LLEVA_EL_EQUIPO =
+  "Este chat lo viene llevando una persona del equipo (su último mensaje está arriba). Escríbele AHORA a la clienta tu respuesta a lo que ella acaba de decir, hablándole a ella: esta nota no se contesta ni se comenta (nada de «entendido», «estoy listo» ni «espero su mensaje»). En una o dos líneas: confirma lo que el equipo ya coordinó o contesta su pregunta con lo que se sabe (si dio el peso del bebé, úsalo). Si el equipo le hizo una pregunta y ella no la contestó claro, hazle esa misma pregunta otra vez, sencilla. Si no hay nada que agregar, agradece en una línea y no preguntes si necesita algo más. Lo que el equipo acordó con ella se respeta tal cual: no lo reabras ni ofrezcas otra talla, otro producto u otra opción. No saludes ni te presentes como si el chat empezara. No le pidas la ubicación, la barriada, el peso ni el producto si el equipo no lo pidió. De usted, siempre («le», «su»), aunque el equipo o ella tuteen. No prometas horas, fechas ni que alguien la va a contactar si el equipo no lo dijo.";
+
+/**
+ * La clienta dijo qué día paga y todavía no tiene su total: nota corta y en orden. Con la nota general, el modelo económico la mitad de
+ * las veces contestaba solo lo del envío, o le preguntaba otra vez la talla (examen de Caleb, 2027-01-02).
+ */
+const PAGA_OTRO_DIA =
+  "La clienta dijo qué día paga: acéptalo con gusto, sin apurarla y sin pedirle un abono. Si ya se sabe el producto, la talla y a dónde va, hazlo en este orden: (1) arma su pedido con cotizar y su envío; (2) anota ese día con anotar_fecha_de_pago; (3) en tu mensaje final dile su total y que ese día se le escribe para el pago. No le preguntes ni le confirmes la talla, el peso o el lugar que ya dijo. Si de verdad falta uno de esos datos, acepta el día y pregúntale solo ese dato. Hoy no va ningún enlace de pago.";
+
+/** Los minutos del día y el día de la semana (0 = domingo) en la zona de la tienda. */
+function relojDeLaTienda(zona: string | undefined, ms: number): { minutos: number; diaSemana: number } {
+  const partes = new Intl.DateTimeFormat("en-US", { timeZone: zona || "America/Panama", hourCycle: "h23", hour: "2-digit", minute: "2-digit", weekday: "short" }).formatToParts(new Date(ms));
+  const de = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? "";
+  return { minutos: Number(de("hour")) * 60 + Number(de("minute")), diaSemana: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(de("weekday")) };
+}
+
+/**
+ * ¿La entrega de este chat es en la ciudad, con el motorizado? Solo si ya se habló de un envío a domicilio y nada habla de una agencia
+ * (Ferguson) ni de otra provincia. Con la duda, no: «le llega hoy mismo» no se le dice a quien recibe por encomienda.
+ */
+function entregaEnLaCiudad(textos: readonly string[]): boolean {
+  const t = sinAcentos(textos.join("\n")).toLowerCase();
+  return /\benvio a domicilio\b/.test(t) && !/\b(?:ferguson|agencia|encomienda|uno express|provincia|interior)\b/.test(t);
 }
 /** Pidió pagar o dijo que sí, y ya vio su total: solo falta darle con qué pagar. Sin esto, a veces volvía a cotizar o a preguntar la talla. */
 const yaTieneSuTotal = (total: number): string =>
@@ -2564,7 +2626,53 @@ export class MotorConversacion {
     // En qué paso va la venta: lo lee el código en lo que ella escribió y se lo dice al modelo en el turno (2027-01-01).
     const duda = !op.sinArchivos && !permiso.ok && permiso.por !== "ya_pago" && dudaOPospone(dice.join("\n"));
     const yaConTotal = !op.sinArchivos && permiso.ok && (permiso.por === "si" || permiso.por === "pide") && ultimoTotal !== undefined;
-    const pasoDeLaVenta = yaConTotal ? yaTieneSuTotal(ultimoTotal) : quiereComprar ? YA_QUIERE_COMPRAR : duda ? notaDeLaDuda(ultimoTotal) : "";
+    // Si el chat lo viene llevando una persona del equipo, la nota de «lo que ya dijo» no entra: ahí no se empuja una venta.
+    const llevaElEquipo = deAntes.filter((f) => f.rol !== "cliente").at(-1)?.rol === "vendedora";
+    // Habla de su compra, o contesta el dato que el asistente le acaba de pedir (el lugar, el peso, cuál prefiere).
+    const lePidieronUnDato = /\b(?:barriada|sector|a d[oó]nde|cu[aá]nto pesa|qu[eé] talla|cu[aá]l (?:le|talla|prefiere|de))\b/i.test(
+      antesDijo
+        .split(/(?<=[.!?\n])/)
+        .filter((o) => o.includes("?"))
+        .at(-1) ?? "",
+    );
+    const deSuCompra =
+      !op.sinArchivos && !llevaElEquipo && !permiso.ok && permiso.por !== "ya_pago" && (hablaDeLaCompra(dice.join("\n")) || (lePidieronUnDato && !soloCortesia(dice.join("\n")) && /[a-záéíóúñ]{3}/i.test(dice.join(" "))));
+    const pasoDeLaVenta = yaConTotal
+      ? yaTieneSuTotal(ultimoTotal)
+      : quiereComprar
+        ? YA_QUIERE_COMPRAR
+        : !op.sinArchivos && llevaElEquipo && permiso.por !== "ya_pago"
+          ? LLEVA_EL_EQUIPO
+          : !op.sinArchivos && !ultimoTotal && permiso.por !== "ya_pago" && diceQueDiaPaga(dice.join("\n"))
+            ? PAGA_OTRO_DIA
+            : duda
+            ? notaDeLaDuda(ultimoTotal)
+            : deSuCompra
+              ? notaDeLoQueYaDijo(delPeso.pesos.length ? notaDelBebe : "", ultimoTotal)
+              : !op.sinArchivos && preguntaQuienEscribe(dice.join("\n"))
+                ? notaDeQuienEscribe(cfg.nombre_publico, primera)
+                : "";
+    // La nota de la tienda para lo que ella acaba de decir (una etiqueta suya de dos palabras o más escrita en el mensaje): se busca
+    // aquí, sin esperar a que el modelo la busque, y viaja pegada a su mensaje. Si Odoo no contesta, el turno sigue igual.
+    let notasDeLaTienda: NotaDeLaTienda[] = [];
+    const loQueDijo = dice.join("\n");
+    // Si ahora contestó corto y sin preguntar («Las toallitas.»), su objeción puede estar en lo que escribió justo antes («Me gustaría
+    // probar antes»). Una pregunta nueva, aunque sea corta, es otro tema: ahí no se arrastra lo de antes.
+    const loDeAntes = loQueDijo.trim().length < 40 && !/[?¿]/.test(loQueDijo) ? (deAntes.filter((f) => f.rol === "cliente").at(-1)?.texto ?? "") : "";
+    const paraLaNota = [loDeAntes, loQueDijo].filter((t) => t.trim()).join("\n");
+    if (!op.sinArchivos && !this.odooCaido && paraLaNota.trim().length >= 12 && !soloCortesia(paraLaNota)) {
+      const r = await this.deps.odoo.herramienta("buscar_conocimiento", { consulta: paraLaNota.slice(-300) }, this.conversacionId()).catch(() => null);
+      if (r?.ok) notasDeLaTienda = notasQueTocan(paraLaNota, r.resultado, (cfg.conocimiento_fijo ?? []).map((n) => n.titulo));
+    }
+    // Pidió un producto en una talla que ese producto no tiene: el modelo lo sabe antes de contestar (no la nombra ni le inventa rango).
+    const tallaQueNoHay = op.sinArchivos ? [] : tallaPedidaQueNoTiene(loQueDijo, catalogoDeFondo, marcaDe(cfg.nombre_publico));
+    const notaDeLaTallaQueNoHay = tallaQueNoHay.length
+      ? `La clienta pidió una talla que ese producto no tiene (${tallaQueNoHay.join(" ")}) Esa talla no existe en ese producto: no la nombres, no le des rango de peso, existencias ni fecha de llegada, y no digas que «no le queda» o «no le sirve». Dile con claridad qué sí hay para lo que necesita (por el peso del bebé, si lo dio) y sigue con el paso que toque.`
+      : "";
+    // En un chat del equipo, la nota termina con lo que ella escribió: con un mensaje de una letra («S») el modelo le contestaba a la
+    // nota («Entendido. Estoy listo para continuar…») y eso le llegaba a la clienta (examen de Caleb, 2027-01-02).
+    const vuelveAElla = pasoDeLaVenta === LLEVA_EL_EQUIPO && loQueDijo.trim() ? `Lo último que ella escribió, y lo que te toca contestarle a ella: «${loQueDijo.trim().replace(/\s*\n\s*/g, " / ").slice(0, 300)}».` : "";
+    const notaDelTurno = [pasoDeLaVenta, notaDeLaTallaQueNoHay, textoDeLasNotasDeLaTienda(notasDeLaTienda), vuelveAElla].filter(Boolean).join(" ");
     const estable = promptEstable(cfg);
     const dinamicoBase = (extra = "") =>
       contextoDelChat(cfg, {
@@ -2583,8 +2691,8 @@ export class MotorConversacion {
     // La nota va pegada a lo último que escribió la clienta, que es lo que el modelo contesta: en el bloque del sistema, detrás de todas
     // las reglas, el modelo económico casi no la seguía (medido con el examen, 2027-01-01).
     const ultimo = mensajes.at(-1);
-    if (pasoDeLaVenta && ultimo?.role === "user" && typeof ultimo.content === "string") {
-      mensajes[mensajes.length - 1] = { role: "user", content: `${ultimo.content}\n\n[Sistema: paso de la venta en este turno (no lo escribió la clienta; no lo menciones). ${pasoDeLaVenta}]` };
+    if (notaDelTurno && ultimo?.role === "user" && typeof ultimo.content === "string") {
+      mensajes[mensajes.length - 1] = { role: "user", content: `${ultimo.content}\n\n[Sistema: paso de la venta en este turno (no lo escribió la clienta; no lo menciones). ${notaDelTurno}]` };
     }
 
     // Mientras el modelo piensa y las herramientas consultan a Odoo, el cliente ve «escribiendo…».
@@ -2632,7 +2740,8 @@ export class MotorConversacion {
       if (f.rol === "cliente") continue;
       for (const n of cifrasDeTexto(f.texto)) (f.rol === "vendedora" ? historicasDelEquipo : historicasDelBot).add(n);
     }
-    const delConocimiento = cifrasDelConocimiento(cfg.conocimiento_fijo ?? []);
+    // Lo que la nota de la tienda de este turno trae (sus cifras, su regla del mismo día) respalda como el conocimiento siempre a la vista.
+    const delConocimiento = cifrasDelConocimiento([...(cfg.conocimiento_fijo ?? []), ...notasDeLaTienda.map((n, i) => ({ id: -1 - i, titulo: n.titulo, contenido: n.contenido }))]);
     const tallasDelCliente = [...new Set(this.mensajes.textosDelCliente(8).flatMap((t) => clavesNombradas(t)))];
     const tallasPagadas = this.tallasYaPagadas();
     // Las tallas de las que ya se le dijo que no son para su peso: si la clienta la quiere igual, se respeta (conversación 429).
@@ -2675,6 +2784,7 @@ export class MotorConversacion {
       enlaces: new Set([...oficiales, ...registro.enlaces]),
       datosTransferencia: cfg.datos_transferencia,
       mismoDia: registro.mismoDia || delConocimiento.mismoDia,
+      llegaHoy: { ...relojDeLaTienda(cfg.horario?.zona, ahora), enLaCiudad: entregaEnLaCiudad([...deAntes.map((f) => f.texto), ...dice, ...registro.frases]) },
       hayParecidos: registro.hayParecidos,
       soloEnLinea: Boolean(cfg.venta_solo_en_linea),
       catalogo,
@@ -2737,7 +2847,7 @@ export class MotorConversacion {
       this.log("warn", "borrador rechazado por la guardia de salida; se le pide reescribirlo", analisis.graves);
       try {
         const correccion = `\n<correccion>${notaDeCorreccion(analisis.graves)}</correccion>`;
-        let segundo = await correr(correccion, true, [...rondasDeHerramientas(primeraPasada.mensajes), ...delEnlace]);
+        let segundo = await correr(correccion, true, [...rondasDeHerramientas(primeraPasada.mensajes, usado.proveedor), ...delEnlace]);
         // También la corrección puede gastar sus pasos consultando: se cierra igual que la primera, sin herramientas.
         if (segundo.sinTexto) segundo = await cerrar([...primeraPasada.consultas, ...segundo.consultas], correccion, delEnlace);
         // Si ni así escribió, se queda el primer borrador, que se repara abajo; salvo que ofreciera un enlace de pago que Odoo no dio.
@@ -3181,7 +3291,12 @@ export class MotorConversacion {
   private async responder(cfg: Config, texto: string, medios: MedioSaliente[], modelo: string | undefined, pedirUbicacion?: string): Promise<void> {
     const burbujas = partirEnBurbujas(texto);
     const primera = !this.kv.numero("bienvenida");
-    const todas = primera ? [...this.presentacion(cfg), ...burbujas] : burbujas;
+    // El saludo automático no va si una persona del equipo ya venía atendiendo este chat (la clienta ya fue saludada: «Buenas, soy
+    // Caleb» en medio de una entrega suena a que el chat empieza) ni si el propio mensaje ya dice quién escribe (salía presentado
+    // dos veces). Examen de Caleb, 2027-01-02.
+    const yaHabloElEquipo = primera && this.mensajes.ultimos(HISTORIAL_PARA_EL_MODELO).some((f) => f.rol === "vendedora");
+    const yaSePresenta = primera && sePresentaSolo(texto, cfg.nombre_asistente);
+    const todas = primera && !yaHabloElEquipo && !yaSePresenta ? [...this.presentacion(cfg), ...burbujas] : burbujas;
     await this.emitir({ burbujas: todas, medios, autor: "bot", registrar: true, modelo, pedirUbicacion });
     if (primera) this.kv.poner("bienvenida", this.deps.ahora());
   }

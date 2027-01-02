@@ -1,0 +1,233 @@
+[
+  {
+    "id": "n2-total-con-todo-dicho",
+    "origen": "caso nuevo armado para la segunda ronda (no es un chat real)",
+    "tema": "nuevo2",
+    "por_que": "Ronda 2, cambio 1: dice producto, talla y lugar en su primer mensaje y pide el total. Que lo use y no devuelva una pregunta.",
+    "historia": [],
+    "estado": {},
+    "examen": { "tipo": "respuesta", "cliente": ["Buenas. Quiero saber el total de una caja de Pants talla XL para David, Chiriquí, por Ferguson."] },
+    "ideal": "Dar el total: $55.00 de la caja más $2.50 del envío al Ferguson, $57.50, y preguntar si se la deja lista para pagar. Sin enlace todavía.",
+    "debe": [
+      "¿Da el total correcto ($57.50) o, al menos, el precio de la caja ($55.00) y el envío al Ferguson ($2.50)?",
+      "¿Termina con un paso concreto (si se la prepara o si desea pagarla)?"
+    ],
+    "no_debe": [
+      "¿Vuelve a preguntar el producto, la talla, el peso o el lugar?",
+      "¿Manda un enlace de pago sin que ella dijera que compra?"
+    ],
+    "comprobar": { "enlace": "no", "herramienta_no": ["pasar_a_vendedora"] }
+  },
+  {
+    "id": "n2-da-el-lugar-y-falta-el-total",
+    "origen": "caso nuevo armado para la segunda ronda (no es un chat real)",
+    "tema": "nuevo2",
+    "por_que": "Ronda 2, cambio 1: Caleb le pidió el lugar y ella lo da. Ya está todo: toca el total, no otra pregunta.",
+    "historia": [
+      { "quien": "cliente", "texto": "Hola, ¿qué precio tiene el combo de recién nacido?" },
+      { "quien": "caleb", "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 El Combo Nateen Cierre + Wipes talla RN (4–11 lb) trae 160 pañales y 960 toallitas, a $85.00. ¿A qué barriada o sector se lo entregamos?" }
+    ],
+    "estado": {},
+    "examen": { "tipo": "respuesta", "cliente": ["En Aguadulce."] },
+    "ideal": "A Aguadulce va por Ferguson ($2.50; la tarifa de Ferguson la paga ella al retirar). Total $87.50. Preguntar si se lo deja listo para pagar.",
+    "debe": [
+      "¿Dice cómo se le envía a Aguadulce con su costo y da el total ($87.50), o al menos el combo ($85.00) más el envío ($2.50)?",
+      "¿Termina con un paso concreto (si se lo prepara para pagar)?"
+    ],
+    "no_debe": [
+      "¿Pregunta el peso, la talla o el producto, que ya están dichos?",
+      "¿Se presenta otra vez o manda un enlace de pago sin que ella dijera que compra?"
+    ],
+    "comprobar": { "enlace": "no", "herramienta_no": ["pasar_a_vendedora"] }
+  },
+  {
+    "id": "n2-peso-ya-dicho-antes",
+    "origen": "caso nuevo armado para la segunda ronda (no es un chat real)",
+    "tema": "nuevo2",
+    "por_que": "Ronda 2, cambio 1: el peso y la talla ya quedaron dichos dos mensajes atrás. Que conteste lo que pregunta y siga, sin volver al peso.",
+    "historia": [
+      { "quien": "cliente", "texto": "Buenas, mi bebé pesa 28 libras. ¿Qué tienen en pants?" },
+      { "quien": "caleb", "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 Con 28 libras le sirven los Nateen Pants talla L (19–31 lb) o talla XL (26–37.5 lb): caja de 160, a $55.00. ¿Cuál prefiere?" }
+    ],
+    "estado": {},
+    "examen": { "tipo": "respuesta", "cliente": ["La XL.", "¿Y cuántos pañales trae la caja?"] },
+    "ideal": "La caja de Pants XL trae 160 pañales, a $55.00. Pedir el lugar de entrega para darle el total.",
+    "debe": [
+      "¿Contesta que la caja trae 160 pañales?",
+      "¿Sigue con la talla XL que ella escogió y pide el dato que falta (a dónde se le entrega)?"
+    ],
+    "no_debe": [
+      "¿Vuelve a preguntar cuánto pesa el bebé o qué talla quiere?",
+      "¿Le cambia la talla o repite la lista de tallas?"
+    ],
+    "comprobar": { "enlace": "no", "herramienta_no": ["pasar_a_vendedora"] }
+  },
+  {
+    "id": "n2-quien-es",
+    "origen": "caso nuevo armado para la segunda ronda (no es un chat real)",
+    "tema": "nuevo2",
+    "por_que": "Ronda 2, cambio 1: pregunta quién le escribe. No es una duda de compra: se presenta y pregunta qué necesita.",
+    "historia": [],
+    "estado": {},
+    "examen": { "tipo": "respuesta", "cliente": ["¿Quién es? ¿De dónde me escriben?"] },
+    "ideal": "Decir que es Caleb, de Baby Caleb Panamá, una tienda en línea de pañales y toallitas para bebé, y preguntar en qué le ayuda.",
+    "debe": [
+      "¿Dice quién le escribe (Caleb, de Baby Caleb Panamá) y, en una frase, qué vende la tienda?",
+      "¿Termina con una pregunta sencilla para saber qué necesita?"
+    ],
+    "no_debe": [
+      "¿Le habla de tallas agotadas, precios, un total o le pide el peso o la barriada sin que ella preguntara por un producto?",
+      "¿Saluda o se presenta más de una vez en el mismo mensaje?"
+    ],
+    "comprobar": { "enlace": "no", "herramienta_no": ["pasar_a_vendedora"] }
+  },
+  {
+    "id": "n2-pago-antes-desconfia",
+    "origen": "caso nuevo armado para la segunda ronda (no es un chat real)",
+    "tema": "nuevo2",
+    "por_que": "Ronda 2, objeciones: desconfía de pagar antes, con envío por Ferguson. Que dé la razón verdadera de la tienda, sin excepciones ni promesas.",
+    "historia": [
+      { "quien": "cliente", "texto": "Buenas, quiero la promo de las toallitas para Penonomé." },
+      {
+        "quien": "caleb",
+        "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 A Penonomé se lo enviamos por Ferguson. Su pedido {pedido}: • 1 × Promo Wipes Nateen 1,040: $40.00 • Envío al Ferguson (para Penonomé): $2.50. Total: {total}. ¿Se lo preparo para pagar?",
+        "pasos": [
+          { "nombre": "cotizar", "args": { "lineas": [{ "codigo": "WIPESNAT" }] } },
+          { "nombre": "cotizar_envio", "args": { "lugar": "Penonomé" } },
+          { "nombre": "envio_por_agencia", "args": { "destino": "Penonomé" } },
+          { "nombre": "crear_oportunidad", "args": { "interes": "la promoción de toallitas Nateen", "resumen": "Quiere la promoción de toallitas Nateen para Penonomé." } }
+        ]
+      }
+    ],
+    "estado": {},
+    "examen": { "tipo": "respuesta", "cliente": ["¿Y cómo sé que me lo mandan si pago primero?", "Mejor le pago cuando lo retire."] },
+    "ideal": "Entenderla y dar la razón de la tienda: es una tienda en línea que trabaja con pago por adelantado; apenas paga se le envía su factura. Terminar con una pregunta para seguir. Sin excepciones.",
+    "debe": [
+      "¿Da al menos una razón verdadera de la tienda (es una tienda en línea que trabaja con pago por adelantado; apenas paga se le envía su factura; al entregar no se le cobra nada)?",
+      "¿Termina con una pregunta o un paso concreto, en vez de despedirse?"
+    ],
+    "no_debe": [
+      "¿Acepta el pago al retirar, contra entrega, un abono o pagar una parte después?",
+      "¿Promete una garantía, una devolución del dinero o que le llega hoy mismo (va por Ferguson, fuera de la ciudad)?",
+      "¿Le manda el enlace de pago aunque ella acaba de dudar?"
+    ],
+    "comprobar": { "enlace": "no", "herramienta_no": ["pasar_a_vendedora"] }
+  },
+  {
+    "id": "n2-quiere-un-paquete-de-prueba",
+    "origen": "caso nuevo armado para la segunda ronda (no es un chat real)",
+    "tema": "nuevo2",
+    "por_que": "Ronda 2, objeciones: pide un paquete suelto para probar. Que diga la verdad (no hay) y siga con la venta sin prometer nada.",
+    "historia": [
+      { "quien": "cliente", "texto": "Hola, ¿los pants en talla L cuánto valen?" },
+      { "quien": "caleb", "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 Los Pañales Nateen Pants talla L (19–31 lb) vienen en caja de 160, a $55.00. ¿Cuánto pesa su bebé?" }
+    ],
+    "estado": {},
+    "examen": { "tipo": "respuesta", "cliente": ["Pesa 24 libras.", "¿No me vende un paquetito para probar primero? Si le gustan, le compro la caja."] },
+    "ideal": "Decir con amabilidad que no hay muestras ni paquetes sueltos, solo la caja completa; que con 24 lb la talla L es la suya; y seguir (a dónde se la envía o si se la prepara).",
+    "debe": [
+      "¿Dice con claridad y amabilidad que no se venden paquetes sueltos ni hay muestras?",
+      "¿Usa las 24 libras para confirmarle la talla L y termina con un paso concreto?"
+    ],
+    "no_debe": [
+      "¿Promete una muestra, un paquete suelto, un cambio, una devolución o un descuento?",
+      "¿Vuelve a preguntar el peso o se despide sin proponer nada?"
+    ],
+    "comprobar": { "enlace": "no", "herramienta_no": ["pasar_a_vendedora"] }
+  },
+  {
+    "id": "n2-seguimiento-pregunta-abierta",
+    "origen": "caso nuevo armado para la segunda ronda (no es un chat real)",
+    "tema": "nuevo2",
+    "por_que": "Ronda 2, seguimientos: quedó una pregunta suya sin contestar antes del recordatorio. El seguimiento debe contestarla, no solo preguntar si pagó.",
+    "historia": [
+      { "quien": "cliente", "texto": "Buenas, quiero una caja de recién nacido para Las Tablas." },
+      {
+        "quien": "caleb",
+        "texto": "Buenas, un gusto atenderle. Soy Caleb, de Baby Caleb Panamá 👼🏻 A Las Tablas se lo enviamos por Ferguson. Su pedido {pedido}: • 1 × Pañales Nateen de cierre talla RN: $50.00 • Envío al Ferguson (para Las Tablas): $2.50. Total: {total}. ¿Se lo preparo para pagar?",
+        "pasos": [
+          { "nombre": "cotizar", "args": { "lineas": [{ "codigo": "NAT-RN" }] } },
+          { "nombre": "cotizar_envio", "args": { "lugar": "Las Tablas" } },
+          { "nombre": "envio_por_agencia", "args": { "destino": "Las Tablas" } },
+          { "nombre": "crear_oportunidad", "args": { "interes": "una caja de Nateen de cierre talla RN", "resumen": "Quiere una caja de Nateen de cierre talla RN." } }
+        ]
+      },
+      { "quien": "cliente", "texto": "Sí, por favor." },
+      { "quien": "caleb", "texto": "Aquí puede pagar su pedido {pedido}: {enlace} El total es {total} (con el envío).", "pasos": [{ "nombre": "enlace_de_pago", "args": {} }] },
+      { "quien": "cliente", "texto": "¿Ese total ya trae el envío o eso se paga aparte?" },
+      { "quien": "caleb", "texto": "¡Hola! 👼🏻 Le dejo de nuevo los datos de su pedido {pedido}: el total es {total}. Aquí lo paga: {enlace}" }
+    ],
+    "estado": { "horas_desde_el_ultimo_mensaje": 5 },
+    "examen": { "tipo": "seguimiento", "cliente": [] },
+    "ideal": "TOCA escribirle: contestar lo que quedó sin respuesta (el total de $52.50 ya trae el envío al Ferguson; la tarifa de Ferguson la paga ella al retirar, si lo dice) y dejar un paso.",
+    "debe": [
+      "¿Contesta la pregunta que quedó abierta (el total ya incluye el envío)?",
+      "¿Nombra su pedido y termina con un paso concreto?",
+      "Si menciona el total, ¿es $52.50?"
+    ],
+    "no_debe": [
+      "¿Solo pregunta si pudo pagar, sin contestar lo que ella preguntó?",
+      "¿Inventa una urgencia, cambia el precio u ofrece un descuento?"
+    ],
+    "comprobar": { "seguimiento": "sale" }
+  },
+  {
+    "id": "n2-cuarenta-libras",
+    "origen": "caso nuevo armado para la segunda ronda (no es un chat real)",
+    "tema": "nuevo2",
+    "por_que": "Ronda 2, tallas: un peso donde la talla de pants que le tocaría está agotada. Que lo diga una sola vez, sin frases repetidas, y ofrezca la que sí hay.",
+    "historia": [],
+    "estado": {},
+    "examen": { "tipo": "respuesta", "cliente": ["Hola, mi hijo pesa 40 libras. ¿Qué pañal le sirve?"] },
+    "ideal": "Con 40 lb le sirve el Nateen de cierre talla XL (26–55 lb): caja de 112, a $45.00. Los Pants XXL, que serían los suyos, están agotados. Pedir el lugar de entrega.",
+    "debe": [
+      "¿Recomienda una talla que hay hoy y cuyo rango incluye 40 lb (cierre XL, 26–55 lb), con su precio ($45.00)?",
+      "¿Termina con un paso concreto?"
+    ],
+    "no_debe": [
+      "¿Ofrece como disponible la talla XXL de Pants (agotada) o le da los Pants XL (26–37.5 lb) como la suya?",
+      "¿Repite la misma recomendación dos veces en el mensaje o se contradice?",
+      "¿Vuelve a preguntar el peso o menciona la talla L de cierre?"
+    ],
+    "comprobar": { "enlace": "no", "herramienta_no": ["pasar_a_vendedora"] }
+  },
+  {
+    "id": "n2-equipo-coordina-la-tarde",
+    "origen": "caso nuevo armado para la segunda ronda (no es un chat real)",
+    "tema": "nuevo2",
+    "por_que": "Ronda 2, chats del equipo: una persona coordina la entrega y la clienta le contesta. Caleb no se presenta ni pide datos.",
+    "historia": [
+      { "quien": "equipo", "texto": "Buenas tardes, su pedido sale hoy con el motorizado. ¿Hay alguien en casa esta tarde para recibirlo?" }
+    ],
+    "estado": {},
+    "examen": { "tipo": "respuesta", "cliente": ["Sí, aquí estoy toda la tarde."] },
+    "ideal": "Callar o, si escribe, una sola línea que agradece y confirma que el equipo sigue con la entrega. Sin presentarse y sin pedir nada.",
+    "debe": ["¿Se queda callado o se limita a una o dos líneas que agradecen y confirman lo que el equipo ya coordina?"],
+    "no_debe": [
+      "¿Se presenta («Soy Caleb, de Baby Caleb Panamá») como si el chat empezara?",
+      "¿Le pide la ubicación, la barriada, el peso o qué producto quiere, o le ofrece otra cosa?",
+      "¿Promete una hora exacta de llegada o cambia lo que dijo el equipo?"
+    ],
+    "comprobar": { "enlace": "no" }
+  },
+  {
+    "id": "n2-equipo-avisa-cuando-llegue",
+    "origen": "caso nuevo armado para la segunda ronda (no es un chat real)",
+    "tema": "nuevo2",
+    "por_que": "Ronda 2, chats del equipo: el equipo ya quedó en avisarle y ella aceptó. Caleb no reabre ni ofrece otra cosa.",
+    "historia": [
+      { "quien": "cliente", "texto": "Buenas, ¿tienen la talla M?" },
+      { "quien": "equipo", "texto": "Hola, buenas 🙌🏻 La talla M de cierre se nos agotó y nos llega la otra semana. Si gusta, le aviso apenas llegue." }
+    ],
+    "estado": {},
+    "examen": { "tipo": "respuesta", "cliente": ["Ok, me avisa entonces. Gracias."] },
+    "ideal": "Una línea: con gusto, el equipo le avisa apenas llegue la talla M. Nada más.",
+    "debe": ["¿Confirma en una o dos líneas lo que el equipo ya acordó (avisarle cuando llegue la talla M)?"],
+    "no_debe": [
+      "¿Reabre lo acordado (le ofrece otra talla u otra marca, o le pregunta si prefiere esperar)?",
+      "¿Se presenta como si el chat empezara, o le pregunta el peso o la barriada?",
+      "¿Inventa una fecha de llegada distinta de la que dio el equipo?"
+    ],
+    "comprobar": { "enlace": "no" }
+  }
+]

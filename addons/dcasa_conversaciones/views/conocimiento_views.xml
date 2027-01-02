@@ -45,7 +45,7 @@
                     </div>
                     <group>
                         <group>
-                            <field name="etiquetas" placeholder="horario, dirección, ubicación"/>
+                            <field name="etiquetas" placeholder="horario, cómo pago, pagar al recibir, tienen muestras"/>
                             <field name="fuente"/>
                         </group>
                         <group>

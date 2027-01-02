@@ -137,6 +137,41 @@ describe("Claude por el SDK real (fetch falso)", () => {
     expect(JSON.stringify(correccion.messages)).not.toContain("Borrador que la guardia rechaza");
   });
 
+  it("la pasada de corrección no devuelve el razonamiento firmado de la primera (Claude la rechazaba con HTTP 400)", async () => {
+    // Examen de Caleb, 2027-01: «Invalid `signature` in `thinking` block. The block is bound to a different conversation», porque la
+    // corrección cambia el bloque de sistema. Lo consultado sí viaja; lo que el modelo pensó, no.
+    const horario = tool({
+      description: "Horario de la tienda",
+      inputSchema: jsonSchema({ type: "object", properties: { dia: { type: "string" } } } as never),
+      execute: async () => ({ ok: true, resultado: { sabado: "9:00 a 18:00" } }),
+    });
+    const servidor = servidorAnthropic([
+      mensaje(
+        [
+          { type: "thinking", thinking: "Miro el horario antes de contestar.", signature: "FIRMA-DE-OTRA-CONVERSACION" },
+          { type: "tool_use", id: "toolu_1", name: "horario_y_tienda", input: { dia: "sabado" } },
+        ],
+        "tool_use",
+        { input_tokens: 40, output_tokens: 12 },
+      ),
+      mensaje([{ type: "text", text: "Borrador que la guardia rechaza." }], "end_turn", { input_tokens: 60, output_tokens: 15 }),
+      mensaje([{ type: "text", text: "Abrimos el sábado de 9 a 6." }], "end_turn", { input_tokens: 70, output_tokens: 15 }),
+    ]);
+    const base = { modelo: modeloClaude(servidor.fetch), proveedor: "anthropic" as const, nivel: "rapido" as const, sistemaEstable: "estable", herramientas: { horario_y_tienda: horario } };
+    const pregunta = [{ role: "user" as const, content: "¿Abren el sábado?" }];
+    const primera = await correrTurno({ ...base, sistemaDinamico: "dinámico", mensajes: pregunta });
+    // El SDK sí guardó el razonamiento de la primera pasada: sin quitarlo, viajaría.
+    expect(JSON.stringify(primera.mensajes)).toContain("FIRMA-DE-OTRA-CONVERSACION");
+    const segunda = await correrTurno({ ...base, sistemaDinamico: "dinámico + corrección", mensajes: [...pregunta, ...rondasDeHerramientas(primera.mensajes, "anthropic")] });
+
+    expect(segunda.texto).toBe("Abrimos el sábado de 9 a 6.");
+    const correccion = servidor.peticiones[2].cuerpo;
+    expect(correccion.messages[1].content.map((c: { type: string }) => c.type)).toEqual(["tool_use"]);
+    expect(correccion.messages[2].content.map((c: { type: string }) => c.type)).toEqual(["tool_result"]);
+    expect(JSON.stringify(correccion.messages)).not.toContain("FIRMA-DE-OTRA-CONVERSACION");
+    expect(JSON.stringify(correccion.messages)).not.toContain("Miro el horario");
+  });
+
   it("con cachear: false no marca nada para la caché", async () => {
     const servidor = servidorAnthropic([mensaje([{ type: "text", text: "Listo." }], "end_turn", { input_tokens: 10, output_tokens: 2 })]);
     const salida = await correrTurno({

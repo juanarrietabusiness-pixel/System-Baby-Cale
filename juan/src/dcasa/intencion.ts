@@ -118,6 +118,30 @@ export function hayDudaUObjecion(texto: string): boolean {
 }
 
 const NO_ROTUNDO = /\b(?:ya (?:l[oa]s? )?(?:compre|consegui)|no me interesa|ya no (?:me interesa|l[oa]s? (?:quiero|necesito))|no,? gracias|numero equivocado|no (?:quiero|deseo) (?:nada|comprar))\b/;
+/**
+ * «No sé de quién es este número», «¿quién me escribe?»: pregunta quién le habla, no duda de una compra. Sin esto, el «no sé» la
+ * pasaba por una duda y el asistente le contestaba con tallas y barriada (examen del 2027-01-02).
+ */
+const PREGUNTA_QUIEN_ESCRIBE =
+  /\b(?:de quien es|quien (?:es|son|eres|me (?:escribe|habla|llama|contacta))|con quien (?:hablo|tengo el gusto)|(?:este|ese|el) numero|de donde (?:me )?(?:escriben|llaman|hablan|son))\b/;
+
+/**
+ * ¿Habla de su compra? Nombra un producto, una talla, el peso, un precio, el total, el envío o el pago. Con eso el turno lleva la nota
+ * de «lo que ya dijo» (`motor/conversacion.ts`). Un saludo, un «gracias» o una pregunta de quién le escribe no entran.
+ */
+/** «No sé de quién es este número», «¿quién me escribe?», «¿de dónde me llaman?»: pregunta quién le habla. */
+export function preguntaQuienEscribe(texto: string): boolean {
+  return PREGUNTA_QUIEN_ESCRIBE.test(sinAcentos(texto).toLowerCase().replace(/ñ/g, "n"));
+}
+
+export function hablaDeLaCompra(texto: string): boolean {
+  const t = sinAcentos(texto).toLowerCase().replace(/ñ/g, "n");
+  if (!t.trim() || PREGUNTA_QUIEN_ESCRIBE.test(t) || NO_ROTUNDO.test(t) || pideQueNoLeEscriban(texto)) return false;
+  return /\b(?:panal(?:es)?|pampers?|cajas?|paquetes?|tallas?|combos?|toallitas?|wipes|promo(?:cion)?|pants|cierre|nateen|velvee|fular|recien nacido|precios?|cuanto|cuesta|vale|sale|total|envio|envian|entrega|delivery|ferguson|libras?|lbs?|kilos?|kg|pesa|pago|pagar|yappy|quiero|necesito|me interesa|llevo|compro|pedido)\b/.test(
+    t,
+  );
+}
+
 const LO_DEJA_PARA_DESPUES = new RegExp(
   [
     "\\b(?:yo )?(?:le|les|te) (?:aviso|escribo|confirmo|digo|cuento|llamo)\\b",
@@ -134,6 +158,21 @@ const LO_DEJA_PARA_DESPUES = new RegExp(
   ].join("|"),
 );
 
+const DIA_DE_PAGO = String.raw`(?:el (?:dia )?\d{1,2}\b|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b|(?:la|en la|para la|esta|en esta) quincena|(?:a |para )?fin de mes|cuando (?:cobre|me paguen|me depositen)|la (?:otra|proxima) semana|(?:pasado )?manana\b)`;
+const VERBO_DE_PAGAR = String.raw`(?:pago|pagare|pagaria|pagarle|pagarlo|pagarla|pagar|cancelo|cancelare|cancelar|deposito|depositare|transfiero|abono)`;
+const PAGA_TAL_DIA = new RegExp(String.raw`\b${VERBO_DE_PAGAR}\b[^.?!\n]{0,40}?\b${DIA_DE_PAGO}|\b${DIA_DE_PAGO}[^.?!\n]{0,25}?\b${VERBO_DE_PAGAR}\b`);
+
+/**
+ * ¿Dice qué día paga? «yo le pago el 5 de enero», «le pago el viernes», «cuando cobre le deposito», «pago en la quincena». No es una
+ * duda: quiere comprar y puso la fecha. El turno lleva su propia nota (armar el pedido, anotar el día y decirle el total; hoy sin enlace).
+ * «Le pago cuando me llegue» no entra: eso es pedir pago contra entrega.
+ */
+export function diceQueDiaPaga(texto: string): boolean {
+  const t = sinAcentos(texto).toLowerCase().replace(/ñ/g, "n");
+  if (!t.trim() || pideQueNoLeEscriban(texto) || NO_ROTUNDO.test(t)) return false;
+  return PAGA_TAL_DIA.test(t);
+}
+
 /**
  * Duda, pone una objeción o deja la compra para después: «le aviso», «yo le escribo», «lo consulto con mi hija», «no sé si comprar ya»,
  * «está caro», «mejor déjelo así». Ahí se gana o se pierde la venta, y el modelo tiene que saberlo en ese turno (la nota
@@ -142,7 +181,7 @@ const LO_DEJA_PARA_DESPUES = new RegExp(
  */
 export function dudaOPospone(texto: string): boolean {
   const t = sinAcentos(texto).toLowerCase().replace(/ñ/g, "n");
-  if (!t.trim() || pideQueNoLeEscriban(texto) || NO_ROTUNDO.test(t)) return false;
+  if (!t.trim() || pideQueNoLeEscriban(texto) || NO_ROTUNDO.test(t) || PREGUNTA_QUIEN_ESCRIBE.test(t)) return false;
   return hayDudaUObjecion(texto) || dejaParaOtroDia(texto) || LO_DEJA_PARA_DESPUES.test(t);
 }
 

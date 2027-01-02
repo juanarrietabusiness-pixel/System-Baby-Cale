@@ -152,6 +152,9 @@ describe("la petición a la API de Meta cumple sus particularidades", () => {
 
   it("el tope de salida de Meta es mucho más alto que el de Claude: el razonamiento sale de ahí", () => {
     expect(topeDeSalida("anthropic", "rapido")).toBe(700);
+    // Un Claude que razona solo necesita sitio para pensar Y contestar: con 700 el mensaje salía cortado.
+    expect(topeDeSalida("anthropic", "rapido", "claude-haiku-4-5-20251001")).toBe(700);
+    for (const m of ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5", "claude-sonnet-5-5-con-fecha"]) expect(topeDeSalida("anthropic", "inteligente", m), m).toBe(2500);
     expect(topeDeSalida("meta", "rapido")).toBeGreaterThanOrEqual(TOKENS_DE_RAZONAMIENTO.low * 10);
     expect(topeDeSalida("meta", "inteligente")).toBeGreaterThanOrEqual(TOKENS_DE_RAZONAMIENTO.medium * 5);
     expect(topeDeSalida("meta", "inteligente")).toBeGreaterThan(topeDeSalida("meta", "rapido"));

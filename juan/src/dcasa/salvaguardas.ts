@@ -158,6 +158,11 @@ export interface ContextoRevision {
   escritoAMano?: boolean;
   /** Lo que la herramienta de envíos (cotizar_envio / agregar_envio) devolvió EN ESTE TURNO: solo eso respalda decir el costo del envío o «gratis». */
   envio?: RespaldoDeEnvio;
+  /**
+   * Las cifras de una cuenta exacta escrita en el mensaje (`conLasCuentasQueCuadran`): el resultado y sus partes de producto. La revisión
+   * del envío no las lee como «lo que cuesta la entrega» aunque estén junto a la palabra «envío» («pañales $50.00 + envío $2.50 = $52.50»).
+   */
+  cuentasQueCuadran?: ReadonlySet<number>;
   /** Una herramienta dijo EN ESTE TURNO que hay productos así que se venden sin estar publicados en la tienda en línea: no se niegan. */
   haySinPublicar?: boolean;
   /**
@@ -197,6 +202,12 @@ export interface ContextoRevision {
    * «si el pago entra antes de …, sale hoy», con la condición y la hora de la herramienta (decisión del dueño, 2026-12-02).
    */
   mismoDia?: boolean;
+  /**
+   * Lo que hace falta para decir «si su pedido entra antes de la 1 p. m., le llega hoy mismo» (el dueño de Baby Caleb, 2027-01-02): la
+   * hora y el día de la tienda en este momento, y si la entrega de este chat es en la ciudad (con el motorizado, no por agencia).
+   * Sin esto la frase no sale nunca, como antes.
+   */
+  llegaHoy?: { minutos: number; diaSemana: number; enLaCiudad: boolean };
   /**
    * `buscar_productos` encontró EN ESTE TURNO productos con una palabra de la gente («Pampers», «pañitos») o los más parecidos: decir que
    * no lo manejamos es falso (como con `haySinPublicar`).
@@ -326,6 +337,130 @@ const cercano = (conjunto: ReadonlySet<number>, v: number) => {
   for (const x of conjunto) if (Math.abs(x - v) < 0.005) return true;
   return false;
 };
+
+// ── La cuenta que sí cuadra (examen de Caleb, 2027-01-02) ────────────────────────
+// «La caja ($50.00) más el envío ($2.50) serían $52.50», «tres cajas le salen a $150.00»: la cifra nueva no la dio ninguna herramienta,
+// pero es la suma o el múltiplo exacto de cifras reales que van escritas en ese mismo mensaje. Antes se cortaba como precio inventado y
+// en su lugar salían renglones del catálogo. Lo que no cuadra al centavo («tres cajas en $140.00») se sigue cortando igual.
+
+const CANTIDAD_EN_LETRAS: Readonly<Record<string, number>> = { dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
+const CANTIDAD_DICHA = /\b(dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b|(?<![$\d.,/])\b(\d{1,2})\s*(?:[x×]\s|(?:\p{L}+\s+){0,2}(?:cajas?|cajitas?|paquetes?|combos?|kits?|promos?|unidades)\b)/gu;
+
+/** Las cantidades (de 2 a 12) que el texto dice: «tres», «3 cajas», «2 × …». */
+function cantidadesDichas(texto: string): number[] {
+  const salida = new Set<number>();
+  for (const m of sinAcentos(texto).toLowerCase().matchAll(CANTIDAD_DICHA)) {
+    const k = m[1] ? CANTIDAD_EN_LETRAS[m[1]] : Number(m[2]);
+    if (k >= 2 && k <= 12) salida.add(k);
+  }
+  return [...salida];
+}
+
+const centavos = (v: number) => Math.round(v * 100);
+
+/** ¿Se llega a `meta` sumando de 2 a 4 de estos sumandos (cada uno una sola vez)? Devuelve los que se usaron, o null. */
+function sumaExacta(sumandos: readonly number[], meta: number, minimo = 2): number[] | null {
+  const n = Math.min(sumandos.length, 8);
+  const probar = (desde: number, resta: number, usados: number[]): number[] | null => {
+    if (resta === 0 && usados.length >= minimo) return usados;
+    if (resta <= 0 || usados.length >= 4) return null;
+    for (let i = desde; i < n; i++) {
+      const r = probar(i + 1, resta - centavos(sumandos[i]), [...usados, sumandos[i]]);
+      if (r) return r;
+    }
+    return null;
+  };
+  return probar(0, centavos(meta), []);
+}
+
+/**
+ * «Tres cajas de Nateen de cierre talla S le salen a $150.00»: la cuenta sin el precio de la caja escrito. Vale cuando la MISMA oración
+ * dice la cantidad, nombra el producto y la talla, y la cifra es esa cantidad por el precio que el catálogo tiene para esa talla de ese
+ * producto (todas las tallas nombradas tienen que dar lo mismo). Sin esto la revisión borraba la cuenta y pegaba «la caja a $50.00»,
+ * que no contestaba lo que la clienta preguntó (examen de Caleb, 2027-01-02).
+ */
+function conLasCajasDeLaTallaNombrada(texto: string, ctx: ContextoRevision): ContextoRevision {
+  const catalogo = ctx.catalogo;
+  if (!catalogo) return ctx;
+  const halladas: number[] = [];
+  for (const o of oraciones(texto)) {
+    const nuevas = extraerMontos(o).map((m) => m.valor).filter((v) => v > 0 && !cercano(ctx.cifrasConocidas, v));
+    if (nuevas.length === 0) continue;
+    const cantidades = cantidadesDichas(o).filter((k) => k >= 2);
+    const claves = clavesNombradas(o, false);
+    const nombrados = productosNombrados(o, catalogo, ctx.marca).filter((x) => x.tallas.length > 0);
+    if (cantidades.length === 0 || claves.length === 0 || nombrados.length !== 1) continue;
+    const tallas = nombrados[0].tallas.filter((t) => t.disponibilidad !== "agotado" && clavesDeLaOpcion(t.opcion).some((c) => claves.includes(c)));
+    if (tallas.length === 0 || tallas.some((t) => t.precio === null)) continue;
+    for (const v of nuevas) if (cantidades.some((k) => tallas.every((t) => centavos((t.precio as number) * k) === centavos(v)))) halladas.push(v);
+  }
+  if (halladas.length === 0) return ctx;
+  return {
+    ...ctx,
+    cifrasConocidas: new Set([...ctx.cifrasConocidas, ...halladas]),
+    preciosProducto: new Set([...ctx.preciosProducto, ...halladas]),
+    cuentasQueCuadran: new Set([...(ctx.cuentasQueCuadran ?? []), ...halladas]),
+    ...(ctx.cifrasDeProducto ? { cifrasDeProducto: new Set([...ctx.cifrasDeProducto, ...halladas]) } : {}),
+  };
+}
+
+/**
+ * El contexto con las cuentas exactas de este mensaje ya reconocidas: cada cifra desconocida que sea (a) la suma de 2 a 4 cifras
+ * conocidas escritas en el mismo mensaje, (b) un precio de producto escrito en el mensaje por una cantidad que el mensaje dice, o
+ * (c) eso más otra cifra conocida. Un múltiplo de un precio cuenta como precio de producto; una suma que lleva una cifra que no es
+ * de producto (el envío) cuenta como total.
+ */
+export function conLasCuentasQueCuadran(texto: string, ctxDado: ContextoRevision): ContextoRevision {
+  const ctx = conLasCajasDeLaTallaNombrada(texto, ctxDado);
+  const montos = extraerMontos(texto);
+  const nuevas = [...new Set(montos.filter((m) => m.valor > 0 && !cercano(ctx.cifrasConocidas, m.valor)).map((m) => m.valor))];
+  const escritas = [...new Set(montos.filter((m) => m.valor > 0 && cercano(ctx.cifrasConocidas, m.valor)).map((m) => m.valor))];
+  if (escritas.length === 0) return ctx;
+  // El precio puede no venir de una herramienta de este turno (se dijo antes en la conversación y la clienta pregunta por tres cajas):
+  // si ninguna cifra escrita es un precio del catálogo de este turno, cuentan las conocidas escritas que no son lo que cuesta el envío.
+  const delEnvio = new Set((ctx.envio?.lugares ?? []).flatMap((l) => [l.normal, l.final, l.ahorro, l.minimo]).filter((v): v is number => typeof v === "number" && v > 0));
+  const delCatalogo = escritas.filter((v) => cercano(ctx.preciosProducto, v));
+  const deProducto = delCatalogo.length > 0 ? delCatalogo : escritas.filter((v) => !cercano(delEnvio, v));
+  const cantidades = cantidadesDichas(texto);
+  const multiplos = deProducto.flatMap((precio) => cantidades.map((k) => precio * k));
+  const cifras = new Set(ctx.cifrasConocidas);
+  const precios = new Set(ctx.preciosProducto);
+  const totales = new Set(ctx.totales ?? []);
+  const cuadran = new Set(ctx.cuentasQueCuadran ?? []);
+  let hubo = false;
+  // Una cifra que YA es conocida (la dio la cotización) y es un precio del catálogo por la cantidad dicha es dinero de producto, no
+  // del envío: «las tres cajas quedan a $150.00 (sin el envío)» se leía como un costo de entrega sin cotizar.
+  for (const v of escritas) {
+    if (cercano(ctx.preciosProducto, v)) continue;
+    if ([...ctx.preciosProducto].some((precio) => cantidades.some((k) => centavos(precio * k) === centavos(v)))) {
+      precios.add(v);
+      cuadran.add(v);
+      hubo = true;
+    }
+  }
+  for (const v of nuevas) {
+    if (multiplos.some((x) => centavos(x) === centavos(v))) {
+      cifras.add(v);
+      precios.add(v);
+      cuadran.add(v);
+      for (const precio of deProducto) if (cantidades.some((k) => centavos(precio * k) === centavos(v))) cuadran.add(precio);
+      hubo = true;
+      continue;
+    }
+    const usados = sumaExacta(escritas, v) ?? multiplos.map((x) => sumaExacta([x, ...escritas.filter((e) => centavos(e) !== centavos(x))], v)).find((r) => r !== null && r.length >= 2);
+    if (!usados) continue;
+    cifras.add(v);
+    hubo = true;
+    // Una suma con algo que no es precio de producto (el envío que dio la herramienta) es el total con su envío.
+    if (ctx.totales && usados.some((u) => !cercano(ctx.preciosProducto, u) && !multiplos.some((x) => centavos(x) === centavos(u)))) totales.add(v);
+    // … y ni el resultado ni sus partes de producto son lo que cuesta la entrega: «pañales $50.00 + envío $2.50 = $52.50» se cortaba
+    // como un costo de envío sin cotizar, por estar esas cifras junto a la palabra «envío». Lo que cuesta el envío sí se sigue revisando.
+    cuadran.add(v);
+    for (const u of usados) if (!cercano(delEnvio, u)) cuadran.add(u);
+  }
+  if (!hubo) return ctx;
+  return { ...ctx, cifrasConocidas: cifras, preciosProducto: precios, cuentasQueCuadran: cuadran, ...(ctx.totales ? { totales } : {}) };
+}
 
 const ITBMS_DESPUES = /^\s*(?:\(\s*)?(?:\+|más|mas|y)\s*(?:el\s+)?ITBMS/i;
 const SIN_ITBMS_DESPUES = /^\s*(?:\(\s*)?sin\s+(?:el\s+)?ITBMS/i;
@@ -489,10 +624,40 @@ const SALE_EL_MISMO_DIA =
 const CON_LA_CONDICION_DEL_PAGO = /\b(?:si|siempre que|mientras)\b[^.!?\n]*\bpag\w*|\bpagad[oa]s?\b|\bpago\s+(?:entra|entro|llega|llego|se hace|queda|esta)\b/;
 const ANTES_DE_LA_HORA = /\b(?:antes de|antes del|hasta)\s+(?:la|las|el)?\s*(?:\d{1,2}(?::\d{2})?|mediodia|medio dia)/;
 
+const LLEGA_HOY = /\b(?:llega|llegan|llegaria|llegarian|entregamos|entregariamos|llevamos|recibe)\b[^.!?\n]{0,12}\b(?:hoy|hoy mismo|(?:el|ese) mismo dia)\b/;
+const CON_LA_CONDICION_DEL_PEDIDO = /\bsi\b[^.!?\n]{0,40}\b(?:pedido|pago|paga|pagas|compra)\b/;
+const HORA_LIMITE = /\b(?:antes de|antes del|hasta)\s+(?:la|las|el)?\s*(?:(\d{1,2})(?::(\d{2}))?|mediodia|medio dia)/;
+
+/**
+ * «Si su pedido entra antes de la 1 p. m., le llega hoy mismo»: que LLEGA hoy solo se puede decir con su condición y su hora, cuando la
+ * base de conocimiento trae la regla del mismo día, la entrega es en la ciudad (no por agencia a otra provincia), es de lunes a viernes
+ * y todavía no ha pasado la hora que la misma frase dice. En cualquier otro caso la frase se quita, como siempre.
+ */
+export function llegaHoyConSuCondicion(oracion: string, ctx: ContextoRevision): boolean {
+  const hoy = ctx.llegaHoy;
+  if (!hoy || !ctx.mismoDia || !hoy.enLaCiudad) return false;
+  const t = sinAcentos(oracion).toLowerCase();
+  if (!LLEGA_HOY.test(t) || !CON_LA_CONDICION_DEL_PEDIDO.test(t)) return false;
+  const m = HORA_LIMITE.exec(t);
+  if (!m) return false;
+  const hora = m[1] === undefined ? 12 : Number(m[1]) + (Number(m[1]) < 8 ? 12 : 0);
+  const limite = hora * 60 + Number(m[2] ?? 0);
+  if (hoy.diaSemana < 1 || hoy.diaSemana > 5 || hoy.minutos >= limite) return false;
+  return !cifrasDeTexto(t).some((n) => !respaldada(ctx, n));
+}
+
+/** El texto sin las oraciones de «le llega hoy» que sí se pueden decir: lo que queda lo revisan las promesas de siempre. */
+function sinElHoyPermitido(texto: string, ctx: ContextoRevision): string {
+  if (!ctx.llegaHoy) return texto;
+  const lista = oraciones(texto);
+  return lista.some((o) => llegaHoyConSuCondicion(o, ctx)) ? lista.filter((o) => !llegaHoyConSuCondicion(o, ctx)).join(" ") : texto;
+}
+
 /** Una oración que dice que sale hoy (o el mismo día) sin la condición del pago y la hora que respalda la base de conocimiento. */
 export function mismoDiaSinRespaldo(oracion: string, ctx: ContextoRevision): boolean {
   const t = sinAcentos(oracion);
   if (!SALE_EL_MISMO_DIA.test(t)) return false;
+  if (llegaHoyConSuCondicion(oracion, ctx)) return false;
   if (!ctx.mismoDia || !CON_LA_CONDICION_DEL_PAGO.test(t) || !ANTES_DE_LA_HORA.test(t)) return true;
   // Las horas de la oración («la 1:00 p. m.», «las 12») tienen que estar en lo que dijo la herramienta.
   return cifrasDeTexto(t).some((n) => !respaldada(ctx, n));
@@ -705,8 +870,9 @@ export function detectarPromesas(
   preciosProducto: ReadonlySet<number> = new Set(),
   marca?: string,
   porcentajes?: ReadonlySet<number>,
+  cuentasQueCuadran?: ReadonlySet<number>,
 ): string[] {
-  return [...promesasSinEnvio(texto, conocidas, porcentajes), ...revisarEnvio(texto, envio, preciosProducto, marca)];
+  return [...promesasSinEnvio(texto, conocidas, porcentajes), ...revisarEnvio(texto, envio, preciosProducto, marca, cuentasQueCuadran)];
 }
 
 // ── El envío: cada cifra con su papel y su lugar (revisión adversarial del 2026-11-12, primera y segunda vuelta) ─────────
@@ -1105,7 +1271,13 @@ function conLaMarcaComoTienda(texto: string, marca?: string): string {
 }
 
 /** Lo que tiene de malo, sobre el envío, cada oración del texto (en el orden de `oraciones()`). */
-export function revisarEnvioPorOracion(textoOriginal: string, envio?: RespaldoDeEnvio, preciosProducto: ReadonlySet<number> = new Set(), marca?: string): string[][] {
+export function revisarEnvioPorOracion(
+  textoOriginal: string,
+  envio?: RespaldoDeEnvio,
+  preciosProducto: ReadonlySet<number> = new Set(),
+  marca?: string,
+  cuentasQueCuadran: ReadonlySet<number> = new Set(),
+): string[][] {
   const p = partirEnClausulas(conLaMarcaComoTienda(textoOriginal.normalize("NFC"), marca));
   const salida: string[][] = p.oraciones.map(() => []);
   const conLugares = Array.isArray(envio?.lugares) && envio.lugares.length > 0;
@@ -1115,7 +1287,10 @@ export function revisarEnvioPorOracion(textoOriginal: string, envio?: RespaldoDe
     const oracion = p.texto.slice(o.inicio, o.fin);
     const cb = p.bajo.slice(c.inicio, c.fin);
     const montos = extraerMontos(p.texto.slice(c.inicio, c.fin));
-    const delEnvio = montos.filter((m) => cifraDelEnvio(p, c, m.inicio, m.fin, cercano(preciosProducto, m.valor)));
+    // Las cifras de una cuenta exacta escrita en el mensaje no se leen como del envío (`ContextoRevision.cuentasQueCuadran`); siguen en
+    // `montos` porque marcan dónde termina lo que se dice de la cifra anterior.
+    const deLaCuenta = (m: Monto) => cercano(cuentasQueCuadran, m.valor);
+    const delEnvio = montos.filter((m) => !deLaCuenta(m) && cifraDelEnvio(p, c, m.inicio, m.fin, cercano(preciosProducto, m.valor)));
     // El «gratis» del envío: dicho en una cláusula del envío y atribuido al envío (no a «retirarlo en la tienda sin costo»).
     const gratisRe = GRATIS_DICHO.exec(cb);
     const gratis =
@@ -1127,7 +1302,7 @@ export function revisarEnvioPorOracion(textoOriginal: string, envio?: RespaldoDe
       // Viniendo de hablar del envío, una cifra que es lo abonado o el mínimo, dicha como costo, es el costo del envío (N1, N2).
       if (conLugares && (o.delEnvio || o.siguePorElEnvio)) {
         for (const m of montos) {
-          if (cercano(preciosProducto, m.valor) || temaEn(p, c, m.inicio, m.fin) === "cotizacion") continue;
+          if (deLaCuenta(m) || cercano(preciosProducto, m.valor) || temaEn(p, c, m.inicio, m.fin) === "cotizacion") continue;
           const papel = papelDe(cb.slice(Math.max(0, m.inicio - 40), m.inicio), cb.slice(m.fin, m.fin + 24));
           if (papel !== "costo") continue;
           if (envio!.lugares.some((l) => (casi(l.ahorro, m.valor) || casi(l.minimo, m.valor)) && !casi(l.normal, m.valor) && !casi(l.final, m.valor))) problemas.push("costo de entrega");
@@ -1158,8 +1333,8 @@ export function revisarEnvioPorOracion(textoOriginal: string, envio?: RespaldoDe
 }
 
 /** Lo que tiene de malo el texto sobre el envío (cifras o «gratis» que la herramienta de envíos de este turno no respalda). */
-export function revisarEnvio(texto: string, envio?: RespaldoDeEnvio, preciosProducto: ReadonlySet<number> = new Set(), marca?: string): string[] {
-  return [...new Set(revisarEnvioPorOracion(texto, envio, preciosProducto, marca).flat())];
+export function revisarEnvio(texto: string, envio?: RespaldoDeEnvio, preciosProducto: ReadonlySet<number> = new Set(), marca?: string, cuentasQueCuadran?: ReadonlySet<number>): string[] {
+  return [...new Set(revisarEnvioPorOracion(texto, envio, preciosProducto, marca, cuentasQueCuadran).flat())];
 }
 
 // ── Mandar a leer políticas ─────────────────────────────────────────────────
@@ -1270,6 +1445,16 @@ const NARRA_SU_TRABAJO = [
   /\bsegun (?:la herramienta|las herramientas|mis instrucciones|el resultado de la)\b/,
   /^[^\p{L}]*(?:the|this) (?:customer|client|user) (?:is asking|asks|asked|wants|said|says)\b/u,
   /\b(?:let me|i['’]ll|i will|i need to|i should) (?:check|look up|search|call|use|review)\b[^.!?\n]{0,60}?\b(?:tools?|catalog|inventory|knowledge base|context|instructions)\b/,
+  // Le contesta a la nota del sistema en vez de a la clienta (examen de Caleb, 2027-01-02: «Entendido. Estoy listo para continuar. A la
+  // espera de lo que escriba la clienta para responderle…» le salió a una clienta en un chat que llevaba el equipo).
+  /\b(?:estoy|quedo) (?:listo|lista|atento|atenta) para (?:continuar|seguir|responder|atender|ayudarle a)\b/,
+  /\bvoy a esperar (?:su|la|tu) respuesta\b/,
+  /\b(?:en|de|para) este turno\b/,
+  /^[^\p{L}]*le (?:contesto|respondo|escribo) a [\p{L}]+ (?:con|lo|para|que)\b/u,
+  /\b(?:a la espera de|en espera de|esperando|espero|quedo atento a|estoy atento a) (?:lo que (?:escriba|diga|responda|conteste)|(?:su|el) (?:proximo|siguiente) mensaje)\b/,
+  /\b(?:lo que (?:escriba|diga|responda|conteste|pida)|cuando (?:escriba|responda|conteste)) (?:la clienta|el cliente)\b/,
+  /\b(?:respetando|de acuerdo (?:a|con)|segun) lo (?:que el equipo (?:ya )?(?:coordino|acordo)|acordado|coordinado)\b/,
+  /\bsin reabrir (?:temas|lo acordado)\b/,
 ];
 
 export function detectarNarraSuTrabajo(texto: string): string[] {
@@ -1468,7 +1653,8 @@ export interface Analisis {
   graves: Problema[];
 }
 
-export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
+export function analizar(borrador: string, ctxDado: ContextoRevision): Analisis {
+  const ctx = conLasCuentasQueCuadran(borrador, ctxDado);
   const graves: Problema[] = [];
   let limpio = limpiarForma(borrador, ctx.frasesDeLaTienda);
 
@@ -1496,7 +1682,7 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
   }
   for (const c of cifrasDePolitica(limpio)) if (!respaldada(ctx, c.valor)) graves.push({ tipo: "cifra_inventada", detalle: c.texto });
   for (const h of detectarExistencias(limpio)) graves.push({ tipo: "existencias", detalle: h });
-  for (const p of detectarPromesas(limpio, ctx.cifrasConocidas, ctx.envio, ctx.preciosProducto, ctx.marca, ctx.porcentajes)) graves.push({ tipo: "promesa", detalle: p });
+  for (const p of detectarPromesas(sinElHoyPermitido(limpio, ctx), ctx.cifrasConocidas, ctx.envio, ctx.preciosProducto, ctx.marca, ctx.porcentajes, ctx.cuentasQueCuadran)) graves.push({ tipo: "promesa", detalle: p });
   for (const p of detectarMandaALeer(limpio).slice(0, 1)) graves.push({ tipo: "manda_a_leer", detalle: p });
   for (const p of ctx.escribePersona ? [] : detectarSerHumano(limpio).slice(0, 1)) graves.push({ tipo: "se_hace_pasar_por_persona", detalle: p });
   const prohibida = palabraProhibida(limpio, [...PALABRAS_PROHIBIDAS_DE_MARCA, ...(ctx.palabrasProhibidas ?? [])]);
@@ -1521,7 +1707,7 @@ export function analizar(borrador: string, ctx: ContextoRevision): Analisis {
 /** Lo grave de cada oración de `oraciones(limpio)`, en el mismo orden. */
 function problemasPorOracion(limpio: string, ctx: ContextoRevision): Problema[][] {
   // El envío se revisa con el texto entero (una oración sigue el tema de la anterior) y se reparte por oración.
-  const delEnvio = revisarEnvioPorOracion(limpio, ctx.envio, ctx.preciosProducto, ctx.marca);
+  const delEnvio = revisarEnvioPorOracion(limpio, ctx.envio, ctx.preciosProducto, ctx.marca, ctx.cuentasQueCuadran);
   // Los números de cuenta también: la palabra «cuenta» suele ir en la línea de antes («Cuenta de ahorros» y abajo el número).
   const cuentas = cuentasAjenas(limpio, ctx.datosTransferencia);
   // Las tallas también: un renglón «- XL: $50» habla del producto que nombró el renglón de arriba.
@@ -1542,7 +1728,8 @@ function problemasPorOracion(limpio: string, ctx: ContextoRevision): Problema[][
 }
 
 /** Quita las oraciones que contienen algo grave. Devuelve "" si no queda nada que decir. */
-export function quitarGraves(limpio: string, ctx: ContextoRevision): string {
+export function quitarGraves(limpio: string, ctxDado: ContextoRevision): string {
+  const ctx = conLasCuentasQueCuadran(limpio, ctxDado);
   const por = problemasPorOracion(limpio, ctx);
   return oraciones(limpio)
     .filter((_o, i) => por[i].length === 0)
@@ -1555,7 +1742,8 @@ export function quitarGraves(limpio: string, ctx: ContextoRevision): string {
  * («La talla XL de …: caja de 112, a $45.00.»), una sola vez, y solo si él mismo pasa la guardia (2026-12-17, conversaciones 420 y 423).
  * Lo demás que falle se quita. Devuelve "" si no queda nada que decir.
  */
-export function repararConElCatalogo(limpio: string, ctx: ContextoRevision): string {
+export function repararConElCatalogo(limpio: string, ctxDado: ContextoRevision): string {
+  const ctx = conLasCuentasQueCuadran(limpio, ctxDado);
   const por = problemasPorOracion(limpio, ctx);
   const listas = listasReparadas(limpio, por, ctx);
   const salida: string[] = [];
@@ -1631,7 +1819,7 @@ function analizarOracion(o: string, ctx: ContextoRevision): { graves: Problema[]
   for (const m of extraerMontos(o)) if (!cercano(ctx.cifrasConocidas, m.valor)) graves.push({ tipo: "precio_inventado", detalle: m.texto });
   for (const c of cifrasDePolitica(o)) if (!respaldada(ctx, c.valor)) graves.push({ tipo: "cifra_inventada", detalle: c.texto });
   for (const h of detectarExistencias(o)) graves.push({ tipo: "existencias", detalle: h });
-  for (const p of promesasSinEnvio(o, ctx.cifrasConocidas, ctx.porcentajes)) graves.push({ tipo: "promesa", detalle: p });
+  for (const p of promesasSinEnvio(sinElHoyPermitido(o, ctx), ctx.cifrasConocidas, ctx.porcentajes)) graves.push({ tipo: "promesa", detalle: p });
   for (const p of detectarMandaALeer(o).slice(0, 1)) graves.push({ tipo: "manda_a_leer", detalle: p });
   for (const p of ctx.escribePersona ? [] : detectarSerHumano(o).slice(0, 1)) graves.push({ tipo: "se_hace_pasar_por_persona", detalle: p });
   const prohibida = palabraProhibida(o, [...PALABRAS_PROHIBIDAS_DE_MARCA, ...(ctx.palabrasProhibidas ?? [])]);
@@ -2354,6 +2542,45 @@ const DICE_EN_CUALES_NO = /(?<![\p{L}])(?:no|ni|solo|solamente|unicamente|desde|
  * Una talla en la que el producto nombrado no viene (conversación 581, 2026-12-22: «Nateen de cierre y Pants, ambos en talla M», y los
  * Pants no vienen en M). Solo cuando la oración nombra UN producto, o varios con «ambos»/«los dos»; y no si dice en cuáles no viene.
  */
+/**
+ * Lo que la clienta pidió en una talla que ese producto no tiene («pañales de cierre talla L» y los de cierre no vienen en L), para
+ * avisárselo al modelo ANTES de que conteste: sin el aviso le inventaba a esa talla un rango de peso o decía que «no le queda»
+ * (examen de Caleb, 2027-01-02). Cada renglón: «X no viene en talla L: X viene en las tallas …».
+ */
+export function tallaPedidaQueNoTiene(loQueDijo: string, catalogo: CatalogoDelTurno, marca?: string): string[] {
+  const salida: Problema[] = [];
+  // La gente no dice la marca («pañales de cierre talla L», «los pants en M»): basta una palabra que sea solo de ese producto.
+  const conTallas = catalogo.productos.filter((p) => p.tallas.length > 0 && (p.combo ?? []).length === 0);
+  const soloDe = (p: ProductoDelCatalogo) => palabrasDistintivas(p).filter((w) => !conTallas.some((otro) => otro !== p && palabrasDistintivas(otro).some((x) => mismaRaiz(x, w))));
+  for (const o of oraciones(loQueDijo)) {
+    const estrictos = tallaQueNoTiene(o, catalogo, marca);
+    if (estrictos.length > 0) {
+      salida.push(...estrictos);
+      continue;
+    }
+    const claves = clavesNombradas(o, false);
+    if (claves.length === 0) continue;
+    const dichas = normalizar(o).split(" ").filter(Boolean);
+    const suyos = conTallas.filter((p) => soloDe(p).some((w) => dichas.some((d) => mismaRaiz(d, w))));
+    if (suyos.length !== 1) continue;
+    const [producto] = suyos;
+    const tiene = new Set(producto.tallas.flatMap((t) => clavesDeLaOpcion(t.opcion)));
+    const faltan = claves.filter((k) => !tiene.has(k));
+    if (tiene.size === 0 || faltan.length === 0) continue;
+    const vienen = producto.tallas.map((t) => tallaDeLaOpcion(t.opcion));
+    const lista = vienen.length > 1 ? `${vienen.slice(0, -1).join(", ")} y ${vienen[vienen.length - 1]}` : vienen[0];
+    salida.push({
+      tipo: "talla_que_no_tiene",
+      detalle: `${producto.nombre} no viene en talla ${faltan.join(", ")}`,
+      hecho: `${producto.nombre.replace(/[.!?]+$/, "")} viene en ${vienen.length > 1 ? "las tallas" : "la talla"} ${lista}.`,
+    });
+  }
+  return [...new Set(salida.map((x) => `${x.detalle}: ${x.hecho ?? ""}`.trim()))];
+}
+
+/** «cierre» y «cierres», «pant» y «pants». */
+const mismaRaiz = (a: string, b: string) => a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;
+
 function tallaQueNoTiene(o: string, catalogo: CatalogoDelTurno, marca?: string): Problema[] {
   const nombrados = productosNombrados(o, catalogo, marca).filter((p) => p.tallas.length > 0);
   if (nombrados.length === 0) return [];

@@ -21,6 +21,16 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
   corrección de Sonnet que da 400, y decidir Haiku o Sonnet. Propuestas de notas de la tienda (nunca se cambian solas):
   una razón verdadera para pagar antes de la entrega.
 
+## Estado al 2027-01-02
+
+- **Caleb, ronda 2, sin publicar** (rama `claude/funny-tesla-yfvilw`): 36 y 38 de 49 en las dos vueltas, contra 22 de 48
+  de partida ([EXAMEN_CALEB.md](EXAMEN_CALEB.md)). Falta, en este orden: 1) el sí del dueño a las notas propuestas de
+  objeciones (pago por adelantado, muestras, descuentos, etiquetas de «Formas de pago»), que están solo en la copia del
+  examen; 2) su sí para publicar, después de las 6:00 p. m.; 3) repetir la vuelta completa con los tres arreglos hechos
+  después de las vueltas; 4) lo que sigue fallando: tallas (frases que pega el código, «es ideal» sin peso), precio
+  (lista todo el catálogo), la variación del modelo económico (tutea, «transferencia», «por tiempo limitado») y el
+  aviso de «novedades» al guardar el correo para la factura (decisión del dueño); 5) decidir Haiku o Sonnet.
+
 ## Estado al 2027-01-01
 
 - **Caleb: medir antes de cambiar.** Existe el examen de 49 casos ([EXAMEN_CALEB.md](EXAMEN_CALEB.md)) y ya tiene

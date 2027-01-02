@@ -61,6 +61,15 @@ describe("la guardia narra_su_trabajo", () => {
     "Según la herramienta, hay talla M.",
     "The customer is asking about diapers.",
     "Let me check the catalog first.",
+    // Le contesta a la nota del sistema, no a la clienta (examen de Caleb, 2027-01-02).
+    "Estoy listo para continuar.",
+    "A la espera de lo que escriba la clienta para responderle confirmando lo que el equipo coordinó, sin reabrir temas ni ofrecer opciones nuevas.",
+    "Estoy listo para continuar con Ana respetando lo que el equipo ya coordinó.",
+    "Esperando su próximo mensaje para ayudarle de acuerdo a lo acordado.",
+    "Estoy listo para ayudarle a Ana con su pregunta.",
+    "Le contesto a Ana con lo que corresponde en este turno:",
+    "Le respondo a María lo que preguntó.",
+    "Voy a esperar su respuesta sobre el peso del bebé para confirmarle la talla correcta.",
   ])("la encuentra: %s", (t) => {
     expect(detectarNarraSuTrabajo(t)).toHaveLength(1);
     expect(analizar(t, ctx()).graves.map((g) => g.tipo)).toContain("narra_su_trabajo");
@@ -68,6 +77,9 @@ describe("la guardia narra_su_trabajo", () => {
 
   it.each([
     "El equipo lo revisa y se lo confirma por aquí.",
+    "Perfecto, Ana. Apenas nos lleguen los pañales talla M, le aviso y coordinamos el envío.",
+    "Su pedido ya está listo para enviar. Espero su respuesta para coordinar la entrega.",
+    "El equipo coordina el despacho de su pedido con los detalles que ya tiene.",
     "Antes de responderle, ¿cuánto pesa su bebé?",
     "Ahorita no pude consultarlo, el equipo se lo confirma.",
     "¿Me permite su ubicación para calcular el envío?",

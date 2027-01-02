@@ -88,11 +88,22 @@ export function consultasComoTexto(consultas: readonly ConsultaDelTurno[]): stri
  * los datos que ya consultó, en vez de empezar de cero y repetir las escrituras (issue #24). Termina en los resultados, que el
  * modelo contesta. Solo sirve con las herramientas puestas (Claude rechaza llamadas a herramientas sin su definición).
  */
-export function rondasDeHerramientas(mensajes: readonly ModelMessage[]): ModelMessage[] {
+export function rondasDeHerramientas(mensajes: readonly ModelMessage[], proveedor?: ProveedorIa): ModelMessage[] {
   const llama = (m: ModelMessage) => m.role === "assistant" && Array.isArray(m.content) && m.content.some((p) => p.type === "tool-call");
   let fin = mensajes.length;
   while (fin > 0 && mensajes[fin - 1].role === "assistant" && !llama(mensajes[fin - 1])) fin--;
-  return mensajes.slice(0, fin);
+  // Con Claude, sin su razonamiento firmado (ver `sinRazonamiento`); Meta sí lo necesita de vuelta junto a sus llamadas.
+  return proveedor === "anthropic" ? sinRazonamiento(mensajes.slice(0, fin)) : mensajes.slice(0, fin);
+}
+
+/**
+ * Los mismos mensajes sin los bloques de razonamiento del modelo. Esos bloques van firmados para la conversación exacta en la que se
+ * escribieron: la segunda pasada lleva otro bloque de sistema (la corrección), y Claude la rechazaba entera con HTTP 400 («Invalid
+ * signature in thinking block… bound to a different conversation»), así que el borrador flojo salía sin corregir (examen de Caleb,
+ * 2027-01: 4 turnos). Lo consultado (las llamadas y sus resultados) sigue viajando; solo se quita lo que el modelo pensó.
+ */
+export function sinRazonamiento(mensajes: readonly ModelMessage[]): ModelMessage[] {
+  return mensajes.map((m) => (m.role === "assistant" && Array.isArray(m.content) ? { ...m, content: m.content.filter((p) => p.type !== "reasoning") } : m));
 }
 
 /**
@@ -123,7 +134,7 @@ export async function correrTurno(e: EntradaDelTurno): Promise<SalidaDelTurno> {
     messages: e.mensajes,
     tools: e.herramientas,
     stopWhen: stepCountIs(e.pasosMaximos ?? PASOS_MAXIMOS),
-    maxOutputTokens: topeDeSalida(e.proveedor, e.nivel),
+    maxOutputTokens: topeDeSalida(e.proveedor, e.nivel, typeof e.modelo === "string" ? e.modelo : e.modelo.modelId),
     // Los reintentos y el respaldo los maneja el motor (motor/conversacion.ts → correrConRespaldo): el SDK no debe esperar segundos
     // por su cuenta antes de pasar al otro proveedor.
     maxRetries: 0,

@@ -3346,3 +3346,31 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   apagado y la vuelta terminó en segundos con «PostgreSQL no responde» y salida 0. Mirar que haya archivos de salida.
 - **Un repositorio que «no existe» puede tener otro nombre:** el privado del examen termina en punto. `list_repos` con
   un pedazo del nombre lo muestra tal como está.
+
+### 2027-01-02 · Ronda 2 de Caleb: lo aprendido
+
+- **Una nota pegada al mensaje puede volverse «el mensaje».** Si la clienta escribe una letra («S») y la nota es larga
+  y descriptiva («Este chat lo viene llevando una persona del equipo…»), el modelo económico le contesta a la nota:
+  «Entendido. Estoy listo para continuar…», y eso le llega a la clienta. La nota se escribe como una orden de qué
+  escribirle a ella y termina citando lo que ella dijo. La guardia `narra_su_trabajo` corta esas frases por si acaso.
+  **Toda nota nueva se mide también con un mensaje de una palabra.**
+- **El modelo que razona solo se come el tope de salida.** Sonnet 5.5 razona aunque no se le pida, y ese razonamiento
+  sale de `max_tokens`: con 700 gastó 690 pensando y el seguimiento salió «…Al retir» (`stop: max_tokens`). El tope es
+  2,500 para los modelos de la familia 5 (`razonaSolo`); el de Haiku 4.5 sigue en 700. Mirar `stop` en la salida del
+  examen antes de culpar a la guardia.
+- **La corrección no reenvía el razonamiento firmado.** El 400 «Invalid signature in thinking block… bound to a
+  different conversation» venía de reenviar, con otro bloque de sistema, los bloques de razonamiento de la primera
+  pasada. Se quitan (`sinRazonamiento`) solo con Claude; Meta sí los necesita junto a sus llamadas.
+- **Lo que está en el conocimiento no se lee si no se busca.** El modelo económico casi nunca llama
+  `buscar_conocimiento` ante una objeción. Ahora lo busca el código con lo que ella escribió y pega la entrada que
+  tiene una etiqueta de dos o más palabras en su mensaje. Con etiquetas de una palabra («precio», «gracias») se pegaba
+  una nota en casi todos los turnos: por eso solo cuentan las de dos o más.
+- **Una instrucción de «ofrece el combo» hace inventar combos.** El combo de la talla ya lo agrega el código con el
+  precio de Odoo (`combo-sugerido.ts`); pedirle al modelo que lo nombre dio un «combo XL a $90.00» que no existe.
+- **La guardia de precios y la cuenta correcta:** «tres cajas de X talla S: $150.00» se borraba porque $150 «no
+  existe». Vale si el mensaje trae el precio y la cantidad, o si la misma oración dice cantidad, producto y talla del
+  catálogo. Una suma con su envío ya no se lee como «costo de entrega sin cotizar».
+- **Guardar un correo suscribe a las novedades**, y la herramienta le dicta a Caleb que lo avise. Quitar el aviso sin
+  quitar la suscripción sería ocultarlo: no se tocó; es una decisión del dueño.
+- **Un comando con un heredoc y un borrado de carpeta juntos lo frena la revisión de seguridad** y no corre nada. Las
+  sondas van como pruebas de verdad (un archivo en `test/`), no en carpetas temporales que después haya que borrar.

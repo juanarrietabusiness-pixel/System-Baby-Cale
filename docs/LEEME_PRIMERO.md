@@ -117,6 +117,29 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2027-01-02 (noche): ronda 2 de Caleb: usar lo que la clienta ya dijo. 36 y 38 de 49. SIN publicar
+
+- **Qué pidió el dueño:** que Caleb use lo que la clienta ya dijo, corregir «No sé de quién es este número», la razón
+  verdadera del pago por adelantado (con su respuesta base), el antes y el después de las notas de objeciones, por qué
+  bajaron los chats del equipo y dos vueltas completas. Tope $5; gasto $4.45. Nada publicado y nada tocado en vivo.
+- **Notas** (detalle en [EXAMEN_CALEB.md](EXAMEN_CALEB.md)): 36 y 38 de 49 (35 y 37 de 48 con la cuenta de antes), contra
+  22 de 48 de partida y 30 de 48 de la vuelta 2. Reglas de la tienda: 6 de 6 en las dos. Diez casos nuevos que no se
+  usaron para arreglar: de 4 de 20 a 17 de 20.
+- **Qué quedó en la rama:** la nota de la tienda junto al mensaje cuando la clienta escribe una etiqueta de dos o más
+  palabras; chats del equipo sin saludo ni reabrir lo acordado; cuentas correctas que la guardia cortaba; «pago el día
+  tal»; la talla que el producto no tiene; seguimientos que contestan la pregunta abierta; el tope de salida del modelo
+  que razona (salía cortado) y la corrección que daba 400.
+- **Depende del dueño:** las notas propuestas (pago por adelantado, muestras, descuentos, etiquetas de «Formas de pago»)
+  están SOLO en la copia del examen. Su texto de antes y de después está en el repositorio privado
+  (`propuestas/notas-de-objeciones-antes-y-despues.md`). Sin ponerlas en vivo, las objeciones no mejoran.
+- **Ojo:** después de las dos vueltas se corrigió un fallo que ellas mostraron (Caleb le contestaba a la nota del
+  sistema en dos chats del equipo: «Entendido. Estoy listo para continuar…»). Se midió solo en esos casos; no alcanzó
+  el tope para repetir las vueltas completas con ese arreglo.
+- **Pruebas:** Worker 3124 aprobadas y tipos limpios; Odoo, conocimiento y Guía, sin fallas; `ruff` limpio.
+- **Qué sigue:** el sí del dueño para las notas y para publicar (producción, después de las 6:00 p. m.). Pendiente:
+  tallas (frases que pega el código), precio (lista todo el catálogo), el aviso de «novedades» al guardar el correo
+  (decisión del dueño) y decidir Haiku o Sonnet.
+
 ### 2027-01-02 (más tarde): la vuelta completa después de los cuatro cambios: 30 de 48. SIN publicar
 
 - **Nota:** 30 de 48 (62 %) contra 22 de 48 (46 %) de partida. Detalle en [EXAMEN_CALEB.md](EXAMEN_CALEB.md). Costo $0.76;

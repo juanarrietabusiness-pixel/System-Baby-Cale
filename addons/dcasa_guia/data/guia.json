@@ -3208,7 +3208,7 @@
    "destino": {
     "menu": "dcasa_conversaciones.menu_dcasa_conocimiento"
    },
-   "nota": "También se puede con Brian o por MCP (solo Gerencia): ver lo que sabe, enseñarle un tema (si ya existe, se actualiza), corregir una entrada o quitarla (queda apagada y se puede volver a encender). Cada cambio queda en el historial de la entrada. Marca «Siempre a la vista» solo en las reglas de venta más importantes: Juan las tiene siempre delante, sin buscarlas. El espacio es poco; si no caben todas, Brian te avisa cuáles se quedaron fuera.",
+   "nota": "También se puede con Brian o por MCP (solo Gerencia): ver lo que sabe, enseñarle un tema (si ya existe, se actualiza), corregir una entrada o quitarla (queda apagada y se puede volver a encender). Cada cambio queda en el historial de la entrada. Marca «Siempre a la vista» solo en las reglas de venta más importantes: Juan las tiene siempre delante, sin buscarlas. El espacio es poco; si no caben todas, Brian te avisa cuáles se quedaron fuera. En «Etiquetas» escribe, separadas por comas, las frases de dos o más palabras tal como las dice la clienta («pagar al recibir», «tienen muestras»): cuando ella escribe una, el asistente tiene esa entrada delante al contestar, sin tener que buscarla.",
    "brian": "¿Qué sabe el bot de los envíos?",
    "palabras": [
     "conocimiento",

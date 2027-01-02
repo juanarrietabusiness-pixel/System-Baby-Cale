@@ -50,9 +50,21 @@ export const ESFUERZO_DE_RAZONAMIENTO_META: Record<Nivel, "low" | "medium"> = { 
 /** Los que acepta TODO modelo de Meta. «max» no entra a propósito: muse-spark-1.2, -1.1 y el -1.3-contributor lo rechazan. */
 const ESFUERZOS_VALIDOS = new Set(["minimal", "low", "medium", "high", "xhigh"]);
 
-/** Tokens máximos de salida. En Meta y OpenAI el razonamiento sale de aquí: con 700 se quedaría sin respuesta. */
-export function topeDeSalida(proveedor: ProveedorIa, nivel: Nivel): number {
-  if (proveedor === "anthropic") return 700;
+/**
+ * Los modelos de Claude que razonan aunque nadie se lo pida (la familia 5: Sonnet 5.5, Haiku 5.5, Opus 5…): su razonamiento también sale
+ * del tope de salida. Haiku 4.5 y los de antes no razonan si no se les pide.
+ */
+export function razonaSolo(modelo: string | undefined): boolean {
+  return /^claude-(?:sonnet|opus|haiku|fable|mythos)-5(?:-|$)/.test(modelo ?? "");
+}
+
+/**
+ * Tokens máximos de salida. En Meta y OpenAI el razonamiento sale de aquí: con 700 se quedaría sin respuesta. Con Claude pasa lo mismo
+ * cuando el modelo razona solo: con 700, Sonnet 5.5 gastó 690 pensando y el seguimiento salió cortado en «Al retir» (`stop: max_tokens`;
+ * examen de Caleb, 2027-01-02). El tope no es lo que se cobra: se cobra lo que de verdad escribe.
+ */
+export function topeDeSalida(proveedor: ProveedorIa, nivel: Nivel, modelo?: string): number {
+  if (proveedor === "anthropic") return razonaSolo(modelo) ? 2500 : 700;
   if (proveedor === "meta") return nivel === "inteligente" ? 8000 : 4000;
   return 2500;
 }

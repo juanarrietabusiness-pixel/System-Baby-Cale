@@ -190,7 +190,8 @@ describe("las herramientas independientes de un mismo paso corren juntas", () =>
     ]);
     await m.conversar("quiero una cama queen, ¿instalan los muebles?");
     expect(m.odoo.maxEnCurso).toBe(1);
-    expect(m.odoo.llamadas.map((l) => l.nombre)).toEqual(["crear_oportunidad", "anotar_conversacion", "registrar_pregunta_sin_respuesta"]);
+    // La primera es la búsqueda del código con lo que escribió el cliente (la nota de la tienda junto a su mensaje, 2027-01-02).
+    expect(m.odoo.llamadas.map((l) => l.nombre)).toEqual(["buscar_conocimiento", "crear_oportunidad", "anotar_conversacion", "registrar_pregunta_sin_respuesta"]);
     expect(m.canal.textos.join("\n")).toContain("ya quedó anotado");
   });
 
