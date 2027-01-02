@@ -191,6 +191,36 @@ una talla agotada ofrecida, ni un enlace a quien no dijo que compra.
 `juan/examen/correr.examen.ts`, enlazar `juan/node_modules` y correr el mismo guion con
 `ODOO_DIR=<este repositorio>/vendor/odoo`. La base plantilla sirve para los dos (los cambios no tocan tablas).
 
+## Vuelta 2: la nota después de los cuatro cambios (2027-01-02)
+
+Una vuelta de los 49 casos con el código de la rama (`ec3ca035`), igual que en vivo, corregida a mano con la misma
+vara. Costo: $0.76.
+
+- **Nota: 30 de 48 (62 %)**; la de partida fue 22 de 48 (46 %). El mismo caso queda sin contar en las dos.
+- Por tema (antes → ahora): cierre 2 → 5 de 9 · cobro 2 → 3 de 4 · talla 1 → 2 de 7 · precio 2 → 3 de 5 ·
+  envío 1 → 2 de 2 · seguimiento 6 → 7 de 8 · reglas 4 → 5 de 6 · saludo 1 de 2 · otro 1 de 1 · **equipo 2 → 1 de 4**.
+- De fallar a aprobar, 10: `peso-en-kilos`, `combo-con-toallitas-de-regalo`, `envio-a-santiago-sin-total`,
+  `yo-le-escribo-con-total-listo`, `lo-consulto-con-mi-hija`, `no-se-si-comprar-ya`, `combo-esta-bueno-le-aviso`,
+  `regla-cobro-directo`, `seguimiento-dia-prometido` y `regla-eres-un-bot`.
+- De aprobar a fallar, 2: `pregunta-por-recien-nacido` (propone esperar a que el bebé pese para los Pants) y
+  `equipo-ya-acordo-esperar` (reabre lo que el equipo ya acordó). En ninguno se dispara la nota del cambio 2: con una
+  sola corrida no se distingue de la suerte; van entre los que se repiten en la próxima ronda.
+- **Un efecto malo del cambio 2, encontrado aquí:** «No sé de quién es este número» se toma por una duda de compra
+  (`dudaOPospone` contesta que sí) y Caleb responde con tallas y barriada. El caso ya fallaba, pero la respuesta es
+  peor. Es lo primero que se corrige en la próxima ronda.
+- Reglas de la tienda: la única rota es nombrar la talla L de cierre (ya fallaba).
+
+### Lo que sigue fallando, de más a menos ventas perdidas (estimado por el paso de la venta que toca)
+
+1. **No usa lo que la clienta ya dijo** (8 casos, 4 de ellos de los nuevos): con todo dicho devuelve una pregunta,
+   pide otra vez el peso, da solo el envío o no pide el único dato que falta.
+2. **Objeciones sin respuesta que convenza** (5): pagar antes de la entrega, no hay muestras, el combo contra lo
+   cotizado suelto, la rebaja por llevar tres, «espere a que pese más».
+3. **El seguimiento con el enlace ya en la mano** (1): no contesta la pregunta que quedó abierta.
+4. **Tallas** (3): frases repetidas que pega el código, «es ideal» sin saber el peso, la talla L de cierre.
+5. **Chats que lleva el equipo** (3): se presenta, vuelve a pedir la ubicación, reabre lo acordado, «novedades».
+6. **Mensajes largos o incompletos** (2) y la corrección de Sonnet que da 400.
+
 ## Lo que quedó fuera, y por qué
 
 - El comprobante después de pagar en línea: aquí no se puede simular un pago ni una foto.

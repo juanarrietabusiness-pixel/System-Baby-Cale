@@ -117,6 +117,16 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 > sigue. Se guardan las diez más recientes; las viejas se resumen en una línea abajo y su texto completo pasa a
 > [historico/BITACORA_ANTERIOR.md](historico/BITACORA_ANTERIOR.md).
 
+### 2027-01-02 (más tarde): la vuelta completa después de los cuatro cambios: 30 de 48. SIN publicar
+
+- **Nota:** 30 de 48 (62 %) contra 22 de 48 (46 %) de partida. Detalle en [EXAMEN_CALEB.md](EXAMEN_CALEB.md). Costo $0.76;
+  la etapa cerró en $5.01 (tope $5).
+- **El dueño vio la nota antes de decidir publicar:** no se publica todavía.
+- **Repositorio privado del examen:** ya tiene los archivos (copia sin datos de clientas, detalle y todas las salidas
+  con su corrección). Su nombre termina en punto; por eso no aparecía.
+- **Qué sigue** (orden del dueño): primero, que Caleb use lo que la clienta ya le dijo. Empieza por corregir que
+  «No sé de quién es este número» se toma por duda de compra (efecto del cambio 2).
+
 ### 2027-01-02: los cuatro cambios de Caleb, medidos con el examen. En `claude/funny-tesla-yfvilw`, SIN publicar
 
 - **Qué pidió el dueño:** cuatro cambios en su orden, uno a la vez, midiendo después de cada uno; si no mejora o daña

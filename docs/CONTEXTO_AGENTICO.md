@@ -3340,3 +3340,9 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
 - **Las pruebas de `dcasa_enlace_pago` piden más módulos de los que declara:** sin `dcasa_pago_yappy` fallan nueve
   («provider_id» vacío) y sin `dcasa_barras` una del menú de Telegram («El panel de Bodega no está instalado»). Correr
   `scripts/test.sh dcasa_conversaciones,dcasa_enlace_pago,dcasa_pago_yappy,dcasa_barras`.
+- **Una palabra que suena a duda no es una duda de compra.** «No sé de quién es este número» dispara la nota de
+  «no dejar ir la venta» y Caleb contesta con tallas y barriada. La nota solo debe ir si hay una venta en marcha.
+- **El examen necesita PostgreSQL encendido** (`service postgresql start`): después de correr `scripts/test.sh` quedó
+  apagado y la vuelta terminó en segundos con «PostgreSQL no responde» y salida 0. Mirar que haya archivos de salida.
+- **Un repositorio que «no existe» puede tener otro nombre:** el privado del examen termina en punto. `list_repos` con
+  un pedazo del nombre lo muestra tal como está.

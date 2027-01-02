@@ -12,6 +12,8 @@ cambio en el diseño me gustaría verlo antes»; ver LEEME_PRIMERO §2).
 
 ## Estado al 2027-01-02
 
+- **Caleb, nota nueva: 30 de 48 (62 %)** contra 22 de 48. Sin publicar: el dueño decide después de verla. La próxima
+  ronda empieza por «usar lo que la clienta ya dijo» (ver «Lo que sigue fallando» en [EXAMEN_CALEB.md](EXAMEN_CALEB.md)).
 - **Caleb: cuatro cambios hechos y medidos, sin publicar** (rama `claude/funny-tesla-yfvilw`; bitácora del 2027-01-02 y
   [EXAMEN_CALEB.md](EXAMEN_CALEB.md)). En casos nuevos pasó de 12 a 16 de 28 corridas aprobadas, sin romper reglas.
   Espera dos «sí» del dueño, por separado: la vuelta completa de los 49 casos (da la nota nueva) y publicar.
