@@ -3480,3 +3480,14 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   Inventada» (35 km) queda fuera de la calculadora.
 - **Quitar una oración repetida de un texto con enlaces**: partir por `[^.!?]` se come un pedazo del enlace (tiene
   puntos). `sinRepetirElAvisoDelEnvio` parte por palabras, deja cada enlace en su propio trozo y nunca lo quita.
+- **En la máquina de la sesión las pruebas de navegador se SALTAN en silencio** (otra vez): el `venv` no trae
+  `websocket-client` y Odoo las marca «skipped» sin fallar. Antes de decir que pasaron:
+  `venv-odoo/bin/pip install websocket-client==1.9.2`, volver a correrlas y contar `grep -c "skipped Test"` (tiene que
+  dar 0) y las líneas «test successful».
+- **Dos pruebas de la compra dependían del día en que corren**: miraban «1:00 p. m.» en el aviso de la hora de corte, y
+  los sábados el corte es otro (los domingos no hay envíos). Fallaron por primera vez el sábado 2027-01-02. Una prueba
+  que mira ese texto llama antes a `self.un_lunes_por_la_manana()` (`dcasa_compra/tests/common.py`).
+- **Errores que son de la máquina de la sesión, no del código**: tres pruebas de `dcasa_ubicacion` que dibujan un QR
+  (`No module named 'rlPyCairo'`). En el CI pasan.
+- **La prueba de numeración de `dcasa_migracion` falla en `main` desde enero de 2027**; su arreglo estaba solo en la
+  rama `claude/wonderful-knuth-7uwrlf` y se trajo tal cual (`git cherry-pick`), sin repetirlo.
