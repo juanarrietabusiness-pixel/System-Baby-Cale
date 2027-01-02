@@ -3421,3 +3421,10 @@ Los encontró D'CASA; aquí se comprobó en el código que faltaban, sin un caso
   (7 × 160). Un total solo vale si es una cifra de una presentación o las cajas que la oración dice.
 - **Reconocer «ya se presentó» por la forma, no por frases:** «Soy Baby Caleb…», «Soy el asistente de…», «Soy de…»,
   «Le escribe…»: una oración que empieza diciendo quién escribe y nombra al asistente o a la tienda a pocas palabras.
+- **En el seguimiento, la talla de su pedido es «la que ella pidió».** La revisión daba por recomendada toda talla que la
+  clienta no hubiera escrito; la de su cotización nunca la escribió (la escogió al armar el pedido), y «su pedido de … talla
+  S, para su bebé» descartaba el seguimiento entero. Salió solo en la tercera vuelta, cuando el modelo usó esa frase.
+- **Antes de proponer una nota nueva de la tienda, buscar en vivo por contenido y por etiquetas.** Propuse «Cuánto dura
+  una caja» diciendo que no existía nada, y había una nota con esa misma etiqueta y un dato del dueño («de 20 a 25 días»)
+  que la mía contradecía. No salía junto a la pregunta porque la clienta usa otras palabras: faltaban etiquetas, no una nota.
+- **Un examen aprobado no prueba que la nota sea cierta.** La vara del caso la escribí yo con la misma idea equivocada.

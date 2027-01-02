@@ -400,7 +400,7 @@ se cambió la vara ni el código de Caleb por este caso.
    corrieron otras dos vueltas (no alcanzaba el tope con holgura); cada arreglo tiene su prueba y su medición parcial.
 
 **Las notas dependen de las notas de la tienda propuestas**, que solo están en la copia del examen: las de objeciones
-de la ronda 2 y una nueva, «Cuánto dura una caja» (`propuestas/nota-cuanto-dura-una-caja.md` en el repositorio
+de la ronda 2 y una de «Cuánto dura una caja», corregida después (ver abajo) (`propuestas/nota-cuanto-dura-una-caja.md` en el repositorio
 privado). Sin ellas en vivo, esos casos no mejoran. Y el cambio del correo es código de Odoo: necesita despliegue.
 
 ### La vuelta con el código final: 43 de 49
@@ -442,6 +442,19 @@ Los seis que fallaron:
 
 Lo que se arregló después de las dos vueltas se sostuvo aquí: una sola presentación, Santiago con los $2.50, la cantidad
 de toallitas sin inventar y los dos seguimientos que antes se descartaban.
+
+### Después de esa vuelta: el seguimiento, arreglado sin gastar
+
+Con el sí del dueño. En el seguimiento, las tallas del pedido de la clienta cuentan como pedidas por ella
+(`juan/src/motor/conversacion.ts`): nombrar la talla de su cotización no es recomendarla. Decir que esa talla «es ideal»
+sin saber el peso, o recomendarle otra, sigue sin salir. Tres pruebas en `juan/test/dcasa/seguimiento-con-su-pedido.test.ts`
+(la primera falla sin el arreglo) y el mismo borrador del examen repetido en ensayo: antes descartado, ahora enviado.
+No se midió con el modelo de verdad: es una regla del código, no depende de lo que el modelo redacte.
+
+**Corrección a la nota «Cuánto dura una caja».** Al preparar las notas para el dueño se vio que la tienda ya tiene una
+nota con la etiqueta «cuánto dura una caja» («suele durar de 20 a 25 días, según el consumo») y que la nota nueva probada
+en el examen la contradecía («no hay un plazo fijo»). La propuesta corregida cambia un renglón de la nota que ya existe y
+le suma etiquetas; esa versión no está medida. El caso del examen aprobó con la nota vieja, que no se propone.
 
 ## Lo que quedó fuera, y por qué
 

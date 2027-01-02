@@ -118,3 +118,65 @@ describe("el seguimiento retoma el pedido de la clienta", () => {
     expect(pedidoDelSeguimiento(undefined)).toBe("");
   });
 });
+
+describe("la talla de su pedido no es una recomendación (examen de Caleb, caso seguimiento-dia-prometido)", () => {
+  const BRISA = {
+    codigo: "BRISA-PRUEBA",
+    nombre: "Pañales Brisa de Prueba",
+    precio: 36,
+    precio_texto: "desde $34.00",
+    mas_itbms: false,
+    disponibilidad: "disponible",
+    precio_varia_por_talla: true,
+    variantes: [
+      { opcion: "M", precio: 36, precio_texto: "$36.00", disponibilidad: "disponible", presentacion: "Pañal Brisa Talla M: (13 - 22 lb) (6 - 10 kg) 132 pañales" },
+      { opcion: "G", precio: 34, precio_texto: "$34.00", disponibilidad: "disponible", presentacion: "Pañal Brisa Talla G: (20 - 31 lb) (9 - 14 kg) 126 pañales" },
+    ],
+  };
+  const PEDIDO_M = ["Su pedido S00042:", "• 1 × Pañales Brisa de Prueba (M): $36.00", "• Envío a Zeta: $2.50", "Total: $38.50", "Todavía no se le ha dado con qué pagar."].join("\n");
+
+  // Ella nunca escribió la talla ni el peso: la talla está solo en su cotización.
+  async function conPedidoDeLaM(borrador: string) {
+    const m = crearMundo();
+    m.odoo.manejadores.ver_producto = (a) => {
+      if (String(a.codigo) !== BRISA.codigo) throw new Error("producto no encontrado");
+      return { producto: BRISA };
+    };
+    m.guion([{ texto: "Con gusto. ¿Le cuento de los pañales?" }]);
+    await m.conversar("hola, quiero pañales");
+    const ultimo = m.ahora();
+    await m.pasar(5 * 3600_000);
+    const antes = m.canal.textos.length;
+    m.guion([{ texto: borrador }]);
+    const r = await m.motor.seguimiento({
+      conversacion_id: 12,
+      numero: 1,
+      contexto: { interes: "pañales", ultimo_mensaje_ts: new Date(ultimo).toISOString(), pedido: PEDIDO_M, pedido_codigos: [BRISA.codigo] },
+    });
+    return { r, salio: m.canal.textos.slice(antes).join("\n") };
+  }
+
+  it("«su pedido de … talla M, para su bebé» sale: la talla es la de su cotización", async () => {
+    const { r, salio } = await conPedidoDeLaM(
+      "Buenos días. Retomamos su pedido de pañales Brisa de Prueba, talla M, para su bebé. El total es $38.50, con el envío. ¿Se lo dejo listo para pagar?",
+    );
+    expect(r).toEqual({ ok: true, resultado: "enviado" });
+    expect(salio).toContain("talla M, para su bebé");
+  });
+
+  it("afirmar que esa talla le queda, sin saber el peso, sigue sin salir", async () => {
+    const { r, salio } = await conPedidoDeLaM(
+      "Buenos días. Retomamos su pedido de pañales Brisa de Prueba: la talla M es ideal para su bebé. El total es $38.50, con el envío. ¿Se lo dejo listo para pagar?",
+    );
+    expect(r).toMatchObject({ ok: true, resultado: "descartado" });
+    expect(salio).toBe("");
+  });
+
+  it("recomendarle otra talla, que no es la de su pedido, sigue sin salir", async () => {
+    const { r, salio } = await conPedidoDeLaM(
+      "Buenos días. Retomamos su pedido de pañales Brisa de Prueba. Le recomiendo la talla G para su bebé. ¿Se lo dejo listo para pagar?",
+    );
+    expect(r).toMatchObject({ ok: true, resultado: "descartado" });
+    expect(salio).toBe("");
+  });
+});

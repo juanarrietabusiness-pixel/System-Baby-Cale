@@ -3815,7 +3815,10 @@ export class MotorConversacion {
       cifrasDeProducto: new Set(),
       tallaPorPeso: {
         pesos: pesosDelSeguimiento,
-        delCliente: [...new Set(textosDelCliente.flatMap((t) => clavesNombradas(t)))],
+        // La talla de SU pedido cuenta como pedida por ella, aunque nunca la haya escrito (la escogió en la cotización): «retomamos su
+        // pedido de … talla S, para su bebé» no es recomendarle una talla. Sin esto, ese seguimiento se descartaba entero (examen de
+        // Caleb, caso seguimiento-dia-prometido, 2027-01-02). Afirmar que le queda («es ideal para su bebé») sigue frenado sin el peso.
+        delCliente: [...new Set([...textosDelCliente.flatMap((t) => clavesNombradas(t)), ...clavesNombradas(pedidoDeElla)])],
         yaRecomendadas: tallasRecomendadas(filasDelSeguimiento.filter((f) => f.rol === "bot").map((f) => f.texto)),
         yaAvisadas: tallasYaAvisadas(filasDelSeguimiento.filter((f) => f.rol === "bot").map((f) => f.texto)),
       },

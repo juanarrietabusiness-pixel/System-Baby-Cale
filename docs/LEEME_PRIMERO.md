@@ -136,6 +136,9 @@ La receta completa, la que se usó en los despliegues 31 a 47, está en un solo 
 - **Vuelta con el código final (pedida después): 43 de 49**, $0.68; gasto de la ronda $3.90. El código no se tocó
   después. Falló un seguimiento bueno que la revisión descartó por «para su bebé» (causa probada, arreglo propuesto y sin
   hacer), «no sé si comprar ya», un «gracias» tras la entrega, las 18 lb, «no llega a 45 lb» y un doble saludo.
+- **Después, con el sí del dueño:** el seguimiento arreglado sin gastar (la talla de su pedido cuenta como pedida; tres
+  pruebas y el borrador del examen repetido en ensayo). Y una corrección: la nota «Cuánto dura una caja» contradecía una
+  nota que la tienda ya tiene («de 20 a 25 días»); la propuesta corregida cambia esa nota y no está medida.
 - **Sigue fallando:** confirmar la M con las 18 lb en un chat del equipo (2 de 4), quedarse esperando tras un «S» (1 de
   4), un dato pegado con dos preguntas en «talla 7» (1 de 2) y frases del modelo económico que no suenan a la tienda.
 - **Para publicar hace falta el «sí» del dueño**, y además: poner en vivo las notas de la tienda propuestas (objeciones y
